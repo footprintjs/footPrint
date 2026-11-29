@@ -40,7 +40,6 @@ import { runAttempts } from '../../attempt/runner.js';
 import type { RetryPolicy, RunCorrelation, StageTouches } from '../../attempt/types.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import { refuseReservedId } from '../../ids/reservedIds.js';
-import { bindStageRunFrame } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { setDeclaredOutsideInputs } from '../../memory/stageOutsideInputs.js';
 import { storedControlFor } from '../../memory/storedControlLifecycle.js';
@@ -94,6 +93,7 @@ import type {
   SubflowTraverserFactory,
   TraversalResult,
 } from '../types.js';
+import { bindTraversalStage } from './bindTraversalStage.js';
 import { type ContinuationHop, type InvokerStamp, CONTINUE_HOP, isContinuationHop } from './continuationHop.js';
 import { touchesRefusal } from './touchesRefusal/index.js';
 
@@ -1348,7 +1348,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     const loopIteration = visitCount > 1 ? visitCount - 1 : undefined;
 
     // Build traversal context for recorder events — created once per stage, shared by all events
-    const traversalContext = traversalContextFor({
+    const stamp = {
       runId: this.runId,
       stageId: contextStageId,
       runtimeStageId: context.runtimeStageId,
@@ -1359,18 +1359,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       subflowId: context.subflowId ?? this.parentSubflowId,
       subflowPath: branchPath || undefined,
       ...(this.correlation && { correlation: this.correlation }),
-    });
-    const runFrame = this.deps.executionRuntime.runFrame;
-    if (runFrame) {
-      bindStageRunFrame(
-        context,
-        runFrame.stage({
-          runtimeStageId: context.runtimeStageId,
-          ...(traversalContext.subflowPath !== undefined && { subflowPath: traversalContext.subflowPath }),
-          ...(parentRuntimeStageId !== undefined && { parentRuntimeStageId }),
-        }),
-      );
-    }
+    };
+    const traversalContext = traversalContextFor(stamp);
+    bindTraversalStage(context, this.deps.executionRuntime.runFrame, node, stamp);
 
     // ─── Phase 0a: LAZY RESOLVE — deferred subflow resolution ───
     // Guard uses the per-traverser resolvedLazySubflows set (not the shared node) so

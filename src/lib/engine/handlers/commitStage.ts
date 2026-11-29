@@ -11,8 +11,10 @@
 
 import type { CommitPhase } from 'foottrace';
 
+import { stageRunFrameFor } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import type { IControlFlowNarrative, TraversalContext } from '../narrative/types.js';
+import { terminalLegs } from '../terminalDispositionPort.js';
 import { captureStageFailure, recordStageError } from './stageError.js';
 
 /**
@@ -38,6 +40,8 @@ export function commitStage(
 ): void {
   try {
     commitStageWrites(context);
+    const frame = stageRunFrameFor(context);
+    if (frame) terminalLegs.get(frame.runtime)?.commit(context);
   } catch (error: unknown) {
     const served = recordStageError(context, error);
     narrative.onError(stageName, served.message, served.structuredError, traversalContext);

@@ -20,6 +20,7 @@ import { bindComponentScope } from '../../recorder/ComponentRunControl.js';
 import { createProtectedScope } from '../../scope/protection/createProtectedScope.js';
 import { requireScopeRuntime } from '../../scope/runtime.js';
 import type { StageNode } from '../graph/StageNode.js';
+import { terminalLegs } from '../terminalDispositionPort.js';
 import type { HandlerDeps, StageFunction, StreamCallback } from '../types.js';
 import { servedPause } from './servedPause.js';
 
@@ -62,7 +63,8 @@ export class StageRunner<TOut = any, TScope = any> {
           stageName: node.name,
         }) as TScope);
 
-    bindComponentScope(stageRunFrameFor(context), scope);
+    const frame = stageRunFrameFor(context);
+    bindComponentScope(frame, scope);
 
     // Set up streaming callback if this is a streaming stage
     let streamCallback: StreamCallback | undefined;
@@ -112,6 +114,7 @@ export class StageRunner<TOut = any, TScope = any> {
       observation = context.captureExtent?.begin();
       if (context.captureClosureTracking) invocation = context.beginClosureInvocation(attempt);
       invokeErrorSources();
+      if (frame) terminalLegs.get(frame.runtime)?.attempt(context, scope as object, attempt);
       const output = stageFunc(scope, breakFn, streamCallback);
 
       // Sync+async safety: only await real Promises to avoid thenable assimilation

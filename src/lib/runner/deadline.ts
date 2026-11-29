@@ -38,12 +38,29 @@ export interface RunTiming {
 
 /** The armed run: the signal the traverser races, the env stages read, and the one call that releases both. */
 export interface ArmedRun {
+  /** The sources read by this arm. A disposed composite can no longer report their later aborts. */
+  readonly sources: readonly AbortSignal[];
   readonly signal: AbortSignal | undefined;
   readonly env: ExecutionEnv | undefined;
   /** The run's deadline, epoch ms — absent without one. */
   readonly deadline: number | undefined;
   /** Clear the deadline timer and remove every listener composition added. Idempotent. */
   dispose(): void;
+}
+
+/** Both native entries arm the same admitted env and record stop. */
+export function armExecutorRun(
+  options: Omit<RunTiming, 'env' | 'stop'> | undefined,
+  env: ExecutionEnv | undefined,
+  record: { readonly stopSignal: AbortSignal | undefined } | undefined,
+): ArmedRun {
+  return armRun({
+    signal: options?.signal,
+    timeoutMs: options?.timeoutMs,
+    deadline: options?.deadline,
+    env,
+    stop: record?.stopSignal,
+  });
 }
 
 /** Compose the run's signal and deadline from its options; `now` is the clock (epoch ms). */
@@ -78,6 +95,7 @@ export function armRun(timing: RunTiming, now: () => number = Date.now): ArmedRu
 
   let disposed = false;
   return {
+    sources,
     signal,
     env: stampedEnv(env, envSignal, signal, deadline),
     deadline,

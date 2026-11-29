@@ -11,3 +11,14 @@ export type {
   ChildGate,
 } from './lib/runner/childContinuation.js';
 export { createChildContinuation } from './lib/runner/childContinuation.js';
+export type {
+  ChildContinuationWithTerminalDisposition,
+  CommittedTerminalDisposition,
+  RegisteredTerminalDisposition,
+  TerminalDispositionProducer,
+  TerminalDispositionRegistration,
+} from './lib/runner/childTerminalDisposition.js';
+export {
+  createChildContinuationWithTerminalDisposition,
+  declareTerminalDisposition,
+} from './lib/runner/childTerminalDisposition.js';

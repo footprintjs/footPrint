@@ -41,15 +41,25 @@ export interface ChildContinuation {
   advance(entry: ChildContinuationEntry): Promise<ChildContinuationOutcome>;
 }
 
-type Executor = Pick<FlowChartExecutor, 'run' | 'resume' | 'getCheckpoint'>;
-type ResolveChild = (implementation: string) => Executor | undefined | Promise<Executor | undefined>;
+export type ChildExecutor = Pick<FlowChartExecutor, 'run' | 'resume' | 'getCheckpoint'>;
+export type ResolveChild = (implementation: string) => ChildExecutor | undefined | Promise<ChildExecutor | undefined>;
 
 type State =
   | { readonly kind: 'new' }
   | { readonly kind: 'waiting'; readonly wait: SavedWait }
   | { readonly kind: 'unavailable'; readonly reason: SavedWaitRefusal | 'retired' };
 
-type Leg = { run(executor: Executor): Promise<unknown>; readonly revision: number };
+export interface ChildLeg {
+  run(executor: ChildExecutor): Promise<unknown>;
+  readonly revision: number;
+  readonly consumedGate?: ChildGate;
+}
+
+type PrepareLeg = (
+  executor: ChildExecutor,
+  leg: ChildLeg,
+  binding: ChildContinuationBinding,
+) => { readonly target: ChildExecutor; finish(finished: boolean): void } | undefined;
 
 function initialState(binding: ChildContinuationBinding, initial: ChildContinuationInitial): State {
   if (
@@ -65,7 +75,7 @@ function initialState(binding: ChildContinuationBinding, initial: ChildContinuat
   return typeof restored === 'string' ? { kind: 'unavailable', reason: restored } : { kind: 'waiting', wait: restored };
 }
 
-function planLeg(state: Exclude<State, { kind: 'unavailable' }>, entry: ChildContinuationEntry): Leg | undefined {
+function planLeg(state: Exclude<State, { kind: 'unavailable' }>, entry: ChildContinuationEntry): ChildLeg | undefined {
   if (state.kind === 'new' && entry.kind === 'start') {
     const { options } = entry;
     return { run: (executor) => executor.run(options), revision: 1 };
@@ -76,7 +86,11 @@ function planLeg(state: Exclude<State, { kind: 'unavailable' }>, entry: ChildCon
   if (addressed?.id !== gate.id || addressed.revision !== gate.revision || gate.revision === Number.MAX_SAFE_INTEGER)
     return;
   const { answer, options } = entry;
-  return { run: (executor) => executor.resume(checkpoint, answer, options), revision: gate.revision + 1 };
+  return {
+    run: (executor) => executor.resume(checkpoint, answer, options),
+    revision: gate.revision + 1,
+    consumedGate: gate,
+  };
 }
 
 /**
@@ -89,6 +103,16 @@ export function createChildContinuation(
   binding: ChildContinuationBinding,
   resolve: ResolveChild,
   initial: ChildContinuationInitial,
+): ChildContinuation {
+  return buildChildContinuation(binding, resolve, initial);
+}
+
+/** The optional terminal port uses the very same gate admission and v2 wait codec. */
+export function buildChildContinuation(
+  binding: ChildContinuationBinding,
+  resolve: ResolveChild,
+  initial: ChildContinuationInitial,
+  prepare?: PrepareLeg,
 ): ChildContinuation {
   const selected = { occurrence: binding.occurrence, implementation: binding.implementation };
   let state = initialState(selected, initial);
@@ -103,10 +127,21 @@ export function createChildContinuation(
         if (!leg) return { kind: 'unavailable', reason: 'wrong-gate' };
         const executor = await resolve(selected.implementation);
         if (!executor) return { kind: 'unavailable', reason: 'missing-child' };
+        const admission = prepare?.(executor, leg, selected);
+        if (prepare && !admission) return { kind: 'unavailable', reason: 'missing-child' };
         // Once the native leg is admitted, only that leg may offer a replacement. Rejection keeps it retired.
         state = { kind: 'unavailable', reason: 'retired' };
-        const value = await leg.run(executor);
-        const checkpoint = executor.getCheckpoint();
+        const target = admission?.target ?? executor;
+        let finished = false;
+        let value: unknown;
+        let checkpoint: ReturnType<ChildExecutor['getCheckpoint']>;
+        try {
+          value = await leg.run(target);
+          checkpoint = target.getCheckpoint();
+          finished = !checkpoint;
+        } finally {
+          admission?.finish(finished);
+        }
         if (!checkpoint) return { kind: 'finished', value };
 
         const wait = saveWait(selected, checkpoint, leg.revision);
