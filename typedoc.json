@@ -12,7 +12,8 @@
     "src/explain.ts",
     "src/skipped-writers.ts",
     "src/zod.ts",
-    "src/advanced.ts"
+    "src/advanced.ts",
+    "src/testing.ts"
   ],
   "entryPointStrategy": "resolve",
   "sortEntryPoints": false,

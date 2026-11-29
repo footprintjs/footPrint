@@ -19,6 +19,7 @@ Before writing code, read `node_modules/footprintjs/AGENTS.md`. It has the task 
 Foottrace is a required peer. Install the engine's declared range and keep one copy (`npm ls foottrace`). Import record APIs from `foottrace`.
 
 - `footprintjs`: The main door: build, run, decide, retry, pause.
+- `footprintjs/testing`: Testing.
 - `footprintjs/recorders`: Recorder factories.
 - `footprintjs/trace`: Engine recorders, recorder stores and structure walkers. Not the record.
 - `footprintjs/detach`: Fire-and-forget child charts and their drivers.

@@ -163,6 +163,7 @@ describe('package.json doors', () => {
       './sinks',
       './skipped-writers',
       './subflow-capture',
+      './testing',
       './trace',
       './zod',
     ]);

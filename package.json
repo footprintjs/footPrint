@@ -208,6 +208,16 @@
         "types": "./dist/types/subflow-capture.d.ts",
         "default": "./dist/subflow-capture.js"
       }
+    },
+    "./testing": {
+      "import": {
+        "types": "./dist/esm/testing.d.ts",
+        "default": "./dist/esm/testing.js"
+      },
+      "require": {
+        "types": "./dist/types/testing.d.ts",
+        "default": "./dist/testing.js"
+      }
     }
   },
   "typesVersions": {
@@ -244,6 +254,9 @@
       ],
       "subflow-capture": [
         "./dist/types/subflow-capture.d.ts"
+      ],
+      "testing": [
+        "./dist/types/testing.d.ts"
       ]
     }
   },
