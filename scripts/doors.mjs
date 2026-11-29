@@ -42,7 +42,7 @@ function optionsAt(root) {
  * declare it. A declaration outside the tree (a package's) keeps its path relative to `root`.
  */
 export function readDoors(root = REPO_ROOT) {
-  const files = layering.listSourceFiles(root).filter((f) => layering.rankOf(f) === 8);
+  const files = layering.listSourceFiles(root).filter((f) => layering.rankOf(f) === 8 && /^src\/[^/]+\.ts$/.test(f));
   const program = ts.createProgram(
     files.map((f) => join(root, f)),
     optionsAt(root),

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Optional `footprintjs/testing` composes declared native pause/resume scenarios and named saved public queries. Unsupported scenarios and missing evidence stay explicit; trusted native checkpoint behavior is unchanged.
+
 ## [14.9.0] - 2026-11-29
 
 ### Added

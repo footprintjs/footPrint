@@ -58,8 +58,9 @@ import { describe, expect, it } from 'vitest';
 import { ArrayMergeMode } from '../../../src/advanced.js';
 import type { FlowChart, SubflowMountOptions } from '../../../src/index.js';
 import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
+import { runScenario } from '../../../src/testing.js';
 import { resumePropertyParameters } from './resume-property-config.js';
-import { type ResumeMode, type S, drive } from './resume-real-chart-fixture.js';
+import { type ResumeMode, type S } from './resume-real-chart-fixture.js';
 
 type Place = 'linear' | 'decider' | 'selector' | 'fork' | 'afterFork' | 'afterDecider';
 const PLACES: Place[] = ['linear', 'decider', 'selector', 'fork', 'afterFork', 'afterDecider'];
@@ -411,19 +412,20 @@ const planArb: fc.Arbitrary<Plan> = fc.record({
   side: fc.tuple(fc.subarray(ITERS), fc.subarray(ITERS), fc.subarray(ITERS)),
 });
 
-async function directRun(plan: Plan) {
-  const executor = new FlowChartExecutor(buildChart(plan, 'direct'));
-  const result = await executor.run();
-  expect((result as { paused?: boolean } | undefined)?.paused).not.toBe(true);
-  return executor.getSnapshot().sharedState as Record<string, unknown>;
-}
-
-async function pausedRun(plan: Plan, mode: ResumeMode) {
-  return drive(buildChart(plan, 'pause'), mode, {
-    answer: (_n, checkpoint) => answerFor(keyOf(checkpoint.pauseData)),
-    maxPauses: 96,
-    collectLegs: false,
-  });
+async function comparePlan(plan: Plan, mode: ResumeMode) {
+  const run = (arm: 'direct' | 'pause') =>
+    runScenario({
+      fresh: () => ({ executor: new FlowChartExecutor(buildChart(plan, arm)) }),
+      mode: arm === 'direct' ? 'direct' : mode,
+      maxPauses: 96,
+      collectLegs: false,
+      answer: (_n, checkpoint) => answerFor(keyOf(checkpoint.pauseData)),
+      acceptPause: (checkpoint) => typeof keyOf(checkpoint.pauseData) === 'string',
+    });
+  const reference = await run('direct');
+  const paused = await run('pause');
+  expect(paused.state).toEqual(reference.state);
+  return paused;
 }
 
 const LINEAR: Pick<Plan, 'place' | 'side'> = { place: ['linear', 'linear', 'linear'], side: [[], [], []] };
@@ -441,12 +443,9 @@ describe('property: a paused-and-resumed run equals the run that never paused', 
       async () => {
         await fc.assert(
           fc.asyncProperty(planArb, async (plan) => {
-            const direct = await directRun(plan);
-            const paused = await pausedRun(plan, mode);
+            const paused = await comparePlan(plan, mode);
 
             expect(paused.pauses).toBe(expectedPauses(plan));
-            expect(paused.trace).toEqual(direct.trace);
-            expect(paused.state).toEqual(direct);
           }),
           parameters,
         );
@@ -467,13 +466,10 @@ describe('property: a paused-and-resumed run equals the run that never paused', 
       branch: [2, 1, 0, 0],
       ...LINEAR,
     };
-    const direct = await directRun(plan);
     for (const mode of ['same', 'cross'] as const) {
-      const paused = await pausedRun(plan, mode);
+      const paused = await comparePlan(plan, mode);
       expect(paused.pauses).toBe(expectedPauses(plan)); // 2 deep + 3 inner + 2 top + 3 branch = 10
       expect(paused.pauses).toBe(10);
-      expect(paused.trace).toEqual(direct.trace);
-      expect(paused.state).toEqual(direct);
       expect(paused.state.marks).toEqual(['s1', 's2', 's3']); // the two-deep resumes re-ran nothing
     }
   });
@@ -491,12 +487,9 @@ describe('property: a paused-and-resumed run equals the run that never paused', 
         place: [place, place, place],
         side: [[1], [1, 2], [2]],
       };
-      const direct = await directRun(plan);
       for (const mode of ['same', 'cross'] as const) {
-        const paused = await pausedRun(plan, mode);
+        const paused = await comparePlan(plan, mode);
         expect(paused.pauses).toBe(expectedPauses(plan));
-        expect(paused.trace).toEqual(direct.trace);
-        expect(paused.state).toEqual(direct);
         expect(paused.state.marks).toEqual(['s1', 's2']);
         // A parallel placement really had two siblings paused at once.
         const waited = paused.checkpoints.some((c) => (c.pendingPauses?.length ?? 0) > 0);

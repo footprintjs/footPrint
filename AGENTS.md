@@ -6,7 +6,7 @@
 
 **Connected runtime logs for people and AI agents.**
 
-FootPrint runs your logic as a flowchart of named stages, recording each stage’s reads and writes, each decision and why, and every retry as they happen. People and agents follow results through that record. No model is involved and nothing is reconstructed afterwards.
+Read [how named stages produce a record](https://github.com/footprintjs/footPrint/blob/main/docs/guides/execution-model.md#named-stages-and-their-record).
 
 The one law: collect during the run, and never walk the tree afterwards. Evidence that was not collected stays unknown. The record shows what the program did, not whether it was right.
 
@@ -23,6 +23,7 @@ Foottrace is a required peer. Install the engine's declared range and keep one c
 | Import | What it is for | Common names |
 | --- | --- | --- |
 | `footprintjs` | The main door: build, run, decide, retry, pause. | `flowChart`, `FlowChartExecutor`, `decide`, `select`, `narrative`, `attempt`, `exponentialBackoff`, `timeBudget`, `interrupt`, `TypedScope`, `RetryPolicy`, `FlowRecorder`, `CombinedRecorder` |
+| `footprintjs/testing` | Testing. |  |
 | `footprintjs/recorders` | Recorder factories. | `narrative`, `attempts`, `metrics`, `debug`, `manifest`, `adaptive`, `milestone`, `windowed`, `memoryStore`, `CompositeRecorder` |
 | `footprintjs/declared-attempts` | Report a tool-declared failure when its native settlement commits. | `declaredFailures`, `DeclaredSettlement` |
 | `footprintjs/trace` | Engine recorders, recorder stores and structure walkers. Not the record. | `controlDepRecorder`, `topologyRecorder`, `inOutRecorder`, `QualityRecorder`, `KeyedStore`, `SequenceStore`, `BoundaryStateStore`, `walkSubflowSpec` |

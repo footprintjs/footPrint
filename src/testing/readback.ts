@@ -1,0 +1,24 @@
+import { FlowChartExecutor } from '../index.js';
+import { readbackChart } from './readback/chart.js';
+import type { ReadbackContext, ReadbackOptions } from './readback/types.js';
+
+export type { QueryObservation, ReadbackOptions, SavedQuery } from './readback/types.js';
+
+/** Literal equality of named public answers; an equal unknown remains unknown. */
+export async function savedReadback(scenario: ReadbackOptions) {
+  const context: ReadbackContext = { options: scenario, rows: [] };
+  const controller = new FlowChartExecutor(readbackChart(context));
+  await controller.run();
+  return {
+    status: context.reason
+      ? ('unavailable' as const)
+      : context.rows.some((row) => row.status === 'unavailable')
+      ? ('partial' as const)
+      : ('checked' as const),
+    reason: context.reason,
+    rows: context.rows,
+    gaps: context.root?.gaps,
+    unread: context.stored?.unread,
+    controller,
+  };
+}

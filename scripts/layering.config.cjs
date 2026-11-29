@@ -222,7 +222,8 @@ const LAYERS = [
   {
     rank: 8,
     name: 'entry points',
-    files: ['src/*.ts'],
+    // The optional testing kit composes the public engine as an outer client.
+    files: ['src/*.ts', 'src/testing/**'],
   },
 ];
 

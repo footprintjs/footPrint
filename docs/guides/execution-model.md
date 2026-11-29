@@ -8,6 +8,10 @@ This page states footprintjs's *operating envelope* honestly: what one executor
 is for, where the depth budget actually sits, what each read/write costs today,
 and exactly what a pause checkpoint does and does not capture.
 
+## Named stages and their record
+
+FootPrint runs your logic as a flowchart of named stages, recording each stage’s reads and writes, each decision and why, and every retry as they happen. People and agents follow results through that record. No model is involved and nothing is reconstructed afterwards.
+
 ## One executor = one in-flight execution
 
 `FlowChartExecutor` holds **per-run state on the instance** — the active
