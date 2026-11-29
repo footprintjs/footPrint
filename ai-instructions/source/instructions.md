@@ -2,7 +2,7 @@
 
 **Connected runtime logs for people and AI agents.**
 
-FootPrint runs your logic as a flowchart of named stages, recording each stage’s reads and writes, each decision and why, and every retry as they happen. People and agents follow results through that record. No model is involved and nothing is reconstructed afterwards.
+Read [how named stages produce a record](https://github.com/footprintjs/footPrint/blob/main/docs/guides/execution-model.md#named-stages-and-their-record).
 
 The one law: collect during the run, and never walk the tree afterwards. Evidence that was not collected stays unknown. The record shows what the program did, not whether it was right.
 
@@ -14,7 +14,7 @@ The one law: collect during the run, and never walk the tree afterwards. Evidenc
 
 ## Import map
 
-Install the required Foottrace peer range; keep one copy (`npm ls foottrace`). Import record APIs from `foottrace`.
+Foottrace is a required peer. Install the engine's declared range and keep one copy (`npm ls foottrace`). Import record APIs from `foottrace`.
 
 {{import-map}}
 
