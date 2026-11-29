@@ -166,7 +166,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   ) {
     this.flowChartArgs = resolveExecutorArgs(flowChart, factoryOrOptions);
     this.traverser = this.createTraverser(this.flowChartArgs.flowChart.root);
-    nativeChildExecutors.set(this, FlowChartExecutor.prototype);
+    nativeChildExecutors.set(this, [flowChart, nativeChildMethods]);
   }
 
   private createTraverser(
@@ -1102,3 +1102,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     return this.observers.getSubflowSpec(subflowId);
   }
 }
+
+// Keep the original native doors even if a caller later modifies the public prototype.
+const nativeChildPrototype = FlowChartExecutor.prototype;
+const nativeChildMethods = [
+  nativeChildPrototype.run,
+  nativeChildPrototype.resume,
+  nativeChildPrototype.getCheckpoint,
+] as const;

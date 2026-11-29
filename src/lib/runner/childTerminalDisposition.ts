@@ -51,6 +51,8 @@ export interface ChildContinuationWithTerminalDisposition<Value extends string> 
 }
 
 interface TerminalSpec {
+  readonly chart: FlowChart;
+  readonly chartRoot: StageNode;
   readonly root: object;
   readonly serial: ReadonlySet<object>;
   readonly terminal: object;
@@ -116,6 +118,8 @@ export function declareTerminalDisposition<const Value extends string>(
       }
       const registration = Object.freeze({ producer });
       registrations.set(registration, {
+        chart,
+        chartRoot: chart.root,
         root: canonicalRunComponentRoot(chart.root),
         serial,
         terminal: identity,
@@ -135,6 +139,15 @@ interface AttemptCell {
 interface Ready<Value extends string> {
   readonly evidence: CommittedTerminalDisposition<Value>;
   cancelled(): boolean;
+}
+
+/** Match the effective data method without running a decorator or an accessor on the executor. */
+function hasNativeMethod(executor: object, name: keyof ChildExecutor, original: unknown): boolean {
+  for (let owner: object | null = executor; owner; owner = Object.getPrototypeOf(owner)) {
+    const descriptor = Object.getOwnPropertyDescriptor(owner, name);
+    if (descriptor) return Object.hasOwn(descriptor, 'value') && descriptor.value === original;
+  }
+  return false;
 }
 
 function admitLeg<Value extends string>(
@@ -209,7 +222,7 @@ function admitLeg<Value extends string>(
       },
     });
   };
-  if (!terminalRequests.has(executor)) terminalRequests.set(executor, open);
+  terminalRequests.set(executor, open);
   return {
     target: {
       run: (options) => native.run.call(executor, options),
@@ -244,9 +257,19 @@ export function createChildContinuationWithTerminalDisposition<Value extends str
   if (!spec) throw new TypeError('Unrecognized terminal disposition registration');
   let ready: Ready<Value> | undefined;
   const continuation = buildChildContinuation(binding, resolve, initial, (executor, leg, selected) => {
-    const native = nativeChildExecutors.get(executor) as ChildExecutor | undefined;
-    if (!native) return;
-    return admitLeg<Value>(spec, executor, native, leg, selected, (result) => {
+    const native = nativeChildExecutors.get(executor);
+    if (!native || native[0] !== spec.chart || spec.chart.root !== spec.chartRoot || terminalRequests.has(executor))
+      return;
+    const [run, resume, getCheckpoint] = native[1] as readonly [
+      ChildExecutor['run'],
+      ChildExecutor['resume'],
+      ChildExecutor['getCheckpoint'],
+    ];
+    const entry = leg.consumedGate ? 'resume' : 'run';
+    const method = leg.consumedGate ? resume : run;
+    if (!hasNativeMethod(executor, entry, method) || !hasNativeMethod(executor, 'getCheckpoint', getCheckpoint)) return;
+    const methods = { run, resume, getCheckpoint };
+    return admitLeg<Value>(spec, executor, methods, leg, selected, (result) => {
       ready = result;
     });
   });

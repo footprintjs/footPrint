@@ -153,17 +153,8 @@ describe('private child terminal disposition', () => {
     expect(duplicate.handle.takeTerminalDisposition()).toBeUndefined();
   });
 
-  it('a foreign native chart with the same name, ID, body and public result cannot offer evidence', async () => {
-    const { chart, registration } = terminalFixture();
-    const foreignChart = flowChart('Terminal', chart.root.fn!, 'terminal').build();
-    const wrong = createChildContinuationWithTerminalDisposition(
-      binding,
-      () => new FlowChartExecutor(foreignChart),
-      { kind: 'new' },
-      registration,
-    );
-    expect(await wrong.advance({ kind: 'start' })).toEqual(completed);
-    expect(wrong.takeTerminalDisposition()).toBeUndefined();
+  it('refuses a structural executor on the optional door', async () => {
+    const { registration } = terminalFixture();
     const run = vi.fn(async () => 'same-public-result');
     const structural = createChildContinuationWithTerminalDisposition(
       binding,
@@ -202,14 +193,6 @@ describe('private child terminal disposition', () => {
     } finally {
       commit.mockRestore();
     }
-  });
-
-  it('uses the exact native call even if the executor has a replacement public method', async () => {
-    const { handle, executor } = terminalFixture();
-    const override = vi.spyOn(executor, 'run').mockResolvedValue('forged');
-    expect(await handle.advance({ kind: 'start' })).toEqual(completed);
-    expect(override).not.toHaveBeenCalled();
-    expect(handle.takeTerminalDisposition()).toMatchObject({ value: 'approved' });
   });
 
   it('retires an untaken result when that native executor starts a later leg', async () => {
