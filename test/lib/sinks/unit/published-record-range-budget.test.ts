@@ -122,6 +122,18 @@ describe('published range read limits and admission', () => {
   it.each([
     { detail: 'another native address', input: line({ ...opened(1), address: { ...address, drillPath: [] } }) },
     { detail: 'a line without its terminator', input: JSON.stringify(opened(1)) },
+    { detail: 'an unclosed string', input: '{"value":"incomplete\n' },
+    { detail: 'a syntactically invalid number', input: '{"value":01}\n' },
+    { detail: 'an opened row with a scalar initial state', input: line({ ...opened(1), initialState: 1 }) },
+    {
+      detail: 'a commit row with a negative index',
+      input: line({ kind: 'commit', address, at: 1, bundle: { idx: -1 } }),
+    },
+    { detail: 'a note with non-object data', input: line({ ...note(1), data: 'invalid' }) },
+    {
+      detail: 'a close with an unknown outcome',
+      input: line({ kind: 'closed', address, at: 1, commits: 1, outcome: 'other' }),
+    },
   ])('refuses a whole range containing $detail', async ({ input }) => {
     const ranges = writeRanges([input]);
     await expect(read(ranges)).resolves.toMatchObject({
@@ -137,6 +149,9 @@ describe('published range read limits and admission', () => {
       result: { status: 'omitted', reasons: ['stale'] },
     });
     await expect(read([{ ...bounds, rowCount: 2 }])).resolves.toMatchObject({
+      result: { status: 'omitted', reasons: ['invalid-data'] },
+    });
+    await expect(read([{ ...bounds, firstCommit: 5, lastCommit: 5 }])).resolves.toMatchObject({
       result: { status: 'omitted', reasons: ['invalid-data'] },
     });
     await expect(read([{ ...bounds, lastCommit: 5 }])).resolves.toMatchObject({
