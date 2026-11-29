@@ -16,7 +16,7 @@ Before writing code, read `node_modules/footprintjs/AGENTS.md`. It has the task 
 
 ## Import map
 
-Foottrace is a required peer. Install the engine's declared range and keep one copy (`npm ls foottrace`). Import record APIs from `foottrace`.
+Install the required Foottrace peer range; keep one copy (`npm ls foottrace`). Import record APIs from `foottrace`.
 
 - `footprintjs`: The main door: build, run, decide, retry, pause.
 - `footprintjs/testing`: Testing.

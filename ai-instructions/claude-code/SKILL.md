@@ -27,7 +27,7 @@ The one law: collect during the run, and never walk the tree afterwards. Evidenc
 
 ## Import map
 
-Foottrace is a required peer. Install the engine's declared range and keep one copy (`npm ls foottrace`). Import record APIs from `foottrace`.
+Install the required Foottrace peer range; keep one copy (`npm ls foottrace`). Import record APIs from `foottrace`.
 
 | Import | What it is for | Common names |
 | --- | --- | --- |
