@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [14.9.0] - 2026-11-29
+
 ### Added
 
 - The optional `footprintjs/child-continuation` entry can hand the host a private, single-use terminal disposition from the exact native child attempt that committed it. [Independent child continuation](docs/guides/independent-child-continuation.md#take-a-committed-terminal-disposition)
