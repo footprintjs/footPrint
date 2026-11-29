@@ -6,7 +6,7 @@
  * Test types: Unit (each module alone, a fake host, a fake clock) · Boundary (the name rule's edges, a report's
  * edges, a call cut by its stage attempt's end, a record arriving after it).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { type CallHost, callSeries, runCall } from '../../../../src/lib/attempt/call.js';
 import { deadlineReason } from '../../../../src/lib/attempt/deadline.js';
@@ -521,4 +521,38 @@ describe('attempt/call · runCall', () => {
       [2, true],
     ]);
   });
+});
+
+it('leaves the call unstarted after its host deadline and preserves the eventual host rejection', async () => {
+  const stage = new AbortController();
+  const host = fakeHost({ signal: stage.signal, deadline: 5, now: () => 5 });
+  const body = vi.fn(() => 42);
+  const series = vi.spyOn(host, 'openSeries');
+  const operation = runCall('lookup', body, { attempts: 2 }, host);
+  const failure = deadlineReason('the host deadline expired');
+  const rejection = expect(operation).rejects.toBe(failure);
+  expect(body).not.toHaveBeenCalled();
+  expect(series).not.toHaveBeenCalled();
+  stage.abort(failure);
+  await rejection;
+  expect(host.reported).toEqual([]);
+});
+
+it('never dispatches a retry when its host retires after accepting the first failure row', async () => {
+  const host = fakeHost({
+    report(record) {
+      host.reported.push(record);
+      host.live = false;
+    },
+  });
+  const failure = new Error('first attempt failed');
+  const body = vi.fn(() => {
+    throw failure;
+  });
+  await expect(runCall('lookup', body, { attempts: 2 }, host)).rejects.toThrow(
+    'the attempt that made this call has ended',
+  );
+  expect(body).toHaveBeenCalledTimes(1);
+  expect(host.reported.map(({ attempt, outcome, next }) => [attempt, outcome, next])).toEqual([[1, 'failed', 'retry']]);
+  expect(host.refusedCount).toBe(1);
 });

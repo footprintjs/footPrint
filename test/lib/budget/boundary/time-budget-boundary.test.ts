@@ -214,3 +214,13 @@ describe('loops, budgets and assumptions at the edge', () => {
     expect(() => at(319)).toThrow(/over its budget by 1 ms/);
   });
 });
+
+it('rejects a scalar assumption table before estimating a loop', () => {
+  const chart = flowChart('A', noop, 'a', { retry: { attempts: 1, timeoutMs: 2 } })
+    .loopTo('a')
+    .build();
+  expect(timeBudget(chart, { assume: { loops: { a: 3 } } }).worstCaseMs).toBe(6);
+  expect(() => timeBudget(chart, { assume: { loops: 3 as never } })).toThrow(
+    'assume.loops must be an object keyed by id',
+  );
+});

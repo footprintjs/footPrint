@@ -423,3 +423,14 @@ it('the reviewed actions retain the exact checkout and fixed-unzip download revi
   expect(checkout(release).uses).toBe(CHECKOUT);
   expect(download(release).uses).toBe(DOWNLOAD);
 });
+
+it('accepts equivalent grouped docs conditions and fails closed on missing operands and delimiters', () => {
+  const grouped = structuredClone(docs);
+  grouped.jobs.build.if =
+    "(github.event_name == 'release' && !github.event.release.prerelease) || github.event_name == 'push'";
+  expect(releaseWorkflowProblems(release, grouped)).toEqual([]);
+  for (const guard of ["(github.event_name == 'release'", "github.event_name == 'release' &&"]) {
+    grouped.jobs.build.if = guard;
+    expect(releaseWorkflowProblems(release, grouped)).toContain('docs:release-guard:release:false');
+  }
+});

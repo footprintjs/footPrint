@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { flowChart, FlowChartExecutor } from '../../../src/index.js';
 import { fileIdentity } from '../../../src/lib/sinks/indexedIO.js';
-import { decodePublishedRecordIndex } from '../../../src/lib/sinks/publishedRecordIndex.js';
+import { decodePublishedRecordIndex, readPublication } from '../../../src/lib/sinks/publishedRecordIndex.js';
 import { indexedFileSink, readRecordFile } from '../../../src/sinks.js';
 
 const audience = 'local';
@@ -224,6 +224,35 @@ describe('published recording writer and index validation', () => {
       const bytes = Buffer.from(JSON.stringify({ version: 1, ranges: [first, { ...second, ...invalid }] }));
       const claimed = { ...record.publication, indexBytes: bytes.length, indexDigest: sha256(bytes) };
       expect(() => decodePublishedRecordIndex(bytes, claimed, record.identity)).toThrow();
+    }
+  });
+
+  it('refuses catalog bindings with no stable file identity and independently invalid range metadata', async () => {
+    const record = await publish((sink) => {
+      const log = new EventLog({}, { sink, address: root });
+      log.close('ok');
+    });
+    expect(readPublication(record.publication, audience)).toEqual(record.publication);
+    expect(() =>
+      readPublication(
+        {
+          ...record.publication,
+          payload: { ...record.publication.payload, key: '' },
+        },
+        audience,
+      ),
+    ).toThrow(expect.objectContaining({ reason: 'invalid-data' }));
+    const [valid] = record.index.ranges;
+    for (const range of [
+      { ...valid, firstCommit: undefined, lastCommit: 1 },
+      { ...valid, closedThrough: -2 },
+      { ...valid, status: 'omitted', reason: 'private detail' },
+    ]) {
+      const bytes = Buffer.from(JSON.stringify({ version: 1, ranges: [range] }));
+      const claimed = { ...record.publication, indexBytes: bytes.length, indexDigest: sha256(bytes) };
+      expect(() => decodePublishedRecordIndex(bytes, claimed, record.identity)).toThrow(
+        expect.objectContaining({ reason: 'invalid-data' }),
+      );
     }
   });
 

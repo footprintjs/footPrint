@@ -606,3 +606,39 @@ it.each(['retry', 'stop'] as const)(
     if (next === 'stop') expect(stats.exemplars.gaveUp.map((ref) => ref.id)).toEqual(['step#0@1.1@1']);
   },
 );
+
+it('counts malformed rows and unavailable descriptor windows without inventing attempts', async () => {
+  const captured: AttemptRow[] = [];
+  const live = attempts({
+    store: {
+      append: (rows) => {
+        captured.push(...rows);
+      },
+      read: async () => [],
+    },
+  });
+  live.onAttempt(event(4));
+  const [valid] = captured;
+  const unreadableRow = new Proxy(valid, {
+    getOwnPropertyDescriptor() {
+      throw Error('private row adapter error');
+    },
+  });
+  const malformedLoop = { ...valid, retryLoop: { id: 'step', series: 'step#0', attempt: 2, of: 1, phase: 'attempt' } };
+  const malformedRun = { kind: 'run', runId: 'run-1', startedAt: 10, endedAt: -1, outcome: 'ok' };
+  const rows = [valid, unreadableRow, malformedLoop, malformedRun] as AttemptRow[];
+  const recorded = attempts({ store: { append() {}, read: async () => rows } });
+  const admitted = await recorded.aggregate();
+  expect(admitted.byTarget.get('step')?.count).toBe(1);
+  expect(admitted.storage).toMatchObject({ omittedRows: 3, incomplete: true });
+
+  const unreadableWindow = new Proxy(rows, {
+    getOwnPropertyDescriptor() {
+      throw Error('private window adapter error');
+    },
+  });
+  const unavailable = attempts({ store: { append() {}, read: async () => unreadableWindow } });
+  const missing = await unavailable.aggregate();
+  expect(missing.byTarget.size).toBe(0);
+  expect(missing.storage).toMatchObject({ omittedRows: 1, incomplete: true });
+});
