@@ -27,6 +27,7 @@ import { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
 import type { ResumeLink } from '../engine/narrative/types.js';
 import { resumeTraversalContext } from '../engine/traversalContext.js';
 import type { StageFunction, StageNode } from '../engine/types.js';
+import { copyRunComponentRoot } from '../memory/RunComponent.js';
 import type { RunFrame } from '../memory/RunFrame.js';
 import { provideInterruptAnswer } from '../pause/interrupt.js';
 import { decodeCheckpoint } from '../pause/record.js';
@@ -347,6 +348,7 @@ function standInFor<TOut, TScope>(
   isInterruptResume: boolean,
 ): StageNode<TOut, TScope> {
   const standIn = copyStageNode(pausedNode);
+  copyRunComponentRoot(pausedNode, standIn);
   standIn.fn = fn;
   delete standIn.resumeFn;
   delete standIn.isPausable;

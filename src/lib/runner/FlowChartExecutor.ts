@@ -26,6 +26,7 @@ import { LOG_PLACEHOLDER } from 'foottrace/write';
 
 import { admitRunEnv } from '../attempt/correlation.js';
 import { isCancelled } from '../attempt/deadline.js';
+import type { RunCorrelation } from '../attempt/types.js';
 import { warnDeadlineUnderBudget } from '../budget/index.js';
 import type { FlowChart } from '../builder/types.js';
 import { bindSubflowCapture } from '../capture/subflowCapability.js';
@@ -34,6 +35,7 @@ import type { CombinedNarrativeRecorderOptions } from '../engine/narrative/Combi
 import type { CombinedNarrativeEntry } from '../engine/narrative/narrativeTypes.js';
 import type { ManifestEntry } from '../engine/narrative/recorders/ManifestFlowRecorder.js';
 import type { FlowRecorder } from '../engine/narrative/types.js';
+import { nativeChildExecutors } from '../engine/terminalDispositionPort.js';
 import { FlowchartTraverser } from '../engine/traversal/FlowchartTraverser.js';
 import {
   type ExecutorResult,
@@ -61,7 +63,7 @@ import type { RedactionPolicy, RedactionReport, ScopeRecorder } from '../scope/t
 import { RunObservers } from './attach.js';
 import { type CaptureHistoryLease, persistCaptureHistory } from './captureHistory.js';
 import { buildPauseCheckpoint } from './checkpoint.js';
-import { type ArmedRun, armRun } from './deadline.js';
+import { type ArmedRun, armExecutorRun } from './deadline.js';
 import type { AttachRecorderOptions, ObserverDrainResult } from './DeferredObserverTier.js';
 import { type RuntimeSnapshot, ExecutionRuntime } from './ExecutionRuntime.js';
 import { cutNativeCapture } from './nativeClosure/cut.js';
@@ -82,6 +84,7 @@ import { announceResume, planResume, seedCounters } from './resume.js';
 import { continueRuntime, inspectChildResults } from './retainedChildEvidence.js';
 import { autoFlushMs, disposeOnThrow } from './runCleanup/index.js';
 import { generateRunId } from './runId.js';
+import type { RunAdmission } from './RunLease.js';
 import { RunLease } from './RunLease.js';
 import type { ResumeOptions } from './RunLifecycle.js';
 import { servedSnapshot } from './snapshot.js';
@@ -163,6 +166,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   ) {
     this.flowChartArgs = resolveExecutorArgs(flowChart, factoryOrOptions);
     this.traverser = this.createTraverser(this.flowChartArgs.flowChart.root);
+    nativeChildExecutors.set(this, [flowChart, nativeChildMethods]);
   }
 
   private createTraverser(
@@ -435,31 +439,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       // env as admitted (`admitRunEnv`, one read), so the deadline and the correlation read the same snapshot. Armed
       // BEFORE the runId, the counters and the checkpoint move (the order `run()` uses), so a refused signal leaves
       // the paused checkpoint in place.
-      const armed = armRun({
-        signal: options?.signal,
-        timeoutMs: options?.timeoutMs,
-        deadline: options?.deadline,
-        env,
-        ...(record?.stopSignal && { stop: record.stopSignal }),
-      });
-      this._currentRunId = generateRunId();
-      this.nativeClosure?.reset();
-      admission.bindRunId(this._currentRunId);
-      disposeOnThrow(armed, () =>
-        beginNativeRun(
-          this,
-          {
-            kind: 'leg',
-            runId: this._currentRunId,
-            startedAtMs,
-            ...(correlation && { correlation }),
-          },
-          root,
-          (frame) => {
-            terminal.frame = frame;
-          },
-        ),
-      );
+      const armed = armExecutorRun(options, env, record);
+      this.openNativeLeg(admission, root, terminal, armed, startedAtMs, correlation);
       seedCounters(plan.checkpoint, this._executionCounter, this._visitCounts);
       this.lastCheckpoint = undefined;
       this.traverser = disposeOnThrow(armed, () =>
@@ -524,16 +505,10 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       } else {
         try {
           result = await this.traverser.execute();
-          // Terminal flush (RFC-001 Block 8) — same boundary contract as run().
-          this.observers.deferredTier?.terminalFlush();
-          this.failureState.complete();
-          this.finishCapture('completed');
-          terminal.completed = true;
+          this.finishUnrecordedLeg('completed', terminal);
         } catch (error: unknown) {
           result = this.pausedOrThrow(error);
-          this.failureState.complete();
-          this.finishCapture('paused');
-          terminal.completed = true;
+          this.finishUnrecordedLeg('paused', terminal);
         } finally {
           armed.dispose();
         }
@@ -570,6 +545,31 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       own.runId === named.runId &&
       own.runtimeStageId === named.runtimeStageId
     );
+  }
+
+  /** Admit the same native origin and armed signals on a fresh run and a resume. */
+  private openNativeLeg(
+    admission: RunAdmission,
+    root: StageNode,
+    terminal: NativeLegSettlement,
+    armed: ArmedRun,
+    startedAtMs: number,
+    correlation: RunCorrelation | undefined,
+  ): void {
+    this._currentRunId = generateRunId();
+    this.nativeClosure?.reset();
+    admission.bindRunId(this._currentRunId);
+    disposeOnThrow(armed, () =>
+      beginNativeRun(this, { kind: 'leg', runId: this._currentRunId, startedAtMs, correlation }, root, terminal, armed),
+    );
+  }
+
+  private finishUnrecordedLeg(status: 'completed' | 'paused', terminal: NativeLegSettlement): void {
+    // Terminal flush (RFC-001 Block 8): "one beat behind" never becomes "lost at exit".
+    if (status === 'completed') this.observers.deferredTier?.terminalFlush();
+    this.failureState.complete();
+    this.finishCapture(status);
+    terminal.completed = true;
   }
 
   /** The one terminal law for run and resume; no promise or extra await without cleanup. */
@@ -943,34 +943,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       const startedAt = Date.now(); // read BEFORE arming, so `timeoutMs` equal to the declared budget never warns
       // The run's record (P6): a fresh one per run — its `'fail'` stop is one more source of the run's signal.
       const record = sink && new RunRecord(sink, storedControl?.retain);
-      const armed = armRun({
-        signal: options?.signal,
-        timeoutMs: options?.timeoutMs,
-        deadline: options?.deadline,
-        env,
-        ...(record?.stopSignal && { stop: record.stopSignal }),
-      });
+      const armed = armExecutorRun(options, env, record);
       // A deadline shorter than the chart's declared `.budget(ms)`: a dev-mode warning, once per chart (P5).
       disposeOnThrow(armed, () => warnDeadlineUnderBudget(flowChart, armed.deadline, startedAt, root.name));
 
-      this._currentRunId = generateRunId();
-      this.nativeClosure?.reset();
-      admission.bindRunId(this._currentRunId);
-      disposeOnThrow(armed, () =>
-        beginNativeRun(
-          this,
-          {
-            kind: 'leg',
-            runId: this._currentRunId,
-            startedAtMs: startedAt,
-            ...(correlation && { correlation }),
-          },
-          root,
-          (frame) => {
-            terminal.frame = frame;
-          },
-        ),
-      );
+      this.openNativeLeg(admission, root, terminal, armed, startedAt, correlation);
       this.lastCheckpoint = undefined;
       this.storedControl = storedControl;
       this._executionCounter = { value: 0 };
@@ -1001,16 +978,10 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       } else {
         try {
           result = await this.traverser.execute();
-          // Terminal flush (RFC-001 Block 8): "one beat behind" never becomes "lost at exit".
-          this.observers.deferredTier?.terminalFlush();
-          this.failureState.complete();
-          this.finishCapture('completed');
-          terminal.completed = true;
+          this.finishUnrecordedLeg('completed', terminal);
         } catch (error: unknown) {
           result = this.pausedOrThrow(error);
-          this.failureState.complete();
-          this.finishCapture('paused');
-          terminal.completed = true;
+          this.finishUnrecordedLeg('paused', terminal);
         } finally {
           armed.dispose();
         }
@@ -1131,3 +1102,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     return this.observers.getSubflowSpec(subflowId);
   }
 }
+
+// Keep the original native doors even if a caller later modifies the public prototype.
+const nativeChildPrototype = FlowChartExecutor.prototype;
+const nativeChildMethods = [
+  nativeChildPrototype.run,
+  nativeChildPrototype.resume,
+  nativeChildPrototype.getCheckpoint,
+] as const;
