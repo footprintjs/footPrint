@@ -137,3 +137,20 @@ describe.each(['start', 'resume'] as const)('terminal disposition admission on %
     expect(calls).toEqual([mode === 'start' ? 'run' : 'resume', 'getCheckpoint']);
   });
 });
+
+it('declares only valid values for the exact terminal stage of a serial child', () => {
+  expect(() => declareTerminalDisposition([])).toThrow('Invalid terminal disposition values');
+  expect(() => declareTerminalDisposition(['approve now'])).toThrow('Invalid terminal disposition values');
+  const producer = declareTerminalDisposition(['approved']);
+  const { chart, foreign } = fixture(false);
+  const terminal = chart.root.next;
+  const foreignTerminal = foreign.root.next;
+  if (!terminal || !foreignTerminal) throw new Error('Expected both fixtures to have a terminal stage');
+  expect(() => producer.register(chart, foreignTerminal)).toThrow('Expected the exact last stage');
+  expect(() => producer.register(chart, chart.root)).toThrow('Expected the exact last stage');
+  const nonSerial = flowChart('Parent', () => undefined, 'parent')
+    .addSubFlowChartNext('nested', chart, 'Child')
+    .build();
+  expect(() => producer.register(nonSerial, terminal)).toThrow('requires a serial child');
+  expect(producer.register(chart, terminal).producer.offer).toBe(producer.offer);
+});

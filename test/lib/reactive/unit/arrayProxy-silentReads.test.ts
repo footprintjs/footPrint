@@ -400,3 +400,28 @@ describe('array proxy silent reads — security', () => {
     expect(secretReads[0].value).toBe('[REDACTED]');
   });
 });
+
+it('tracks a length descriptor as a write and refuses an untracked prototype change', async () => {
+  const chart = flowChart<ArrayState>(
+    'Seed',
+    (scope) => {
+      scope.items = ['one', 'two'];
+    },
+    'seed',
+  )
+    .addFunction(
+      'Edit',
+      (scope) => {
+        expect(() => Object.setPrototypeOf(scope.items, {})).toThrow(/change the prototype of an array/);
+        expect(scope.items).toEqual(['one', 'two']);
+        Object.defineProperty(scope.items, 'length', { value: 1 });
+      },
+      'edit',
+    )
+    .build();
+  const executor = new FlowChartExecutor(chart);
+  await executor.run();
+  const snapshot = executor.getSnapshot();
+  expect(snapshot.sharedState.items).toEqual(['one']);
+  expect(snapshot.commitLog.at(-1)?.trace).toEqual([expect.objectContaining({ path: 'items' })]);
+});

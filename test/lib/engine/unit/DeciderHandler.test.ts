@@ -5,6 +5,7 @@ import type { ExecuteNodeFn, RunStageFn } from '../../../../src/lib/engine/handl
 import { DeciderHandler } from '../../../../src/lib/engine/handlers/DeciderHandler';
 import { NullControlFlowNarrativeGenerator } from '../../../../src/lib/engine/narrative/NullControlFlowNarrativeGenerator';
 import type { HandlerDeps } from '../../../../src/lib/engine/types';
+import { PauseSignal } from '../../../../src/lib/pause/types';
 
 function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
   return {
@@ -78,6 +79,31 @@ describe('DeciderHandler', () => {
       expect(context.createChild).toHaveBeenCalledWith('main', 'child-a', 'Child A', 'child-a');
       expect(result).toBe('executed');
     });
+
+    it.each(['pause', 'failure'] as const)(
+      'preserves the chosen child’s %s on immediate branch execution',
+      async (kind) => {
+        const handler = new DeciderHandler(makeDeps());
+        const context = makeContext();
+        const signal = kind === 'pause' ? new PauseSignal({ question: 'Continue?' }, 'child-a') : Error('child failed');
+        const executeNode = vi.fn<ExecuteNodeFn>().mockRejectedValue(signal);
+        const node = makeNode([childA, childB], { next: { name: 'After', id: 'after' } });
+        await expect(
+          handler.handleScopeBased(
+            node,
+            () => 'child-a',
+            context,
+            { shouldBreak: false },
+            'main',
+            noopRunStage,
+            executeNode,
+          ),
+        ).rejects.toBe(signal);
+        expect(executeNode).toHaveBeenCalledTimes(1);
+        expect(executeNode.mock.calls[0]?.[0]).toBe(childA);
+        if (signal instanceof PauseSignal) expect(signal.invokerStageId).toBe('decider');
+      },
+    );
 
     it('falls back to default child when branchId does not match', async () => {
       const deps = makeDeps();

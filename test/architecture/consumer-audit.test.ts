@@ -6,7 +6,16 @@ import { join, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { aptFailure, aptInstall, audit, clone, latest, main, parseArgs } from '../../scripts/audit-consumers.mjs';
+import {
+  advancedImports,
+  aptFailure,
+  aptInstall,
+  audit,
+  clone,
+  latest,
+  main,
+  parseArgs,
+} from '../../scripts/audit-consumers.mjs';
 import { auditInstallManifest, planAuditInstall } from '../../scripts/consumer-install.mjs';
 
 const roots: string[] = [];
@@ -573,5 +582,57 @@ describe('audit CLI and reporting boundary', () => {
     expect(() => main(['--only', 'unknown'], io)).toThrow('does not audit');
     io.run.mockReturnValue({ ok: false });
     expect(() => main(['--only', 'hcifootprint'], io)).toThrow('candidate does not build');
+  });
+});
+
+describe('consumer audit evidence', () => {
+  it('measures tracked advanced imports, separates record APIs, and flags namespace ambiguity', () => {
+    const root = temp();
+    const git = (...args: string[]) => {
+      const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+      expect(result.status, result.stderr).toBe(0);
+    };
+    git('init', '--quiet');
+    writeFileSync(
+      join(root, 'named.ts'),
+      "import { RecordFrame, createRuntime as runtime } from 'footprintjs/advanced';",
+    );
+    writeFileSync(join(root, 'other.ts'), "import { stateAt } from 'foottrace';");
+    writeFileSync(join(root, 'private.ts'), "import { ignored } from 'footprintjs/advanced';");
+    git('add', 'named.ts', 'other.ts');
+    const record = new Set(['RecordFrame']);
+    expect(advancedImports(root, record)).toEqual({
+      lines: 1,
+      record: ['RecordFrame'],
+      other: ['createRuntime'],
+      unresolved: false,
+    });
+    writeFileSync(join(root, 'namespace.ts'), "import * as advanced from 'footprintjs/advanced';");
+    git('add', 'namespace.ts');
+    expect(advancedImports(root, record)).toEqual({
+      lines: 2,
+      record: ['RecordFrame'],
+      other: ['*', 'createRuntime'],
+      unresolved: true,
+    });
+  });
+
+  it('reads the published version list once and distinguishes absent and declared peer metadata', async () => {
+    vi.resetModules();
+    const { publishedPeers, publishedVersions } = await import('../../scripts/audit-consumers.mjs');
+    const read = vi
+      .fn()
+      .mockReturnValueOnce('["14.8.0","14.9.0"]')
+      .mockReturnValueOnce('')
+      .mockReturnValueOnce('{"foottrace":"^2.3.1 || ^3.1.0"}');
+    expect(publishedVersions(read)).toEqual(['14.8.0', '14.9.0']);
+    expect(publishedVersions(read)).toEqual(['14.8.0', '14.9.0']);
+    expect(publishedPeers('consumer@1.0.0', read)).toEqual({});
+    expect(publishedPeers('consumer@2.0.0', read)).toEqual({ peerDependencies: { foottrace: '^2.3.1 || ^3.1.0' } });
+    expect(read.mock.calls).toEqual([
+      ['npm', ['view', 'footprintjs', 'versions', '--json']],
+      ['npm', ['view', 'consumer@1.0.0', 'peerDependencies', '--json']],
+      ['npm', ['view', 'consumer@2.0.0', 'peerDependencies', '--json']],
+    ]);
   });
 });

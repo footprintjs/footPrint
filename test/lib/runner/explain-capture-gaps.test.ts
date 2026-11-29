@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest';
+
+import { registerScopeRuntime } from '../../../src/advanced.js';
+import { explain } from '../../../src/explain.js';
+import { type RuntimeSnapshot, flowChart, FlowChartExecutor, getSubtreeSnapshot } from '../../../src/index.js';
+
+function capture(snapshot: RuntimeSnapshot) {
+  if (snapshot.capture?.version !== 3) throw new Error('Expected an explain capture note');
+  return snapshot.capture;
+}
+
+const gap = (status: string, ...reasons: string[]) => ({ status, reasons: expect.arrayContaining(reasons) });
+const wait = () => ({ execute: () => 'Continue?', resume: () => undefined });
+const quiet = { log() {}, error() {}, warn() {}, info() {}, debug() {} };
+
+describe('explain capture evidence gaps on the locked peer', () => {
+  it('attests the native read but withholds matching evidence from a non-native custom scope', async () => {
+    const values: number[] = [];
+    const chart = flowChart<void, { invoice: number }>(
+      'Seed',
+      (scope) => {
+        scope.invoice = 7;
+      },
+      'seed',
+    )
+      .addFunction(
+        'Read',
+        (scope) => {
+          values.push(scope.invoice);
+        },
+        'read',
+      )
+      .build();
+    const native = new FlowChartExecutor(chart, explain(true));
+    const custom = new FlowChartExecutor(
+      chart,
+      explain(true, {
+        scopeFactory: () => registerScopeRuntime({ invoice: 7 }, { target: {}, handlesAssignments: true }),
+      }),
+    );
+
+    await native.run();
+    await custom.run();
+    expect(values).toEqual([7, 7]);
+    expect(capture(native.getSnapshot()).channels.reads).toMatchObject({ status: 'collected' });
+    expect(capture(custom.getSnapshot()).channels).toMatchObject({
+      reads: gap('unknown', 'unsupported-scope'),
+      nestedReads: gap('unknown', 'unsupported-scope'),
+      attention: gap('unknown', 'unsupported-scope'),
+      inputHandoff: gap('unknown', 'unsupported-scope'),
+      outputHandoff: gap('unknown', 'unsupported-scope'),
+      fanoutHandoff: gap('unknown', 'unsupported-scope'),
+    });
+  });
+
+  it('withholds child evidence while the mounted child is waiting and serves the new leg on cold resume', async () => {
+    const child = flowChart('Start child', () => undefined, 'child')
+      .addPausableFunction('Wait', wait(), 'wait')
+      .addFunction(
+        'Finish',
+        (scope) => {
+          scope.completed = true;
+        },
+        'finish',
+      )
+      .build();
+    const chart = flowChart('Start', () => undefined, 'start')
+      .addSubFlowChartNext('mount', child, 'Child', { inputMapper: () => ({ item: 1 }) })
+      .build();
+    const original = new FlowChartExecutor(chart, explain(true));
+    await original.run();
+    const paused = original.getSnapshot();
+    expect(capture(paused).channels.inputHandoff).toMatchObject(gap('partial', 'missing-child', 'interval-incomplete'));
+    expect(paused.subflowResults?.mount).toBeUndefined();
+
+    const checkpoint = JSON.parse(JSON.stringify(original.getCheckpoint()));
+    expect(checkpoint.capture).toMatchObject({
+      persistence: 'memory-only',
+      limitations: expect.arrayContaining(['checkpoint-history-not-included']),
+    });
+    const fresh = new FlowChartExecutor(chart, explain(true));
+    await fresh.resume(checkpoint);
+    const resumed = fresh.getSnapshot();
+    const completedChild = getSubtreeSnapshot(resumed, 'mount');
+    expect(resumed.runId).not.toBe(paused.runId);
+    expect(resumed.logAddress).toEqual({ logRunId: resumed.runId, drillPath: [] });
+    expect(capture(resumed).boundary.status).toBe('completed');
+    expect(completedChild?.sharedState).toMatchObject({ item: 1, completed: true });
+    expect(capture(resumed).channels.inputHandoff).toMatchObject(gap('partial', 'interval-incomplete'));
+    expect(resumed.subflowResults?.mount?.treeContext?.capture).toMatchObject({
+      boundary: { status: 'completed' },
+      commits: { from: 0 },
+    });
+  });
+
+  it('reports truncated and failed fanout while retaining observed slots', async () => {
+    const chart = flowChart('Start', () => undefined, 'start')
+      .addParallelForEach('Fan', 'fan', {
+        items: () => [1, 2, 3],
+        branch: (item) =>
+          flowChart(
+            'Work',
+            () => {
+              if (item === 2) throw new Error('fixture branch failure');
+              return item;
+            },
+            'work',
+          ).build(),
+        into: 'results',
+        maxBranches: 2,
+      })
+      .setLogger(quiet)
+      .build();
+    const executor = new FlowChartExecutor(chart, explain(true));
+    await executor.run();
+
+    const snapshot = executor.getSnapshot();
+    expect(
+      snapshot.fanoutCollections?.collections[0]?.slots.map(({ index, observation }) => [index, observation]),
+    ).toEqual([
+      [0, 'explicit-output'],
+      [1, 'failed-slot'],
+    ]);
+    expect(capture(snapshot).channels.fanoutHandoff).toMatchObject(
+      gap('partial', 'budget-exhausted', 'capture-failed', 'missing-evidence'),
+    );
+  });
+
+  it('does not certify commit evidence when cloning a pending value fails', async () => {
+    const chart = flowChart(
+      'Write',
+      (scope) => {
+        scope.callback = () => undefined;
+      },
+      'write',
+    )
+      .setLogger(quiet)
+      .build();
+    const executor = new FlowChartExecutor(chart, explain(true));
+    await expect(executor.run()).rejects.toMatchObject({ name: 'DataCloneError' });
+    const snapshot = executor.getSnapshot();
+    expect(snapshot.sharedState).not.toHaveProperty('callback');
+    expect(capture(snapshot).channels).toMatchObject({
+      writes: gap('failed', 'capture-failed'),
+      commitWrites: gap('failed', 'capture-failed'),
+      writePrefixes: gap('failed', 'capture-failed'),
+      inputHandoff: gap('unknown', 'missing-evidence'),
+      attention: gap('partial', 'missing-evidence'),
+    });
+  });
+
+  it('reports the nested evidence gap when neither reads nor write prefixes are collected', async () => {
+    const chart = flowChart(
+      'Read',
+      (scope) => {
+        scope.invoice = { total: 12 };
+        scope.total = scope.invoice.total;
+      },
+      'read',
+    ).build();
+    const executor = new FlowChartExecutor(chart, explain(true, { readTracking: 'off', writeProvenance: 'off' }));
+    await executor.run();
+    expect(executor.getSnapshot().sharedState).toMatchObject({ total: 12 });
+    expect(capture(executor.getSnapshot()).channels).toMatchObject({
+      nestedReads: gap('partial', 'missing-evidence'),
+      reads: { status: 'disabled', reasons: [] },
+      writePrefixes: { status: 'disabled', reasons: [] },
+    });
+  });
+});
