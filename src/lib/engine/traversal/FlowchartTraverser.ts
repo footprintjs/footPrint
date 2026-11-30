@@ -49,7 +49,7 @@ import { snapshotRunInput } from '../../scope/protection/readonlyInput.js';
 import type { ScopeProtectionMode } from '../../scope/protection/types.js';
 import { prefixNodeTree } from '../graph/prefixNodeTree.js';
 import { copyStageNode, isStageNodeReturn } from '../graph/StageNode.js';
-import { createBreakHandler } from '../handlers/breakFlag.js';
+import { createBreakHandler, startBreakState } from '../handlers/breakFlag.js';
 import { ChildrenExecutor } from '../handlers/ChildrenExecutor.js';
 import { commitStage, commitStageWrites } from '../handlers/commitStage.js';
 import { ContinuationResolver } from '../handlers/ContinuationResolver.js';
@@ -620,7 +620,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     // run): every scope of the leg gets it, so each pays O(root keys), not O(input).
     this.deps.readOnlyContext = snapshotRunInput(this.readOnlyContext);
     const context = this.executionRuntime.rootStageContext;
-    this._topBreakFlag = { shouldBreak: false };
+    this._topBreakFlag = startBreakState(this.executionRuntime.runFrame);
     // The entry is one-shot: the first execute() starts there, never again —
     // and so are the sibling pauses waiting behind it.
     const start = this.entry ?? this.root;

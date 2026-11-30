@@ -33,6 +33,7 @@ import {
 import { type ComponentEnd, reportFinalizationFailures } from '../../recorder/FinalizationBook.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
+import { nativeStopPort } from '../nativeStopPort.js';
 import type {
   HandlerDeps,
   IExecutionRuntime,
@@ -101,6 +102,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     let escaped: { readonly reason: unknown } | undefined;
     let cleanupFailure: { readonly reason: unknown } | undefined;
     let componentOutput: any;
+    let confirmStop: (() => void) | undefined;
     try {
       if (componentFrame) {
         captureComponentControl(componentFrame);
@@ -325,6 +327,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       // conflated with the inner subflow's `next` chain.
       const subflowNode = copyStageNode(node);
       subflowNode.isSubflowRoot = false;
+      nativeStopPort?.child(childRunFrame, definition?.root, subflowNode);
 
       // ─── Execute via factory traverser ───
       // The factory creates a full FlowchartTraverser with the same 7-phase algorithm,
@@ -407,6 +410,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       }
 
       if (traverserHandle && mountOptions?.propagateBreak === true) {
+        confirmStop = nativeStopPort?.propagate(mappingFrame, childRunFrame, breakFlag);
         propagateMountedBreak(traverserHandle.getBreakState(), breakFlag, (reason) =>
           this.deps.narrativeGenerator.onBreak(subflowName, parentTraversalContext, reason, subflowId),
         );
@@ -586,6 +590,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     if (escaped) throw escaped.reason;
     if (cleanupFailure) throw cleanupFailure.reason;
     settlement?.settle(breakFlag.shouldBreak);
+    confirmStop?.();
     return componentOutput;
   }
 }

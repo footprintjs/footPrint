@@ -1,4 +1,5 @@
 import type { StageNode } from '../engine/graph/StageNode.js';
+import { nativeStopPort } from '../engine/nativeStopPort.js';
 import { nativeFrames, terminalRequests } from '../engine/terminalDispositionPort.js';
 import { declaredRunComponentRoot } from '../memory/RunComponent.js';
 import { type NativeLegOrigin, type RunBanks, RunFrame } from '../memory/RunFrame.js';
@@ -43,6 +44,7 @@ export function beginNativeRun(
   captureComponentControl(frame, binding?.finalizers);
   terminal.frame = frame;
   terminalRequests.get(executor)?.(frame, root, armed.signal, armed.sources);
+  nativeStopPort?.begin(frame, root, armed.signal, armed.sources);
   binding?.onOrigin(frame);
   openComponentControl(frame);
 }
