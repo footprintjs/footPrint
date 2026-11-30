@@ -2,10 +2,16 @@
  * Require an observed parent commit before an eager linear mount continues.
  * @module footprintjs/mount-settlement
  */
+import type { FlowChartBuilder } from './lib/builder/FlowChartBuilder.js';
 import type { SubflowMountOptions } from './lib/engine/types.js';
 import { offerTerminalMount } from './lib/memory/checkedTerminalMount.js';
 import { mountSettlementClaim, terminalMountClaim, unavailableMountSettlement } from './lib/memory/nativeMountPort.js';
-import { offerNativeMountSettlement, requirePreparedMountInput } from './lib/memory/nativeMountSettlement.js';
+import {
+  installMountSettlementPort,
+  offerNativeMountSettlement,
+  requirePreparedMountInput,
+} from './lib/memory/nativeMountSettlement.js';
+import { type StagePrelude, compilerFor, enrollStageCompiler } from './lib/memory/stageCompiler.js';
 
 /**
  * Declare one eager linear mount whose immediate successor requires its observed parent commit.
@@ -50,4 +56,30 @@ export function checkedTerminalMount<Options extends SubflowMountOptions>(option
   Object.freeze(declared);
   offerTerminalMount(declared);
   return declared;
+}
+
+/** Register a fresh native builder as a source of original stages for this local compiler trial. */
+export function authorStageSource<Out, Scope>(builder: FlowChartBuilder<Out, Scope>): FlowChartBuilder<Out, Scope> {
+  builder._refuseIfSealed();
+  enrollStageCompiler(builder);
+  installMountSettlementPort();
+  return builder;
+}
+
+/** Enroll the actual outer builder before mounting any borrowed stages. */
+export function bindStagePrelude<Out, Scope>(
+  builder: FlowChartBuilder<Out, Scope>,
+  beforeStage: StagePrelude,
+): FlowChartBuilder<Out, Scope> {
+  builder._refuseIfSealed();
+  if (typeof beforeStage !== 'function') unavailableMountSettlement();
+  enrollStageCompiler(builder, beforeStage);
+  installMountSettlementPort();
+  return builder;
+}
+
+/** Build an enrolled chart through the native compiler. */
+export function buildStageBound<Out, Scope>(builder: FlowChartBuilder<Out, Scope>) {
+  if (!compilerFor(builder)) unavailableMountSettlement();
+  return builder.build();
 }

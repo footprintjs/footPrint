@@ -11,7 +11,7 @@ import { copyRunComponentRoot } from './RunComponent.js';
 import type { StageContext } from './StageContext.js';
 
 type MountOptions = NonNullable<MountNode['subflowMountOptions']>;
-type EagerRegistry = Parameters<NativeMountPort['registerEagerBranch']>[2];
+type EagerRegistry = Parameters<NativeMountPort['registerEagerBranch']>[3];
 
 interface SealedMount {
   readonly options: MountOptions;
@@ -204,7 +204,7 @@ function hasTerminalClaim(node: MountNode): boolean {
 export const terminalMounts: Pick<NativeMountPort, 'registerEagerBranch' | 'eagerRoot' | 'openEager'> & {
   resolve(authored: MountNode, node: MountNode): void;
 } = {
-  registerEagerBranch(node, stageMap, definitions, fresh) {
+  registerEagerBranch(_builder, node, stageMap, definitions, fresh) {
     const options = node.subflowMountOptions;
     if (!options || !offers.has(options)) return;
     if (

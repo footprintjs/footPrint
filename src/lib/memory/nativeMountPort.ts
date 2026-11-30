@@ -66,9 +66,31 @@ export interface BoundEagerMount extends EagerDefinition {
   subflows: Readonly<Record<string, EagerDefinition>>;
 }
 
+export type CompilerCallable = (...args: never[]) => unknown;
+
+export interface CompilerSource {
+  stages: readonly (readonly [string, CompilerCallable])[];
+  definitions: readonly (readonly [string, EagerDefinition])[];
+}
+
+export interface CompilerBorrow {
+  root: MountNode;
+  read(): CompilerSource;
+  copied(original: MountNode, copy: MountNode): void;
+}
+
+export interface NativeStageCompiler {
+  assertOpen(): void;
+  build<Graph extends MountGraph>(assemble: (prepare: (graph: MountGraph) => void) => Graph): Graph;
+  mount(source: MountGraph, place: (borrowed: CompilerBorrow) => void): void;
+  deferTerminal(register: () => void): boolean;
+}
+
 export interface NativeMountPort {
+  compiler(builder: object): NativeStageCompiler | undefined;
   declare(builder: object, node: MountNode, predecessor?: MountNode): void;
   registerEagerBranch(
+    builder: object,
     node: MountNode,
     stageMap: MountGraph['stageMap'],
     definitions: ReadonlyMap<string, EagerDefinition>,

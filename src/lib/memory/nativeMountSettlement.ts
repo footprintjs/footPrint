@@ -19,6 +19,7 @@ import {
   unavailableMountSettlement,
 } from './nativeMountPort.js';
 import { type RunFrame, nativeMappingFrameFor, stageRunFrameFor } from './RunFrame.js';
+import { compilerFor, verifyCompiledStages } from './stageCompiler.js';
 import { type StageContext, mountRecordFor } from './StageContext.js';
 
 type Landing = { readonly kind: 'landed'; readonly generation: symbol } | { readonly kind: 'unlanded' };
@@ -74,6 +75,10 @@ export function registerNativeMountSettlement(mapper: object): void {
 
 export function offerNativeMountSettlement(options: object): void {
   declared.offer(options);
+  installMountSettlementPort();
+}
+
+export function installMountSettlementPort(): void {
   installNativeMountPort(settlementPort);
 }
 
@@ -90,7 +95,15 @@ export function requirePreparedMountInput(options: object, binding: unknown): vo
 
 const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
   ...declared,
-  registerEagerBranch: terminalMounts.registerEagerBranch,
+  compiler: compilerFor,
+  registerEagerBranch(builder, node, stageMap, definitions, fresh) {
+    const register = () => terminalMounts.registerEagerBranch(builder, node, stageMap, definitions, fresh);
+    if (!compilerFor(builder)?.deferTerminal(register)) register();
+  },
+  prepare(graph, restored) {
+    verifyCompiledStages(graph, restored);
+    declared.prepare(graph, restored);
+  },
   eagerRoot: terminalMounts.eagerRoot,
   openEager: terminalMounts.openEager,
   resolve(authored, resolved, graph) {

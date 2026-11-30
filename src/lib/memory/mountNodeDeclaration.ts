@@ -35,10 +35,16 @@ export function checkedNode(source: MountNode): AuthoredNode {
 }
 
 const mapGet = Map.prototype.get;
+const compilerAliases = new WeakMap<MountNode, readonly (readonly [string, object])[]>();
+
+export function pinCompilerAliases(node: MountNode, aliases: readonly (readonly [string, object])[]): void {
+  if (aliases.length) compilerAliases.set(node, aliases);
+}
 
 export function callable(node: AuthoredNode, graph: MountGraph): object {
   const { id, name, fn } = node.fields;
-  if (typeof fn === 'function') return fn;
+  const aliases = compilerAliases.get(node.source);
+  if (typeof fn === 'function' && !aliases) return fn;
   const map = graph.stageMap;
   if (
     Object.getPrototypeOf(map) !== Map.prototype ||
@@ -46,6 +52,9 @@ export function callable(node: AuthoredNode, graph: MountGraph): object {
     Object.getOwnPropertyDescriptor(Map.prototype, 'get')?.value !== mapGet
   )
     unavailableMountSettlement();
+  if (aliases)
+    for (const [key, expected] of aliases) if (mapGet.call(map, key) !== expected) unavailableMountSettlement();
+  if (typeof fn === 'function') return fn;
   const byId = mapGet.call(map, id) as unknown;
   const selected = byId === undefined ? (mapGet.call(map, name) as unknown) : byId;
   if (typeof selected !== 'function') unavailableMountSettlement();

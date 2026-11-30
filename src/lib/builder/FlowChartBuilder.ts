@@ -21,7 +21,7 @@ import { isDevMode } from '../devMode.js';
 import { prefixNodeTree } from '../engine/graph/prefixNodeTree.js';
 import type { ParallelForEachConfig, RetryPolicy, ScopeFactory, StageTouches } from '../engine/types.js';
 import { type IdPosition, refuseReservedId } from '../ids/reservedIds.js';
-import { nativeMountPort } from '../memory/nativeMountPort.js';
+import { type CompilerBorrow, nativeMountPort, unavailableMountSettlement } from '../memory/nativeMountPort.js';
 import type { PausableHandler } from '../pause/types.js';
 import type { TypedScope } from '../reactive/types.js';
 import { type RunnableFlowChart, chartToMermaid, makeRunnable } from '../runner/RunnableChart.js';
@@ -787,6 +787,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
           'the recorder would miss every structure event from construction. Attach BEFORE .build().',
       );
     }
+    nativeMountPort.compiler?.(this)?.assertOpen();
     if (!this._structureDispatcher) {
       this._structureDispatcher = new StructureRecorderDispatcher();
     }
@@ -2285,6 +2286,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    */
   budget(ms: number): this {
     if (this._sealed) fail('budget() after build() — declare the budget before building the chart');
+    nativeMountPort.compiler?.(this)?.assertOpen();
     const rootSpec = this._rootSpec ?? fail('budget() before start() — start the chart first');
     // At most Number.MAX_SAFE_INTEGER: the worst case saturates there, so a larger budget could never be exceeded.
     if (!(typeof ms === 'number' && ms > 0 && ms <= Number.MAX_SAFE_INTEGER)) {
@@ -2355,6 +2357,12 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Output ──
 
   build(): RunnableFlowChart<TOut, TScope> {
+    const compiler = nativeMountPort.compiler?.(this);
+    if (compiler) return compiler.build((prepare) => this._buildChart(prepare));
+    return this._buildChart();
+  }
+
+  private _buildChart(prepare?: (chart: FlowChart<TOut, TScope>) => void): RunnableFlowChart<TOut, TScope> {
     const root = this._root ?? fail('empty tree; call start() first');
     const rootSpec = this._rootSpec ?? fail('empty spec; call start() first');
 
@@ -2385,6 +2393,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     };
 
     if (rootSpec.budgetMs !== undefined) this._checkBudget(chart);
+    prepare?.(chart);
     // Seal once a chart exists: it shares the graph, so later doors refuse (`_refuseIfSealed`).
     const runnable = makeRunnable(chart);
     nativeMountPort.finalize?.(this, chart);
@@ -2455,7 +2464,10 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * that may already be running.
    */
   _refuseIfSealed(door?: string): void {
-    if (!this._sealed) return;
+    if (!this._sealed) {
+      nativeMountPort.compiler?.(this)?.assertOpen();
+      return;
+    }
     const chartId = this._rootSpec?.id ?? '';
     fail(
       `${door ? `${door}: ` : ''}builder sealed by build() — chart '${chartId}' is already built and shares this ` +
@@ -2649,7 +2661,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     this._stageMap.set(id, fn);
   }
 
-  _mergeStageMap(other: Map<string, StageFunction<TOut, TScope>>, prefix?: string) {
+  _mergeStageMap(other: Iterable<readonly [string, StageFunction<TOut, TScope>]>, prefix?: string) {
     for (const [k, v] of other) {
       const key = prefix ? joinPath(prefix, k) : k;
       if (this._stageMap.has(key)) {
@@ -2688,24 +2700,46 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     subflow: FlowChart<any, any>,
     place: () => StageNode<TOut, TScope> | void,
   ): void {
+    const compiler = nativeMountPort.compiler?.(this);
+    if (compiler) compiler.mount(subflow, (borrowed) => this._placeEagerMount(id, door, subflow, place, borrowed));
+    else this._placeEagerMount(id, door, subflow, place);
+  }
+
+  private _placeEagerMount(
+    id: string,
+    door: string,
+    subflow: FlowChart<any, any>,
+    place: () => StageNode<TOut, TScope> | void,
+    borrowed?: CompilerBorrow,
+  ): void {
     const fresh = !this._subflowDefs.has(id);
+    if (borrowed && !fresh) unavailableMountSettlement();
     if (fresh) {
       // The generated fork node's own message first; then the claim every stage door consults.
       if (this._forkNodeIds.has(id)) this._refuseForkNodeId(id);
       this._claimFreshId(id, door);
     }
-    const prefixed = (root: StageNode<TOut, TScope>) => this._prefixNodeTree(root, id);
-    this._registerSubflowDef(id, prefixed(subflow.root));
+    const prefixed = (root: StageNode<TOut, TScope>) => {
+      const copy = this._prefixNodeTree(root, id);
+      borrowed?.copied(root, copy);
+      return copy;
+    };
+    this._registerSubflowDef(id, prefixed((borrowed?.root as StageNode<TOut, TScope> | undefined) ?? subflow.root));
     const placement = place();
-    this._mergeStageMap(subflow.stageMap, id);
+    const verified = borrowed?.read();
+    this._mergeStageMap(
+      (verified?.stages as readonly (readonly [string, StageFunction<TOut, TScope>])[] | undefined) ?? subflow.stageMap,
+      id,
+    );
     let unambiguous = fresh;
-    for (const [key, def] of Object.entries(subflow.subflows ?? {})) {
+    for (const [key, def] of verified?.definitions ?? Object.entries(subflow.subflows ?? {})) {
       const prefixedKey = joinPath(id, key);
       if (!this._subflowDefs.has(prefixedKey)) {
         this._subflowDefs.set(prefixedKey, { root: prefixed(def.root as StageNode<TOut, TScope>) });
       } else unambiguous = false;
     }
-    if (placement) nativeMountPort.registerEagerBranch?.(placement, this._stageMap, this._subflowDefs, unambiguous);
+    if (placement)
+      nativeMountPort.registerEagerBranch?.(this, placement, this._stageMap, this._subflowDefs, unambiguous);
   }
 }
 
