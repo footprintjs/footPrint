@@ -11,6 +11,37 @@ const host = globalThis as {
 };
 const isProxy = host.process?.getBuiltinModule?.('node:util')?.types.isProxy;
 
+interface BorrowState {
+  exposed: boolean;
+}
+
+// A published root can still alias an unchanged subtree after a copy-on-write swap.
+// Keep the exposure for the store's lifetime. The shared cell holds no state or store.
+const storeBorrows = new WeakMap<object, BorrowState>();
+const snapshotBorrows = new WeakMap<object, BorrowState>();
+
+function borrowStateFor(store: object): BorrowState {
+  let borrow = storeBorrows.get(store);
+  if (!borrow) {
+    borrow = { exposed: false };
+    storeBorrows.set(store, borrow);
+  }
+  return borrow;
+}
+
+export const settledMapperExposure = {
+  snapshotSource(store: object, state: object): void {
+    snapshotBorrows.set(state, borrowStateFor(store));
+  },
+  exposeSnapshotState(state: object): void {
+    const borrow = snapshotBorrows.get(state);
+    if (borrow) borrow.exposed = true;
+  },
+  exposeLiveStore(store: object): void {
+    borrowStateFor(store).exposed = true;
+  },
+};
+
 function refuse(): never {
   throw new TypeError('Native mount preparation value is unavailable or unsupported');
 }
@@ -28,9 +59,14 @@ function slotSource(context: StageContext, expectedRoot?: Record<string, unknown
   const root = nativeState.call(store);
   if (expectedRoot && root !== expectedRoot) refuse();
   let observed = false;
+  const borrow = borrowStateFor(store);
 
+  const verifyUnexposed = () => {
+    if (borrow.exposed) refuse();
+  };
   const verify = () => {
-    // The live committed object is the writer's generation. Never consult a recorder or published snapshot.
+    // A generation is stable only while the writer owns it and its backing data has not escaped.
+    verifyUnexposed();
     if (
       observeOwnedContext(context) !== true ||
       mountRecordFor(context) !== record ||
@@ -48,6 +84,7 @@ function slotSource(context: StageContext, expectedRoot?: Record<string, unknown
     return field;
   };
   return {
+    verifyUnexposed,
     own(key: string) {
       observed = true;
       verify();
@@ -98,18 +135,18 @@ export function prepareSettledMapper(
         return value;
       }),
   };
-  const preparation = detachedMapperPreparation(
-    parentContext,
-    () => {
-      verifyMount();
-      parent.verifyObserved();
-      child.verifyObserved();
-    },
-    { parentSlots, verifyObject },
-  );
+  const verifySources = () => {
+    verifyMount();
+    // Merge-back can read or append to existing parent data even when the mapper did not.
+    parent.verifyUnexposed();
+    parent.verifyObserved();
+    child.verifyObserved();
+  };
+  const preparation = detachedMapperPreparation(parentContext, verifySources, { parentSlots, verifyObject });
 
   return {
     preparation,
+    verifySources,
     close() {
       open = false;
     },

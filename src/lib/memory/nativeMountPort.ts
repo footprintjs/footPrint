@@ -30,6 +30,7 @@ export interface SettledMapperRuntime {
 
 export interface SettledScopeMapping {
   readonly preparation: MapperPreparation;
+  verifySources(): void;
   childView(noteRead?: (key: string, value: unknown) => void): Record<string, unknown>;
   close(): void;
 }
@@ -130,6 +131,9 @@ export interface NativeMountPort {
   choose(node: MountNode, key: string): MountNode | undefined;
   loop(node: MountNode, edge: unknown): MountNode | undefined;
   checked(node: MountNode): boolean;
+  snapshotSource(store: object, state: object): void;
+  exposeSnapshotState(state: object): void;
+  exposeLiveStore(store: object): void;
   resolve(authored: MountNode, resolved: MountNode, graph: MountGraph): void;
   eagerRoot(node: MountNode, inBoundChild: boolean): MountNode | undefined;
   openEager(
@@ -175,6 +179,13 @@ export let nativeMountPort: Pick<NativeMountPort, 'open'> & Partial<NativeMountP
     return undefined;
   },
 };
+
+/** Remember the source at selection, before a served snapshot can invoke other observers. */
+export function mountSnapshotState(store: SettledMapperRuntime['globalStore']): Record<string, unknown> {
+  const state = store.getState();
+  nativeMountPort.snapshotSource?.(store, state);
+  return state;
+}
 
 export function installNativeMountPort(port: NativeMountPort): void {
   nativeMountPort = port;

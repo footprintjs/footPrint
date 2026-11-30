@@ -21,7 +21,7 @@ import {
   unavailableMountSettlement,
 } from './nativeMountPort.js';
 import { type RunFrame, nativeMappingFrameFor, stageRunFrameFor } from './RunFrame.js';
-import { prepareSettledMapper } from './settledMapperScope.js';
+import { prepareSettledMapper, settledMapperExposure } from './settledMapperScope.js';
 import { compilerFor, verifyCompiledStages } from './stageCompiler.js';
 import { type StageContext, mountRecordFor } from './StageContext.js';
 
@@ -98,6 +98,7 @@ export function requirePreparedMountInput(options: object, binding: unknown): vo
 
 const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
   ...declared,
+  ...settledMapperExposure,
   compiler: compilerFor,
   registerEagerBranch(builder, node, stageMap, definitions, fresh) {
     const register = () => terminalMounts.registerEagerBranch(builder, node, stageMap, definitions, fresh);
@@ -212,6 +213,7 @@ export class NativeMountSettlement {
   private readonly parentWriter: RecordFrame | undefined;
   private readonly entryAddress: readonly string[] | undefined;
   private readonly expectedAddress: readonly string[] | undefined;
+  private declare verifyPreparedSources?: () => void;
 
   constructor(
     private readonly context: StageContext,
@@ -297,7 +299,9 @@ export class NativeMountSettlement {
         unavailableMountSettlement();
     };
     verify();
-    return prepareSettledMapper(this.context, child, settledRoot, verify);
+    const mapping = prepareSettledMapper(this.context, child, settledRoot, verify);
+    this.verifyPreparedSources = mapping.verifySources;
+    return mapping;
   }
 
   private matches(frame: RunFrame, occurrence: string): boolean {
@@ -326,6 +330,7 @@ export class NativeMountSettlement {
     }
     this.verify('write');
     if (this.writer && record !== this.writer) throw new TypeError('Native mount writer unavailable for this commit');
+    this.verifyPreparedSources?.();
     const address = [...record.address];
     const observation = record.observeCommit();
     try {
