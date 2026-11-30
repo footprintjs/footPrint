@@ -71,6 +71,7 @@ function mountedBranch(mode: 'normal' | 'loop' | 'unknown' | 'late' = 'normal') 
       (scope) => {
         seen.push('continue');
         scope.continued = true;
+        if (mode === 'late') next.next = { id: 'pass', name: 'replacement', isLoopRef: true };
       },
       undefined,
       { loopTo: 'pass' },
@@ -158,4 +159,60 @@ it('refuses unknown decision intent with the prior native install intact', async
   expect(installs).toBe(1);
   expect(seen).toEqual(['child', 'mapper', 'route']);
   expect(executor.getSnapshot().sharedState.pass).toBe(1);
+});
+
+it('keeps the ordinary root accessor read at its prior native call sites', async () => {
+  settledMount({ outputMapper: () => ({}) });
+  const chart = flowChart('Ordinary', () => 'ordinary', 'ordinary').build();
+  const root = chart.root;
+  let reads = 0;
+  Object.defineProperty(chart, 'root', {
+    get() {
+      reads++;
+      return root;
+    },
+  });
+  await expect(new FlowChartExecutor(chart).run()).resolves.toBe('ordinary');
+  expect(reads).toBe(2);
+});
+
+it('takes a checked linear successor once', async () => {
+  const child = flowChart('Child', () => ({ value: 2 }), 'child').build();
+  const offer = settledMount({ outputMapper: (value) => value });
+  declareCheckedFunctionBranches(offer);
+  const chart = flowChart(
+    'Start',
+    (scope) => {
+      scope.value = 1;
+    },
+    'start',
+  )
+    .addSubFlowChartNext('pass', child, 'Pass', offer)
+    .addFunction('Finish', (scope) => scope.value, 'finish')
+    .build();
+  await expect(new FlowChartExecutor(chart).run()).resolves.toBe(2);
+  expect(installs).toBe(1);
+});
+
+it('retains the already committed Continue after withdrawal of its loop edge', async () => {
+  const { chart, seen } = mountedBranch('late');
+  const executor = new FlowChartExecutor(chart);
+  await expect(executor.run()).rejects.toThrow('declaration unavailable');
+  expect(installs).toBe(1);
+  expect(seen).toEqual(['child', 'mapper', 'route', 'continue']);
+  expect(executor.getSnapshot().sharedState).toMatchObject({ pass: 1, continued: true });
+});
+
+it('rejects a checked declaration with an unrecognized terminal choice', () => {
+  const child = flowChart('Child', () => ({}), 'child').build();
+  const offer = settledMount({ outputMapper: (value) => value });
+  declareCheckedFunctionBranches(offer);
+  const builder = flowChart('Start', () => undefined, 'start')
+    .addSubFlowChartNext('pass', child, 'Pass', offer)
+    .addDeciderFunction('Decision', () => 'other', 'decision')
+    .addFunctionBranch('continue', 'Continue', () => undefined, undefined, { loopTo: 'pass' })
+    .addFunctionBranch('other', 'Unknown', () => undefined)
+    .end();
+  expect(() => builder.build()).toThrow('declaration unavailable');
+  expect(installs).toBe(0);
 });

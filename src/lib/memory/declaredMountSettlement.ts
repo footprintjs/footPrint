@@ -25,7 +25,6 @@ export function createDeclaredMounts() {
   const pending = new WeakMap<object, Set<MountNode>>();
   const finalized = new WeakMap<MountNode, Finalized>();
   const byChart = new WeakMap<MountGraph, ReadonlyMap<MountNode, Finalized>>();
-  const byRoot = new WeakMap<MountNode, ReadonlyMap<MountNode, Finalized>>();
   const resolved = new WeakMap<MountNode, MountedDeclaration>();
   const indices = new WeakMap<MountNode, MountNode>();
 
@@ -67,7 +66,6 @@ export function createDeclaredMounts() {
         for (const [authored, view] of binding.plan.index) indices.set(authored, view);
     }
     byChart.set(graph, plans);
-    byRoot.set(graph.root, plans);
   }
 
   function resolve(authored: MountNode, node: MountNode, graph: MountGraph) {
@@ -96,7 +94,7 @@ export function createDeclaredMounts() {
     finalize,
     resolve,
     prepare(graph: MountGraph, stored?: boolean) {
-      const mounts = byChart.get(graph) ?? byRoot.get(graph.root);
+      const mounts = byChart.get(graph);
       if (!mounts) return;
       for (const { plan } of mounts.values())
         if (plan.kind === 'checked') {
