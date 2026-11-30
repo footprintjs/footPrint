@@ -2,7 +2,7 @@
  * Require an observed parent commit before an eager linear mount continues.
  * @module footprintjs/mount-settlement
  */
-import type { FlowChartBuilder } from './lib/builder/FlowChartBuilder.js';
+import { type FlowChartBuilder, assertStageCompilerEnrollment } from './lib/builder/FlowChartBuilder.js';
 import type { SubflowMountOptions } from './lib/engine/types.js';
 import { offerTerminalMount } from './lib/memory/checkedTerminalMount.js';
 import { mountSettlementClaim, terminalMountClaim, unavailableMountSettlement } from './lib/memory/nativeMountPort.js';
@@ -60,7 +60,7 @@ export function checkedTerminalMount<Options extends SubflowMountOptions>(option
 
 /** Register a fresh native builder as a source of original stages for this local compiler trial. */
 export function authorStageSource<Out, Scope>(builder: FlowChartBuilder<Out, Scope>): FlowChartBuilder<Out, Scope> {
-  builder._refuseStageCompilerEnrollment();
+  assertStageCompilerEnrollment(builder);
   enrollStageCompiler(builder);
   installMountSettlementPort();
   return builder;
@@ -71,7 +71,7 @@ export function bindStagePrelude<Out, Scope>(
   builder: FlowChartBuilder<Out, Scope>,
   beforeStage: StagePrelude,
 ): FlowChartBuilder<Out, Scope> {
-  builder._refuseStageCompilerEnrollment();
+  assertStageCompilerEnrollment(builder);
   if (typeof beforeStage !== 'function') unavailableMountSettlement();
   enrollStageCompiler(builder, beforeStage);
   installMountSettlementPort();

@@ -51,6 +51,10 @@ import type {
 // Internal helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Initialized by the class, which alone can inspect the native builder brand and state.
+let assertStageCompilerEnrollment: (builder: unknown) => void;
+export { assertStageCompilerEnrollment };
+
 const fail = (msg: string): never => {
   throw new Error(`[FlowChartBuilder] ${msg}`);
 };
@@ -736,8 +740,20 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * `attachStructureRecorder` and `budget` keep their own messages.
    * `build()` again and the read-only doors keep working.
    */
-  private _sealed = false;
+  #sealed = false;
   #eagerMountAttempted = false;
+
+  static {
+    assertStageCompilerEnrollment = (builder) => {
+      // eslint-disable-next-line no-restricted-syntax -- Checking a private brand invokes no property lookup or proxy trap.
+      if (typeof builder !== 'object' || builder === null || !(#eagerMountAttempted in builder))
+        unavailableMountSettlement();
+      if (builder.#sealed) fail('builder sealed by build() — start a new builder to enroll a stage compiler.');
+      if (builder.#eagerMountAttempted) unavailableMountSettlement();
+      nativeMountPort.compiler?.(builder)?.assertOpen();
+    };
+  }
+
   private _logger?: ILogger;
   private _descriptionParts: string[] = [];
   private _stepCounter = 0;
@@ -781,7 +797,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * an additional registration site; this method will remain.
    */
   attachStructureRecorder(recorder: StructureRecorder): this {
-    if (this._sealed) {
+    if (this.#sealed) {
       throw new Error(
         `[FlowChartBuilder] attachStructureRecorder('${recorder.id}') called after .build() — chart is sealed; ` +
           'the recorder would miss every structure event from construction. Attach BEFORE .build().',
@@ -2285,7 +2301,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * ```
    */
   budget(ms: number): this {
-    if (this._sealed) fail('budget() after build() — declare the budget before building the chart');
+    if (this.#sealed) fail('budget() after build() — declare the budget before building the chart');
     nativeMountPort.compiler?.(this)?.assertOpen();
     const rootSpec = this._rootSpec ?? fail('budget() before start() — start the chart first');
     // At most Number.MAX_SAFE_INTEGER: the worst case saturates there, so a larger budget could never be exceeded.
@@ -2397,7 +2413,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     // Seal once a chart exists: it shares the graph, so later doors refuse (`_refuseIfSealed`).
     const runnable = makeRunnable(chart);
     nativeMountPort.finalize?.(this, chart);
-    this._sealed = true;
+    this.#sealed = true;
     return runnable;
   }
 
@@ -2464,7 +2480,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * that may already be running.
    */
   _refuseIfSealed(door?: string): void {
-    if (!this._sealed) {
+    if (!this.#sealed) {
       nativeMountPort.compiler?.(this)?.assertOpen();
       return;
     }
@@ -2473,12 +2489,6 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
       `${door ? `${door}: ` : ''}builder sealed by build() — chart '${chartId}' is already built and shares this ` +
         "builder's graph, so it cannot change. Declare every stage before build(), or start a new builder for another chart.",
     );
-  }
-
-  /** @internal Enrollment must precede the first eager mount, including a failed attempt. */
-  _refuseStageCompilerEnrollment(): void {
-    this._refuseIfSealed();
-    if (this.#eagerMountAttempted) unavailableMountSettlement();
   }
 
   private _needCursorSpec(): SerializedPipelineStructure {
