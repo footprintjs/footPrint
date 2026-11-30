@@ -12,8 +12,6 @@
  * it belongs in the runner layer (Phase 5).
  */
 
-import { joinPath } from 'foottrace';
-
 import { declareRetryLoopBudget } from '../attempt/retryLoopContext.js';
 import { budgetRefusal, budgetWarning, timeBudget } from '../budget/index.js';
 import { refuseDetachCapture } from '../capture/subflowCapability.js';
@@ -21,11 +19,12 @@ import { isDevMode } from '../devMode.js';
 import { prefixNodeTree } from '../engine/graph/prefixNodeTree.js';
 import type { ParallelForEachConfig, RetryPolicy, ScopeFactory, StageTouches } from '../engine/types.js';
 import { type IdPosition, refuseReservedId } from '../ids/reservedIds.js';
-import { type CompilerBorrow, nativeMountPort, unavailableMountSettlement } from '../memory/nativeMountPort.js';
+import { nativeMountPort, unavailableMountSettlement } from '../memory/nativeMountPort.js';
 import type { PausableHandler } from '../pause/types.js';
 import type { TypedScope } from '../reactive/types.js';
 import { type RunnableFlowChart, chartToMermaid, makeRunnable } from '../runner/RunnableChart.js';
 import { eagerLinearMount } from './eagerLinearMount.js';
+import { mergeEagerStageMap, mountEagerSubflow } from './eagerSubflowMount.js';
 import { applyRetryPolicy, applyTouches } from './effectDeclarations.js';
 import { applyOutsideInputs, applyTags } from './namedDeclarations.js';
 import type { RetryLoopOptions } from './retryLoop.js';
@@ -738,6 +737,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * `build()` again and the read-only doors keep working.
    */
   private _sealed = false;
+  #eagerMountAttempted = false;
   private _logger?: ILogger;
   private _descriptionParts: string[] = [];
   private _stepCounter = 0;
@@ -2475,6 +2475,12 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     );
   }
 
+  /** @internal Enrollment must precede the first eager mount, including a failed attempt. */
+  _refuseStageCompilerEnrollment(): void {
+    this._refuseIfSealed();
+    if (this.#eagerMountAttempted) unavailableMountSettlement();
+  }
+
   private _needCursorSpec(): SerializedPipelineStructure {
     return this._cursorSpec ?? fail('cursor undefined; call start() first');
   }
@@ -2662,15 +2668,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   }
 
   _mergeStageMap(other: Iterable<readonly [string, StageFunction<TOut, TScope>]>, prefix?: string) {
-    for (const [k, v] of other) {
-      const key = prefix ? joinPath(prefix, k) : k;
-      if (this._stageMap.has(key)) {
-        const existing = this._stageMap.get(key);
-        if (existing !== v) fail(`stageMap collision while mounting flowchart at '${key}'`);
-      } else {
-        this._stageMap.set(key, v);
-      }
-    }
+    mergeEagerStageMap(this._stageMap, other, prefix);
   }
 
   /**
@@ -2682,64 +2680,19 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return prefixNodeTree(node, prefix);
   }
 
-  /**
-   * THE mount of a subflow chart under `id` (F10) — every eager mount site
-   * (`addSubFlowChart`, `addSubFlowChartNext`, a decider/selector
-   * `addSubFlowChartBranch`) goes through it, and it is the one caller of the
-   * prefixer. In order: claim `id` (`_claimFreshId` — refused when another
-   * stage, functionless stage, claimed id or generated fork node holds it; a
-   * prior subflow mount under the same id is the one exception, it already
-   * holds the claim — see `_registerSubflowDef`); register the chart's prefixed root under `id`;
-   * `place` the mount's own node + spec and fire its structure events; merge
-   * the chart's stage map under `id`; register its nested subflows under
-   * `id/<key>` (a key already registered is kept).
-   */
+  /** @internal The shared native entry for all eager mount forms. */
   _mountSubflow(
     id: string,
     door: string,
     subflow: FlowChart<any, any>,
     place: () => StageNode<TOut, TScope> | void,
   ): void {
-    const compiler = nativeMountPort.compiler?.(this);
-    if (compiler) compiler.mount(subflow, (borrowed) => this._placeEagerMount(id, door, subflow, place, borrowed));
-    else this._placeEagerMount(id, door, subflow, place);
-  }
-
-  private _placeEagerMount(
-    id: string,
-    door: string,
-    subflow: FlowChart<any, any>,
-    place: () => StageNode<TOut, TScope> | void,
-    borrowed?: CompilerBorrow,
-  ): void {
-    const fresh = !this._subflowDefs.has(id);
-    if (borrowed && !fresh) unavailableMountSettlement();
-    if (fresh) {
+    this.#eagerMountAttempted = true;
+    mountEagerSubflow(this, this._stageMap, id, subflow, place, () => {
       // The generated fork node's own message first; then the claim every stage door consults.
       if (this._forkNodeIds.has(id)) this._refuseForkNodeId(id);
       this._claimFreshId(id, door);
-    }
-    const prefixed = (root: StageNode<TOut, TScope>) => {
-      const copy = this._prefixNodeTree(root, id);
-      borrowed?.copied(root, copy);
-      return copy;
-    };
-    this._registerSubflowDef(id, prefixed((borrowed?.root as StageNode<TOut, TScope> | undefined) ?? subflow.root));
-    const placement = place();
-    const verified = borrowed?.read();
-    this._mergeStageMap(
-      (verified?.stages as readonly (readonly [string, StageFunction<TOut, TScope>])[] | undefined) ?? subflow.stageMap,
-      id,
-    );
-    let unambiguous = fresh;
-    for (const [key, def] of verified?.definitions ?? Object.entries(subflow.subflows ?? {})) {
-      const prefixedKey = joinPath(id, key);
-      if (!this._subflowDefs.has(prefixedKey)) {
-        this._subflowDefs.set(prefixedKey, { root: prefixed(def.root as StageNode<TOut, TScope>) });
-      } else unambiguous = false;
-    }
-    if (placement)
-      nativeMountPort.registerEagerBranch?.(this, placement, this._stageMap, this._subflowDefs, unambiguous);
+    });
   }
 }
 

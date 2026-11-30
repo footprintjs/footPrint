@@ -60,7 +60,7 @@ export function checkedTerminalMount<Options extends SubflowMountOptions>(option
 
 /** Register a fresh native builder as a source of original stages for this local compiler trial. */
 export function authorStageSource<Out, Scope>(builder: FlowChartBuilder<Out, Scope>): FlowChartBuilder<Out, Scope> {
-  builder._refuseIfSealed();
+  builder._refuseStageCompilerEnrollment();
   enrollStageCompiler(builder);
   installMountSettlementPort();
   return builder;
@@ -71,7 +71,7 @@ export function bindStagePrelude<Out, Scope>(
   builder: FlowChartBuilder<Out, Scope>,
   beforeStage: StagePrelude,
 ): FlowChartBuilder<Out, Scope> {
-  builder._refuseIfSealed();
+  builder._refuseStageCompilerEnrollment();
   if (typeof beforeStage !== 'function') unavailableMountSettlement();
   enrollStageCompiler(builder, beforeStage);
   installMountSettlementPort();
