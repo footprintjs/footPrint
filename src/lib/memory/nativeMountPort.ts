@@ -27,6 +27,8 @@ interface MountedSettlement {
   settle(stopped: boolean): void;
 }
 
+export type MountSuccessor = (node: MountNode, overlay: object | undefined) => object;
+
 export interface MountNode {
   id: string;
   name: string;
@@ -53,7 +55,7 @@ export interface MountGraph {
 }
 
 interface NativeMountPort {
-  declare(builder: object, node: MountNode, predecessor: MountNode): void;
+  declare(builder: object, node: MountNode, predecessor?: MountNode): void;
   finalize(builder: object, graph: MountGraph): void;
   prepare(graph: MountGraph, stored?: boolean): void;
   index(node: MountNode): MountNode | undefined;
@@ -71,7 +73,11 @@ interface NativeMountPort {
     resuming: boolean,
   ): MountedSettlement | undefined;
   writer(context: StageContext, record: RecordFrame): Pick<RecordFrame, 'commit'> | undefined;
-  admit(node: MountNode, context: StageContext, signal: AbortSignal | undefined): MountNode | undefined;
+  admit(
+    node: MountNode,
+    context: StageContext,
+    signal: AbortSignal | undefined,
+  ): MountNode | MountSuccessor | undefined;
 }
 
 // The symbol identifies an offered mode across package instances. The registration owns authority.

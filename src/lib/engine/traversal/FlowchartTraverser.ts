@@ -40,7 +40,7 @@ import { runAttempts } from '../../attempt/runner.js';
 import type { RetryPolicy, RunCorrelation, StageTouches } from '../../attempt/types.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import { refuseReservedId } from '../../ids/reservedIds.js';
-import { nativeMountPort } from '../../memory/nativeMountPort.js';
+import { type MountSuccessor, nativeMountPort } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { setDeclaredOutsideInputs } from '../../memory/stageOutsideInputs.js';
 import { storedControlFor } from '../../memory/storedControlLifecycle.js';
@@ -1169,7 +1169,13 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         nativeMountPort.enter?.(current.node, current.context, this.deps, this.getPatch(current.node));
         this._frameOf.set(current.context, frame);
         ranHere.add(current.node.id);
-        const result = await this.executeNodeStep(current.node, current.context, breakFlag, current.branchPath);
+        const result = await this.executeNodeStep(
+          current.node,
+          current.context,
+          breakFlag,
+          current.branchPath,
+          current.mountSuccessor,
+        );
         if (!isContinuationHop<TOut, TScope>(result)) {
           return result;
         }
@@ -1297,7 +1303,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     context: StageContext,
     breakFlag: BreakFlag,
     branchPath?: string,
+    mountSuccessor?: MountSuccessor,
   ): Promise<any> {
+    const admittedFunction = mountSuccessor?.(node, this.getPatch(node)) as StageFunction<TOut, TScope> | undefined;
     // Attach builder metadata to context for snapshot enrichment.
     // Subflow meta reads go through the dynamic-patch overlay — a node
     // patched by a dynamic-subflow return re-enters executeNode and must
@@ -1454,7 +1462,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       // Stop the outer traversal here — do not run the next linear stage.
       if (breakFlag.shouldBreak) return subflowOutput;
       const successor = nativeMountPort.admit?.(resolvedNode, context, this.signal);
-      if (successor) return this.linearHop(successor as StageNode<TOut, TScope>, context, branchPath);
+      if (successor && typeof successor !== 'function')
+        return this.linearHop(successor as StageNode<TOut, TScope>, context, branchPath);
 
       if (node.next && shouldExecuteContinuation) {
         // A mount's `next` can be a loop-ref STUB — a subflow mounted as a
@@ -1462,7 +1471,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         // Phase 6 does (iteration counted, `onLoop` fired); hopping into the
         // bare stub ran the target's function once and ended the run.
         if (node.next.isLoopRef) return this.loopHop(node.next, node, context, branchPath, traversalContext);
-        return this.linearHop(node.next, context, branchPath);
+        return this.linearHop(node.next, context, branchPath, successor && { mountSuccessor: successor });
       }
 
       return subflowOutput;
@@ -1486,7 +1495,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       return results;
     }
 
-    const stageFunc = this.getStageFn(node);
+    const stageFunc = admittedFunction ?? this.getStageFn(node);
     const hasStageFunction = Boolean(stageFunc);
     const isScopeBasedDecider = Boolean(node.deciderFn);
     const isScopeBasedSelector = Boolean(node.selectorFn);

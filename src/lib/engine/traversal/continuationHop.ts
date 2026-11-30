@@ -1,3 +1,4 @@
+import type { MountSuccessor } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import type { StageNode } from '../types.js';
 
@@ -44,6 +45,7 @@ export interface ContinuationHop<TOut = any, TScope = any> {
   readonly node: StageNode<TOut, TScope>;
   readonly context: StageContext;
   readonly branchPath: string | undefined;
+  readonly mountSuccessor?: MountSuccessor;
   /**
    * Present when the hop is a decider's branch dispatch (decider without its
    * own `next`). The driver records it so a PauseSignal thrown anywhere in
@@ -69,4 +71,4 @@ export function isContinuationHop<TOut, TScope>(value: unknown): value is Contin
   return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONTINUE_HOP] === true;
 }
 
-export type HopOptions = Pick<ContinuationHop, 'invokerStamp'>;
+export type HopOptions = Pick<ContinuationHop, 'invokerStamp' | 'mountSuccessor'>;

@@ -2,6 +2,7 @@ import { RecordFrame } from 'foottrace/write';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { flowChart, FlowChartExecutor } from '../../../src/index.js';
+import { declareCheckedFunctionBranches } from '../../../src/lib/memory/nativeMountSettlement.js';
 import { settledMount } from '../../../src/mount-settlement.js';
 
 const previous = Object.getOwnPropertyDescriptor(RecordFrame.prototype, 'observeCommit');
@@ -39,6 +40,14 @@ function mountedBranch(mode: 'normal' | 'loop' | 'unknown' | 'late' = 'normal') 
     },
     'child',
   ).build();
+  const offer = settledMount({
+    inputMapper: (parent) => ({ pass: Number((parent as { pass: unknown }).pass) + 1 }),
+    outputMapper: (value) => {
+      seen.push('mapper');
+      return value;
+    },
+  });
+  declareCheckedFunctionBranches(offer);
   const chart = flowChart(
     'Prior',
     (scope) => {
@@ -46,18 +55,7 @@ function mountedBranch(mode: 'normal' | 'loop' | 'unknown' | 'late' = 'normal') 
     },
     'prior',
   )
-    .addSubFlowChartNext(
-      'pass',
-      child,
-      'Pass',
-      settledMount({
-        inputMapper: (parent) => ({ pass: parent.pass + 1 }),
-        outputMapper: (value) => {
-          seen.push('mapper');
-          return value;
-        },
-      }),
-    )
+    .addSubFlowChartNext('pass', child, 'Pass', offer)
     .addDeciderFunction(
       'Route',
       async (scope) => {

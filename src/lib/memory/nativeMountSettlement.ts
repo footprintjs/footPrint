@@ -76,6 +76,11 @@ export function offerNativeMountSettlement(options: object): void {
   installNativeMountPort(settlementPort);
 }
 
+/** Select the experimental checked profile before the native builder declares this offer. */
+export function declareCheckedFunctionBranches(options: object): void {
+  declared.checked(options);
+}
+
 export function requirePreparedMountInput(options: object, binding: unknown): void {
   const frame = nativeMappingFrameFor(binding);
   if (!frame || admittedInputs.get(frame) !== options) unavailableMountSettlement();

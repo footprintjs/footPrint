@@ -115,6 +115,7 @@ function getChoices(node: MountNode, graph: MountGraph, mount: MountNode): reado
 }
 
 export interface SuccessorPlan {
+  readonly kind: 'checked';
   verify(graph: MountGraph, allChoices?: boolean): void;
   index: ReadonlyMap<MountNode, MountNode>;
   open(current: MountGraph, verifyOwner: () => void, claim: () => void): MountNode;
@@ -185,6 +186,7 @@ export function declareMountSuccessor(
   }
 
   return {
+    kind: 'checked',
     verify,
     index,
     open(current, verifyOwner, claim) {
