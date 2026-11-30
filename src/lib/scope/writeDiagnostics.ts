@@ -10,10 +10,11 @@ import type { RecorderContext, WriteEvent } from './types.js';
  */
 export function warnCircularWrite(method: 'setValue' | 'updateValue', key: string, value: unknown): void {
   if (!isDevMode() || value === null || typeof value !== 'object' || !hasCircularReference(value)) return;
+  const terminalProxy = method === 'setValue' ? 'Writes past the cycle depth will use terminal proxy tracking. ' : '';
   // eslint-disable-next-line no-console
   console.warn(
     `[footprint] Circular reference detected in ${method}('${key}'). ` +
-      'Writes past the cycle depth will use terminal proxy tracking. ' +
+      terminalProxy +
       'Consider flattening the data structure.',
   );
 }
