@@ -103,6 +103,13 @@ const LAYERS = [
       'src/lib/memory/storedControlLifecycle.ts',
       'src/lib/memory/RunFrame.ts',
       'src/lib/memory/nativeMountPort.ts',
+      'src/lib/memory/declaredMountSettlement.ts',
+      'src/lib/memory/checkedTerminalMount.ts',
+      'src/lib/memory/mountNodeDeclaration.ts',
+      'src/lib/memory/stageCompiler.ts',
+      'src/lib/memory/stageCompilerGraph.ts',
+      'src/lib/memory/declaredMountSuccessor.ts',
+      'src/lib/memory/legacyMountSuccessor.ts',
       'src/lib/memory/detachedMapperPreparation.ts',
       'src/lib/memory/nativeMountSettlement.ts',
       // Fixed attention facts are stamped while the frame executes, never inferred by a snapshot reader.

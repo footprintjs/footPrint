@@ -19,6 +19,7 @@
  *   `executeNode` callback. Kept for direct/advanced callers.
  */
 
+import { nativeMountPort } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { storedControlFor } from '../../memory/storedControlLifecycle.js';
 import type { StageNode } from '../graph/StageNode.js';
@@ -38,6 +39,7 @@ export const DEFAULT_MAX_ITERATIONS = 1000;
 export interface ResolvedContinuation<TOut = any, TScope = any> {
   node: StageNode<TOut, TScope>;
   context: StageContext;
+  checkedTargetId?: string;
 }
 
 export class ContinuationResolver<TOut = any, TScope = any> {
@@ -148,7 +150,8 @@ export class ContinuationResolver<TOut = any, TScope = any> {
     }
     const nextNodeId = typeof dynamicNext === 'string' ? dynamicNext : dynamicNext.id!;
 
-    const targetNode = this.nodeResolver.findNodeById(nextNodeId);
+    const checked = nativeMountPort.loop?.(currentNode, dynamicNext) as StageNode<TOut, TScope> | undefined;
+    const targetNode = checked ?? this.nodeResolver.findNodeById(nextNodeId);
     if (!targetNode) {
       const errorMessage = `dynamicNext target node not found: ${nextNodeId}`;
       this.deps.logger.error(`Error in pipeline (${branchPath}) stage [${currentNode.name}]:`, { error: errorMessage });
@@ -168,8 +171,14 @@ export class ContinuationResolver<TOut = any, TScope = any> {
 
     this.deps.narrativeGenerator.onLoop(targetNode.name, iteration + 1, targetNode.description, traversalContext);
 
-    const nextStageContext = context.createNext(branchPath as string, iteratedStageName, targetNode.id);
-    return { node: targetNode, context: nextStageContext };
+    const nextStageContext = context.createNext(
+      branchPath as string,
+      iteratedStageName,
+      checked ? nextNodeId : targetNode.id,
+    );
+    return checked
+      ? { node: targetNode, context: nextStageContext, checkedTargetId: nextNodeId }
+      : { node: targetNode, context: nextStageContext };
   }
 
   /**

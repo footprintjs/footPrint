@@ -12,8 +12,6 @@
  * it belongs in the runner layer (Phase 5).
  */
 
-import { joinPath } from 'foottrace';
-
 import { declareRetryLoopBudget } from '../attempt/retryLoopContext.js';
 import { budgetRefusal, budgetWarning, timeBudget } from '../budget/index.js';
 import { refuseDetachCapture } from '../capture/subflowCapability.js';
@@ -21,10 +19,14 @@ import { isDevMode } from '../devMode.js';
 import { prefixNodeTree } from '../engine/graph/prefixNodeTree.js';
 import type { ParallelForEachConfig, RetryPolicy, ScopeFactory, StageTouches } from '../engine/types.js';
 import { type IdPosition, refuseReservedId } from '../ids/reservedIds.js';
+import { assertCompilerBranch, nativeMountPort, stageCompilerFor } from '../memory/nativeMountPort.js';
 import type { PausableHandler } from '../pause/types.js';
 import type { TypedScope } from '../reactive/types.js';
 import { type RunnableFlowChart, chartToMermaid, makeRunnable } from '../runner/RunnableChart.js';
+import { eagerLinearMount } from './eagerLinearMount.js';
+import { mergeEagerStageMap, mountEagerSubflow } from './eagerSubflowMount.js';
 import { applyRetryPolicy, applyTouches } from './effectDeclarations.js';
+import { startFlowChart } from './flowChartSeed.js';
 import { applyOutsideInputs, applyTags } from './namedDeclarations.js';
 import type { RetryLoopOptions } from './retryLoop.js';
 import { appendRetryLoop } from './retryLoop.js';
@@ -234,6 +236,7 @@ class BranchCursor<TOut, TScope> {
     mountName: string | undefined,
     options: SubflowMountOptions | undefined,
   ): void {
+    stageCompilerFor(this.b);
     this.admit(id, 'segment');
 
     const subflowName = mountName || id;
@@ -248,7 +251,7 @@ class BranchCursor<TOut, TScope> {
     subflow: FlowChart<any, any>,
     subflowName: string,
     options: SubflowMountOptions | undefined,
-  ): void {
+  ): StageNode<TOut, TScope> {
     const node: StageNode<TOut, TScope> = {
       name: subflowName,
       id,
@@ -282,6 +285,7 @@ class BranchCursor<TOut, TScope> {
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id });
     this.b._fireSubflowMountedFromSubBuilder(id, subflowName, id, false, subflow.buildTimeStructure);
+    return node;
   }
 
   lazySubflowBranch(
@@ -441,6 +445,7 @@ export class DeciderList<TOut = any, TScope = any> {
       reservedStepNumber,
       deciderDescription,
     );
+    nativeMountPort.compilerBranch?.(this, builder);
   }
 
   addFunctionBranch(
@@ -494,6 +499,7 @@ export class DeciderList<TOut = any, TScope = any> {
     mountName?: string,
     options?: SubflowMountOptions,
   ): DeciderList<TOut, TScope> {
+    assertCompilerBranch(this);
     this.cursor.subflowBranch(id, subflow, mountName, options);
     return this;
   }
@@ -631,6 +637,7 @@ export class SelectorFnList<TOut = any, TScope = any> {
       reservedStepNumber,
       selectorDescription,
     );
+    nativeMountPort.compilerBranch?.(this, builder);
   }
 
   addFunctionBranch(
@@ -673,6 +680,7 @@ export class SelectorFnList<TOut = any, TScope = any> {
     mountName?: string,
     options?: SubflowMountOptions,
   ): SelectorFnList<TOut, TScope> {
+    assertCompilerBranch(this);
     this.cursor.subflowBranch(id, subflow, mountName, options);
     return this;
   }
@@ -735,6 +743,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * `build()` again and the read-only doors keep working.
    */
   private _sealed = false;
+
   private _logger?: ILogger;
   private _descriptionParts: string[] = [];
   private _stepCounter = 0;
@@ -784,6 +793,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
           'the recorder would miss every structure event from construction. Attach BEFORE .build().',
       );
     }
+    stageCompilerFor(this)?.assertOpen();
     if (!this._structureDispatcher) {
       this._structureDispatcher = new StructureRecorderDispatcher();
     }
@@ -1781,6 +1791,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Subflow Mounting ──
 
   addSubFlowChart(id: string, subflow: FlowChart<any, any>, mountName?: string, options?: SubflowMountOptions): this {
+    stageCompilerFor(this);
     const { cur, curSpec } = this._needForkParent(`addSubFlowChart('${id}')`);
 
     if (cur.children?.some((c) => c.id === id)) {
@@ -1966,7 +1977,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     mountName?: string,
     options?: SubflowMountOptions,
   ): this {
-    const cur = this._needContinuationCursor(`addSubFlowChartNext('${id}')`);
+    stageCompilerFor(this);
+    const operation = `addSubFlowChartNext('${id}')`;
+    const cur = this._needContinuationCursor(operation);
     const curSpec = this._needCursorSpec();
 
     if (cur.next) {
@@ -1975,32 +1988,20 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     assertSubflowIdAllowed(id);
 
     const subflowName = mountName || id;
-    this._mountSubflow(id, `addSubFlowChartNext('${id}')`, subflow, () => {
-      const node: StageNode<TOut, TScope> = {
-        name: subflowName,
+    this._mountSubflow(id, operation, subflow, () => {
+      const { node, spec: attachedSpec } = eagerLinearMount<TOut, TScope>(
         id,
-        isSubflowRoot: true,
-        subflowId: id,
         subflowName,
-      };
-      if (options) node.subflowMountOptions = options;
-
-      const attachedSpec: SerializedPipelineStructure = {
-        name: subflowName,
-        type: 'stage',
-        id,
-        isSubflowRoot: true,
-        subflowId: id,
-        subflowName,
-        subflowStructure: subflow.buildTimeStructure,
-      };
+        subflow.buildTimeStructure,
+        options,
+      );
+      nativeMountPort.declare?.(this, node, cur);
 
       // A linear mount moves the cursor, so `.tag()` after it also works —
       // `applyTags` refuses a second declaration if both sites are used.
-      applyTags(node, attachedSpec, options?.tags, `addSubFlowChartNext('${id}')`);
-      applyOutsideInputs(node, attachedSpec, options?.outsideInputs, `addSubFlowChartNext('${id}')`);
+      applyTags(node, attachedSpec, options?.tags, operation);
+      applyOutsideInputs(node, attachedSpec, options?.outsideInputs, operation);
 
-      const parentSpec = curSpec;
       cur.next = node;
       curSpec.next = attachedSpec;
       this._cursor = node;
@@ -2008,7 +2009,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
       this._knownStageIds.add(id);
       // L7.3 — Linear-mount subflow.
       this._fireStageAdded(attachedSpec);
-      this._fireNextEdgeFromParent(parentSpec, id);
+      this._fireNextEdgeFromParent(curSpec, id);
       this._fireSubflowMounted(id, subflowName, id, false, subflow.buildTimeStructure);
     });
     this._appendSubflowDescription(id, subflowName, subflow);
@@ -2293,6 +2294,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    */
   budget(ms: number): this {
     if (this._sealed) fail('budget() after build() — declare the budget before building the chart');
+    stageCompilerFor(this)?.assertOpen();
     const rootSpec = this._rootSpec ?? fail('budget() before start() — start the chart first');
     // At most Number.MAX_SAFE_INTEGER: the worst case saturates there, so a larger budget could never be exceeded.
     if (!(typeof ms === 'number' && ms > 0 && ms <= Number.MAX_SAFE_INTEGER)) {
@@ -2363,6 +2365,12 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Output ──
 
   build(): RunnableFlowChart<TOut, TScope> {
+    const compiler = stageCompilerFor(this);
+    if (compiler) return compiler.build((prepare) => FlowChartBuilder.prototype._buildChart.call(this, prepare));
+    return this._buildChart();
+  }
+
+  private _buildChart(prepare?: (chart: FlowChart<TOut, TScope>) => void): RunnableFlowChart<TOut, TScope> {
     const root = this._root ?? fail('empty tree; call start() first');
     const rootSpec = this._rootSpec ?? fail('empty spec; call start() first');
 
@@ -2393,9 +2401,12 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     };
 
     if (rootSpec.budgetMs !== undefined) this._checkBudget(chart);
+    prepare?.(chart);
     // Seal once a chart exists: it shares the graph, so later doors refuse (`_refuseIfSealed`).
+    const runnable = makeRunnable(chart);
+    nativeMountPort.finalize?.(this, chart);
     this._sealed = true;
-    return makeRunnable(chart);
+    return runnable;
   }
 
   /**
@@ -2461,7 +2472,10 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * that may already be running.
    */
   _refuseIfSealed(door?: string): void {
-    if (!this._sealed) return;
+    if (!this._sealed) {
+      stageCompilerFor(this)?.assertOpen();
+      return;
+    }
     const chartId = this._rootSpec?.id ?? '';
     fail(
       `${door ? `${door}: ` : ''}builder sealed by build() — chart '${chartId}' is already built and shares this ` +
@@ -2655,16 +2669,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     this._stageMap.set(id, fn);
   }
 
-  _mergeStageMap(other: Map<string, StageFunction<TOut, TScope>>, prefix?: string) {
-    for (const [k, v] of other) {
-      const key = prefix ? joinPath(prefix, k) : k;
-      if (this._stageMap.has(key)) {
-        const existing = this._stageMap.get(key);
-        if (existing !== v) fail(`stageMap collision while mounting flowchart at '${key}'`);
-      } else {
-        this._stageMap.set(key, v);
-      }
-    }
+  _mergeStageMap(other: Iterable<readonly [string, StageFunction<TOut, TScope>]>, prefix?: string) {
+    mergeEagerStageMap(this._stageMap, other, prefix);
   }
 
   /**
@@ -2676,35 +2682,18 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return prefixNodeTree(node, prefix);
   }
 
-  /**
-   * THE mount of a subflow chart under `id` (F10) — every eager mount site
-   * (`addSubFlowChart`, `addSubFlowChartNext`, a decider/selector
-   * `addSubFlowChartBranch`) goes through it, and it is the one caller of the
-   * prefixer. In order: claim `id` (`_claimFreshId` — refused when another
-   * stage, functionless stage, claimed id or generated fork node holds it; a
-   * prior subflow mount under the same id is the one exception, it already
-   * holds the claim — see `_registerSubflowDef`); register the chart's prefixed root under `id`;
-   * `place` the mount's own node + spec and fire its structure events; merge
-   * the chart's stage map under `id`; register its nested subflows under
-   * `id/<key>` (a key already registered is kept).
-   */
-  _mountSubflow(id: string, door: string, subflow: FlowChart<any, any>, place: () => void): void {
-    if (!this._subflowDefs.has(id)) {
+  /** @internal The shared native entry for all eager mount forms. */
+  _mountSubflow(
+    id: string,
+    door: string,
+    subflow: FlowChart<any, any>,
+    place: () => StageNode<TOut, TScope> | void,
+  ): void {
+    mountEagerSubflow(this, stageCompilerFor(this), this._stageMap, id, subflow, place, () => {
       // The generated fork node's own message first; then the claim every stage door consults.
       if (this._forkNodeIds.has(id)) this._refuseForkNodeId(id);
       this._claimFreshId(id, door);
-    }
-    const prefixed = (root: StageNode<TOut, TScope>) => this._prefixNodeTree(root, id);
-    this._registerSubflowDef(id, prefixed(subflow.root));
-    place();
-    this._mergeStageMap(subflow.stageMap, id);
-    if (!subflow.subflows) return;
-    for (const [key, def] of Object.entries(subflow.subflows)) {
-      const prefixedKey = joinPath(id, key);
-      if (!this._subflowDefs.has(prefixedKey)) {
-        this._subflowDefs.set(prefixedKey, { root: prefixed(def.root as StageNode<TOut, TScope>) });
-      }
-    }
+    });
   }
 }
 
@@ -2759,22 +2748,7 @@ export function flowChart<TOut = any, TScope = any>(
   id: string,
   options?: FlowChartOptions,
 ): FlowChartBuilder<TOut, TScope> {
-  const builder = new FlowChartBuilder<TOut, TScope>();
-  // Attach StructureRecorders BEFORE start() so the seed event fires through
-  // the normal dispatcher path (no replay needed). Iteration order matches
-  // array order, matching the fluent `.attachStructureRecorder()` chain
-  // semantics.
-  if (options?.structureRecorders) {
-    for (const rec of options.structureRecorders) {
-      builder.attachStructureRecorder(rec);
-    }
-  }
-  return builder.start(name, fn as any, id, options?.description, {
-    ...(options?.retry && { retry: options.retry }),
-    ...(options?.touches && { touches: options.touches }),
-    ...(options?.tags && { tags: options.tags }),
-    outsideInputs: options?.outsideInputs,
-  });
+  return startFlowChart(new FlowChartBuilder<TOut, TScope>(), name, fn, id, options);
 }
 
 /**

@@ -33,6 +33,7 @@ import {
 import { type ComponentEnd, reportFinalizationFailures } from '../../recorder/FinalizationBook.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
+import { nativeStopPort } from '../nativeStopPort.js';
 import type {
   HandlerDeps,
   IExecutionRuntime,
@@ -88,27 +89,30 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     // Capture once before any await. Output address changes and later context reuse
     // must not retarget the parent's runtime bank or native origin.
     const mappingFrame = stageRunFrameFor(parentContext);
-    const settlement = nativeMountPort?.open(node, parentContext, mappingFrame, this.deps.signal);
+    const eager = nativeMountPort.openEager?.(node, parentContext, this.deps.signal, !!this.resume);
+    const settlement = nativeMountPort.open(node, parentContext, mappingFrame, this.deps.signal, !!this.resume);
     // Use the authoritative resolved definition, not the mount/resume/spread copy.
     // Capture before mapper/narrative callbacks can declare another boundary.
     // What this mount runs: the definition its stage returned, else the registry's (by id).
-    const definition: { root?: StageNode; buildTimeStructure?: unknown } | undefined =
-      returned ?? this.deps.subflows?.[node.subflowId!];
+    const definition: { root?: StageNode; buildTimeStructure?: unknown } | undefined = eager
+      ? { root: eager.root as StageNode }
+      : returned ?? this.deps.subflows?.[node.subflowId!];
     const componentRoot = declaredRunComponentRoot(definition?.root);
     const childRunFrame = this.deps.executionRuntime.runFrame?.mounted(componentRoot, mappingFrame?.origin);
-    const ownsComponent = componentRoot !== undefined && childRunFrame !== undefined;
+    const componentFrame = componentRoot && childRunFrame;
     let componentEnd: ComponentEnd = { kind: 'failed' };
     let escaped: { readonly reason: unknown } | undefined;
     let cleanupFailure: { readonly reason: unknown } | undefined;
     let componentOutput: any;
+    let confirmStop: (() => void) | undefined;
     try {
-      if (ownsComponent) {
-        captureComponentControl(childRunFrame);
-        openComponentControl(childRunFrame);
+      if (componentFrame) {
+        captureComponentControl(componentFrame);
+        openComponentControl(componentFrame);
       }
-      const mappingOptions = node.subflowMountOptions;
+      const mountOptions = node.subflowMountOptions;
       if (
-        (mappingOptions?.inputMapper || mappingOptions?.outputMapper) &&
+        (mountOptions?.inputMapper || mountOptions?.outputMapper) &&
         (!mappingFrame || mappingFrame.origin.kind !== 'stage')
       ) {
         throw new TypeError('[footprint] Native mapper requires a captured parent stage frame');
@@ -141,7 +145,6 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       // capture, not from the mapper — the capture is the post-input pre-pause
       // memory, and seeding the mapper's values would clobber post-input
       // writes (history, pausedToolCallId, etc.) with the start-of-subflow view.
-      const mountOptions = node.subflowMountOptions;
       let mappedInput: Record<string, unknown> = {};
       const resumeCapture = resumeHop?.seed;
       const isResumeForThisSubflow = resumeCapture !== undefined;
@@ -326,6 +329,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       // conflated with the inner subflow's `next` chain.
       const subflowNode = copyStageNode(node);
       subflowNode.isSubflowRoot = false;
+      nativeStopPort?.child(childRunFrame, definition?.root, subflowNode);
 
       // ─── Execute via factory traverser ───
       // The factory creates a full FlowchartTraverser with the same 7-phase algorithm,
@@ -342,6 +346,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           // a re-visit of the paused stage) resolves against it, re-entry or not.
           root: subflowNode,
           ...(returned && { definition: returned }),
+          ...(eager && { eager: eager as NonNullable<Parameters<SubflowTraverserFactory<TOut, TScope>>[0]['eager']> }),
           // Where this traversal starts on a resume re-entry; visited once —
           // and the sibling pauses it raises once that entry's chain ends.
           ...(resumeHop?.entry && { entry: resumeHop.entry }),
@@ -408,6 +413,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       }
 
       if (traverserHandle && mountOptions?.propagateBreak === true) {
+        confirmStop = nativeStopPort?.propagate(mappingFrame, childRunFrame, breakFlag);
         propagateMountedBreak(traverserHandle.getBreakState(), breakFlag, (reason) =>
           this.deps.narrativeGenerator.onBreak(subflowName, parentTraversalContext, reason, subflowId),
         );
@@ -575,8 +581,8 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       escaped = { reason: error };
       componentEnd = { kind: isPauseSignal(error) ? 'paused' : 'failed' };
     } finally {
-      if (ownsComponent) {
-        const pending = retireComponentControl(childRunFrame, componentEnd);
+      if (componentFrame) {
+        const pending = retireComponentControl(componentFrame, componentEnd);
         if (pending) {
           const failures = await pending;
           reportFinalizationFailures(this.deps.logger, 0, failures.count);
@@ -587,6 +593,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     if (escaped) throw escaped.reason;
     if (cleanupFailure) throw cleanupFailure.reason;
     settlement?.settle(breakFlag.shouldBreak);
+    confirmStop?.();
     return componentOutput;
   }
 }

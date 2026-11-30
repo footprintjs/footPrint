@@ -393,6 +393,11 @@ export type ReturnedSubflowDefinition<TOut = any, TScope = any> = NonNullable<St
 export type SubflowTraverserFactory<TOut = any, TScope = any> = (options: {
   /** Root node of the subflow (with isSubflowRoot stripped) — the graph every id inside the subflow resolves against. */
   root: StageNode<TOut, TScope>;
+  /** A checked eager mount uses only these admitted compiled entries. */
+  eager?: {
+    stageMap: ReadonlyMap<string, StageFunction<TOut, TScope>>;
+    subflows: Record<string, { root: StageNode<TOut, TScope> }>;
+  };
   /** A returned definition's own stage functions and nested sub-flowcharts: they win inside its own mount. */
   definition?: Pick<ReturnedSubflowDefinition<TOut, TScope>, 'stageMap' | 'subflows'>;
   /**

@@ -1,4 +1,5 @@
 import type { FlowChart } from '../builder/types.js';
+import { nativeStopPort } from '../engine/nativeStopPort.js';
 import { type ExecutorResult, type SnapshotOptions, defaultLogger } from '../engine/types.js';
 import { canonicalRunComponentRoot, declareRunComponentRoot } from '../memory/RunComponent.js';
 import { type RunFrame, RunBanks } from '../memory/RunFrame.js';
@@ -279,6 +280,7 @@ class NativeRunLifecycle implements RunLifecycle {
                 state.view.phase = 'postprocessing';
                 const checkpoint = adapter.checkpoint(state.view.frame);
                 if (checkpoint) this.offerPause(adapter, checkpoint);
+                else if (entry.kind === 'run') nativeStopPort?.complete(state.view.frame);
                 resolveExecution(result);
               },
               (error: unknown) => {
@@ -317,6 +319,11 @@ class NativeRunLifecycle implements RunLifecycle {
       },
     });
 
+    nativeStopPort?.owner(
+      owned,
+      state.legBanks,
+      (registering) => state.bodyOpen && !state.closing && (!registering || !state.requested),
+    );
     let bodyResult: Outcome<T>;
     try {
       try {

@@ -288,3 +288,28 @@ it('refuses a returned taint view that exceeds the descriptor budget', () => {
     stage.mockRestore();
   }
 });
+
+it('shares a detached copy when a raw child result precedes its unedited tracked view', () => {
+  const context = new StageContext('', 'Selected mount', 'selected', new SharedMemory());
+  const prep = detachedMapperPreparation(context);
+  const original = { count: 1, details: { label: 'original' } };
+  const mapped = applyOutputMapping(
+    original,
+    {},
+    context,
+    {
+      outputMapper(view) {
+        expect(view).not.toBe(original);
+        return { raw: original, watched: view };
+      },
+    },
+    new RedactionRule({ keys: ['unrelated'] }),
+    undefined,
+    prep,
+  );
+  expect(mapped?.raw).toEqual(original);
+  expect(mapped?.watched).toBe(mapped?.raw);
+  expect(mapped?.raw).not.toBe(original);
+  original.details.label = 'later';
+  expect(mapped?.raw).toEqual({ count: 1, details: { label: 'original' } });
+});

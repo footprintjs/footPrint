@@ -7,7 +7,7 @@ const MAX_SLOTS = 4_096;
 const MAX_DEPTH = 64;
 const unavailable = 'Native mount preparation value is unavailable or unsupported';
 
-export function detachedMapperPreparation(context: StageContext): MapperPreparation {
+export function detachedMapperPreparation(context: StageContext, verifyOutput?: () => void): MapperPreparation {
   const detachRead = detachedGraph(context, new WeakMap());
   const outputViews = new WeakMap<object, MapperOutputView>();
   const taintViews = new WeakMap<object, PropertyDescriptorMap>();
@@ -43,9 +43,12 @@ export function detachedMapperPreparation(context: StageContext): MapperPreparat
     finish(value, taint?: MapperTaint) {
       // The mapper can catch a refused read, but it cannot publish from that preparation.
       if (failure) throw failure.error;
-      return taint
+      verifyOutput?.();
+      const output = taint
         ? taint.inherit(value, prepareTaintedOutput(context, outputViews, taintViews))
         : detachedGraph(context, new WeakMap(), outputViews)(value);
+      verifyOutput?.();
+      return output;
     },
   };
 }

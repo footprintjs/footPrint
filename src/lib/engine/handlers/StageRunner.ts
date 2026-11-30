@@ -20,6 +20,7 @@ import { bindComponentScope } from '../../recorder/ComponentRunControl.js';
 import { createProtectedScope } from '../../scope/protection/createProtectedScope.js';
 import { requireScopeRuntime } from '../../scope/runtime.js';
 import type { StageNode } from '../graph/StageNode.js';
+import { nativeStopPort } from '../nativeStopPort.js';
 import { terminalLegs } from '../terminalDispositionPort.js';
 import type { HandlerDeps, StageFunction, StreamCallback } from '../types.js';
 import { servedPause } from './servedPause.js';
@@ -79,7 +80,9 @@ export class StageRunner<TOut = any, TScope = any> {
       this.deps.streamHandlers?.onStart?.(streamId);
     }
 
-    runtime.setBreak?.(breakFn);
+    const stop =
+      (frame && nativeStopPort?.attempt(frame, node, stageFunc, context, attempt?.attempt ?? 1, breakFn)) ?? breakFn;
+    runtime.setBreak?.(stop);
 
     // Notify recorders of stage start (if scope supports it)
     runtime.target.notifyStageStart?.();
@@ -115,7 +118,7 @@ export class StageRunner<TOut = any, TScope = any> {
       if (context.captureClosureTracking) invocation = context.beginClosureInvocation(attempt);
       invokeErrorSources();
       if (frame) terminalLegs.get(frame.runtime)?.attempt(context, scope as object, attempt);
-      const output = stageFunc(scope, breakFn, streamCallback);
+      const output = stageFunc(scope, stop, streamCallback);
 
       // Sync+async safety: only await real Promises to avoid thenable assimilation
       if (output instanceof Promise) {

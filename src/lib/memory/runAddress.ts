@@ -25,3 +25,18 @@ const ROOT_ADDRESS: readonly string[] = Object.freeze([]);
 export function runAddress(runId: string): readonly string[] {
   return runId ? [RUN_NAMESPACE, runId] : ROOT_ADDRESS;
 }
+
+/**
+ * Write and read at ANOTHER frame's address (its run namespace) while this
+ * frame keeps its own identity on the record — `stage`, `stageId`,
+ * `runtimeStageId`, tags. A subflow mount's merge-back is the one caller
+ * (`SubflowExecutor · executeSubflow`, R13): the mount frame of a branch or
+ * fork child lands its values where its parent writes, as before, and its
+ * bundle now names the mount instead of the stage before it. Refused once
+ * the frame has staged anything — its buffer's address is fixed then. The
+ * decision is the engine's (namespace ids, as since R13); the record frame
+ * takes the address it comes to (`RecordFrame · useAddress`).
+ */
+export function refuseMountRetarget(stageId: string): never {
+  throw new Error(`[footprint] StageContext.useAddressOf: '${stageId}' has already staged writes at its own address.`);
+}

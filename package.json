@@ -208,6 +208,16 @@
         "types": "./dist/types/subflow-capture.d.ts",
         "default": "./dist/subflow-capture.js"
       }
+    },
+    "./mount-settlement": {
+      "import": {
+        "types": "./dist/esm/mount-settlement.d.ts",
+        "default": "./dist/esm/mount-settlement.js"
+      },
+      "require": {
+        "types": "./dist/types/mount-settlement.d.ts",
+        "default": "./dist/mount-settlement.js"
+      }
     }
   },
   "typesVersions": {
@@ -244,6 +254,9 @@
       ],
       "subflow-capture": [
         "./dist/types/subflow-capture.d.ts"
+      ],
+      "mount-settlement": [
+        "./dist/types/mount-settlement.d.ts"
       ]
     }
   },

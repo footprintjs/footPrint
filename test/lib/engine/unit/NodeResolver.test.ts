@@ -80,6 +80,24 @@ describe('NodeResolver', () => {
       expect(resolver.resolveSubflowReference(node)).toBe(node);
     });
 
+    it('leaves an unresolved mount intact and reports all lookup keys', () => {
+      const mount: StageNode = {
+        name: 'Lookup name',
+        id: 'mount',
+        subflowId: 'missing-id',
+        subflowName: 'Alternate name',
+        isSubflowRoot: true,
+      };
+      const deps = makeDeps(mount);
+      deps.subflows = { unrelated: { root: { id: 'other', name: 'Other' } } };
+
+      expect(new NodeResolver(deps).resolveSubflowReference(mount)).toBe(mount);
+      expect(deps.logger.info).toHaveBeenCalledOnce();
+      expect(deps.logger.info).toHaveBeenCalledWith(
+        "Subflow not found in dictionary for node 'Lookup name' (tried keys: missing-id, Alternate name, Lookup name)",
+      );
+    });
+
     it('resolves $ref from subflows dictionary', () => {
       const subflowRoot: StageNode = { name: 'actual-subflow' };
       const refNode: StageNode = { name: 'ref', $ref: 'sf1', isSubflowRoot: true, subflowId: 'sf1' };

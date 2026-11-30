@@ -6,6 +6,7 @@
     "src/trace.ts",
     "src/detach.ts",
     "src/child-continuation.ts",
+    "src/mount-settlement.ts",
     "src/declared-attempts.ts",
     "src/sinks.ts",
     "src/subflow-capture.ts",

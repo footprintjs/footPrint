@@ -59,7 +59,7 @@ import {
 } from './redaction.js';
 import { type RedactionVerdict, CLEAR } from './redactionValues.js';
 import { activeRule, retainedForm } from './retainedValue/index.js';
-import { RUN_NAMESPACE, runAddress } from './runAddress.js';
+import { refuseMountRetarget, RUN_NAMESPACE, runAddress } from './runAddress.js';
 import type { RunPolicy } from './runPolicy.js';
 import { DEFAULT_RUN_POLICY, withRedaction } from './runPolicy.js';
 import { callEndSignal, endCallsFor } from './stageCallLifetime.js';
@@ -69,7 +69,14 @@ import { storedControlFor } from './storedControlLifecycle.js';
 
 export { MAX_CALL_RECORDS } from './callLimits/index.js';
 
+/** Internal access for the optional settlement owner. */
+export let mountRecordFor: (context: StageContext) => RecordFrame;
+
 export class StageContext {
+  static {
+    mountRecordFor = (context) => context.record;
+  }
+
   /** @internal Ownership of an escaping failure. Shared only by sequential frames, never serialized. */
   failureState = new NativeFailureState();
   /** @internal Default-off producer seam. It grants no closure or capture completeness by itself. */
@@ -600,23 +607,9 @@ export class StageContext {
     }, this._pendingWrites?.values());
   }
 
-  /**
-   * Write and read at ANOTHER frame's address (its run namespace) while this
-   * frame keeps its own identity on the record — `stage`, `stageId`,
-   * `runtimeStageId`, tags. A subflow mount's merge-back is the one caller
-   * (`SubflowExecutor · executeSubflow`, R13): the mount frame of a branch or
-   * fork child lands its values where its parent writes, as before, and its
-   * bundle now names the mount instead of the stage before it. Refused once
-   * the frame has staged anything — its buffer's address is fixed then. The
-   * decision is the engine's (namespace ids, as since R13); the record frame
-   * takes the address it comes to (`RecordFrame · useAddress`).
-   */
+  /** @internal Adopt the intended parent's record namespace before staging merge-back. */
   useAddressOf(frame: StageContext): void {
-    if (this.record.hasStaged && frame.namespaceId !== this.namespaceId) {
-      throw new Error(
-        `[footprint] StageContext.useAddressOf: '${this.stageId}' has already staged writes at its own address.`,
-      );
-    }
+    if (this.record.hasStaged && frame.namespaceId !== this.namespaceId) refuseMountRetarget(this.stageId);
     if (this.readSources?.active && this.#failureIdentity && frame.namespaceId !== this.namespaceId)
       this.readSources.ownership?.limit('namespace-changed');
     this.addressRunId = frame.namespaceId;
@@ -1252,7 +1245,7 @@ export class StageContext {
   }
 
   private commitRetained(phase?: CommitPhase): void {
-    const writer = nativeMountPort?.writer(this, this.record) ?? this.record;
+    const writer = nativeMountPort.writer?.(this, this.record) ?? this.record;
     this._writeBoundaryObserver?.('committing');
     // A continuation only AFTER the execution's own bundle (see above).
     const continuation = this._committed ? phase : undefined;

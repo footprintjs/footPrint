@@ -57,17 +57,17 @@ function mount(signal?: AbortSignal) {
   bindStageRunFrame(context, frame);
   const outputMapper = () => ({});
   registerNativeMountSettlement(outputMapper);
-  const node = { subflowMountOptions: { outputMapper } };
+  const node = { id: 'mount', name: 'Mount', subflowMountOptions: { outputMapper } };
   const port = nativeMountPort;
-  if (!port) throw Error('Expected the registered native mount port');
+  if (!port.admit || !port.writer) throw Error('Expected the registered native mount port');
   return {
     leg,
     frame,
     context,
     node,
-    port,
+    port: { open: port.open, writer: port.writer, admit: port.admit },
     open(at: RunFrame = frame) {
-      const proof = port.open(node, context, at, signal);
+      const proof = port.open(node, context, at, signal, false);
       if (!proof) throw Error('Expected a registered settlement');
       return proof;
     },
@@ -75,16 +75,16 @@ function mount(signal?: AbortSignal) {
 }
 
 it('keeps the dormant port private and refuses an unavailable or mismatched mount', () => {
-  expect(nativeMountPort).toBeUndefined();
+  expect(nativeMountPort.admit).toBeUndefined();
   expect(admitNativeMountParent(new StageContext('', 'Outside', 'outside', new SharedMemory()))).toBe(false);
   const m = mount();
   Reflect.deleteProperty(RecordFrame.prototype, observeKey);
   expect(() => m.open()).toThrow('Native mount writer unavailable');
   const counts = installWriter();
-  const ordinary = { subflowMountOptions: { outputMapper: () => ({}) } };
-  expect(m.port.open(ordinary, m.context, m.frame, undefined)).toBeUndefined();
+  const ordinary = { id: 'ordinary', name: 'Ordinary', subflowMountOptions: { outputMapper: () => ({}) } };
+  expect(m.port.open(ordinary, m.context, m.frame, undefined, false)).toBeUndefined();
   expect(m.port.admit(ordinary, m.context, undefined)).toBeUndefined();
-  expect(() => m.port.open(m.node, m.context, undefined, undefined)).toThrow('Native mount writer unavailable');
+  expect(() => m.port.open(m.node, m.context, undefined, undefined, false)).toThrow('Native mount writer unavailable');
   expect(() => m.open(m.leg)).toThrow('Native mount writer unavailable');
   expect(() => m.open(m.leg.stage({ runtimeStageId: 'other#2' }))).toThrow('Native mount writer unavailable');
   m.leg.retire();

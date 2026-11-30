@@ -6,6 +6,7 @@
  * - Resolve subflow reference nodes to actual subflow structures
  */
 
+import { nativeMountPort } from '../../memory/nativeMountPort.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { HandlerDeps } from '../types.js';
 
@@ -74,7 +75,9 @@ export class NodeResolver<TOut = any, TScope = any> {
    * Reference nodes are lightweight placeholders (isSubflowRoot but no fn/children).
    * The actual structure lives in the subflows dictionary.
    */
-  resolveSubflowReference(node: StageNode<TOut, TScope>): StageNode<TOut, TScope> {
+  resolveSubflowReference(node: StageNode<TOut, TScope>, inBoundChild = false): StageNode<TOut, TScope> {
+    const boundRoot = nativeMountPort.eagerRoot?.(node, inBoundChild) as StageNode<TOut, TScope> | undefined;
+    if (boundRoot) return this.mountOf(node, boundRoot);
     // Already has structure — not a reference
     if (node.fn || (node.children && node.children.length > 0)) return node;
 
@@ -116,6 +119,7 @@ export class NodeResolver<TOut = any, TScope = any> {
     mounted.subflowName = node.subflowName;
     mounted.id = root.id || node.id;
     mounted.subflowMountOptions = node.subflowMountOptions || root.subflowMountOptions;
+    nativeMountPort.resolve?.(node, mounted, this.deps);
     return mounted;
   }
 }
