@@ -88,7 +88,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     // Capture once before any await. Output address changes and later context reuse
     // must not retarget the parent's runtime bank or native origin.
     const mappingFrame = stageRunFrameFor(parentContext);
-    const settlement = nativeMountPort?.open(node, parentContext, mappingFrame, this.deps.signal);
+    const settlement = nativeMountPort?.open(node, parentContext, mappingFrame, this.deps.signal, !!this.resume);
     // Use the authoritative resolved definition, not the mount/resume/spread copy.
     // Capture before mapper/narrative callbacks can declare another boundary.
     // What this mount runs: the definition its stage returned, else the registry's (by id).

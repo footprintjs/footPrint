@@ -6,6 +6,7 @@
  * - Resolve subflow reference nodes to actual subflow structures
  */
 
+import { nativeMountPort } from '../../memory/nativeMountPort.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { HandlerDeps } from '../types.js';
 
@@ -116,6 +117,7 @@ export class NodeResolver<TOut = any, TScope = any> {
     mounted.subflowName = node.subflowName;
     mounted.id = root.id || node.id;
     mounted.subflowMountOptions = node.subflowMountOptions || root.subflowMountOptions;
+    nativeMountPort?.resolve(node, mounted, this.deps);
     return mounted;
   }
 }

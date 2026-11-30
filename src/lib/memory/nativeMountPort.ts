@@ -27,22 +27,49 @@ interface MountedSettlement {
   settle(stopped: boolean): void;
 }
 
-interface MountNode {
+export interface MountNode {
+  id: string;
+  name: string;
   subflowMountOptions?: { outputMapper?: object };
+  next?: MountNode;
+  fn?: object;
+  deciderFn?: boolean;
+  selectorFn?: boolean;
+  isSubflowRoot?: boolean;
+  isLoopRef?: boolean;
+}
+
+export interface MountGraph {
+  root: MountNode;
+  stageMap: ReadonlyMap<string, unknown>;
 }
 
 interface NativeMountPort {
+  declare(builder: object, node: MountNode): void;
+  finalize(builder: object, graph: MountGraph): void;
+  resolve(authored: MountNode, resolved: MountNode, graph: MountGraph): void;
   open(
     node: MountNode,
     context: StageContext,
     frame: RunFrame | undefined,
     signal: AbortSignal | undefined,
+    resuming: boolean,
   ): MountedSettlement | undefined;
   writer(context: StageContext, record: RecordFrame): Pick<RecordFrame, 'commit'> | undefined;
   admit(node: MountNode, context: StageContext, signal: AbortSignal | undefined): void;
 }
 
-// Only the internal opt-in registers a port. The engine supplies the native frames and the real writer call.
+// The symbol identifies an offered mode across package instances. The registration owns authority.
+export const mountSettlementClaim = Symbol.for('footprintjs.mount-settlement');
+export function hasMountSettlementClaim(options: object | undefined): boolean {
+  return options !== undefined && Reflect.has(options, mountSettlementClaim);
+}
+
+export function unavailableMountSettlement(): never {
+  throw new TypeError('Native mount settlement declaration unavailable');
+}
+
+// Only the opt-in installs a port. The engine supplies the native frames and actual writer.
 export let nativeMountPort: NativeMountPort | undefined;
 
 export function installNativeMountPort(port: NativeMountPort): void {

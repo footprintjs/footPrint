@@ -57,7 +57,7 @@ function mount(signal?: AbortSignal) {
   bindStageRunFrame(context, frame);
   const outputMapper = () => ({});
   registerNativeMountSettlement(outputMapper);
-  const node = { subflowMountOptions: { outputMapper } };
+  const node = { id: 'mount', name: 'Mount', subflowMountOptions: { outputMapper } };
   const port = nativeMountPort;
   if (!port) throw Error('Expected the registered native mount port');
   return {
@@ -67,7 +67,7 @@ function mount(signal?: AbortSignal) {
     node,
     port,
     open(at: RunFrame = frame) {
-      const proof = port.open(node, context, at, signal);
+      const proof = port.open(node, context, at, signal, false);
       if (!proof) throw Error('Expected a registered settlement');
       return proof;
     },
@@ -81,10 +81,10 @@ it('keeps the dormant port private and refuses an unavailable or mismatched moun
   Reflect.deleteProperty(RecordFrame.prototype, observeKey);
   expect(() => m.open()).toThrow('Native mount writer unavailable');
   const counts = installWriter();
-  const ordinary = { subflowMountOptions: { outputMapper: () => ({}) } };
-  expect(m.port.open(ordinary, m.context, m.frame, undefined)).toBeUndefined();
+  const ordinary = { id: 'ordinary', name: 'Ordinary', subflowMountOptions: { outputMapper: () => ({}) } };
+  expect(m.port.open(ordinary, m.context, m.frame, undefined, false)).toBeUndefined();
   expect(m.port.admit(ordinary, m.context, undefined)).toBeUndefined();
-  expect(() => m.port.open(m.node, m.context, undefined, undefined)).toThrow('Native mount writer unavailable');
+  expect(() => m.port.open(m.node, m.context, undefined, undefined, false)).toThrow('Native mount writer unavailable');
   expect(() => m.open(m.leg)).toThrow('Native mount writer unavailable');
   expect(() => m.open(m.leg.stage({ runtimeStageId: 'other#2' }))).toThrow('Native mount writer unavailable');
   m.leg.retire();

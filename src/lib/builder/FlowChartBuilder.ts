@@ -21,9 +21,11 @@ import { isDevMode } from '../devMode.js';
 import { prefixNodeTree } from '../engine/graph/prefixNodeTree.js';
 import type { ParallelForEachConfig, RetryPolicy, ScopeFactory, StageTouches } from '../engine/types.js';
 import { type IdPosition, refuseReservedId } from '../ids/reservedIds.js';
+import { nativeMountPort } from '../memory/nativeMountPort.js';
 import type { PausableHandler } from '../pause/types.js';
 import type { TypedScope } from '../reactive/types.js';
 import { type RunnableFlowChart, chartToMermaid, makeRunnable } from '../runner/RunnableChart.js';
+import { eagerLinearMount } from './eagerLinearMount.js';
 import { applyRetryPolicy, applyTouches } from './effectDeclarations.js';
 import { applyOutsideInputs, applyTags } from './namedDeclarations.js';
 import type { RetryLoopOptions } from './retryLoop.js';
@@ -1976,24 +1978,13 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const subflowName = mountName || id;
     this._mountSubflow(id, `addSubFlowChartNext('${id}')`, subflow, () => {
-      const node: StageNode<TOut, TScope> = {
-        name: subflowName,
+      const { node, spec: attachedSpec } = eagerLinearMount<TOut, TScope>(
         id,
-        isSubflowRoot: true,
-        subflowId: id,
         subflowName,
-      };
-      if (options) node.subflowMountOptions = options;
-
-      const attachedSpec: SerializedPipelineStructure = {
-        name: subflowName,
-        type: 'stage',
-        id,
-        isSubflowRoot: true,
-        subflowId: id,
-        subflowName,
-        subflowStructure: subflow.buildTimeStructure,
-      };
+        subflow.buildTimeStructure,
+        options,
+      );
+      nativeMountPort?.declare(this, node);
 
       // A linear mount moves the cursor, so `.tag()` after it also works —
       // `applyTags` refuses a second declaration if both sites are used.
@@ -2394,8 +2385,10 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     if (rootSpec.budgetMs !== undefined) this._checkBudget(chart);
     // Seal once a chart exists: it shares the graph, so later doors refuse (`_refuseIfSealed`).
+    const runnable = makeRunnable(chart);
+    nativeMountPort?.finalize(this, chart);
     this._sealed = true;
-    return makeRunnable(chart);
+    return runnable;
   }
 
   /**

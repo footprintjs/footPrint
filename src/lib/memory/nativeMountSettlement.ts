@@ -1,10 +1,17 @@
 /** Private native mount evidence. The writer proves a swap; the mount owner decides whether it yielded. */
 import { RecordFrame } from 'foottrace/write';
 
+import { type MountedDeclaration, createDeclaredMounts } from './declaredMountSettlement.js';
 import { detachedMapperPreparation } from './detachedMapperPreparation.js';
-import { type MapperPreparation, type MountStamp, installNativeMountPort } from './nativeMountPort.js';
-import { type RunFrame, stageRunFrameFor } from './RunFrame.js';
-import type { StageContext } from './StageContext.js';
+import {
+  type MapperPreparation,
+  type MountStamp,
+  hasMountSettlementClaim,
+  installNativeMountPort,
+  unavailableMountSettlement,
+} from './nativeMountPort.js';
+import { type RunFrame, nativeMappingFrameFor, stageRunFrameFor } from './RunFrame.js';
+import { type StageContext, mountRecordFor } from './StageContext.js';
 
 type Landing = { readonly kind: 'landed'; readonly generation: symbol } | { readonly kind: 'unlanded' };
 
@@ -21,6 +28,8 @@ export function canObserveMountWriter(record: RecordFrame): record is ObservedWr
 }
 
 const registered = new WeakSet<object>();
+const declared = createDeclaredMounts();
+const admittedInputs = new WeakMap<RunFrame, object>();
 const active = new WeakMap<StageContext, NativeMountSettlement>();
 const writing = new WeakMap<StageContext, NativeMountSettlement>();
 let pendingWrites = 0;
@@ -54,18 +63,37 @@ export function registerNativeMountSettlement(mapper: object): void {
   installNativeMountPort(settlementPort);
 }
 
+export function offerNativeMountSettlement(options: object): void {
+  declared.offer(options);
+  installNativeMountPort(settlementPort);
+}
+
+export function requirePreparedMountInput(options: object, binding: unknown): void {
+  const frame = nativeMappingFrameFor(binding);
+  if (!frame || admittedInputs.get(frame) !== options) unavailableMountSettlement();
+  admittedInputs.delete(frame);
+}
+
 const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
-  open(node, context, frame, signal) {
-    if (!usesNativeMountSettlement(node.subflowMountOptions?.outputMapper)) return undefined;
+  ...declared,
+  open(node, context, frame, signal, resuming) {
+    const binding = declared.select(node);
+    if (!binding && !usesNativeMountSettlement(node.subflowMountOptions?.outputMapper)) return undefined;
     if (!canObserveMountWriter(RecordFrame.prototype)) throw new TypeError('Native mount writer unavailable');
-    return openNativeMountSettlement(context, frame, signal);
+    if (binding && resuming) throw new TypeError('Settled mounts require unpaused entry');
+    return openNativeMountSettlement(context, frame, signal, binding);
   },
   writer(context, record) {
     const mount = takeNativeMountCommit(context);
     return mount ? { commit: (stamp) => mount.write(record, stamp) } : undefined;
   },
   admit(node, context, signal) {
-    if (!usesNativeMountSettlement(node.subflowMountOptions?.outputMapper)) return;
+    if (
+      !hasMountSettlementClaim(node.subflowMountOptions) &&
+      !active.get(context)?.declared &&
+      !usesNativeMountSettlement(node.subflowMountOptions?.outputMapper)
+    )
+      return;
     if (signal?.aborted) {
       const reason = signal.reason;
       throw reason instanceof Error ? reason : new Error(reason ?? 'Aborted');
@@ -82,6 +110,7 @@ function openNativeMountSettlement(
   context: StageContext,
   frame: RunFrame | undefined,
   signal: AbortSignal | undefined,
+  binding?: MountedDeclaration,
 ): NativeMountSettlement {
   const occurrence = context.runtimeStageId;
   if (frame?.origin.kind !== 'stage' || frame.retired || frame.origin.runtimeStageId !== occurrence) {
@@ -89,7 +118,9 @@ function openNativeMountSettlement(
   }
   const previous = active.get(context);
   if (previous?.alreadyLanded(frame, occurrence)) throw new TypeError('Native mount already landed');
-  const settlement = new NativeMountSettlement(context, frame, occurrence, signal);
+  const settlement = new NativeMountSettlement(context, frame, occurrence, signal, binding);
+  settlement.verify('entry');
+  if (binding) admittedInputs.set(frame, binding.options);
   active.set(context, settlement);
   return settlement;
 }
@@ -104,16 +135,51 @@ export class NativeMountSettlement {
   #landing: { generation: symbol; address: readonly string[]; record: RecordFrame } | undefined;
   #yielded = false;
   #claimed = false;
+  private readonly writer: RecordFrame | undefined;
+  private readonly parentWriter: RecordFrame | undefined;
+  private readonly entryAddress: readonly string[] | undefined;
+  private readonly expectedAddress: readonly string[] | undefined;
 
   constructor(
     private readonly context: StageContext,
     private readonly parent: RunFrame,
     private readonly occurrence: string,
     private readonly signal: AbortSignal | undefined,
-  ) {}
+    readonly declared?: MountedDeclaration,
+  ) {
+    if (declared) {
+      const writer = mountRecordFor(context);
+      if (!canObserveMountWriter(writer)) throw new TypeError('Native mount writer unavailable');
+      this.writer = writer;
+      this.entryAddress = [...writer.address];
+      this.parentWriter = mountRecordFor(this.outputOwner());
+      this.expectedAddress = [...this.parentWriter.address];
+    }
+  }
+
+  private outputOwner(): StageContext {
+    return (this.context.branchId && this.context.parent) || this.context;
+  }
+
+  verify(phase: 'entry' | 'mapping' | 'write' | 'admission'): void {
+    if (!this.declared) return;
+    this.signal?.throwIfAborted();
+    this.declared.verify();
+    const writer = mountRecordFor(this.context);
+    const parent = mountRecordFor(this.outputOwner());
+    const expected = phase === 'entry' || phase === 'mapping' ? this.entryAddress! : this.expectedAddress!;
+    if (
+      writer !== this.writer ||
+      !canObserveMountWriter(writer) ||
+      !sameAddress(writer.address, expected) ||
+      parent !== this.parentWriter ||
+      !sameAddress(parent.address, this.expectedAddress!)
+    )
+      throw new TypeError('Native mount writer unavailable for this commit');
+  }
 
   get preparation(): MapperPreparation {
-    return detachedMapperPreparation(this.context);
+    return detachedMapperPreparation(this.context, this.declared && (() => this.verify('write')));
   }
 
   private matches(frame: RunFrame, occurrence: string): boolean {
@@ -131,13 +197,17 @@ export class NativeMountSettlement {
   }
 
   childSettled(child: { getBreakState(): { shouldBreak: boolean } } | undefined): boolean {
-    return child !== undefined && !child.getBreakState().shouldBreak;
+    if (!child || child.getBreakState().shouldBreak) return false;
+    this.verify('mapping');
+    return true;
   }
 
   write(record: RecordFrame, stamp: MountStamp): void {
     if (this.#yielded || this.#landing || !canObserveMountWriter(record)) {
       throw new TypeError('Native mount writer unavailable for this commit');
     }
+    this.verify('write');
+    if (this.writer && record !== this.writer) throw new TypeError('Native mount writer unavailable for this commit');
     const address = [...record.address];
     const observation = record.observeCommit();
     try {
@@ -164,13 +234,13 @@ export class NativeMountSettlement {
       !this.matches(frame, occurrence)
     )
       return undefined;
-    const currentAddress = landing.record.address;
-    if (
-      currentAddress.length !== landing.address.length ||
-      landing.address.some((segment, index) => segment !== currentAddress[index])
-    )
-      return undefined;
+    this.verify('admission');
+    if (!sameAddress(landing.record.address, landing.address)) return undefined;
     this.#claimed = true;
     return landing.generation;
   }
+}
+
+function sameAddress(actual: readonly string[], expected: readonly string[]): boolean {
+  return actual.length === expected.length && expected.every((segment, index) => segment === actual[index]);
 }
