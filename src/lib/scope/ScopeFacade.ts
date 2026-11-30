@@ -35,7 +35,6 @@ import type {
   RunCorrelation,
 } from '../attempt/types.js';
 import type { FlowChart } from '../builder/types.js';
-import { hasCircularReference } from '../capture/circular.js';
 import {
   detachAndForget as detachAndForgetSpawn,
   detachAndJoinLater as detachAndJoinLaterSpawn,
@@ -46,7 +45,7 @@ import { isDevMode } from '../devMode.js';
 import type { ExecutionEnv } from '../engine/types.js';
 import { deadFrameMessage, lateAttemptMessage } from '../memory/borrowedMutation.js';
 import { type EvidenceRule, type StageSources, RedactionRule } from '../memory/redaction.js';
-import { CLEAR } from '../memory/redactionValues.js';
+import { type RedactionVerdict, CLEAR } from '../memory/redactionValues.js';
 import type { RunFrame } from '../memory/RunFrame.js';
 import { StageContext } from '../memory/StageContext.js';
 import { attemptError, bindFacadeSources, boundSources } from '../memory/stageErrorRetention/index.js';
@@ -58,8 +57,8 @@ import { fire, recorderFailureEvent } from '../recorder/hooks.js';
 import {
   inlinePredicateReadersFor,
   inlineRecipientLeg,
+  refuseOnInlineRecipientLeg,
   registerInlineScope,
-  unavailableInlineRecipients,
 } from '../recorder/inlineRecipientFrame.js';
 import { assertNotReadonly, createFrozenArgs } from './protection/readonlyInput.js';
 import { firstTimeThisRun } from './runNotices.js';
@@ -71,6 +70,7 @@ import {
   scopeRuntimeFor,
 } from './runtime.js';
 import type { CommitEvent, RedactionPolicy, RedactionReport, ScopeRecorder } from './types.js';
+import { warnCircularWrite } from './writeDiagnostics.js';
 
 function stageEvent(stageName: string, context: StageContext) {
   return {
@@ -272,14 +272,14 @@ export class ScopeFacade {
   // ── ScopeRecorder Management ──────────────────────────────────────────────────
 
   attachScopeRecorder(recorder: ScopeRecorder): void {
-    if (inlineRecipientLeg(this._producer)) unavailableInlineRecipients();
+    refuseOnInlineRecipientLeg(this._producer);
     // Replace existing recorder with same ID (idempotent — prevents double-counting)
     this._recorders = this._recorders.filter((r) => r.id !== recorder.id);
     this._recorders.push(recorder);
   }
 
   detachScopeRecorder(recorderId: string): void {
-    if (inlineRecipientLeg(this._producer)) unavailableInlineRecipients();
+    refuseOnInlineRecipientLeg(this._producer);
     this._recorders = this._recorders.filter((r) => r.id !== recorderId);
   }
 
@@ -789,7 +789,7 @@ export class ScopeFacade {
   /** See `ScopeMethods.$detachAndJoinLater`. */
   detachAndJoinLater(driver: DetachDriver, child: FlowChart, input?: unknown): DetachHandle {
     this.refuseIfAttemptEnded(detachKey(child), 'detach');
-    if (inlineRecipientLeg(this._producer)) unavailableInlineRecipients();
+    refuseOnInlineRecipientLeg(this._producer);
     this._stageContext.captureExtent?.limit('detached-work-not-tracked');
     return detachAndJoinLaterSpawn(driver, child, input, this._stageContext.runtimeStageId, this._stageContext.capture);
   }
@@ -797,7 +797,7 @@ export class ScopeFacade {
   /** See `ScopeMethods.$detachAndForget`. */
   detachAndForget(driver: DetachDriver, child: FlowChart, input?: unknown): void {
     this.refuseIfAttemptEnded(detachKey(child), 'detach');
-    if (inlineRecipientLeg(this._producer)) unavailableInlineRecipients();
+    refuseOnInlineRecipientLeg(this._producer);
     this._stageContext.captureExtent?.limit('detached-work-not-tracked');
     detachAndForgetSpawn(driver, child, input, this._stageContext.runtimeStageId, this._stageContext.capture);
   }
@@ -982,20 +982,7 @@ export class ScopeFacade {
     assertNotReadonly(this._readOnlyValues, path[0] ?? key, 'write');
     this.assertLive(eventKey);
 
-    // Dev-mode: warn if the value contains circular references.
-    // Check AFTER assertNotReadonly — don't warn for writes that will be blocked.
-    // Circular values work (terminal proxy handles them) but can produce
-    // surprising behavior in narrative, JSON serialization, and snapshots.
-    if (isDevMode() && value !== null && typeof value === 'object') {
-      if (hasCircularReference(value)) {
-        // eslint-disable-next-line no-console
-        console.warn(
-          `[footprint] Circular reference detected in setValue('${eventKey}'). ` +
-            'Writes past the cycle depth will use terminal proxy tracking. ' +
-            'Consider flattening the data structure.',
-        );
-      }
-    }
+    warnCircularWrite('setValue', eventKey, value);
 
     // The context is the ONE funnel: it decides the verdict (explicit flag,
     // policy key/pattern, per-run mark, or field-level scrub), stages the
@@ -1003,15 +990,7 @@ export class ScopeFacade {
     // recorders see the same decision the retained record holds.
     const verdict = this._stageContext.setObject(path, key, value, shouldRedact, description, undefined, declared);
 
-    if (this._hasRecorders()) {
-      this._invokeHook('onWrite', {
-        ...stageEvent(this._stageName, this._stageContext),
-        key: eventKey,
-        value: RedactionRule.apply(verdict, value),
-        operation: 'set',
-        redacted: verdict.kind !== 'clear' || undefined,
-      });
-    }
+    this.recordWrite(eventKey, value, 'set', verdict);
   }
 
   updateValue(key: string, value: unknown, description?: string) {
@@ -1024,28 +1003,11 @@ export class ScopeFacade {
     assertNotReadonly(this._readOnlyValues, path[0] ?? key, 'write');
     this.assertLive(eventKey);
 
-    // Dev-mode: same circular check as setValue (merge targets can be circular too)
-    if (isDevMode() && value !== null && typeof value === 'object') {
-      if (hasCircularReference(value)) {
-        // eslint-disable-next-line no-console
-        console.warn(
-          `[footprint] Circular reference detected in updateValue('${eventKey}'). ` +
-            'Consider flattening the data structure.',
-        );
-      }
-    }
+    warnCircularWrite('updateValue', eventKey, value);
 
     const verdict = this._stageContext.updateObject(path, key, value, description);
 
-    if (this._hasRecorders()) {
-      this._invokeHook('onWrite', {
-        ...stageEvent(this._stageName, this._stageContext),
-        key: eventKey,
-        value: RedactionRule.apply(verdict, value),
-        operation: 'update',
-        redacted: verdict.kind !== 'clear' || undefined,
-      });
-    }
+    this.recordWrite(eventKey, value, 'update', verdict);
   }
 
   deleteValue(key: string, description?: string) {
@@ -1140,6 +1102,17 @@ export class ScopeFacade {
   }
 
   // ── Internal ─────────────────────────────────────────────────────────────
+
+  private recordWrite(key: string, value: unknown, operation: 'set' | 'update', verdict: RedactionVerdict): void {
+    if (!this._hasRecorders()) return;
+    this._invokeHook('onWrite', {
+      ...stageEvent(this._stageName, this._stageContext),
+      key,
+      value: RedactionRule.apply(verdict, value),
+      operation,
+      redacted: verdict.kind !== 'clear' || undefined,
+    });
+  }
 
   private _hasRecorders(): boolean {
     return this._recorders.length > 0 || hasComponentRecorders(this._producer);

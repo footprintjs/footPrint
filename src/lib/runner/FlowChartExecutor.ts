@@ -62,7 +62,7 @@ import { unavailableInlineRecipients } from '../recorder/inlineRecipientFrame.js
 import type { RedactionPolicy, RedactionReport, ScopeRecorder } from '../scope/types.js';
 import { RunObservers } from './attach.js';
 import { type CaptureHistoryLease, persistCaptureHistory } from './captureHistory.js';
-import { buildPauseCheckpoint } from './checkpoint.js';
+import { buildPauseCheckpoint, isLatestPause } from './checkpoint.js';
 import { type ArmedRun, armExecutorRun } from './deadline.js';
 import type { AttachRecorderOptions, ObserverDrainResult } from './DeferredObserverTier.js';
 import { type RuntimeSnapshot, ExecutionRuntime } from './ExecutionRuntime.js';
@@ -429,7 +429,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       // checkpoint — a fresh executor, an older pause, another executor's — seeds a NEW runtime from
       // `checkpoint.sharedState`. Either way a NEW runId (a distinct logical run).
       const existingRuntime =
-        this._hasRunBefore && this.isLatestPause(checkpoint, plan.checkpoint)
+        this._hasRunBefore && isLatestPause(this.lastCheckpoint, checkpoint, plan.checkpoint)
           ? (this.traverser.getRuntime() as InstanceType<typeof ExecutionRuntime>)
           : undefined;
       // The record (P6): the same executor continues its root log, and its sink; a fresh one opens a new root log.
@@ -532,24 +532,6 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       }
     }
     return nativeLegResult(terminal, result);
-  }
-
-  /**
-   * Whether `stored` is this executor's latest pause — the one its live runtime is still paused at. The same
-   * object, or a copy naming the same paused execution (runId + runtimeStageId).
-   */
-  private isLatestPause(stored: FlowchartCheckpoint, decoded: FlowchartCheckpoint): boolean {
-    const latest = this.lastCheckpoint;
-    if (latest === undefined) return false;
-    if (stored === latest) return true;
-    const own = latest.pausedExecution;
-    const named = decoded.pausedExecution;
-    return (
-      own !== undefined &&
-      named !== undefined &&
-      own.runId === named.runId &&
-      own.runtimeStageId === named.runtimeStageId
-    );
   }
 
   /** Admit the same native origin and armed signals on a fresh run and a resume. */

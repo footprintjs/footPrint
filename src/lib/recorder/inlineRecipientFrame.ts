@@ -31,6 +31,11 @@ export function inlineRecipientLeg(frame?: RunFrame): InlineRecipientFrame | und
   return frame && legs.get(frame.legKey);
 }
 
+/** Work without an enrolled recipient cannot start inside a protected leg. */
+export function refuseOnInlineRecipientLeg(frame?: RunFrame): void {
+  if (inlineRecipientLeg(frame)) unavailableInlineRecipients();
+}
+
 export function registerInlineScope(target: object, install: (recorders: readonly ScopeRecorder[]) => void): void {
   inlineScopes.set(target, { install });
 }

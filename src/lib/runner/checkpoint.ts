@@ -165,3 +165,21 @@ function describeCheckpointCloneFailure(checkpoint: Record<string, unknown>, cau
     { cause },
   );
 }
+
+/**
+ * Whether `stored` is this executor's latest pause — the one its live runtime is still paused at. The same
+ * object, or a copy naming the same paused execution (runId + runtimeStageId).
+ */
+export function isLatestPause(
+  latest: FlowchartCheckpoint | undefined,
+  stored: FlowchartCheckpoint,
+  decoded: FlowchartCheckpoint,
+): boolean {
+  if (latest === undefined) return false;
+  if (stored === latest) return true;
+  const own = latest.pausedExecution;
+  const named = decoded.pausedExecution;
+  return (
+    own !== undefined && named !== undefined && own.runId === named.runId && own.runtimeStageId === named.runtimeStageId
+  );
+}
