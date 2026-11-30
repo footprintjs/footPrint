@@ -45,7 +45,7 @@ import { isDevMode } from '../devMode.js';
 import type { ExecutionEnv } from '../engine/types.js';
 import { deadFrameMessage, lateAttemptMessage } from '../memory/borrowedMutation.js';
 import { type EvidenceRule, type StageSources, RedactionRule } from '../memory/redaction.js';
-import { type RedactionVerdict, CLEAR } from '../memory/redactionValues.js';
+import { CLEAR } from '../memory/redactionValues.js';
 import type { RunFrame } from '../memory/RunFrame.js';
 import { StageContext } from '../memory/StageContext.js';
 import { attemptError, bindFacadeSources, boundSources } from '../memory/stageErrorRetention/index.js';
@@ -69,8 +69,8 @@ import {
   scopeRunFrame,
   scopeRuntimeFor,
 } from './runtime.js';
-import type { CommitEvent, RedactionPolicy, RedactionReport, ScopeRecorder, WriteEvent } from './types.js';
-import { warnCircularWrite } from './writeDiagnostics.js';
+import type { CommitEvent, RedactionPolicy, RedactionReport, ScopeRecorder } from './types.js';
+import { warnCircularWrite, writeEvent } from './writeDiagnostics.js';
 
 function stageEvent(stageName: string, context: StageContext) {
   return {
@@ -79,22 +79,6 @@ function stageEvent(stageName: string, context: StageContext) {
     runtimeStageId: context.runtimeStageId,
     pipelineId: context.runId,
     timestamp: Date.now(),
-  };
-}
-
-function writeEvent(
-  context: ReturnType<typeof stageEvent>,
-  key: string,
-  value: unknown,
-  operation: 'set' | 'update',
-  verdict: RedactionVerdict,
-): WriteEvent {
-  return {
-    ...context,
-    key,
-    value: RedactionRule.apply(verdict, value),
-    operation,
-    redacted: verdict.kind !== 'clear' || undefined,
   };
 }
 

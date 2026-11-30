@@ -1,5 +1,8 @@
 import { hasCircularReference } from '../capture/circular.js';
 import { isDevMode } from '../devMode.js';
+import { RedactionRule } from '../memory/redaction.js';
+import type { RedactionVerdict } from '../memory/redactionValues.js';
+import type { RecorderContext, WriteEvent } from './types.js';
 
 /**
  * Called only after write admission. Circular values can still be written,
@@ -13,4 +16,20 @@ export function warnCircularWrite(method: 'setValue' | 'updateValue', key: strin
       'Writes past the cycle depth will use terminal proxy tracking. ' +
       'Consider flattening the data structure.',
   );
+}
+
+export function writeEvent(
+  context: RecorderContext,
+  key: string,
+  value: unknown,
+  operation: 'set' | 'update',
+  verdict: RedactionVerdict,
+): WriteEvent {
+  return {
+    ...context,
+    key,
+    value: RedactionRule.apply(verdict, value),
+    operation,
+    redacted: verdict.kind !== 'clear' || undefined,
+  };
 }
