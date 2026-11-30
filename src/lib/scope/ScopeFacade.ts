@@ -69,7 +69,7 @@ import {
   scopeRunFrame,
   scopeRuntimeFor,
 } from './runtime.js';
-import type { CommitEvent, RedactionPolicy, RedactionReport, ScopeRecorder } from './types.js';
+import type { CommitEvent, RedactionPolicy, RedactionReport, ScopeRecorder, WriteEvent } from './types.js';
 import { warnCircularWrite } from './writeDiagnostics.js';
 
 function stageEvent(stageName: string, context: StageContext) {
@@ -79,6 +79,22 @@ function stageEvent(stageName: string, context: StageContext) {
     runtimeStageId: context.runtimeStageId,
     pipelineId: context.runId,
     timestamp: Date.now(),
+  };
+}
+
+function writeEvent(
+  context: ReturnType<typeof stageEvent>,
+  key: string,
+  value: unknown,
+  operation: 'set' | 'update',
+  verdict: RedactionVerdict,
+): WriteEvent {
+  return {
+    ...context,
+    key,
+    value: RedactionRule.apply(verdict, value),
+    operation,
+    redacted: verdict.kind !== 'clear' || undefined,
   };
 }
 
@@ -990,7 +1006,12 @@ export class ScopeFacade {
     // recorders see the same decision the retained record holds.
     const verdict = this._stageContext.setObject(path, key, value, shouldRedact, description, undefined, declared);
 
-    this.recordWrite(eventKey, value, 'set', verdict);
+    if (this._hasRecorders()) {
+      this._invokeHook(
+        'onWrite',
+        writeEvent(stageEvent(this._stageName, this._stageContext), eventKey, value, 'set', verdict),
+      );
+    }
   }
 
   updateValue(key: string, value: unknown, description?: string) {
@@ -1007,7 +1028,12 @@ export class ScopeFacade {
 
     const verdict = this._stageContext.updateObject(path, key, value, description);
 
-    this.recordWrite(eventKey, value, 'update', verdict);
+    if (this._hasRecorders()) {
+      this._invokeHook(
+        'onWrite',
+        writeEvent(stageEvent(this._stageName, this._stageContext), eventKey, value, 'update', verdict),
+      );
+    }
   }
 
   deleteValue(key: string, description?: string) {
@@ -1102,17 +1128,6 @@ export class ScopeFacade {
   }
 
   // ── Internal ─────────────────────────────────────────────────────────────
-
-  private recordWrite(key: string, value: unknown, operation: 'set' | 'update', verdict: RedactionVerdict): void {
-    if (!this._hasRecorders()) return;
-    this._invokeHook('onWrite', {
-      ...stageEvent(this._stageName, this._stageContext),
-      key,
-      value: RedactionRule.apply(verdict, value),
-      operation,
-      redacted: verdict.kind !== 'clear' || undefined,
-    });
-  }
 
   private _hasRecorders(): boolean {
     return this._recorders.length > 0 || hasComponentRecorders(this._producer);
