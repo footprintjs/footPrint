@@ -288,10 +288,15 @@ export function makeRunnable<TOut, TScope>(chart: FlowChart<TOut, TScope>): Runn
 /**
  * Sanitize a string to conform to the MCP tool name character allowlist:
  * [A-Za-z0-9_\-.] — any other character is replaced with underscore.
- * Trims leading/trailing underscores introduced by replacement.
+ * Trims all leading and trailing underscores, including original underscores.
  */
 function sanitizeMCPName(id: string): string {
-  return id.replace(/[^A-Za-z0-9_\-.]/g, '_').replace(/^_+|_+$/g, '') || 'execute';
+  const name = id.replace(/[^A-Za-z0-9_\-.]/g, '_');
+  let start = 0;
+  let end = name.length;
+  while (start < end && name[start] === '_') start++;
+  while (end > start && name[end - 1] === '_') end--;
+  return name.slice(start, end) || 'execute';
 }
 
 /**

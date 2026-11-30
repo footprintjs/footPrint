@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Normalize MCP tool names in linear time while preserving their existing values.
+
 ## [14.9.0] - 2026-11-29
 
 ### Added
