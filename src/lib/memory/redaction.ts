@@ -71,6 +71,7 @@ import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import { extractErrorInfo, thrownText } from '../errors/errorInfo.js';
 import { hasErrorEnvelopes } from '../errors/failureRetention/index.js';
 import type { RedactionMarks } from '../pause/types.js';
+import { plantedPaths } from './mapperPlantedPaths.js';
 import { CARRIED_OVER_A_PAUSE, forgetPlaces, notePlace, takePlace } from './markPlaces.js';
 import type { Step, Target } from './pathTargets.js';
 import { signatureOf, stepsOf, targetsOf } from './pathTargets.js';
@@ -1719,7 +1720,7 @@ export class MapperTaint {
       // (`Object.assign(p.request, { auth: p.token })`, `p.list.push(p.token)`):
       // each place it holds a selected value the mapper read is a field of the new key.
       if (copied !== undefined && copied.kind !== 'whole' && raw !== null && typeof raw === 'object') {
-        const planted = this.plantedPaths(raw);
+        const planted = plantedPaths(raw, this.secretReads);
         if (planted.length > 0) this.rule.inheritFields(target, planted);
       }
       if (raw !== value) {
@@ -1822,43 +1823,6 @@ export class MapperTaint {
       else if (verdict.kind === 'fields') for (const path of verdict.paths) paths.push(`${key}.${path}`);
     }
     return paths.length === 0 ? CLEAR : { kind: 'fields', key: '', paths };
-  }
-
-  /**
-   * Where `root` (an object the mapper passed on by reference) holds one of the
-   * selected PRIMITIVES it read — matched by value, only against what this
-   * mapper read and only inside what it passed on, so over-matching an equal
-   * value is the safe side. One relative path per place, a shared object at
-   * each of its paths; a cycle edge is not followed.
-   */
-  private plantedPaths(root: object): string[] {
-    const secrets = new Set<unknown>();
-    const collect = (value: unknown, seen: Set<object>): void => {
-      if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint') secrets.add(value);
-      else if (value !== null && typeof value === 'object' && !seen.has(value)) {
-        seen.add(value);
-        for (const child of Object.values(value)) collect(child, seen);
-      }
-    };
-    for (const value of this.secretReads) collect(value, new Set());
-    if (secrets.size === 0) return [];
-    const memo = new Map<object, string[]>();
-    const onPath = new Set<object>();
-    const inside = (node: object): string[] => {
-      const known = memo.get(node);
-      if (known !== undefined) return known;
-      if (onPath.has(node)) return [];
-      onPath.add(node);
-      const found: string[] = [];
-      for (const [key, child] of Object.entries(node)) {
-        if (child !== null && typeof child === 'object') for (const sub of inside(child)) found.push(`${key}.${sub}`);
-        else if (secrets.has(child)) found.push(key);
-      }
-      onPath.delete(node);
-      memo.set(node, found);
-      return found;
-    };
-    return inside(root);
   }
 
   /** Does a value the mapper BUILT embed, by reference, a selected record it read or was handed? */

@@ -115,6 +115,7 @@ const LAYERS = [
       // MapperTaint, the scope placeholder — beside the policy that carries it (C4: the engine decides, the record
       // writes the bytes).
       'src/lib/memory/redaction.ts',
+      'src/lib/memory/mapperPlantedPaths.ts',
       'src/lib/memory/redactionValues.ts',
       'src/lib/memory/redactionSelectors.ts',
       'src/lib/memory/redactionDisclosure.ts',
