@@ -2,6 +2,8 @@ import { RecordFrame } from 'foottrace/write';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { flowChart, FlowChartExecutor } from '../../../src/index.js';
+import { declareMountSuccessor } from '../../../src/lib/memory/declaredMountSuccessor.js';
+import type { MountNode } from '../../../src/lib/memory/nativeMountPort.js';
 import { declareCheckedFunctionBranches } from '../../../src/lib/memory/nativeMountSettlement.js';
 import { settledMount } from '../../../src/mount-settlement.js';
 
@@ -215,4 +217,52 @@ it('rejects a checked declaration with an unrecognized terminal choice', () => {
     .end();
   expect(() => builder.build()).toThrow('declaration unavailable');
   expect(installs).toBe(0);
+});
+
+it.each([
+  'inherited stage',
+  'accessor',
+  'missing id',
+  'missing callable',
+  'dynamic selector',
+  'missing Continue edge',
+  'wrong loop target',
+  'ambiguous choices',
+  'missing branch',
+] as const)('refuses %s during native successor sealing without running stage values', (mode) => {
+  const calls = { count: 0 };
+  const execute = () => {
+    calls.count++;
+  };
+  const continuing: MountNode = { id: 'continue', name: 'Continue', fn: execute };
+  const final: MountNode = { id: 'final', name: 'Final', fn: execute };
+  const loop: MountNode = { id: 'pass', name: 'Pass', isLoopRef: true };
+  continuing.next = loop;
+  const route: MountNode = { id: 'route', name: 'Route', deciderFn: true, fn: execute, children: [continuing, final] };
+  const mount: MountNode = { id: 'pass', name: 'Pass', next: route };
+  const root: MountNode = { id: 'root', name: 'Root', next: mount };
+  const alter = {
+    'inherited stage': () => Object.setPrototypeOf(final, { fn: execute }),
+    accessor: () => Object.defineProperty(final, 'fn', { get: execute }),
+    'missing id': () => Reflect.deleteProperty(final, 'id'),
+    'missing callable': () => Reflect.deleteProperty(final, 'fn'),
+    'dynamic selector': () => {
+      final.nextNodeSelector = execute;
+    },
+    'missing Continue edge': () => Reflect.deleteProperty(continuing, 'next'),
+    'wrong loop target': () => {
+      loop.id = 'other';
+    },
+    'ambiguous choices': () => {
+      route.children = [continuing, continuing];
+    },
+    'missing branch': () => {
+      route.children = [continuing];
+    },
+  };
+  alter[mode]();
+  expect(() => declareMountSuccessor(root, root, mount, route, { root, stageMap: new Map() })).toThrow(
+    'declaration unavailable',
+  );
+  expect(calls.count).toBe(0);
 });
