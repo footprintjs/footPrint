@@ -54,6 +54,11 @@ interface MountedSettlement {
   settle(stopped: boolean): void;
 }
 
+interface OpenedMount {
+  readonly eager?: BoundEagerMount;
+  readonly settlement?: MountedSettlement;
+}
+
 export type MountSuccessor = (node: MountNode, overlay: object | undefined) => object;
 
 export interface MountNode {
@@ -127,7 +132,7 @@ export interface NativeMountPort {
   finalize(builder: object, graph: MountGraph): void;
   prepare(graph: MountGraph, stored?: boolean): void;
   index(node: MountNode): MountNode | undefined;
-  route(node: MountNode, context: StageContext): void;
+  route(node: MountNode, context: StageContext, successor?: unknown): void;
   enter(node: MountNode, context: StageContext, graph: MountGraph, overlay: object | undefined): void;
   choose(node: MountNode, key: string): MountNode | undefined;
   loop(node: MountNode, edge: unknown): MountNode | undefined;
@@ -135,21 +140,16 @@ export interface NativeMountPort {
   snapshotSource(store: object, state: object): void;
   exposeSnapshotState(state: object): void;
   exposeLiveStore(store: object): void;
+  takeSuccessor(context: StageContext): MountSuccessor | undefined;
   resolve(authored: MountNode, resolved: MountNode, graph: MountGraph): void;
   eagerRoot(node: MountNode, inBoundChild: boolean): MountNode | undefined;
-  openEager(
-    node: MountNode,
-    context: StageContext,
-    signal: AbortSignal | undefined,
-    resuming: boolean,
-  ): BoundEagerMount | undefined;
   open(
     node: MountNode,
     context: StageContext,
     frame: RunFrame | undefined,
     signal: AbortSignal | undefined,
     resuming: boolean,
-  ): MountedSettlement | undefined;
+  ): OpenedMount | undefined;
   writer(context: StageContext, record: RecordFrame): Pick<RecordFrame, 'commit'> | undefined;
   admit(
     node: MountNode,
@@ -161,29 +161,8 @@ export interface NativeMountPort {
 // The symbol identifies an offered mode across package instances. The registration owns authority.
 export const mountSettlementClaim = Symbol.for('footprintjs.mount-settlement');
 export const terminalMountClaim = Symbol.for('footprintjs.s5-terminal-mount');
-const stageCompilerClaim = Symbol.for('footprintjs.s5-stage-compiler-builder');
-
-export function markCompilerReceiver(receiver: object): void {
-  Object.defineProperty(receiver, stageCompilerClaim, { value: true });
-}
-
-export function stageCompilerFor(builder: object): NativeStageCompiler | undefined {
-  const compiler = nativeMountPort.compiler?.(builder);
-  refuseForeignCompilerReceiver(builder, compiler);
-  return compiler;
-}
-
-export function assertCompilerBranch(branch: object): void {
-  refuseForeignCompilerReceiver(branch, nativeMountPort.compilerBranch?.(branch));
-}
-
-function refuseForeignCompilerReceiver(receiver: object, admitted: boolean | NativeStageCompiler | undefined): void {
-  const marked = receiver as { [stageCompilerClaim]?: true };
-  if (!admitted && marked[stageCompilerClaim] === true) unavailableMountSettlement();
-}
-
-export function hasMountSettlementClaim(options: object | undefined): boolean {
-  return options !== undefined && Reflect.has(options, mountSettlementClaim);
+export function hasMountSettlementClaim(options: object | undefined, claim = mountSettlementClaim): boolean {
+  return options !== undefined && Reflect.has(options, claim);
 }
 
 export function unavailableMountSettlement(): never {
@@ -195,7 +174,7 @@ export let nativeMountPort: Pick<NativeMountPort, 'open'> & Partial<NativeMountP
   open({ subflowMountOptions }) {
     if (
       hasMountSettlementClaim(subflowMountOptions) ||
-      (subflowMountOptions && Reflect.has(subflowMountOptions, terminalMountClaim))
+      hasMountSettlementClaim(subflowMountOptions, terminalMountClaim)
     )
       unavailableMountSettlement();
     return undefined;

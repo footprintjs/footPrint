@@ -24,11 +24,20 @@ import type { StageContext } from '../../memory/StageContext.js';
 import { storedControlFor } from '../../memory/storedControlLifecycle.js';
 import type { StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
-import type { HandlerDeps } from '../types.js';
+import type { HandlerDeps, ILogger } from '../types.js';
 import type { NodeResolver } from './NodeResolver.js';
 import type { ExecuteNodeFn } from './types.js';
 
 export const DEFAULT_MAX_ITERATIONS = 1000;
+
+export function logDispatchError(
+  logger: ILogger,
+  branchPath: string | undefined,
+  node: Pick<StageNode, 'name'>,
+  message: string,
+): void {
+  logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, { error: message });
+}
 
 /**
  * A resolved continuation target — the node to execute next plus the
@@ -145,7 +154,7 @@ export class ContinuationResolver<TOut = any, TScope = any> {
     // verbatim (an unknown id surfaces as "target node not found" below).
     if (typeof dynamicNext !== 'string' && !dynamicNext.id) {
       const errorMessage = 'dynamicNext node must have an id when used as reference';
-      this.deps.logger.error(`Error in pipeline (${branchPath}) stage [${currentNode.name}]:`, { error: errorMessage });
+      logDispatchError(this.deps.logger, branchPath, currentNode, errorMessage);
       throw new Error(errorMessage);
     }
     const nextNodeId = typeof dynamicNext === 'string' ? dynamicNext : dynamicNext.id!;
@@ -154,7 +163,7 @@ export class ContinuationResolver<TOut = any, TScope = any> {
     const targetNode = checked ?? this.nodeResolver.findNodeById(nextNodeId);
     if (!targetNode) {
       const errorMessage = `dynamicNext target node not found: ${nextNodeId}`;
-      this.deps.logger.error(`Error in pipeline (${branchPath}) stage [${currentNode.name}]:`, { error: errorMessage });
+      logDispatchError(this.deps.logger, branchPath, currentNode, errorMessage);
       throw new Error(errorMessage);
     }
 
@@ -176,9 +185,9 @@ export class ContinuationResolver<TOut = any, TScope = any> {
       iteratedStageName,
       checked ? nextNodeId : targetNode.id,
     );
-    return checked
-      ? { node: targetNode, context: nextStageContext, checkedTargetId: nextNodeId }
-      : { node: targetNode, context: nextStageContext };
+    const resolved: ResolvedContinuation<TOut, TScope> = { node: targetNode, context: nextStageContext };
+    if (checked) resolved.checkedTargetId = nextNodeId;
+    return resolved;
   }
 
   /**

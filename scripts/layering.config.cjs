@@ -103,6 +103,7 @@ const LAYERS = [
       'src/lib/memory/storedControlLifecycle.ts',
       'src/lib/memory/RunFrame.ts',
       'src/lib/memory/nativeMountPort.ts',
+      'src/lib/memory/stageCompilerReceiver.ts',
       'src/lib/memory/declaredMountSettlement.ts',
       'src/lib/memory/checkedTerminalMount.ts',
       'src/lib/memory/mountNodeDeclaration.ts',

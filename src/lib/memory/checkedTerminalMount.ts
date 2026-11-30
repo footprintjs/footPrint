@@ -201,7 +201,13 @@ function hasTerminalClaim(node: MountNode): boolean {
   return !!options && Object.getOwnPropertyDescriptor(options, terminalMountClaim) !== undefined;
 }
 
-export const terminalMounts: Pick<NativeMountPort, 'registerEagerBranch' | 'eagerRoot' | 'openEager'> & {
+export const terminalMounts: Pick<NativeMountPort, 'registerEagerBranch' | 'eagerRoot'> & {
+  openEager(
+    node: MountNode,
+    context: StageContext,
+    signal: AbortSignal | undefined,
+    resuming: boolean,
+  ): BoundEagerMount | undefined;
   resolve(authored: MountNode, node: MountNode): void;
 } = {
   registerEagerBranch(_builder, node, stageMap, definitions, fresh) {

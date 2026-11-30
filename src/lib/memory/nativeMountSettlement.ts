@@ -16,6 +16,7 @@ import {
   type MountStamp,
   type SettledMapperRuntime,
   type SettledScopeMapping,
+  type MountSuccessor,
   hasMountSettlementClaim,
   installNativeMountPort,
   unavailableMountSettlement,
@@ -44,6 +45,7 @@ const declared = createDeclaredMounts();
 const admittedInputs = new WeakMap<RunFrame, object>();
 const active = new WeakMap<StageContext, NativeMountSettlement>();
 const routes = new WeakMap<StageContext, MountNode>();
+const legacySuccessors = new WeakMap<StageContext, MountSuccessor>();
 const writing = new WeakMap<StageContext, NativeMountSettlement>();
 let pendingWrites = 0;
 
@@ -110,12 +112,12 @@ const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
     declared.prepare(graph, restored);
   },
   eagerRoot: terminalMounts.eagerRoot,
-  openEager: terminalMounts.openEager,
   resolve(authored, resolved, graph) {
     terminalMounts.resolve(authored, resolved);
     declared.resolve(authored, resolved, graph);
   },
-  route(node, context) {
+  route(node, context, successor) {
+    if (typeof successor === 'function') legacySuccessors.set(context, successor as MountSuccessor);
     if (declared.isMount(node) || isCheckedMountExecution(node)) routes.set(context, node);
   },
   enter(node, context, graph, overlay) {
@@ -127,12 +129,18 @@ const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
   choose: chooseCheckedMountBranch,
   loop: checkedMountLoopTarget,
   checked: isCheckedMountExecution,
+  takeSuccessor(context) {
+    const successor = legacySuccessors.get(context);
+    if (successor) legacySuccessors.delete(context);
+    return successor;
+  },
   open(node, context, frame, signal, resuming) {
+    const eager = terminalMounts.openEager(node, context, signal, resuming);
     const binding = declared.select(node);
-    if (!binding && !usesNativeMountSettlement(node.subflowMountOptions?.outputMapper)) return undefined;
+    if (!binding && !usesNativeMountSettlement(node.subflowMountOptions?.outputMapper)) return eager && { eager };
     if (!canObserveMountWriter(RecordFrame.prototype)) throw new TypeError('Native mount writer unavailable');
     if (binding && resuming) throw new TypeError('Settled mounts require unpaused entry');
-    return openNativeMountSettlement(context, frame, signal, binding);
+    return { eager, settlement: openNativeMountSettlement(context, frame, signal, binding) };
   },
   writer(context, record) {
     const mount = takeNativeMountCommit(context);

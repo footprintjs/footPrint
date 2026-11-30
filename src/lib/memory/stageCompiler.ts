@@ -4,10 +4,10 @@ import {
   type MountGraph,
   type NativeStageCompiler,
   hasMountSettlementClaim,
-  markCompilerReceiver,
   unavailableMountSettlement,
 } from './nativeMountPort.js';
 import { type CompilerGraph, captureCompilerGraph, verifyCompilerCopy } from './stageCompilerGraph.js';
+import { markCompilerReceiver } from './stageCompilerReceiver.js';
 
 export type StagePrelude = (scope: unknown) => void;
 

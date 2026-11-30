@@ -89,14 +89,15 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     // Capture once before any await. Output address changes and later context reuse
     // must not retarget the parent's runtime bank or native origin.
     const mappingFrame = stageRunFrameFor(parentContext);
-    const eager = nativeMountPort.openEager?.(node, parentContext, this.deps.signal, !!this.resume);
-    const settlement = nativeMountPort.open(node, parentContext, mappingFrame, this.deps.signal, !!this.resume);
+    const opened = nativeMountPort.open(node, parentContext, mappingFrame, this.deps.signal, !!this.resume);
+    const eager = opened?.eager;
+    const settlement = opened?.settlement;
     // Use the authoritative resolved definition, not the mount/resume/spread copy.
     // Capture before mapper/narrative callbacks can declare another boundary.
     // What this mount runs: the definition its stage returned, else the registry's (by id).
-    const definition: { root?: StageNode; buildTimeStructure?: unknown } | undefined = eager
-      ? { root: eager.root as StageNode }
-      : returned ?? this.deps.subflows?.[node.subflowId!];
+    const definition = (eager ?? returned ?? this.deps.subflows?.[node.subflowId!]) as
+      | { root?: StageNode; buildTimeStructure?: unknown }
+      | undefined;
     const componentRoot = declaredRunComponentRoot(definition?.root);
     const childRunFrame = this.deps.executionRuntime.runFrame?.mounted(componentRoot, mappingFrame?.origin);
     const componentFrame = componentRoot && childRunFrame;

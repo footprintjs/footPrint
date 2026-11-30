@@ -63,7 +63,10 @@ async function dispatch(api, mode, { synthesizeWriter = false, removeHandoff = f
       });
       if (mode === 'function-at-hop') target.fn = () => { counts.other++; };
       if (mode === 'target-at-hop') result.node = { ...target, fn: () => { counts.other++; } };
-      if (removeHandoff) delete result.mountSuccessor;
+      if (removeHandoff) {
+        const successor = api.takeSuccessor(result.context);
+        assert.equal(typeof successor, 'function');
+      }
     }
     return result;
   };

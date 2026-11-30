@@ -76,32 +76,29 @@ export class NodeResolver<TOut = any, TScope = any> {
    * The actual structure lives in the subflows dictionary.
    */
   resolveSubflowReference(node: StageNode<TOut, TScope>, inBoundChild = false): StageNode<TOut, TScope> {
-    const boundRoot = nativeMountPort.eagerRoot?.(node, inBoundChild) as StageNode<TOut, TScope> | undefined;
-    if (boundRoot) return this.mountOf(node, boundRoot);
-    // Already has structure — not a reference
-    if (node.fn || (node.children && node.children.length > 0)) return node;
+    let root = nativeMountPort.eagerRoot?.(node, inBoundChild) as StageNode<TOut, TScope> | undefined;
+    if (!root) {
+      // Already has structure — not a reference.
+      if (node.fn || (node.children && node.children.length > 0) || !this.deps.subflows) return node;
 
-    if (!this.deps.subflows) return node;
-
-    // Try multiple keys in order of preference
-    const keysToTry = [node.subflowId, node.subflowName, node.name].filter(Boolean) as string[];
-    let subflowDef: { root: StageNode<TOut, TScope> } | undefined;
-
-    for (const key of keysToTry) {
-      if (this.deps.subflows[key]) {
-        subflowDef = this.deps.subflows[key];
-        break;
+      // Try multiple keys in order of preference.
+      const keysToTry = [node.subflowId, node.subflowName, node.name].filter(Boolean) as string[];
+      let subflowDef: { root: StageNode<TOut, TScope> } | undefined;
+      for (const key of keysToTry) {
+        if (this.deps.subflows[key]) {
+          subflowDef = this.deps.subflows[key];
+          break;
+        }
       }
+      if (!subflowDef) {
+        this.deps.logger.info(
+          `Subflow not found in dictionary for node '${node.name}' (tried keys: ${keysToTry.join(', ')})`,
+        );
+        return node;
+      }
+      root = subflowDef.root;
     }
-
-    if (!subflowDef) {
-      this.deps.logger.info(
-        `Subflow not found in dictionary for node '${node.name}' (tried keys: ${keysToTry.join(', ')})`,
-      );
-      return node;
-    }
-
-    return this.mountOf(node, subflowDef.root);
+    return this.mountOf(node, root);
   }
 
   /**

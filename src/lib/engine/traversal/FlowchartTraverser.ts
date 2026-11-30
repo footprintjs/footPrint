@@ -40,7 +40,7 @@ import { runAttempts } from '../../attempt/runner.js';
 import type { RetryPolicy, RunCorrelation, StageTouches } from '../../attempt/types.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import { refuseReservedId } from '../../ids/reservedIds.js';
-import { type MountSuccessor, nativeMountPort, unavailableMountSettlement } from '../../memory/nativeMountPort.js';
+import { nativeMountPort, unavailableMountSettlement } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { setDeclaredOutsideInputs } from '../../memory/stageOutsideInputs.js';
 import { storedControlFor } from '../../memory/storedControlLifecycle.js';
@@ -52,7 +52,7 @@ import { copyStageNode, isStageNodeReturn } from '../graph/StageNode.js';
 import { createBreakHandler, startBreakState } from '../handlers/breakFlag.js';
 import { ChildrenExecutor } from '../handlers/ChildrenExecutor.js';
 import { commitStage, commitStageWrites } from '../handlers/commitStage.js';
-import { ContinuationResolver } from '../handlers/ContinuationResolver.js';
+import { ContinuationResolver, logDispatchError } from '../handlers/ContinuationResolver.js';
 import { DeciderHandler } from '../handlers/DeciderHandler.js';
 import { NodeResolver } from '../handlers/NodeResolver.js';
 import { ParallelForEachHandler } from '../handlers/ParallelForEachHandler.js';
@@ -540,14 +540,13 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       // nested sub-flowcharts win over the run's entries of the same name (which may be an earlier
       // definition's). Everything it does not define still comes from the run's maps.
       const own = subflowOpts.definition;
+      const eager = subflowOpts.eager;
       const traverser = new FlowchartTraverser<TOut, TScope>({
         root: subflowOpts.root,
         ...(subflowOpts.entry && { entry: subflowOpts.entry }), // a resume hop's entry point
         ...(subflowOpts.pendingPauses && { pendingPauses: subflowOpts.pendingPauses }),
-        ...(subflowOpts.eager && { boundEager: true }),
-        stageMap:
-          subflowOpts.eager?.stageMap ??
-          (own?.stageMap ? new Map([...parentStageMap, ...own.stageMap]) : parentStageMap),
+        ...(eager && { boundEager: true }),
+        stageMap: eager?.stageMap ?? (own?.stageMap ? new Map([...parentStageMap, ...own.stageMap]) : parentStageMap),
         scopeFactory: parentOpts.scopeFactory,
         executionRuntime: subflowOpts.executionRuntime,
         readOnlyContext: subflowOpts.readOnlyContext,
@@ -556,7 +555,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         streamHandlers: parentOpts.streamHandlers,
         scopeProtectionMode: parentOpts.scopeProtectionMode,
         subflows:
-          subflowOpts.eager?.subflows ??
+          eager?.subflows ??
           (own?.subflows
             ? { ...parentSubflows, ...(own.subflows as Record<string, { root: StageNode<TOut, TScope> }>) }
             : parentSubflows),
@@ -1177,13 +1176,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         nativeMountPort.enter?.(current.node, current.context, this.deps, this.getPatch(current.node));
         this._frameOf.set(current.context, frame);
         ranHere.add(current.node.id);
-        const result = await this.executeNodeStep(
-          current.node,
-          current.context,
-          breakFlag,
-          current.branchPath,
-          current.mountSuccessor,
-        );
+        const result = await this.executeNodeStep(current.node, current.context, breakFlag, current.branchPath);
         if (!isContinuationHop<TOut, TScope>(result)) {
           return result;
         }
@@ -1254,7 +1247,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     branchPath: string | undefined,
     options?: HopOptions,
   ): ContinuationHop<TOut, TScope> {
-    nativeMountPort.route?.(node, context);
+    nativeMountPort.route?.(node, context, options);
     return { [CONTINUE_HOP]: true, node, context, branchPath, ...options };
   }
 
@@ -1282,7 +1275,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   ): ContinuationHop<TOut, TScope> {
     const target = this.continuationResolver.resolveTarget(loopRef, node, context, branchPath, traversalContext);
     const next = this.hop(target.node, target.context, branchPath);
-    return target.node === loopRef ? next : { ...next, loop: target.checkedTargetId ?? true };
+    if (target.node !== loopRef) next.loop = target.checkedTargetId ?? true;
+    return next;
   }
 
   /**
@@ -1312,9 +1306,10 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     context: StageContext,
     breakFlag: BreakFlag,
     branchPath?: string,
-    mountSuccessor?: MountSuccessor,
   ): Promise<any> {
-    const admittedFunction = mountSuccessor?.(node, this.getPatch(node)) as StageFunction<TOut, TScope> | undefined;
+    const admittedFunction = nativeMountPort.takeSuccessor?.(context)?.(node, this.getPatch(node)) as
+      | StageFunction<TOut, TScope>
+      | undefined;
     // Attach builder metadata to context for snapshot enrichment.
     // Subflow meta reads go through the dynamic-patch overlay — a node
     // patched by a dynamic-subflow return re-enters executeNode and must
@@ -1384,30 +1379,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       const resolved = node.subflowResolver();
       const prefixedRoot = this.prefixNodeTree(resolved.root as StageNode<TOut, TScope>, node.subflowId!);
 
-      // Register the resolved subflow (same path as eager registration)
-      this.subflows[node.subflowId!] = { root: prefixedRoot };
-
-      // Merge stageMap entries
-      for (const [key, fn] of resolved.stageMap) {
-        const prefixedKey = joinPath(node.subflowId!, key);
-        if (!this.stageMap.has(prefixedKey)) {
-          this.stageMap.set(prefixedKey, fn as StageFunction<TOut, TScope>);
-        }
-      }
-
-      // Merge nested subflows
-      if (resolved.subflows) {
-        for (const [key, def] of Object.entries(resolved.subflows)) {
-          const prefixedKey = joinPath(node.subflowId!, key);
-          if (!this.subflows[prefixedKey]) {
-            // Prefixed like the builder's `_mountSubflow` (9.37.0 fix): the
-            // nested root's ids live under the lazy mount's path too.
-            this.subflows[prefixedKey] = {
-              root: prefixNodeTree((def as { root: StageNode<TOut, TScope> }).root, node.subflowId!),
-            };
-          }
-        }
-      }
+      this.registerPrefixedSubflow(() => node.subflowId!, prefixedRoot, resolved);
 
       // Update runtime structure with the now-resolved spec
       this.structureManager.updateDynamicSubflow(
@@ -1481,7 +1453,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         // Phase 6 does (iteration counted, `onLoop` fired); hopping into the
         // bare stub ran the target's function once and ended the run.
         if (node.next.isLoopRef) return this.loopHop(node.next, node, context, branchPath, traversalContext);
-        return this.linearHop(node.next, context, branchPath, successor && { mountSuccessor: successor });
+        return this.linearHop(node.next, context, branchPath, successor);
       }
 
       return subflowOutput;
@@ -1520,17 +1492,17 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     // ─── Phase 1: VALIDATE — node invariants ───
     if (!hasStageFunction && !isDeciderNode && !isScopeBasedSelector && !hasChildren) {
       const errorMessage = `Node '${node.name}' must define: embedded fn OR a stageMap entry OR have children/decider`;
-      this.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, { error: errorMessage });
+      logDispatchError(this.logger, branchPath, node, errorMessage);
       throw new Error(errorMessage);
     }
     if (isDeciderNode && !hasChildren) {
       const errorMessage = 'Decider node needs to have children to execute';
-      this.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, { error: errorMessage });
+      logDispatchError(this.logger, branchPath, node, errorMessage);
       throw new Error(errorMessage);
     }
     if (isScopeBasedSelector && !hasChildren) {
       const errorMessage = 'Selector node needs to have children to execute';
-      this.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, { error: errorMessage });
+      logDispatchError(this.logger, branchPath, node, errorMessage);
       throw new Error(errorMessage);
     }
 
@@ -1715,12 +1687,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
             definition: dynamicNode.subflowDef,
           };
 
-          this.structureManager.updateDynamicSubflow(
-            node.id,
-            dynamicNode.subflowId!,
-            dynamicNode.subflowName,
-            dynamicNode.subflowDef?.buildTimeStructure,
-          );
+          this.publishReturnedSubflow(node.id, dynamicNode);
 
           // Re-enter THIS node (same context): the overlay patch makes the
           // next step classify it as a subflow mount in Phase 0.
@@ -1732,12 +1699,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
           for (const child of dynamicNode.children) {
             if (child.isSubflowRoot && child.subflowDef && child.subflowId) {
               this.autoRegisterSubflowDef(child.subflowId, child.subflowDef, child.id);
-              this.structureManager.updateDynamicSubflow(
-                child.id,
-                child.subflowId!,
-                child.subflowName,
-                child.subflowDef?.buildTimeStructure,
-              );
+              this.publishReturnedSubflow(child.id, child);
             }
           }
         }
@@ -1927,21 +1889,52 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     root: StageNode<TOut, TScope>,
     chart: { stageMap: Map<string, StageFunction<TOut, TScope>>; subflows?: Record<string, { root: StageNode }> },
   ): void {
-    this.subflows[subflowId] = { root };
+    this.registerPrefixedSubflow(() => subflowId, root, chart, true);
+  }
 
-    // Stage functions land under the branch's prefix, matching the prefixed ids.
-    for (const [key, fn] of chart.stageMap) {
-      this.stageMap.set(joinPath(subflowId, key), fn as StageFunction<TOut, TScope>);
+  /**
+   * Install the prefixed entries of a lazy mount or generated branch. Lazy mounts
+   * keep existing entries; regenerated branches replace them. Reading the prefix
+   * where it is used preserves the lazy resolver's live node access.
+   */
+  private registerPrefixedSubflow(
+    readPrefix: () => string,
+    root: StageNode<TOut, TScope>,
+    chart: {
+      stageMap: ReadonlyMap<string, StageFunction<TOut, TScope>>;
+      subflows?: Record<string, { root: StageNode }>;
+    },
+    replace?: true,
+  ): void {
+    this.subflows[readPrefix()] = { root };
+    this.mergeSubflowBindings(chart, readPrefix, replace);
+  }
+
+  /** A returned graph registers its existing keys; lazy and generated graphs install prefixed keys. */
+  private mergeSubflowBindings(
+    chart: {
+      stageMap?: ReadonlyMap<string, StageFunction<TOut, TScope>>;
+      subflows?: Record<string, { root: StageNode }>;
+    },
+    readPrefix?: () => string,
+    replace?: true,
+    definitions?: typeof this.subflows,
+  ): void {
+    // Returned graphs take a snapshot of the entries. Lazy and generated graphs use
+    // the authored iterator and require a stage map.
+    const stages = readPrefix ? chart.stageMap! : chart.stageMap ? Array.from(chart.stageMap.entries()) : [];
+    for (const [key, fn] of stages) {
+      const id = readPrefix ? joinPath(readPrefix(), key) : key;
+      if (replace || !this.stageMap.has(id)) this.stageMap.set(id, fn);
     }
-
-    // Nested subflows inside the branch chart, same prefixing.
     if (chart.subflows) {
       for (const [key, def] of Object.entries(chart.subflows)) {
-        // Prefixed like the builder's `_mountSubflow` (9.37.0 fix): without it
-        // every branch ran its nested subflow's stages under ONE id.
-        this.subflows[joinPath(subflowId, key)] = {
-          root: prefixNodeTree((def as { root: StageNode<TOut, TScope> }).root, subflowId),
-        };
+        const id = readPrefix ? joinPath(readPrefix(), key) : key;
+        const dictionary = definitions ?? this.subflows;
+        if (replace || !dictionary[id])
+          dictionary[id] = readPrefix
+            ? { root: prefixNodeTree(def.root as StageNode<TOut, TScope>, readPrefix()) }
+            : (def as { root: StageNode<TOut, TScope> });
       }
     }
   }
@@ -1953,6 +1946,15 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
    */
   private prefixNodeTree(node: StageNode<TOut, TScope>, prefix: string): StageNode<TOut, TScope> {
     return prefixNodeTree(node, prefix);
+  }
+
+  private publishReturnedSubflow(mountNodeId: string, definitionNode: StageNode<TOut, TScope>): void {
+    this.structureManager.updateDynamicSubflow(
+      mountNodeId,
+      definitionNode.subflowId!,
+      definitionNode.subflowName,
+      definitionNode.subflowDef?.buildTimeStructure,
+    );
   }
 
   private autoRegisterSubflowDef(
@@ -1971,23 +1973,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       } as any;
     }
 
-    // Merge stageMap entries (parent entries preserved)
-    if (subflowDef.stageMap) {
-      for (const [key, fn] of Array.from(subflowDef.stageMap.entries())) {
-        if (!this.stageMap.has(key)) {
-          this.stageMap.set(key, fn as StageFunction<TOut, TScope>);
-        }
-      }
-    }
-
-    // Merge nested subflows
-    if (subflowDef.subflows) {
-      for (const [key, def] of Object.entries(subflowDef.subflows)) {
-        if (!subflowsDict[key]) {
-          subflowsDict[key] = def as { root: StageNode<TOut, TScope> };
-        }
-      }
-    }
+    this.mergeSubflowBindings(subflowDef, undefined, undefined, subflowsDict);
 
     if (mountNodeId) {
       this.structureManager.updateDynamicSubflow(

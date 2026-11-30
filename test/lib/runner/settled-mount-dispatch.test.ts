@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 
 import { createRunLifecycle, flowChart, FlowChartExecutor } from '../../../src/index.js';
 import { FlowchartTraverser } from '../../../src/lib/engine/traversal/FlowchartTraverser.js';
+import { nativeMountPort } from '../../../src/lib/memory/nativeMountPort.js';
 import { settledMount } from '../../../src/mount-settlement.js';
 import fixture from '../../fixtures/settled-mount/dispatch.cjs';
 
@@ -14,6 +15,8 @@ const api = {
   RecordFrame,
   SharedMemory,
   settledMount,
+  takeSuccessor: (context: Parameters<NonNullable<typeof nativeMountPort.takeSuccessor>>[0]) =>
+    nativeMountPort.takeSuccessor?.(context),
 };
 
 it.each(fixture.modes)('qualifies mounted dispatch with %s', async (mode: string) => {

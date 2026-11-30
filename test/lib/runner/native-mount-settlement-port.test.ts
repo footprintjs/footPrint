@@ -67,7 +67,7 @@ function mount(signal?: AbortSignal) {
     node,
     port: { open: port.open, writer: port.writer, admit: port.admit },
     open(at: RunFrame = frame) {
-      const proof = port.open(node, context, at, signal, false);
+      const proof = port.open(node, context, at, signal, false)?.settlement;
       if (!proof) throw Error('Expected a registered settlement');
       return proof;
     },

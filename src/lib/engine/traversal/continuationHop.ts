@@ -45,7 +45,6 @@ export interface ContinuationHop<TOut = any, TScope = any> {
   readonly node: StageNode<TOut, TScope>;
   readonly context: StageContext;
   readonly branchPath: string | undefined;
-  readonly mountSuccessor?: MountSuccessor;
   /**
    * Present when the hop is a decider's branch dispatch (decider without its
    * own `next`). The driver records it so a PauseSignal thrown anywhere in
@@ -60,7 +59,7 @@ export interface ContinuationHop<TOut = any, TScope = any> {
    * re-enters at the target's own level without adding a frame per pass.
    * A checked loop carries its admitted target ID across the awaited hop.
    */
-  readonly loop?: true | string;
+  loop?: true | string;
 }
 
 /** Pause-invoker context recorded by the driver for flat decider dispatches. */
@@ -72,4 +71,4 @@ export function isContinuationHop<TOut, TScope>(value: unknown): value is Contin
   return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONTINUE_HOP] === true;
 }
 
-export type HopOptions = Pick<ContinuationHop, 'invokerStamp' | 'mountSuccessor'>;
+export type HopOptions = Pick<ContinuationHop, 'invokerStamp'> | MountSuccessor;
