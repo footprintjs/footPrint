@@ -16,7 +16,7 @@ import type { StructuredErrorInfo } from '../../errors/errorInfo.js';
 import type { TerminalFailureContext } from '../../errors/terminalFailure.js';
 import type { RunFrame } from '../../memory/RunFrame.js';
 import { componentRecorders, hasComponentRecorders } from '../../recorder/ComponentRunControl.js';
-import { fire, warnInDevMode } from '../../recorder/hooks.js';
+import { type FlowHookName, type HookPayload, fire, warnInDevMode } from '../../recorder/hooks.js';
 import type { NarrativeFlowRecorder } from './NarrativeFlowRecorder.js';
 import type {
   FlowAttemptEvent,
@@ -53,8 +53,12 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     return view;
   }
 
-  private hasRecorders(): boolean {
+  #hasRecorders(): boolean {
     return this.recorders.length > 0 || hasComponentRecorders(this.#producer);
+  }
+
+  #dispatch<K extends FlowHookName>(hook: K, event: HookPayload<K>): void {
+    fire(componentRecorders(this.#producer, this.recorders), hook, event, FLOW_FAILURE);
   }
 
   /** Attach a FlowRecorder. Duplicate IDs are allowed (same as scope ScopeRecorder). */
@@ -85,15 +89,15 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     traversalContext: TraversalContext | undefined,
     stageType: StageType,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event: FlowStageEvent = { stageName, description, traversalContext, stageType };
-    fire(componentRecorders(this.#producer, this.recorders), 'onStageExecuted', event, FLOW_FAILURE);
+    this.#dispatch('onStageExecuted', event);
   }
 
   onNext(fromStage: string, toStage: string, description?: string, traversalContext?: TraversalContext): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { from: fromStage, to: toStage, description, traversalContext };
-    fire(componentRecorders(this.#producer, this.recorders), 'onNext', event, FLOW_FAILURE);
+    this.#dispatch('onNext', event);
   }
 
   onDecision(
@@ -104,7 +108,7 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     traversalContext?: TraversalContext,
     evidence?: DecisionEvidence,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = {
       decider: deciderName,
       chosen: chosenBranch,
@@ -113,13 +117,13 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
       traversalContext,
       evidence,
     };
-    fire(componentRecorders(this.#producer, this.recorders), 'onDecision', event, FLOW_FAILURE);
+    this.#dispatch('onDecision', event);
   }
 
   onFork(parentStage: string, childNames: string[], traversalContext?: TraversalContext): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { parent: parentStage, children: childNames, traversalContext };
-    fire(componentRecorders(this.#producer, this.recorders), 'onFork', event, FLOW_FAILURE);
+    this.#dispatch('onFork', event);
   }
 
   onSelected(
@@ -129,9 +133,9 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     traversalContext?: TraversalContext,
     evidence?: SelectionEvidence,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { parent: parentStage, selected: selectedNames, total: totalCount, traversalContext, evidence };
-    fire(componentRecorders(this.#producer, this.recorders), 'onSelected', event, FLOW_FAILURE);
+    this.#dispatch('onSelected', event);
   }
 
   onSubflowEntry(
@@ -141,9 +145,9 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     traversalContext?: TraversalContext,
     mappedInput?: Record<string, unknown>,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { name: subflowName, subflowId, description, traversalContext, mappedInput };
-    fire(componentRecorders(this.#producer, this.recorders), 'onSubflowEntry', event, FLOW_FAILURE);
+    this.#dispatch('onSubflowEntry', event);
   }
 
   onSubflowExit(
@@ -152,21 +156,21 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     traversalContext?: TraversalContext,
     outputState?: Record<string, unknown>,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { name: subflowName, subflowId, traversalContext, outputState };
-    fire(componentRecorders(this.#producer, this.recorders), 'onSubflowExit', event, FLOW_FAILURE);
+    this.#dispatch('onSubflowExit', event);
   }
 
   onSubflowRegistered(subflowId: string, name: string, description?: string, specStructure?: unknown): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { subflowId, name, description, specStructure };
-    fire(componentRecorders(this.#producer, this.recorders), 'onSubflowRegistered', event, FLOW_FAILURE);
+    this.#dispatch('onSubflowRegistered', event);
   }
 
   onLoop(targetStage: string, iteration: number, description?: string, traversalContext?: TraversalContext): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { target: targetStage, iteration, description, traversalContext };
-    fire(componentRecorders(this.#producer, this.recorders), 'onLoop', event, FLOW_FAILURE);
+    this.#dispatch('onLoop', event);
   }
 
   onBreak(
@@ -175,14 +179,14 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     reason?: string,
     propagatedFromSubflow?: string,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event: FlowBreakEvent = {
       stageName,
       ...(traversalContext && { traversalContext }),
       ...(reason !== undefined && { reason }),
       ...(propagatedFromSubflow !== undefined && { propagatedFromSubflow }),
     };
-    fire(componentRecorders(this.#producer, this.recorders), 'onBreak', event, FLOW_FAILURE);
+    this.#dispatch('onBreak', event);
   }
 
   onError(
@@ -191,9 +195,9 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     structuredError: StructuredErrorInfo,
     traversalContext?: TraversalContext,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { stageName, message: errorMessage, structuredError, traversalContext, channel: 'flow' as const };
-    fire(componentRecorders(this.#producer, this.recorders), 'onError', event, FLOW_FAILURE);
+    this.#dispatch('onError', event);
   }
 
   onAttempt(
@@ -203,7 +207,7 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     structuredError: StructuredErrorInfo | undefined,
     traversalContext?: TraversalContext,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event: FlowAttemptEvent = {
       stageName,
       stageId,
@@ -212,7 +216,7 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
       traversalContext,
       channel: 'flow' as const,
     };
-    fire(componentRecorders(this.#producer, this.recorders), 'onAttempt', event, FLOW_FAILURE);
+    this.#dispatch('onAttempt', event);
   }
 
   onStageRetry(
@@ -224,7 +228,7 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     structuredError: StructuredErrorInfo,
     traversalContext?: TraversalContext,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event: FlowStageRetryEvent = {
       stageName,
       stageId,
@@ -236,7 +240,7 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
       traversalContext,
       channel: 'flow' as const,
     };
-    fire(componentRecorders(this.#producer, this.recorders), 'onStageRetry', event, FLOW_FAILURE);
+    this.#dispatch('onStageRetry', event);
   }
 
   onThrottled(
@@ -245,7 +249,7 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     structuredError: StructuredErrorInfo,
     traversalContext?: TraversalContext,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event: FlowThrottledEvent = {
       stageName,
       stageId,
@@ -254,7 +258,7 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
       traversalContext,
       channel: 'flow' as const,
     };
-    fire(componentRecorders(this.#producer, this.recorders), 'onThrottled', event, FLOW_FAILURE);
+    this.#dispatch('onThrottled', event);
   }
 
   onPause(
@@ -264,36 +268,36 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     subflowPath: readonly string[],
     traversalContext?: TraversalContext,
   ): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { stageName, stageId, pauseData, subflowPath, traversalContext, channel: 'flow' as const };
-    fire(componentRecorders(this.#producer, this.recorders), 'onPause', event, FLOW_FAILURE);
+    this.#dispatch('onPause', event);
   }
 
   onResume(stageName: string, stageId: string, hasInput: boolean, traversalContext?: TraversalContext): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { stageName, stageId, hasInput, traversalContext, channel: 'flow' as const };
-    fire(componentRecorders(this.#producer, this.recorders), 'onResume', event, FLOW_FAILURE);
+    this.#dispatch('onResume', event);
   }
 
   onRunStart(input: unknown, traversalContext?: TraversalContext): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { payload: input, traversalContext };
-    fire(componentRecorders(this.#producer, this.recorders), 'onRunStart', event, FLOW_FAILURE);
+    this.#dispatch('onRunStart', event);
   }
 
   onRunEnd(output: unknown, traversalContext?: TraversalContext): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event = { payload: output, traversalContext };
-    fire(componentRecorders(this.#producer, this.recorders), 'onRunEnd', event, FLOW_FAILURE);
+    this.#dispatch('onRunEnd', event);
   }
 
   onRunFailed(error: StructuredErrorInfo, traversalContext?: TraversalContext, failure?: TerminalFailureContext): void {
-    if (!this.hasRecorders()) return;
+    if (!this.#hasRecorders()) return;
     const event: FlowRunFailedEvent = { structuredError: error, traversalContext };
     // Keep the new safe projection intact across recorder fan-out, without
     // changing the established mutability of the other event fields.
     if (failure) Object.defineProperty(event, 'failure', { value: failure, enumerable: true });
-    fire(componentRecorders(this.#producer, this.recorders), 'onRunFailed', event, FLOW_FAILURE);
+    this.#dispatch('onRunFailed', event);
   }
 
   /**
