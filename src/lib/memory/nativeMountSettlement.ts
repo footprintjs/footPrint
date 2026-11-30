@@ -14,11 +14,14 @@ import {
   type MapperPreparation,
   type MountNode,
   type MountStamp,
+  type SettledMapperRuntime,
+  type SettledScopeMapping,
   hasMountSettlementClaim,
   installNativeMountPort,
   unavailableMountSettlement,
 } from './nativeMountPort.js';
 import { type RunFrame, nativeMappingFrameFor, stageRunFrameFor } from './RunFrame.js';
+import { prepareSettledMapper } from './settledMapperScope.js';
 import { compilerFor, verifyCompiledStages } from './stageCompiler.js';
 import { type StageContext, mountRecordFor } from './StageContext.js';
 
@@ -73,8 +76,8 @@ export function registerNativeMountSettlement(mapper: object): void {
   installNativeMountPort(settlementPort);
 }
 
-export function offerNativeMountSettlement(options: object): void {
-  declared.offer(options);
+export function offerNativeMountSettlement(options: object, source?: 'settled-scope'): void {
+  declared.offer(options, source);
   installMountSettlementPort();
 }
 
@@ -263,6 +266,38 @@ export class NativeMountSettlement {
 
   get preparation(): MapperPreparation {
     return detachedMapperPreparation(this.context, this.declared && (() => this.verify('write')));
+  }
+
+  get prepareSettledScope() {
+    return this.declared?.source === 'settled-scope' ? this.prepareScope : undefined;
+  }
+
+  private prepareScope(
+    childReturn: unknown,
+    runtime: SettledMapperRuntime,
+    frame: RunFrame | undefined,
+    settledRoot: Record<string, unknown>,
+  ): SettledScopeMapping {
+    // Native child settlement has already been checked. Select before looking at any explicit object.
+    if (childReturn !== null && childReturn !== undefined) unavailableMountSettlement();
+    const child = runtime.rootStageContext;
+    const store = runtime.globalStore;
+    const verify = () => {
+      this.verifyContinuation(undefined);
+      if (
+        !frame ||
+        frame.retired ||
+        frame.legKey !== this.parent.legKey ||
+        frame.runtime === this.parent.runtime ||
+        runtime.runFrame !== frame ||
+        runtime.rootStageContext !== child ||
+        runtime.globalStore !== store ||
+        mountRecordFor(child).state !== store
+      )
+        unavailableMountSettlement();
+    };
+    verify();
+    return prepareSettledMapper(this.context, child, settledRoot, verify);
   }
 
   private matches(frame: RunFrame, occurrence: string): boolean {

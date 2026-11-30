@@ -18,7 +18,7 @@ import { isCancelled } from '../../attempt/deadline.js';
 import type { ExplainCapture } from '../../capture/explainCoverage.js';
 import { subflowCaptureFor } from '../../capture/subflowCapability.js';
 import { childLogAddress } from '../../memory/logAddress.js';
-import { nativeMountPort } from '../../memory/nativeMountPort.js';
+import { type SettledScopeMapping, nativeMountPort } from '../../memory/nativeMountPort.js';
 import { observeRedactionDisclosure } from '../../memory/readAuthority/disclosure.js';
 import { declaredRunComponentRoot } from '../../memory/RunComponent.js';
 import { createNativeMappingBinding, stageRunFrameFor } from '../../memory/RunFrame.js';
@@ -46,7 +46,7 @@ import { commitStageWrites } from './commitStage.js';
 import { detachMappedInput } from './mappedInput.js';
 import { type MapperScope, mapperScope } from './mapperScope.js';
 import { propagateMountedBreak } from './mountBreak.js';
-import { OutputHandoff } from './outputHandoff.js';
+import { mapperChildOutput, OutputHandoff } from './outputHandoff.js';
 import type { ResumeEntry } from './ResumeEntry.js';
 import { serveCompletedChild } from './servedSubflowResults.js';
 import { recordBoundaryError } from './stageError.js';
@@ -435,6 +435,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
         // copied, and a getter inside it may still read the parent's state then.
         let parentView: MapperScope<unknown> | undefined;
         let handoff: OutputHandoff | undefined;
+        let settledScope: SettledScopeMapping | undefined;
         try {
           // The merge-back is the MOUNT's act, so the mount's frame stages and
           // commits it — its bundle carries the mount's runtimeStageId (R13).
@@ -447,7 +448,13 @@ export class SubflowExecutor<TOut = any, TScope = any> {
             outputContext.useAddressOf(parentContext.parent);
           }
 
-          const preparation = settlement?.preparation;
+          settledScope = settlement?.prepareSettledScope?.(
+            subflowOutput,
+            nestedRuntime,
+            childRunFrame,
+            subflowTreeContext.sharedState,
+          );
+          const preparation = settledScope?.preparation ?? settlement?.preparation;
           parentView = mapperScope(outputContext, 'outputMapper', preparation);
           // For TypedScope subflows, stage functions return void — fall back to a shallow clone
           // of the subflow's shared state so outputMapper can access all scope values written
@@ -460,7 +467,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           // the policy names OR a key marked per-call inside the subflow is
           // scrubbed in the PARENT's log and mirror too (9.19.0; before, this
           // merge-back retained plaintext).
-          const effectiveOutput = subflowOutput ?? { ...subflowTreeContext.sharedState };
+          const effectiveOutput = settledScope ? undefined : subflowOutput ?? { ...subflowTreeContext.sharedState };
           if (policy.captureOutputHandoff && parentLogAddress && sourceAddress && mountRuntimeStageId) {
             handoff = new OutputHandoff(
               parentLogAddress,
@@ -476,12 +483,8 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           const noteEscape = policy.nestedReadTracking
             ? nestedRuntime.rootStageContext.capture?.explanation?.noteUntrackedNestedRead
             : undefined;
-          // Without a view, the mapper receives the whole raw child output.
-          if (!handoff && noteEscape && effectiveOutput !== null && typeof effectiveOutput === 'object') noteEscape();
           applyOutputMapping(
-            handoff
-              ? handoff.view(effectiveOutput, subflowOutput !== null && subflowOutput !== undefined, noteEscape)
-              : effectiveOutput,
+            mapperChildOutput(effectiveOutput, subflowOutput != null, handoff, noteEscape, settledScope),
             parentView.scope,
             outputContext,
             mountOptions,
@@ -513,6 +516,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
             error: retained,
           });
         } finally {
+          settledScope?.close();
           handoff?.close();
           parentView?.close();
         }

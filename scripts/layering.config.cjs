@@ -111,6 +111,7 @@ const LAYERS = [
       'src/lib/memory/declaredMountSuccessor.ts',
       'src/lib/memory/legacyMountSuccessor.ts',
       'src/lib/memory/detachedMapperPreparation.ts',
+      'src/lib/memory/settledMapperScope.ts',
       'src/lib/memory/nativeMountSettlement.ts',
       // Fixed attention facts are stamped while the frame executes, never inferred by a snapshot reader.
       'src/lib/memory/attention.ts',

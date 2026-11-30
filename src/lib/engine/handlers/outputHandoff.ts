@@ -7,6 +7,7 @@
 import type { CommitBundle, LogAddress } from 'foottrace';
 import { normaliseStateKey, pathSegments } from 'foottrace/paths';
 
+import type { SettledScopeMapping } from '../../memory/nativeMountPort.js';
 import type { RedactionRule } from '../../memory/redaction.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { rememberHandle } from '../../reactive/handles.js';
@@ -111,6 +112,10 @@ export class OutputHandoff {
     );
   }
 
+  readSettledSlot(key: string): void {
+    if (this.open) this.read(key);
+  }
+
   private read(key: string): void {
     if (this.committing) this.limitations.add('commit-time-read');
     // With an active privacy rule the whole reference channel is withheld.
@@ -179,4 +184,22 @@ export class OutputHandoff {
     this.stopWrites?.();
     this.stopWrites = undefined;
   }
+}
+
+/** Only a native settled-scope view may observe checked child slots and detach them on demand. */
+export function mapperChildOutput(
+  ordinaryOutput: unknown,
+  explicit: boolean,
+  handoff?: OutputHandoff,
+  noteEscape?: () => void,
+  settledScope?: SettledScopeMapping,
+): unknown {
+  if (settledScope)
+    return settledScope.childView((key, value) => {
+      handoff?.readSettledSlot(key);
+      if (noteEscape && value !== null && typeof value === 'object') noteEscape();
+    });
+  if (handoff) return handoff.view(ordinaryOutput as Record<string, unknown>, explicit, noteEscape);
+  if (noteEscape && ordinaryOutput !== null && typeof ordinaryOutput === 'object') noteEscape();
+  return ordinaryOutput;
 }

@@ -7,11 +7,31 @@ import type { StageContext } from './StageContext.js';
 export type MountStamp = Parameters<RecordFrame['commit']>[0];
 
 export interface MapperPreparation {
+  readonly parentSlots?: MapperSlotLookup;
   read(value: unknown): unknown;
   fallback(target: object, key: string | symbol, receiver: unknown): unknown;
   view(scope: object, keys: MapperOutputView['keys'], own: object, read: MapperOutputView['read']): void;
   observe(taint: MapperTaint | undefined): void;
   finish<T>(value: T, taint?: MapperTaint): T;
+}
+
+export interface MapperSlotLookup {
+  own(key: string): PropertyDescriptor | undefined;
+  read(key: string, track: () => unknown): unknown;
+  keys(): string[];
+  refuse(): never;
+}
+
+export interface SettledMapperRuntime {
+  readonly runFrame?: RunFrame;
+  readonly rootStageContext: StageContext;
+  readonly globalStore: Pick<RecordFrame['state'], 'getState'>;
+}
+
+export interface SettledScopeMapping {
+  readonly preparation: MapperPreparation;
+  childView(noteRead?: (key: string, value: unknown) => void): Record<string, unknown>;
+  close(): void;
 }
 
 export interface MapperOutputView {
@@ -22,6 +42,12 @@ export interface MapperOutputView {
 
 interface MountedSettlement {
   readonly preparation: MapperPreparation;
+  prepareSettledScope?: (
+    childReturn: unknown,
+    runtime: SettledMapperRuntime,
+    frame: RunFrame | undefined,
+    settledRoot: Record<string, unknown>,
+  ) => SettledScopeMapping;
   commit(): void;
   childSettled(child: { getBreakState(): { shouldBreak: boolean } } | undefined): boolean;
   settle(stopped: boolean): void;

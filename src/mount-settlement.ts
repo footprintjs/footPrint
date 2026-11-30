@@ -19,7 +19,9 @@ import { type StagePrelude, compilerFor, enrollStageCompiler } from './lib/memor
  */
 export function settledMount<Options extends SubflowMountOptions & Required<Pick<SubflowMountOptions, 'outputMapper'>>>(
   options: Options,
+  source?: 'settled-scope',
 ): Readonly<Options> {
+  if (source !== undefined && source !== 'settled-scope') unavailableMountSettlement();
   const fields = Object.getOwnPropertyDescriptors(options);
   for (const key of Reflect.ownKeys(fields)) {
     if (!Object.hasOwn(Reflect.get(fields, key), 'value')) unavailableMountSettlement();
@@ -39,7 +41,7 @@ export function settledMount<Options extends SubflowMountOptions & Required<Pick
   const declared = Object.defineProperties({} as Options, fields);
   Object.defineProperty(declared, mountSettlementClaim, { value: true, enumerable: true });
   Object.freeze(declared);
-  offerNativeMountSettlement(declared);
+  offerNativeMountSettlement(declared, source);
   return declared;
 }
 

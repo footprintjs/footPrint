@@ -114,13 +114,17 @@ export function mapperScope<TParentScope>(
 ): MapperScope<TParentScope> {
   let open = true;
   // Development mode only: what this call is handed, to be held against what it leaves (`mapperEdits.ts`).
-  const edits = watchForEdits(mount, mapper);
+  const slots = preparation?.parentSlots;
+  const edits = slots ? undefined : watchForEdits(mount, mapper);
   // What the mapper itself did to the view lands on `own` (assignments, definitions) and in `hidden`
   // (root keys it deleted). Committed state is never touched.
   const own: Record<string | symbol, unknown> = {};
   let hidden: Set<string> | undefined;
-  const fromState = (key: string | symbol): key is string =>
-    typeof key === 'string' && !hidden?.has(key) && mount.hasRootKey(key);
+  const fromState = (key: string | symbol): key is string => {
+    if (typeof key !== 'string') return false;
+    if (hidden?.has(key)) return slots ? slots.refuse() : false;
+    return slots ? !!slots.own(key) : mount.hasRootKey(key);
+  };
   const explanation = mount.capture?.explanation;
   const noteEscape = explanation && mount.getPolicy().nestedReadTracking && explanation.noteUntrackedNestedRead;
   let watcher: MapperReadWatcher | undefined = noteEscape
@@ -131,7 +135,7 @@ export function mapperScope<TParentScope>(
     : undefined;
   const read = (key: string): unknown => {
     if (!open) throw new Error(closedMessage(mount.stageName, key));
-    let value = mount.readLiveRoot(key);
+    let value = slots ? slots.read(key, () => mount.readLiveRoot(key)) : mount.readLiveRoot(key);
     edits?.saw(key, value);
     if (preparation) value = preparation.read(value);
     if (watcher === undefined) return value;
@@ -150,7 +154,7 @@ export function mapperScope<TParentScope>(
       }
       return Reflect.get(target, key, receiver);
     },
-    has: (target, key) => Reflect.has(target, key) || fromState(key),
+    has: (target, key) => (slots ? Object.hasOwn(target, key) : Reflect.has(target, key)) || fromState(key),
     ownKeys: () => keysOf(),
     getOwnPropertyDescriptor(target, key) {
       const own = Object.getOwnPropertyDescriptor(target, key);
@@ -164,7 +168,7 @@ export function mapperScope<TParentScope>(
       return Reflect.defineProperty(target, key, descriptor);
     },
     deleteProperty(target, key) {
-      if (typeof key === 'string' && mount.hasRootKey(key)) (hidden ??= new Set()).add(key);
+      if (typeof key === 'string' && (slots ? slots.own(key) : mount.hasRootKey(key))) (hidden ??= new Set()).add(key);
       return Reflect.deleteProperty(target, key);
     },
     // The view's keys are the state's, which a frozen or sealed object could not follow.
@@ -174,7 +178,7 @@ export function mapperScope<TParentScope>(
   // mapper added, each put where an object would list it. (The print hook is the target's one own key
   // that is never listed.)
   function keysOf(): (string | symbol)[] {
-    const fromRoot = mount.rootKeys();
+    const fromRoot = slots ? slots.keys() : mount.rootKeys();
     const keys: (string | symbol)[] = hidden === undefined ? fromRoot : fromRoot.filter((key) => !hidden?.has(key));
     const mine = Reflect.ownKeys(own);
     if (mine.length === 1) return keys;
