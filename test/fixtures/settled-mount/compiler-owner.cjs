@@ -1,113 +1,154 @@
 const assert = require('node:assert/strict');
 
-const cases = ['bind', 'author'].flatMap((door) =>
-  ['late-method', 'late-accessor', 'unknown-owner', 'proxy-owner'].map((mode) => [door, mode]),
-);
+const doors = ['build', 'linear', 'fork', 'decider', 'selector'];
+const marker = Symbol.for('footprintjs.s5-stage-compiler-builder');
 
-async function probeOwner(api, door, mode) {
-  const { flowChart, FlowChartBuilder, FlowChartExecutor, authorStageSource, bindStagePrelude, buildStageBound } = api;
-  const counts = { foreignReads: 0, foreignCalls: 0, builds: 0, writer: 0, prelude: 0 };
-  const prepare = () => {
-    counts.prelude++;
-  };
-  const child = flowChart(
-    'Write',
-    () => {
-      counts.writer++;
-      return 7;
-    },
-    'write',
-  ).build();
-  const parent = flowChart('Parent', () => undefined, 'parent');
-  parent.addSubFlowChartNext('child', child, 'Child', { outputMapper: (answer) => ({ result: answer }) });
-  const foreignGuard = () => {
-    counts.foreignCalls++;
-  };
-  let receiver = parent;
-  if (mode === 'unknown-owner') {
-    receiver = Object.create(FlowChartBuilder.prototype);
-    Object.defineProperty(receiver, 'build', {
-      value() {
-        counts.builds++;
-        return child;
+function entry(api, door) {
+  const { flowChart, FlowChartBuilder } = api;
+  if (door === 'build') return FlowChartBuilder.prototype.build;
+  if (door === 'linear') return FlowChartBuilder.prototype.addSubFlowChartNext;
+  if (door === 'fork') return FlowChartBuilder.prototype.addSubFlowChart;
+  const spare = flowChart('Spare', () => undefined, 'spare');
+  const list =
+    door === 'decider'
+      ? spare.addDeciderFunction('Route', () => 'child', 'route')
+      : spare.addSelectorFunction('Route', () => ['child'], 'route');
+  return Object.getPrototypeOf(list).addSubFlowChartBranch;
+}
+
+function target(api, door, scoped) {
+  const counts = { recorder: 0, prelude: 0, child: 0, source: 0 };
+  const seed = () => (door === 'build' ? 7 : undefined);
+  const opts = {
+    structureRecorders: [
+      {
+        id: 'owner',
+        onSubflowMounted() {
+          counts.recorder++;
+        },
       },
-    });
-  }
-  if (mode === 'proxy-owner') {
-    receiver = new Proxy(parent, {
-      get(target, key, actual) {
-        counts.foreignReads++;
-        return Reflect.get(target, key, actual);
-      },
-    });
-  } else if (mode === 'late-method') {
-    Object.defineProperty(receiver, '_refuseStageCompilerEnrollment', { value: foreignGuard });
+    ],
+  };
+  const builder = scoped
+    ? api.stageCompilerChart(() => counts.prelude++, 'Start', seed, 'start', opts)
+    : api.flowChart('Start', seed, 'start', opts);
+  let native = builder;
+  if (door === 'decider') native = builder.addDeciderFunction('Route', () => 'child', 'route');
+  if (door === 'selector') native = builder.addSelectorFunction('Route', () => ['child'], 'route');
+  return { builder, native, counts };
+}
+
+async function runOrdinary(api, door, forwarding) {
+  const { builder, native, counts } = target(api, door, false);
+  const receiver = forwarding ? new Proxy(native, {}) : native;
+  assert.equal(Object.hasOwn(builder, marker), false);
+  assert.equal(Object.hasOwn(native, marker), false);
+  let built;
+  if (door === 'build') {
+    built = entry(api, door).call(receiver);
   } else {
-    Object.defineProperty(receiver, '_refuseStageCompilerEnrollment', {
+    const child = api
+      .flowChart(
+        'Child',
+        () => {
+          counts.child++;
+          return 7;
+        },
+        'child',
+      )
+      .build();
+    entry(api, door).call(receiver, 'child', child, 'Child', { outputMapper: (value) => ({ answer: value }) });
+    if (door === 'decider' || door === 'selector') receiver.end();
+    built = builder.build();
+  }
+  const executor = new api.FlowChartExecutor(built);
+  const value = await executor.run();
+  const answer = door === 'build' ? value : executor.getSnapshot().sharedState.answer;
+  assert.equal(answer, 7);
+  assert.deepEqual(counts, { recorder: +(door !== 'build'), prelude: 0, child: +(door !== 'build'), source: 0 });
+  return { door, forwarding, counts, answer };
+}
+
+function rejectReceiver(api, borrower, door, wrap) {
+  const { builder, native, counts } = target(api, door, true);
+  const receiver =
+    wrap === 'transparent'
+      ? new Proxy(native, {})
+      : wrap === 'lying'
+      ? new Proxy(native, {
+          get: (object, key, forwarding) => (key === marker ? false : Reflect.get(object, key, forwarding)),
+        })
+      : native;
+  const source = new Proxy(
+    {},
+    {
       get() {
-        counts.foreignReads++;
-        return foreignGuard;
+        counts.source++;
+        throw new Error('borrowed source accessed');
+      },
+      getOwnPropertyDescriptor() {
+        counts.source++;
+        throw new Error('borrowed source inspected');
+      },
+    },
+  );
+  const spec = JSON.stringify(builder.toSpec());
+  const map = [...builder._stageMap.keys()];
+  assert.equal(Object.getOwnPropertyDescriptor(native, marker).configurable, false);
+  assert.equal(Object.getOwnPropertyDescriptor(native, marker).writable, false);
+  const operation = () => entry(borrower, door).call(receiver, 'child', source);
+  assert.throws(operation, wrap === 'lying' ? TypeError : /declaration unavailable/);
+  assert.equal(JSON.stringify(builder.toSpec()), spec);
+  assert.deepEqual([...builder._stageMap.keys()], map);
+  assert.equal(builder._subflowDefs.size, 0);
+  assert.deepEqual(counts, { recorder: 0, prelude: 0, child: 0, source: 0 });
+  return { door, wrap, counts };
+}
+
+async function runBound(api, door) {
+  const { builder, native, counts } = target(api, door, true);
+  const method = entry(api, door).bind(native);
+  let result;
+  if (door === 'build') {
+    Object.defineProperty(builder, '_buildChart', {
+      get() {
+        counts.source++;
+        throw new Error('checked assembly is native');
       },
     });
+    result = method.call(new Proxy(native, {}));
+  } else {
+    const child = api
+      .stageCompilerChart(
+        'author',
+        'Child',
+        () => {
+          counts.child++;
+          return 7;
+        },
+        'child',
+      )
+      .build();
+    method.call(new Proxy(native, {}), 'child', child, 'Child', { outputMapper: (value) => ({ answer: value }) });
+    if (door === 'decider' || door === 'selector') native.end();
+    result = api.buildStageBound(builder);
   }
-
-  let enrollmentError;
-  try {
-    if (door === 'bind') bindStagePrelude(receiver, prepare);
-    else authorStageSource(receiver);
-  } catch (failure) {
-    enrollmentError = failure.message;
-  }
-
-  let compiled = false;
-  let buildError;
-  try {
-    let chart = buildStageBound(receiver);
-    if (door === 'author' && mode !== 'unknown-owner') {
-      const outer = bindStagePrelude(
-        flowChart('Outer', () => undefined, 'outer'),
-        prepare,
-      );
-      outer.addSubFlowChartNext('source', chart, 'Source');
-      chart = buildStageBound(outer);
-    }
-    compiled = true;
-    // Leave the structural lookalike as a check for compiler registration only.
-    if (mode !== 'unknown-owner') await new FlowChartExecutor(chart).run();
-  } catch (failure) {
-    buildError = failure.message;
-  }
-
-  let ordinaryResult;
-  if (enrollmentError && !compiled && (mode === 'late-method' || mode === 'late-accessor')) {
-    const executor = new FlowChartExecutor(parent.build());
-    await executor.run();
-    ordinaryResult = executor.getSnapshot().sharedState.result;
-  }
-
-  return { door, mode, counts, enrollmentError, buildError, compiled, ordinaryResult };
+  const executor = new api.FlowChartExecutor(result);
+  const value = await executor.run();
+  const answer = door === 'build' ? value : executor.getSnapshot().sharedState.answer;
+  assert.equal(answer, 7);
+  assert.equal(counts.prelude, door === 'build' ? 1 : door === 'linear' || door === 'fork' ? 2 : 3);
+  assert.equal(counts.source, 0);
+  return { door, counts, answer };
 }
 
-function assertOwner(row, { prior = false } = {}) {
-  if (prior) {
-    if (row.mode === 'proxy-owner') {
-      assert.ok(row.counts.foreignReads > 0);
-      assert.equal(row.compiled, false);
-    } else {
-      assert.equal(row.compiled, true);
-      assert.equal(row.counts.foreignCalls, 1);
-      assert.equal(row.counts.foreignReads, +(row.mode !== 'late-method'));
-      if (row.mode === 'unknown-owner') assert.equal(row.counts.builds, 1);
-      else assert.equal(row.counts.writer, 1);
-    }
-    return;
-  }
-  assert.match(row.enrollmentError, /declaration unavailable/);
-  assert.match(row.buildError, /declaration unavailable/);
-  assert.equal(row.compiled, false);
-  const genuine = row.mode.startsWith('late');
-  assert.deepEqual(row.counts, { foreignReads: 0, foreignCalls: 0, builds: 0, writer: +genuine, prelude: 0 });
-  assert.equal(row.ordinaryResult, genuine ? 7 : undefined);
+function rejectOlderSource(api, older) {
+  const legacySource = older.flowChart('Older source', () => 7, 'older-source').build();
+  const { builder, counts } = target(api, 'linear', true);
+  assert.throws(() => builder.addSubFlowChartNext('child', legacySource), /declaration unavailable/);
+  assert.throws(() => api.buildStageBound(builder), /declaration unavailable/);
+  assert.deepEqual(counts, { recorder: 0, child: 0, prelude: 0, source: 0 });
+  return { counts, olderBorrowRefused: true };
 }
 
-module.exports = { cases, probeOwner, assertOwner };
+module.exports = { doors, runOrdinary, rejectReceiver, runBound, rejectOlderSource };

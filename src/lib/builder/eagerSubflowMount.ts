@@ -1,6 +1,11 @@
 import { joinPath } from 'foottrace';
 
-import { type CompilerBorrow, nativeMountPort, unavailableMountSettlement } from '../memory/nativeMountPort.js';
+import {
+  type CompilerBorrow,
+  type NativeStageCompiler,
+  nativeMountPort,
+  unavailableMountSettlement,
+} from '../memory/nativeMountPort.js';
 import type { FlowChartBuilder } from './FlowChartBuilder.js';
 import type { FlowChart, StageFunction, StageNode } from './types.js';
 
@@ -34,6 +39,7 @@ export function mergeEagerStageMap<TOut, TScope>(
  */
 export function mountEagerSubflow<TOut, TScope>(
   builder: FlowChartBuilder<TOut, TScope>,
+  compiler: NativeStageCompiler | undefined,
   stageMap: Map<string, StageFunction<TOut, TScope>>,
   id: string,
   subflow: FlowChart<any, any>,
@@ -66,7 +72,6 @@ export function mountEagerSubflow<TOut, TScope>(
     if (placement)
       nativeMountPort.registerEagerBranch?.(builder, placement, stageMap, builder._subflowDefs, unambiguous);
   };
-  const compiler = nativeMountPort.compiler?.(builder);
   if (compiler) compiler.mount(subflow, install);
   else install();
 }

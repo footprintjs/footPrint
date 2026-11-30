@@ -44,6 +44,7 @@ async function runCompiler(api, mode, { synthesizeWriter = false } = {}) {
     RecordFrame,
     authorStageSource,
     bindStagePrelude,
+    stageCompilerChart,
     buildStageBound,
     settledMount,
     checkedTerminalMount,
@@ -67,9 +68,14 @@ async function runCompiler(api, mode, { synthesizeWriter = false } = {}) {
   const entered = new WeakMap();
   let declaration = 'first';
   const ordinary = mode.startsWith('ordinary');
-  const author = (b, kind) => {
-    if (mode === 'foreign-compiled-read' && kind === 'read') return bindStagePrelude(b, () => counts.alternate++);
-    return ordinary || mode === 'unproved-' + kind ? b : authorStageSource(b);
+  const born = (mode, ...seed) => {
+    if (stageCompilerChart) return stageCompilerChart(mode, ...seed);
+    const builder = flowChart(...seed);
+    return mode === 'author' ? authorStageSource(builder) : bindStagePrelude(builder, mode);
+  };
+  const author = (kind, ...seed) => {
+    if (mode === 'foreign-compiled-read' && kind === 'read') return born(() => counts.alternate++, ...seed);
+    return ordinary || mode === 'unproved-' + kind ? flowChart(...seed) : born('author', ...seed);
   };
   const before = (scope) => entered.set(scope, declaration);
   const observe = (scope, stage) => {
@@ -102,39 +108,38 @@ async function runCompiler(api, mode, { synthesizeWriter = false } = {}) {
     }
     return 'final';
   };
-  const read = author(flowChart('LoadRecent', load, 'load'), 'read')
+  const read = author('read', 'LoadRecent', load, 'load')
     .addDeciderFunction('PickDecider', decide, 'pick-decider')
     .addFunctionBranch('skip-a', 'Skip A', skip)
     .addFunctionBranch('skip-b', 'Skip B', skip)
     .end()
     .build();
-  const writer = author(flowChart('WriteMessages', write, 'write'), 'write').build();
+  const writer = author('write', 'WriteMessages', write, 'write').build();
   const initialSources = [read.root.fn, writer.root.fn, read.stageMap.get('skip-a')];
   const settled = author(
-    flowChart(
-      'Model',
-      (scope) => {
-        observe(scope, 'model');
-        counts.model++;
-        return { count: 1 };
-      },
-      'model',
-    ),
+    undefined,
+    'Model',
+    (scope) => {
+      observe(scope, 'model');
+      counts.model++;
+      return { count: 1 };
+    },
+    'model',
   ).build();
   if (mode === 'old-read-binding') bindLikeExistingRunner(read, () => counts.alternate++);
   if (mode === 'old-write-binding') bindLikeExistingRunner(writer, () => counts.alternate++);
 
   const finalBuilder = author(
-    flowChart(
-      'Prepare',
-      (scope) => {
-        observe(scope, 'prepare');
-        if (mode === 'checked-refusal') scope.$break();
-      },
-      'prepare',
-    ),
+    undefined,
+    'Prepare',
+    (scope) => {
+      observe(scope, 'prepare');
+      if (mode === 'checked-refusal') scope.$break();
+    },
+    'prepare',
   );
-  const rootBuilder = flowChart(
+  const rootFactory = ordinary ? flowChart : (...seed) => born(before, ...seed);
+  const rootBuilder = rootFactory(
     'Prior',
     (scope) => {
       observe(scope, 'prior');
@@ -143,7 +148,6 @@ async function runCompiler(api, mode, { synthesizeWriter = false } = {}) {
     },
     'prior',
   );
-  if (!ordinary) bindStagePrelude(rootBuilder, before);
 
   function changeMap(chart, change) {
     const map = chart.stageMap;
@@ -271,14 +275,7 @@ async function runCompiler(api, mode, { synthesizeWriter = false } = {}) {
         assert.throws(() => failedBuilder.attachStructureRecorder({ id: 'failed' }), /declaration unavailable/);
         const attemptedWrapper = failedBuilder._stageMap.get('read/load');
         assert.notEqual(attemptedWrapper, load);
-        const fresh = buildStageBound(
-          assemble(
-            bindStagePrelude(
-              flowChart('Retry', () => undefined, 'retry'),
-              before,
-            ),
-          ),
-        );
+        const fresh = buildStageBound(assemble(born(before, 'Retry', () => undefined, 'retry')));
         const readWrapper = fresh.stageMap.get('read/load');
         freshBuilderAccepted =
           readWrapper !== attemptedWrapper &&

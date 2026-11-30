@@ -19,13 +19,19 @@ import { isDevMode } from '../devMode.js';
 import { prefixNodeTree } from '../engine/graph/prefixNodeTree.js';
 import type { ParallelForEachConfig, RetryPolicy, ScopeFactory, StageTouches } from '../engine/types.js';
 import { type IdPosition, refuseReservedId } from '../ids/reservedIds.js';
-import { nativeMountPort, unavailableMountSettlement } from '../memory/nativeMountPort.js';
+import {
+  assertCompilerBranch,
+  nativeMountPort,
+  registerCompilerBranch,
+  stageCompilerFor,
+} from '../memory/nativeMountPort.js';
 import type { PausableHandler } from '../pause/types.js';
 import type { TypedScope } from '../reactive/types.js';
 import { type RunnableFlowChart, chartToMermaid, makeRunnable } from '../runner/RunnableChart.js';
 import { eagerLinearMount } from './eagerLinearMount.js';
 import { mergeEagerStageMap, mountEagerSubflow } from './eagerSubflowMount.js';
 import { applyRetryPolicy, applyTouches } from './effectDeclarations.js';
+import { startFlowChart } from './flowChartSeed.js';
 import { applyOutsideInputs, applyTags } from './namedDeclarations.js';
 import type { RetryLoopOptions } from './retryLoop.js';
 import { appendRetryLoop } from './retryLoop.js';
@@ -51,9 +57,10 @@ import type {
 // Internal helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Initialized by the class, which alone can inspect the native builder brand and state.
-let assertStageCompilerEnrollment: (builder: unknown) => void;
-export { assertStageCompilerEnrollment };
+let assembleCompiledChart: <Out, Scope>(
+  builder: FlowChartBuilder<Out, Scope>,
+  prepare: (chart: FlowChart<Out, Scope>) => void,
+) => RunnableFlowChart<Out, Scope>;
 
 const fail = (msg: string): never => {
   throw new Error(`[FlowChartBuilder] ${msg}`);
@@ -239,6 +246,7 @@ class BranchCursor<TOut, TScope> {
     mountName: string | undefined,
     options: SubflowMountOptions | undefined,
   ): void {
+    stageCompilerFor(this.b);
     this.admit(id, 'segment');
 
     const subflowName = mountName || id;
@@ -447,6 +455,7 @@ export class DeciderList<TOut = any, TScope = any> {
       reservedStepNumber,
       deciderDescription,
     );
+    registerCompilerBranch(this, builder);
   }
 
   addFunctionBranch(
@@ -500,6 +509,7 @@ export class DeciderList<TOut = any, TScope = any> {
     mountName?: string,
     options?: SubflowMountOptions,
   ): DeciderList<TOut, TScope> {
+    assertCompilerBranch(this);
     this.cursor.subflowBranch(id, subflow, mountName, options);
     return this;
   }
@@ -637,6 +647,7 @@ export class SelectorFnList<TOut = any, TScope = any> {
       reservedStepNumber,
       selectorDescription,
     );
+    registerCompilerBranch(this, builder);
   }
 
   addFunctionBranch(
@@ -679,6 +690,7 @@ export class SelectorFnList<TOut = any, TScope = any> {
     mountName?: string,
     options?: SubflowMountOptions,
   ): SelectorFnList<TOut, TScope> {
+    assertCompilerBranch(this);
     this.cursor.subflowBranch(id, subflow, mountName, options);
     return this;
   }
@@ -740,18 +752,10 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * `attachStructureRecorder` and `budget` keep their own messages.
    * `build()` again and the read-only doors keep working.
    */
-  #sealed = false;
-  #eagerMountAttempted = false;
-
+  private _sealed = false;
   static {
-    assertStageCompilerEnrollment = (builder) => {
-      // eslint-disable-next-line no-restricted-syntax -- Checking a private brand invokes no property lookup or proxy trap.
-      if (typeof builder !== 'object' || builder === null || !(#eagerMountAttempted in builder))
-        unavailableMountSettlement();
-      if (builder.#sealed) fail('builder sealed by build() — start a new builder to enroll a stage compiler.');
-      if (builder.#eagerMountAttempted) unavailableMountSettlement();
-      nativeMountPort.compiler?.(builder)?.assertOpen();
-    };
+    const assemble = this.prototype._buildChart;
+    assembleCompiledChart = (builder, prepare) => assemble.call(builder, prepare);
   }
 
   private _logger?: ILogger;
@@ -797,13 +801,13 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * an additional registration site; this method will remain.
    */
   attachStructureRecorder(recorder: StructureRecorder): this {
-    if (this.#sealed) {
+    if (this._sealed) {
       throw new Error(
         `[FlowChartBuilder] attachStructureRecorder('${recorder.id}') called after .build() — chart is sealed; ` +
           'the recorder would miss every structure event from construction. Attach BEFORE .build().',
       );
     }
-    nativeMountPort.compiler?.(this)?.assertOpen();
+    stageCompilerFor(this)?.assertOpen();
     if (!this._structureDispatcher) {
       this._structureDispatcher = new StructureRecorderDispatcher();
     }
@@ -1801,6 +1805,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Subflow Mounting ──
 
   addSubFlowChart(id: string, subflow: FlowChart<any, any>, mountName?: string, options?: SubflowMountOptions): this {
+    stageCompilerFor(this);
     const { cur, curSpec } = this._needForkParent(`addSubFlowChart('${id}')`);
 
     if (cur.children?.some((c) => c.id === id)) {
@@ -1986,6 +1991,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     mountName?: string,
     options?: SubflowMountOptions,
   ): this {
+    stageCompilerFor(this);
     const operation = `addSubFlowChartNext('${id}')`;
     const cur = this._needContinuationCursor(operation);
     const curSpec = this._needCursorSpec();
@@ -2301,8 +2307,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * ```
    */
   budget(ms: number): this {
-    if (this.#sealed) fail('budget() after build() — declare the budget before building the chart');
-    nativeMountPort.compiler?.(this)?.assertOpen();
+    if (this._sealed) fail('budget() after build() — declare the budget before building the chart');
+    stageCompilerFor(this)?.assertOpen();
     const rootSpec = this._rootSpec ?? fail('budget() before start() — start the chart first');
     // At most Number.MAX_SAFE_INTEGER: the worst case saturates there, so a larger budget could never be exceeded.
     if (!(typeof ms === 'number' && ms > 0 && ms <= Number.MAX_SAFE_INTEGER)) {
@@ -2373,8 +2379,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Output ──
 
   build(): RunnableFlowChart<TOut, TScope> {
-    const compiler = nativeMountPort.compiler?.(this);
-    if (compiler) return compiler.build((prepare) => this._buildChart(prepare));
+    const compiler = stageCompilerFor(this);
+    if (compiler) return compiler.build((prepare) => assembleCompiledChart(this, prepare));
     return this._buildChart();
   }
 
@@ -2413,7 +2419,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     // Seal once a chart exists: it shares the graph, so later doors refuse (`_refuseIfSealed`).
     const runnable = makeRunnable(chart);
     nativeMountPort.finalize?.(this, chart);
-    this.#sealed = true;
+    this._sealed = true;
     return runnable;
   }
 
@@ -2480,8 +2486,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * that may already be running.
    */
   _refuseIfSealed(door?: string): void {
-    if (!this.#sealed) {
-      nativeMountPort.compiler?.(this)?.assertOpen();
+    if (!this._sealed) {
+      stageCompilerFor(this)?.assertOpen();
       return;
     }
     const chartId = this._rootSpec?.id ?? '';
@@ -2697,8 +2703,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     subflow: FlowChart<any, any>,
     place: () => StageNode<TOut, TScope> | void,
   ): void {
-    this.#eagerMountAttempted = true;
-    mountEagerSubflow(this, this._stageMap, id, subflow, place, () => {
+    mountEagerSubflow(this, stageCompilerFor(this), this._stageMap, id, subflow, place, () => {
       // The generated fork node's own message first; then the claim every stage door consults.
       if (this._forkNodeIds.has(id)) this._refuseForkNodeId(id);
       this._claimFreshId(id, door);
@@ -2757,22 +2762,7 @@ export function flowChart<TOut = any, TScope = any>(
   id: string,
   options?: FlowChartOptions,
 ): FlowChartBuilder<TOut, TScope> {
-  const builder = new FlowChartBuilder<TOut, TScope>();
-  // Attach StructureRecorders BEFORE start() so the seed event fires through
-  // the normal dispatcher path (no replay needed). Iteration order matches
-  // array order, matching the fluent `.attachStructureRecorder()` chain
-  // semantics.
-  if (options?.structureRecorders) {
-    for (const rec of options.structureRecorders) {
-      builder.attachStructureRecorder(rec);
-    }
-  }
-  return builder.start(name, fn as any, id, options?.description, {
-    ...(options?.retry && { retry: options.retry }),
-    ...(options?.touches && { touches: options.touches }),
-    ...(options?.tags && { tags: options.tags }),
-    outsideInputs: options?.outsideInputs,
-  });
+  return startFlowChart(new FlowChartBuilder<TOut, TScope>(), name, fn, id, options);
 }
 
 /**

@@ -130,6 +130,29 @@ export interface NativeMountPort {
 // The symbol identifies an offered mode across package instances. The registration owns authority.
 export const mountSettlementClaim = Symbol.for('footprintjs.mount-settlement');
 export const terminalMountClaim = Symbol.for('footprintjs.s5-terminal-mount');
+const stageCompilerClaim = Symbol.for('footprintjs.s5-stage-compiler-builder');
+let compilerBranches: WeakSet<object> | undefined;
+
+export function markCompilerReceiver(receiver: object): void {
+  Object.defineProperty(receiver, stageCompilerClaim, { value: true });
+}
+
+export function stageCompilerFor(builder: object): NativeStageCompiler | undefined {
+  const compiler = nativeMountPort.compiler?.(builder);
+  if (!compiler && Reflect.get(builder, stageCompilerClaim) === true) unavailableMountSettlement();
+  return compiler;
+}
+
+export function registerCompilerBranch(branch: object, builder: object): void {
+  if (!stageCompilerFor(builder)) return;
+  markCompilerReceiver(branch);
+  (compilerBranches ??= new WeakSet()).add(branch);
+}
+
+export function assertCompilerBranch(branch: object): void {
+  if (!compilerBranches?.has(branch) && Reflect.get(branch, stageCompilerClaim) === true) unavailableMountSettlement();
+}
+
 export function hasMountSettlementClaim(options: object | undefined): boolean {
   return options !== undefined && Reflect.has(options, mountSettlementClaim);
 }

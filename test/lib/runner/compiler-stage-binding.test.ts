@@ -3,11 +3,10 @@ import { it } from 'vitest';
 
 import { flowChart, FlowChartExecutor } from '../../../src/index.js';
 import {
-  authorStageSource,
-  bindStagePrelude,
   buildStageBound,
   checkedTerminalMount,
   settledMount,
+  stageCompilerChart,
 } from '../../../src/mount-settlement.js';
 import fixture from '../../fixtures/settled-mount/compiler-stage-binding.cjs';
 
@@ -15,11 +14,10 @@ const api = {
   flowChart,
   FlowChartExecutor,
   RecordFrame,
-  authorStageSource,
-  bindStagePrelude,
   buildStageBound,
   checkedTerminalMount,
   settledMount,
+  stageCompilerChart,
 };
 
 it.each(fixture.modes)('compiles stage binding with %s', async (mode) => {

@@ -4,6 +4,7 @@ import {
   type MountGraph,
   type NativeStageCompiler,
   hasMountSettlementClaim,
+  markCompilerReceiver,
   unavailableMountSettlement,
 } from './nativeMountPort.js';
 import { type CompilerGraph, captureCompilerGraph, verifyCompilerCopy } from './stageCompilerGraph.js';
@@ -17,6 +18,7 @@ const issued = new WeakSet<CompilerCallable>();
 
 export function enrollStageCompiler(builder: object, prelude?: StagePrelude): void {
   if (compilers.has(builder)) unavailableMountSettlement();
+  markCompilerReceiver(builder);
   compilers.set(builder, new StageCompiler(prelude));
 }
 

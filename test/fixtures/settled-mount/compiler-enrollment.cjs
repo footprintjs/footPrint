@@ -1,127 +1,122 @@
 const assert = require('node:assert/strict');
 
-const cases = [
-  ...['bind', 'author'].flatMap((door) =>
-    ['early-proved', 'early-unproved', 'after', 'during', 'failed-attempt', 'sealed'].map((order) => [door, order]),
-  ),
-  ['ordinary', 'ordinary'],
-];
+const cases = ['author', 'bind'].flatMap((mode) =>
+  ['seed-order', 'pausable-seed', 'seed-throw', 'unproved-child', 'no-upgrade'].map((name) => [mode, name]),
+);
 
-async function runEnrollment(api, door, order) {
-  const { flowChart, FlowChartExecutor, authorStageSource, bindStagePrelude, buildStageBound } = api;
-  const counts = { recorder: 0, body: 0, prelude: 0 };
-  const before = () => {
-    counts.prelude++;
-  };
-  const leafBuilder = flowChart(
-    'Write',
-    () => {
-      counts.body++;
-      return 7;
-    },
-    'write',
-  );
-  const leaf = (order === 'early-proved' ? authorStageSource(leafBuilder) : leafBuilder).build();
-  const parent = flowChart('Parent', () => undefined, 'parent');
-  const enroll = (builder) => (door === 'bind' ? bindStagePrelude(builder, before) : authorStageSource(builder));
-  let enrollment;
-  let mountError;
-  let firstAttemptError;
-  let hadDefinitionBeforeEnrollment;
-  let result;
-  let published = false;
-
-  function attemptEnrollment() {
-    try {
-      enroll(parent);
-      enrollment = 'accepted';
-    } catch (failure) {
-      enrollment = failure.message;
-    }
-  }
-
-  try {
-    if (order.startsWith('early')) attemptEnrollment();
-    parent.attachStructureRecorder({
-      id: 's5-compiler-enrollment-order',
-      onSubflowMounted(event) {
-        if (event.subflowId !== 'leaf') return;
-        counts.recorder++;
-        if (order === 'during') attemptEnrollment();
+async function runEnrollment(api, mode, name) {
+  const { flowChart, FlowChartBuilder, FlowChartExecutor, stageCompilerChart, buildStageBound } = api;
+  const events = [];
+  const before = () => events.push('prelude');
+  const kind = mode === 'author' ? 'author' : before;
+  const buildOuter = (source) =>
+    stageCompilerChart(before, 'Outer', () => undefined, 'outer').addSubFlowChartNext('seed-source', source);
+  const counts = { sourceAccess: 0, child: 0 };
+  const refusal = /declaration unavailable/;
+  if (name === 'unproved-child' || name === 'no-upgrade') {
+    const existing = flowChart(
+      'Ordinary',
+      () => {
+        counts.child++;
+        return 7;
+      },
+      'ordinary',
+    );
+    existing.addFunction('Tail', () => 7, 'tail');
+    Object.defineProperty(existing, 'build', {
+      get() {
+        counts.sourceAccess++;
+        return FlowChartBuilder.prototype.build;
       },
     });
-    if (order === 'failed-attempt') {
-      parent.addFunction('Occupied', () => undefined, 'occupied');
-      try {
-        parent.addSubFlowChartNext('occupied', leaf, 'Rejected leaf');
-      } catch (failure) {
-        firstAttemptError = failure.message;
-      }
-      hadDefinitionBeforeEnrollment = parent._subflowDefs.size > 0;
+    if (name === 'no-upgrade') {
+      assert.equal(api.authorStageSource, undefined);
+      assert.equal(api.bindStagePrelude, undefined);
+      assert.throws(() => stageCompilerChart(existing, 'Attempt', () => undefined, 'attempt'), refusal);
+      assert.throws(() => buildStageBound(existing), refusal);
+      assert.equal(await new FlowChartExecutor(FlowChartBuilder.prototype.build.call(existing)).run(), 7);
     } else {
-      parent.addSubFlowChartNext('leaf', leaf, 'Leaf', { outputMapper: (answer) => ({ result: answer }) });
+      const builder = stageCompilerChart(kind, 'Seed', () => undefined, 'seed');
+      const source = FlowChartBuilder.prototype.build.call(existing);
+      assert.throws(() => builder.addSubFlowChartNext('ordinary', source), refusal);
+      assert.throws(() => builder.build(), refusal);
+      assert.equal(counts.child, 0);
     }
-    if (order === 'sealed') parent.build();
-    if (['after', 'sealed', 'failed-attempt'].includes(order)) attemptEnrollment();
-
-    let executionChart;
-    if (enrollment === 'accepted' && door === 'author') {
-      const source = parent.build();
-      const outer = bindStagePrelude(
-        flowChart('Outer', () => undefined, 'outer'),
-        before,
-      );
-      outer.addSubFlowChartNext('source', source, 'Compiled source');
-      executionChart = buildStageBound(outer);
-    } else {
-      executionChart = enrollment === 'accepted' ? buildStageBound(parent) : parent.build();
-    }
-    published = true;
-    const executor = new FlowChartExecutor(executionChart);
-    await executor.run();
-    result = executor.getSnapshot().sharedState.result;
-  } catch (failure) {
-    mountError = failure.message;
+    assert.equal(counts.sourceAccess, 0);
+    return { mode, name, counts };
   }
-  return {
-    door,
-    order,
-    counts,
-    enrollment,
-    firstAttemptError,
-    hadDefinitionBeforeEnrollment,
-    result,
-    published,
-    mountError,
+
+  const nativeDefine = Object.defineProperty;
+  const marker = Symbol.for('footprintjs.s5-stage-compiler-builder');
+  let markerOwner;
+  const controlError = new Error('seed options refused');
+  let builder;
+  let pausable;
+  const execute = () => {
+    events.push('body');
+    return 7;
   };
-}
-
-function assertEnrollment(row) {
-  const { door, order, enrollment, counts, published, mountError, result } = row;
-  if (order === 'early-unproved') {
-    assert.equal(enrollment, 'accepted');
-    assert.equal(published, false);
-    assert.deepEqual(counts, { body: 0, recorder: 0, prelude: 0 });
-    assert.match(mountError, /declaration unavailable/);
-    return;
+  const options = {
+    get structureRecorders() {
+      events.push('options');
+      assert.ok(markerOwner instanceof FlowChartBuilder);
+      if (name === 'seed-throw') throw controlError;
+      return [
+        {
+          id: 'seed-order',
+          onStageAdded(event) {
+            pausable = event.isPausable;
+            events.push('record:' + event.stageId);
+          },
+        },
+      ];
+    },
+  };
+  Object.defineProperty = (object, key, descriptor) => {
+    if (key === marker) {
+      assert.equal(markerOwner, undefined);
+      markerOwner = object;
+      events.push('mark');
+    }
+    return nativeDefine(object, key, descriptor);
+  };
+  try {
+    const seed =
+      name === 'pausable-seed'
+        ? {
+            execute() {
+              events.push('body');
+            },
+            resume() {
+              return 7;
+            },
+          }
+        : execute;
+    if (name === 'seed-throw') {
+      assert.throws(
+        () => stageCompilerChart(kind, 'Seed', seed, 'seed', options),
+        (error) => error === controlError,
+      );
+    } else {
+      builder = stageCompilerChart(kind, 'Seed', seed, 'seed', options);
+    }
+  } finally {
+    Object.defineProperty = nativeDefine;
   }
-  assert.equal(mountError, undefined);
-  assert.equal(published, true);
-  if (order === 'early-proved') {
-    assert.equal(enrollment, 'accepted');
-    assert.deepEqual(counts, { body: 1, recorder: 1, prelude: door === 'bind' ? 2 : 3 });
-    if (door === 'bind') assert.equal(result, 7);
-  } else if (order === 'failed-attempt') {
-    assert.match(row.firstAttemptError, /already used by another stage or mount/);
-    assert.equal(row.hadDefinitionBeforeEnrollment, false);
-    assert.match(enrollment, /declaration unavailable/);
-    assert.deepEqual(counts, { body: 0, recorder: 0, prelude: 0 });
+  if (name === 'seed-throw') {
+    assert.equal(builder, undefined);
+    assert.deepEqual(events, ['mark', 'options']);
   } else {
-    if (order === 'sealed') assert.match(enrollment, /sealed by build/);
-    if (order === 'during' || order === 'after') assert.match(enrollment, /declaration unavailable/);
-    assert.deepEqual(counts, { body: 1, recorder: 1, prelude: 0 });
-    assert.equal(result, 7);
+    assert.equal(builder, markerOwner);
+    assert.deepEqual(events, ['mark', 'options', 'options', 'record:seed']);
+    assert.equal(pausable, name === 'pausable-seed' ? true : undefined);
+    const source = buildStageBound(builder);
+    const chart = mode === 'author' ? buildStageBound(buildOuter(source)) : source;
+    await new FlowChartExecutor(chart).run();
+    assert.deepEqual(events.slice(4), mode === 'author' ? ['prelude', 'prelude', 'body'] : ['prelude', 'body']);
+    if (name === 'pausable-seed') assert.equal(typeof source.root.resumeFn, 'function');
   }
+  return { mode, name, events, counts };
 }
 
-module.exports = { cases, assertEnrollment, runEnrollment };
+module.exports = { cases, runEnrollment };
