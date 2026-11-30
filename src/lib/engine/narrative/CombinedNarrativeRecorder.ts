@@ -63,6 +63,7 @@ import type {
   FlowSelectedEvent,
   FlowStageEvent,
   FlowSubflowEvent,
+  TraversalContext,
 } from './types.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -131,8 +132,6 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
   private stageCounters = new Map<string, number>();
   /** The stage `onResume` just narrated — its header must not announce the arrival again. */
   private resumedStage: string | undefined;
-  /** Per-subflow first-stage flags. Key '' = root flow. */
-  private firstStageFlags = new Map<string, boolean>();
   /** Visit count per stageId — detects loop iterations (count > 1 = loop). */
   private stageVisitCounts = new Map<string, number>();
 
@@ -189,7 +188,6 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     const stageId = event.traversalContext?.stageId;
     const sfKey = event.traversalContext?.subflowId ?? '';
     const stageNum = this.incrementStageCounter(sfKey);
-    const isFirst = this.consumeFirstStageFlag(sfKey);
 
     // Track visit count per stageId to detect loop iterations
     const visitKey = stageId ?? event.stageName;
@@ -199,7 +197,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     const ctx: StageRenderContext = {
       stageName: event.stageName,
       stageNumber: stageNum,
-      isFirst,
+      isFirst: stageNum === 1,
       description: event.description,
       loopIteration: visitCount > 1 ? visitCount - 1 : undefined,
       ...(this.consumeResumed(event.stageName) && { resumed: true }),
@@ -207,15 +205,11 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     const text = this.renderer?.renderStage?.(ctx) ?? this.defaultRenderStage(ctx);
 
     const sfId = event.traversalContext?.subflowId;
-    this.store.push({
-      type: 'stage',
-      text,
-      depth: 0,
-      stageName: event.stageName,
-      stageId,
-      runtimeStageId,
-      subflowId: sfId,
-    });
+    this.store.push(
+      stageEntry('stage', text, 0, event.stageName, stageId, runtimeStageId, {
+        subflowId: sfId,
+      }),
+    );
     this.flushOps(runtimeStageId, sfId, stageId, event.stageName);
   }
 
@@ -231,26 +225,21 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     // output byte-stable across the v6 transition.
     const sfKey = event.traversalContext?.subflowId ?? '';
     const stageNum = this.incrementStageCounter(sfKey);
-    const isFirst = this.consumeFirstStageFlag(sfKey);
 
     const stageCtx: StageRenderContext = {
       stageName: event.decider,
       stageNumber: stageNum,
-      isFirst,
+      isFirst: stageNum === 1,
       description: event.description,
       ...(this.consumeResumed(event.decider) && { resumed: true }),
     };
     const stageText = this.renderer?.renderStage?.(stageCtx) ?? this.defaultRenderStage(stageCtx);
 
-    this.store.push({
-      type: 'stage',
-      text: stageText,
-      depth: 0,
-      stageName: event.decider,
-      stageId,
-      runtimeStageId,
-      subflowId: event.traversalContext?.subflowId,
-    });
+    this.store.push(
+      stageEntry('stage', stageText, 0, event.decider, stageId, runtimeStageId, {
+        subflowId: event.traversalContext?.subflowId,
+      }),
+    );
     this.flushOps(runtimeStageId, event.traversalContext?.subflowId, stageId, event.decider);
 
     // Emit the condition entry as a nested sub-item (depth 1) of the stage above.
@@ -262,15 +251,11 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       evidence: event.evidence,
     };
     const conditionText = this.renderer?.renderDecision?.(decisionCtx) ?? defaultRenderDecision(decisionCtx);
-    this.store.push({
-      type: 'condition',
-      text: conditionText,
-      depth: 1,
-      stageName: event.decider,
-      stageId,
-      runtimeStageId,
-      subflowId: event.traversalContext?.subflowId,
-    });
+    this.store.push(
+      stageEntry('condition', conditionText, 1, event.decider, stageId, runtimeStageId, {
+        subflowId: event.traversalContext?.subflowId,
+      }),
+    );
   }
 
   onNext(): void {
@@ -280,14 +265,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
   onFork(event: FlowForkEvent): void {
     const ctx: ForkRenderContext = { children: event.children };
     const text = this.renderer?.renderFork?.(ctx) ?? this.defaultRenderFork(ctx);
-    this.store.push({
-      type: 'fork',
-      text,
-      depth: 0,
-      stageId: event.traversalContext?.stageId,
-      runtimeStageId: event.traversalContext?.runtimeStageId,
-      subflowId: event.traversalContext?.subflowId,
-    });
+    this.store.push(controlEntry('fork', text, event));
   }
 
   onSelected(event: FlowSelectedEvent): void {
@@ -297,20 +275,12 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       evidence: event.evidence,
     };
     const text = this.renderer?.renderSelected?.(ctx) ?? defaultRenderSelected(ctx);
-    this.store.push({
-      type: 'selector',
-      text,
-      depth: 0,
-      stageId: event.traversalContext?.stageId,
-      runtimeStageId: event.traversalContext?.runtimeStageId,
-      subflowId: event.traversalContext?.subflowId,
-    });
+    this.store.push(controlEntry('selector', text, event));
   }
 
   onSubflowEntry(event: FlowSubflowEvent): void {
     const sfKey = event.subflowId ?? '';
     this.stageCounters.delete(sfKey);
-    this.firstStageFlags.delete(sfKey);
 
     const ctx: SubflowRenderContext = {
       name: event.name,
@@ -322,16 +292,12 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     const rid = event.traversalContext?.runtimeStageId;
     const sid = event.traversalContext?.stageId;
     const sfId = event.traversalContext?.subflowId;
-    this.store.push({
-      type: 'subflow',
-      text,
-      depth: 0,
-      stageName: event.name,
-      stageId: sid,
-      runtimeStageId: rid,
-      subflowId: sfId,
-      direction: 'entry',
-    });
+    this.store.push(
+      stageEntry('subflow', text, 0, event.name, sid, rid, {
+        subflowId: sfId,
+        direction: 'entry',
+      }),
+    );
     // Emit per-key step entries for mapped inputs.
     //
     // Route EACH key through the consumer's `renderer.renderOp` hook before
@@ -370,17 +336,13 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
         );
         if (text === null) continue;
 
-        this.store.push({
-          type: 'step',
-          text,
-          depth: 1,
-          stageName: event.name,
-          stageId: sid,
-          runtimeStageId: rid,
-          subflowId: sfId,
-          key,
-          rawValue: value,
-        });
+        this.store.push(
+          stageEntry('step', text, 1, event.name, sid, rid, {
+            subflowId: sfId,
+            key,
+            rawValue: value,
+          }),
+        );
       }
     }
   }
@@ -401,16 +363,12 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       outputState: event.outputState,
     };
     const text = this.renderer?.renderSubflow?.(ctx) ?? this.defaultRenderSubflow(ctx);
-    this.store.push({
-      type: 'subflow',
-      text,
-      depth: 0,
-      stageName: event.name,
-      stageId: sid,
-      runtimeStageId: rid,
-      subflowId: sfId,
-      direction: 'exit',
-    });
+    this.store.push(
+      stageEntry('subflow', text, 0, event.name, sid, rid, {
+        subflowId: sfId,
+        direction: 'exit',
+      }),
+    );
   }
 
   onLoop(event: FlowLoopEvent): void {
@@ -420,28 +378,25 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       description: event.description,
     };
     const text = this.renderer?.renderLoop?.(ctx) ?? this.defaultRenderLoop(ctx);
-    this.store.push({
-      type: 'loop',
-      text,
-      depth: 0,
-      stageId: event.traversalContext?.stageId,
-      runtimeStageId: event.traversalContext?.runtimeStageId,
-      subflowId: event.traversalContext?.subflowId,
-    });
+    this.store.push(controlEntry('loop', text, event));
   }
 
   onBreak(event: FlowBreakEvent): void {
     const ctx: BreakRenderContext = { stageName: event.stageName };
     const text = this.renderer?.renderBreak?.(ctx) ?? this.defaultRenderBreak(ctx);
-    this.store.push({
-      type: 'break',
-      text,
-      depth: 0,
-      stageName: event.stageName,
-      stageId: event.traversalContext?.stageId,
-      runtimeStageId: event.traversalContext?.runtimeStageId,
-      subflowId: event.traversalContext?.subflowId,
-    });
+    this.store.push(
+      stageEntry(
+        'break',
+        text,
+        0,
+        event.stageName,
+        event.traversalContext?.stageId,
+        event.traversalContext?.runtimeStageId,
+        {
+          subflowId: event.traversalContext?.subflowId,
+        },
+      ),
+    );
   }
 
   /**
@@ -478,15 +433,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     if (!isFlowEvent(event)) return;
     if (!event.stageName || !event.stageId) return;
     const text = pauseSentence(event);
-    this.store.push({
-      type: 'pause',
-      text,
-      depth: 0,
-      stageName: event.stageName,
-      stageId: event.traversalContext?.stageId ?? event.stageId,
-      runtimeStageId: event.traversalContext?.runtimeStageId,
-      subflowId: event.traversalContext?.subflowId,
-    });
+    this.store.push(pauseResumeEntry('pause', text, event));
   }
 
   onResume(event: ResumeEvent | FlowResumeEvent): void {
@@ -495,15 +442,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     if (!event.stageName || !event.stageId) return;
     const text = resumeSentence(event);
     this.resumedStage = event.stageName;
-    this.store.push({
-      type: 'resume',
-      text,
-      depth: 0,
-      stageName: event.stageName,
-      stageId: event.traversalContext?.stageId ?? event.stageId,
-      runtimeStageId: event.traversalContext?.runtimeStageId,
-      subflowId: event.traversalContext?.subflowId,
-    });
+    this.store.push(pauseResumeEntry('resume', text, event));
   }
 
   onError(event: ErrorEvent | FlowErrorEvent): void {
@@ -523,15 +462,19 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       validationIssues,
     };
     const text = this.renderer?.renderError?.(ctx) ?? this.defaultRenderError(ctx);
-    this.store.push({
-      type: 'error',
-      text,
-      depth: 0,
-      stageName: event.stageName,
-      stageId: event.traversalContext?.stageId,
-      runtimeStageId: event.traversalContext?.runtimeStageId,
-      subflowId: event.traversalContext?.subflowId,
-    });
+    this.store.push(
+      stageEntry(
+        'error',
+        text,
+        0,
+        event.stageName,
+        event.traversalContext?.stageId,
+        event.traversalContext?.runtimeStageId,
+        {
+          subflowId: event.traversalContext?.subflowId,
+        },
+      ),
+    );
     this.flushAttempts(event.traversalContext, event.stageName);
   }
 
@@ -570,16 +513,12 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
   ): void {
     const text = resolveText(this.renderer?.renderAttempt?.(ctx), () => attemptSentence(ctx.stageName, ctx.record));
     if (text === null) return;
-    this.store.push({
-      type: 'attempt',
-      text,
-      depth: 1,
-      stageName: at.stageName,
-      stageId: at.stageId,
-      runtimeStageId: at.runtimeStageId,
-      stepNumber,
-      subflowId: at.subflowId,
-    });
+    this.store.push(
+      stageEntry('attempt', text, 1, at.stageName, at.stageId, at.runtimeStageId, {
+        stepNumber,
+        subflowId: at.subflowId,
+      }),
+    );
   }
 
   // ── Emit channel (Phase 3) ────────────────────────────────────────────
@@ -699,7 +638,6 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     this.store.clear();
     this.pendingOps.clear();
     this.stageCounters.clear();
-    this.firstStageFlags.clear();
     this.stageVisitCounts.clear();
     this.resumedStage = undefined;
   }
@@ -718,14 +656,6 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     const resumed = this.resumedStage === stageName;
     this.resumedStage = undefined;
     return resumed;
-  }
-
-  private consumeFirstStageFlag(subflowKey: string): boolean {
-    if (!this.firstStageFlags.has(subflowKey)) {
-      this.firstStageFlags.set(subflowKey, false);
-      return true;
-    }
-    return false;
   }
 
   private bufferOp(runtimeStageId: string, op: Omit<BufferedOp, 'stepNumber'>): void {
@@ -767,16 +697,12 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
         };
         const emitText = resolveText(this.renderer?.renderEmit?.(emitCtx), () => this.defaultRenderEmit(emitCtx));
         if (emitText === null) continue;
-        this.store.push({
-          type: 'emit',
-          text: emitText,
-          depth: 1,
-          stageName,
-          stageId,
-          runtimeStageId,
-          stepNumber: op.stepNumber,
-          subflowId,
-        });
+        this.store.push(
+          stageEntry('emit', emitText, 1, stageName, stageId, runtimeStageId, {
+            stepNumber: op.stepNumber,
+            subflowId,
+          }),
+        );
         continue;
       }
 
@@ -806,18 +732,14 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       const text = resolveText(this.renderer?.renderOp?.(opCtx), () => this.defaultRenderOp(opCtx));
       if (text === null) continue;
 
-      this.store.push({
-        type: 'step',
-        text,
-        depth: 1,
-        stageName,
-        stageId,
-        runtimeStageId,
-        stepNumber: op.stepNumber,
-        subflowId,
-        key: op.key,
-        rawValue: op.rawValue,
-      });
+      this.store.push(
+        stageEntry('step', text, 1, stageName, stageId, runtimeStageId, {
+          stepNumber: op.stepNumber,
+          subflowId,
+          key: op.key,
+          rawValue: op.rawValue,
+        }),
+      );
     }
 
     this.pendingOps.delete(runtimeStageId);
@@ -883,4 +805,48 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
     if (ctx.validationIssues) text += validationSentence(ctx.validationIssues);
     return `[Error]: ${text}`;
   }
+}
+
+// Entry factories take only the row data so recorder hooks work through forwarding receivers.
+function stageEntry(
+  type: CombinedNarrativeEntry['type'],
+  text: string,
+  depth: 0 | 1,
+  stageName: string | undefined,
+  stageId: string | undefined,
+  runtimeStageId: string | undefined,
+  details: Pick<CombinedNarrativeEntry, 'stepNumber' | 'subflowId' | 'direction' | 'key' | 'rawValue'>,
+): CombinedNarrativeEntry {
+  return { type, text, depth, stageName, stageId, runtimeStageId, ...details };
+}
+
+function controlEntry(
+  type: 'fork' | 'selector' | 'loop',
+  text: string,
+  event: { traversalContext?: TraversalContext },
+): CombinedNarrativeEntry {
+  return {
+    type,
+    text,
+    depth: 0,
+    stageId: event.traversalContext?.stageId,
+    runtimeStageId: event.traversalContext?.runtimeStageId,
+    subflowId: event.traversalContext?.subflowId,
+  };
+}
+
+function pauseResumeEntry(
+  type: 'pause' | 'resume',
+  text: string,
+  event: FlowPauseEvent | FlowResumeEvent,
+): CombinedNarrativeEntry {
+  return stageEntry(
+    type,
+    text,
+    0,
+    event.stageName,
+    event.traversalContext?.stageId ?? event.stageId,
+    event.traversalContext?.runtimeStageId,
+    { subflowId: event.traversalContext?.subflowId },
+  );
 }

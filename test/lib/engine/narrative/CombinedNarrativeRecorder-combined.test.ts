@@ -28,6 +28,7 @@ import {
   isFlowEvent,
 } from '../../../../src/index.js';
 import { CombinedNarrativeRecorder } from '../../../../src/lib/engine/narrative/index.js';
+import { narrative } from '../../../../src/recorders.js';
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -95,6 +96,25 @@ describe('CombinedNarrativeRecorder — unit', () => {
   it('carries an `id` and supports a custom id via options', () => {
     const rec = new CombinedNarrativeRecorder({ id: 'my-narrative' });
     expect(rec.id).toBe('my-narrative');
+  });
+
+  it('records the same narrative through a direct or forwarding receiver', () => {
+    const forwardTarget = narrative();
+    const direct = narrative();
+    const forwarded = new Proxy(forwardTarget, {});
+
+    for (const story of [direct, forwarded]) {
+      story.onFork({ parent: 'Plan', children: ['One', 'Two'] });
+      story.onPause({ stageName: 'Wait', stageId: 'wait', subflowPath: [] });
+      story.onResume({ stageName: 'Wait', stageId: 'wait', hasInput: true });
+      story.onStageExecuted({ stageName: 'Wait', stageType: 'linear' });
+    }
+
+    const entries = direct.getEntries();
+    expect(entries.map(({ type }) => type)).toEqual(['fork', 'pause', 'resume', 'stage']);
+    expect(forwarded.getEntries()).toStrictEqual(entries);
+    expect(forwardTarget.getEntries()).toStrictEqual(entries);
+    expect(forwarded.toSnapshot()).toStrictEqual(direct.toSnapshot());
   });
 
   it('attachCombinedRecorder accepts it and routes to BOTH channels', async () => {
