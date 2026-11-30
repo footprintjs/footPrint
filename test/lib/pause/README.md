@@ -4,24 +4,26 @@ The real-chart property compares a paused/resumed run with a direct run of the s
 
 ## Reproduce a property run
 
+The normal `npm test` command runs this file in its own Vitest invocation. The full batch keeps its existing deadlines while other test files run in a separate phase.
+
 `resume-property-config · resumePropertyParameters` owns this property's configuration. Normal runs draw a fresh random seed for each mode, so every CI run checks a new batch. The effective seed is part of the test name before execution starts, so an outer Vitest timeout still identifies the batch. Fast-check's native failure report retains the seed, shrunk counterexample path and original error; no custom reporter replaces it.
 
 Run the normal gate:
 
 ```bash
-npm test -- test/lib/pause/resume-real-chart.property.test.ts
+npx vitest run test/lib/pause/resume-real-chart.property.test.ts
 ```
 
 Explore another complete 160-case batch in one mode:
 
 ```bash
-RESUME_PROPERTY_SEED=42 npm test -- test/lib/pause/resume-real-chart.property.test.ts -t 'same-executor resume'
+RESUME_PROPERTY_SEED=42 npx vitest run test/lib/pause/resume-real-chart.property.test.ts -t 'same-executor resume'
 ```
 
 For an assertion failure, copy the reported seed and path. This example replays root case `12`; substitute the actual path, including any colon-separated shrink steps:
 
 ```bash
-RESUME_PROPERTY_SEED=42 RESUME_PROPERTY_PATH=12 npm test -- test/lib/pause/resume-real-chart.property.test.ts -t 'same-executor resume'
+RESUME_PROPERTY_SEED=42 RESUME_PROPERTY_PATH=12 npx vitest run test/lib/pause/resume-real-chart.property.test.ts -t 'same-executor resume'
 ```
 
 Explicit path replay runs only that case without further shrinking; it is a debugging command, not the full gate. Use the failing mode's name in the filter and the same source revision and fast-check version: a seed does not pin changes to the generator or its dependencies. A timeout before fast-check finishes may have no counterexample path; replay its entire named seed batch instead. Seed overrides must be signed 32-bit decimal integers. Paths must be colon-separated nonnegative safe integers and require an explicit seed. Invalid overrides fail rather than being silently coerced. Retain a discovered regression as a hand-picked anchor so it is checked on every run, not only when its seed comes up again.
