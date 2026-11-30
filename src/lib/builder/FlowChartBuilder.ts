@@ -19,12 +19,7 @@ import { isDevMode } from '../devMode.js';
 import { prefixNodeTree } from '../engine/graph/prefixNodeTree.js';
 import type { ParallelForEachConfig, RetryPolicy, ScopeFactory, StageTouches } from '../engine/types.js';
 import { type IdPosition, refuseReservedId } from '../ids/reservedIds.js';
-import {
-  assertCompilerBranch,
-  nativeMountPort,
-  registerCompilerBranch,
-  stageCompilerFor,
-} from '../memory/nativeMountPort.js';
+import { assertCompilerBranch, nativeMountPort, stageCompilerFor } from '../memory/nativeMountPort.js';
 import type { PausableHandler } from '../pause/types.js';
 import type { TypedScope } from '../reactive/types.js';
 import { type RunnableFlowChart, chartToMermaid, makeRunnable } from '../runner/RunnableChart.js';
@@ -56,11 +51,6 @@ import type {
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal helpers
 // ─────────────────────────────────────────────────────────────────────────────
-
-let assembleCompiledChart: <Out, Scope>(
-  builder: FlowChartBuilder<Out, Scope>,
-  prepare: (chart: FlowChart<Out, Scope>) => void,
-) => RunnableFlowChart<Out, Scope>;
 
 const fail = (msg: string): never => {
   throw new Error(`[FlowChartBuilder] ${msg}`);
@@ -455,7 +445,7 @@ export class DeciderList<TOut = any, TScope = any> {
       reservedStepNumber,
       deciderDescription,
     );
-    registerCompilerBranch(this, builder);
+    nativeMountPort.compilerBranch?.(this, builder);
   }
 
   addFunctionBranch(
@@ -647,7 +637,7 @@ export class SelectorFnList<TOut = any, TScope = any> {
       reservedStepNumber,
       selectorDescription,
     );
-    registerCompilerBranch(this, builder);
+    nativeMountPort.compilerBranch?.(this, builder);
   }
 
   addFunctionBranch(
@@ -753,10 +743,6 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * `build()` again and the read-only doors keep working.
    */
   private _sealed = false;
-  static {
-    const assemble = this.prototype._buildChart;
-    assembleCompiledChart = (builder, prepare) => assemble.call(builder, prepare);
-  }
 
   private _logger?: ILogger;
   private _descriptionParts: string[] = [];
@@ -2380,7 +2366,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
   build(): RunnableFlowChart<TOut, TScope> {
     const compiler = stageCompilerFor(this);
-    if (compiler) return compiler.build((prepare) => assembleCompiledChart(this, prepare));
+    if (compiler) return compiler.build((prepare) => FlowChartBuilder.prototype._buildChart.call(this, prepare));
     return this._buildChart();
   }
 

@@ -12,6 +12,7 @@ import { type CompilerGraph, captureCompilerGraph, verifyCompilerCopy } from './
 export type StagePrelude = (scope: unknown) => void;
 
 const compilers = new WeakMap<object, StageCompiler>();
+const compilerBranches = new WeakSet<object>();
 const sources = new WeakMap<MountGraph, CompilerGraph>();
 const boundGraphs = new WeakMap<MountGraph, CompilerGraph>();
 const issued = new WeakSet<CompilerCallable>();
@@ -24,6 +25,14 @@ export function enrollStageCompiler(builder: object, prelude?: StagePrelude): vo
 
 export function compilerFor(builder: object): NativeStageCompiler | undefined {
   return compilers.get(builder);
+}
+
+export function compilerBranch(branch: object, builder?: object): boolean {
+  if (builder && compilers.has(builder)) {
+    markCompilerReceiver(branch);
+    compilerBranches.add(branch);
+  }
+  return compilerBranches.has(branch);
 }
 
 export function verifyCompiledStages(graph: MountGraph, restored?: boolean): void {
