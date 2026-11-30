@@ -41,7 +41,7 @@
     "prepare": "husky",
     "watch": "tsc -w",
     "pretest": "npm --prefix test/fixtures/published-reference ci --ignore-scripts --strict-peer-deps --registry=https://registry.npmjs.org",
-    "test": "vitest run && vitest run --config vitest.native-host.config.ts",
+    "test": "vitest run --exclude test/lib/pause/resume-real-chart.property.test.ts && vitest run test/lib/pause/resume-real-chart.property.test.ts && vitest run --config vitest.native-host.config.ts",
     "test:watch": "vitest --watch",
     "test:contract:foottrace": "node --test contract/foottrace.test.mjs && node contract/foottrace.types.mjs",
     "test:examples": "tsc -p examples/tsconfig.json && npm run build && vitest run --config vitest.examples.config.ts",
