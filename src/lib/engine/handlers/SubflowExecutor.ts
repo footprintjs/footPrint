@@ -441,7 +441,8 @@ export class SubflowExecutor<TOut = any, TScope = any> {
             outputContext.useAddressOf(parentContext.parent);
           }
 
-          parentView = mapperScope(outputContext, 'outputMapper');
+          const preparation = settlement?.preparation;
+          parentView = mapperScope(outputContext, 'outputMapper', preparation);
           // For TypedScope subflows, stage functions return void — fall back to a shallow clone
           // of the subflow's shared state so outputMapper can access all scope values written
           // during the subflow. We shallow-clone to avoid aliasing the live SharedMemory context.
@@ -480,6 +481,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
             mountOptions,
             redactionRule,
             createNativeMappingBinding(mappingFrame),
+            preparation,
           );
 
           (settlement ?? outputContext).commit();

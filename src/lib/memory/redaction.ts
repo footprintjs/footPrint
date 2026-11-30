@@ -71,6 +71,8 @@ import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import { extractErrorInfo, thrownText } from '../errors/errorInfo.js';
 import { hasErrorEnvelopes } from '../errors/failureRetention/index.js';
 import type { RedactionMarks } from '../pause/types.js';
+import { plantedPaths } from './mapperPlantedPaths.js';
+import { isPlainRecord, stricter } from './mapperTaintVerdicts.js';
 import { CARRIED_OVER_A_PAUSE, forgetPlaces, notePlace, takePlace } from './markPlaces.js';
 import type { Step, Target } from './pathTargets.js';
 import { signatureOf, stepsOf, targetsOf } from './pathTargets.js';
@@ -1599,19 +1601,8 @@ function servedByPath(
   return copyByPath(root, dotted, targets, walk, placeholder, new Map(), 0, prune).out;
 }
 
-/** A plain record — the only shape a mapper is handed as a recording view (a class instance keeps its prototype). */
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
-/** The stricter of two verdicts on the same value: whole over fields over clear; fields unite. */
-function stricter(a: RedactionVerdict | undefined, b: RedactionVerdict): RedactionVerdict {
-  if (a === undefined || a.kind === 'clear' || b.kind === 'whole') return b;
-  if (a.kind === 'whole' || b.kind === 'clear') return a;
-  return { kind: 'fields', key: a.key, paths: [...new Set([...a.paths, ...b.paths])] };
-}
+type MapperTaintEvidence = Pick<MapperTaint, 'sources' | 'byName' | 'views' | 'records' | 'secretReads'>;
+export type PrepareMapperTaint = <T>(output: T, evidence: MapperTaintEvidence, combine: typeof stricter) => T;
 
 /**
  * THE TAINT RULE at a subflow mapper boundary (an `inputMapper` seeding a
@@ -1652,15 +1643,17 @@ function stricter(a: RedactionVerdict | undefined, b: RedactionVerdict): Redacti
  */
 export class MapperTaint {
   /** Each object the mapper read → the verdict of the key it read it under. */
-  private readonly sources = new Map<object, RedactionVerdict>();
+  readonly sources = new Map<object, RedactionVerdict>();
   /** Each key the mapper read → the values it read under that name. */
-  private readonly byName = new Map<string, unknown[]>();
+  readonly byName = new Map<string, unknown[]>();
   /** Each `fields` view handed out → the record behind it and its verdict. */
-  private readonly views = new Map<object, { raw: object; verdict: RedactionVerdict }>();
+  readonly views = new Map<object, { raw: object; verdict: RedactionVerdict }>();
   /** Each record the mapper was handed → as a view (passed on whole, it hands on its selected keys). */
-  private readonly records = new Map<object, Record<string, unknown>>();
+  readonly records = new Map<object, Record<string, unknown>>();
   /** The selected values the mapper read (whole keys, selected fields) — what it could plant by reference. */
-  private readonly secretReads: unknown[] = [];
+  readonly secretReads: unknown[] = [];
+  /** The opted-in preparation remembers only accessors created by this mapper's owner. */
+  declare observeView?: (view: object) => void;
   private selectedRead = false;
   private open = true;
 
@@ -1700,8 +1693,9 @@ export class MapperTaint {
    * (see the class). Returns the output to use — the same object unless a view
    * had to be swapped back for the record behind it.
    */
-  inherit<T>(output: T): T {
+  inherit<T>(output: T, prepare?: PrepareMapperTaint): T {
     this.open = false;
+    if (prepare) output = prepare(output, this, stricter);
     if (output === null || typeof output !== 'object') return output;
     let out: Record<string, unknown> | undefined;
     for (const [target, value] of Object.entries(output)) {
@@ -1715,7 +1709,7 @@ export class MapperTaint {
       // (`Object.assign(p.request, { auth: p.token })`, `p.list.push(p.token)`):
       // each place it holds a selected value the mapper read is a field of the new key.
       if (copied !== undefined && copied.kind !== 'whole' && raw !== null && typeof raw === 'object') {
-        const planted = this.plantedPaths(raw);
+        const planted = plantedPaths(raw, this.secretReads);
         if (planted.length > 0) this.rule.inheritFields(target, planted);
       }
       if (raw !== value) {
@@ -1783,6 +1777,7 @@ export class MapperTaint {
         },
       });
     }
+    this.observeView?.(view);
     return view;
   }
 
@@ -1818,43 +1813,6 @@ export class MapperTaint {
       else if (verdict.kind === 'fields') for (const path of verdict.paths) paths.push(`${key}.${path}`);
     }
     return paths.length === 0 ? CLEAR : { kind: 'fields', key: '', paths };
-  }
-
-  /**
-   * Where `root` (an object the mapper passed on by reference) holds one of the
-   * selected PRIMITIVES it read — matched by value, only against what this
-   * mapper read and only inside what it passed on, so over-matching an equal
-   * value is the safe side. One relative path per place, a shared object at
-   * each of its paths; a cycle edge is not followed.
-   */
-  private plantedPaths(root: object): string[] {
-    const secrets = new Set<unknown>();
-    const collect = (value: unknown, seen: Set<object>): void => {
-      if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint') secrets.add(value);
-      else if (value !== null && typeof value === 'object' && !seen.has(value)) {
-        seen.add(value);
-        for (const child of Object.values(value)) collect(child, seen);
-      }
-    };
-    for (const value of this.secretReads) collect(value, new Set());
-    if (secrets.size === 0) return [];
-    const memo = new Map<object, string[]>();
-    const onPath = new Set<object>();
-    const inside = (node: object): string[] => {
-      const known = memo.get(node);
-      if (known !== undefined) return known;
-      if (onPath.has(node)) return [];
-      onPath.add(node);
-      const found: string[] = [];
-      for (const [key, child] of Object.entries(node)) {
-        if (child !== null && typeof child === 'object') for (const sub of inside(child)) found.push(`${key}.${sub}`);
-        else if (secrets.has(child)) found.push(key);
-      }
-      onPath.delete(node);
-      memo.set(node, found);
-      return found;
-    };
-    return inside(root);
   }
 
   /** Does a value the mapper BUILT embed, by reference, a selected record it read or was handed? */

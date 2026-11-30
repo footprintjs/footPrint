@@ -41,13 +41,14 @@
  * of the root key `profile`, as for any stage. An assignment, a definition or a deletion lands on the
  * view, never on the state behind it.
  *
- * WHAT THE VIEW CANNOT STOP. The values it hands out are the live committed ones, so a change INSIDE a
+ * WHAT THE ORDINARY VIEW CANNOT STOP. It hands out live committed values, so a change INSIDE a
  * value (`parent.profile.name = 'x'`, `parent.list.push(1)`) edits committed state itself, and no row
  * records it. Stopping that would mean wrapping every value a mapper reads. As for a stage, it is
  * reported instead: development mode names the mount, the mapper, the key and the path. The view tells
  * the watch what it hands out and when the call is over (`mapperEdits.ts`, which says why the judging
  * is done per call).
  */
+import type { MapperPreparation } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { rememberHandle } from '../../reactive/handles.js';
 import { type MapperRole, watchForEdits } from './mapperEdits.js';
@@ -73,9 +74,9 @@ export type MapperReadWatcher = (key: string, value: unknown) => unknown;
 /** Each view, by the object the mapper holds: how a watcher is put on it ({@link watchMapperReads}). */
 const WATCH = new WeakMap<object, (watcher: MapperReadWatcher) => void>();
 
-/** Is `scope` a view made by {@link mapperScope}? (The mapping helpers are also handed plain records.) */
-export function isMapperView(scope: unknown): scope is object {
-  return scope !== null && typeof scope === 'object' && WATCH.has(scope);
+/** The tracked read hook for an engine-owned mapper view, if the helper was handed one. */
+export function mapperReadHook(scope: unknown): ((watcher: MapperReadWatcher) => void) | undefined {
+  return WATCH.get(scope as object);
 }
 
 /**
@@ -106,7 +107,11 @@ function inObjectOrder(keys: (string | symbol)[]): (string | symbol)[] {
 }
 
 /** Open the view of the parent's state for one call of `mapper` on `mount`. */
-export function mapperScope<TParentScope>(mount: StageContext, mapper: MapperRole): MapperScope<TParentScope> {
+export function mapperScope<TParentScope>(
+  mount: StageContext,
+  mapper: MapperRole,
+  preparation?: MapperPreparation,
+): MapperScope<TParentScope> {
   let open = true;
   // Development mode only: what this call is handed, to be held against what it leaves (`mapperEdits.ts`).
   const edits = watchForEdits(mount, mapper);
@@ -126,8 +131,9 @@ export function mapperScope<TParentScope>(mount: StageContext, mapper: MapperRol
     : undefined;
   const read = (key: string): unknown => {
     if (!open) throw new Error(closedMessage(mount.stageName, key));
-    const value = mount.readLiveRoot(key);
+    let value = mount.readLiveRoot(key);
     edits?.saw(key, value);
+    if (preparation) value = preparation.read(value);
     if (watcher === undefined) return value;
     const handed = watcher(key, value);
     // The rule may hand the mapper a view of a record in place of the record (the record's selected
@@ -138,15 +144,17 @@ export function mapperScope<TParentScope>(mount: StageContext, mapper: MapperRol
   };
   const scope = new Proxy(own, {
     get(target, key, receiver) {
-      if (Object.hasOwn(target, key)) return Reflect.get(target, key, receiver);
-      if (fromState(key)) return read(key);
+      if (!Object.hasOwn(target, key)) {
+        if (fromState(key)) return read(key);
+        if (preparation) return preparation.fallback(target, key, receiver);
+      }
       return Reflect.get(target, key, receiver);
     },
-    has: (target, key) => Object.hasOwn(target, key) || fromState(key) || Reflect.has(target, key),
+    has: (target, key) => Reflect.has(target, key) || fromState(key),
     ownKeys: () => keysOf(),
     getOwnPropertyDescriptor(target, key) {
-      if (Object.hasOwn(target, key)) return Reflect.getOwnPropertyDescriptor(target, key);
-      if (!fromState(key)) return undefined;
+      const own = Object.getOwnPropertyDescriptor(target, key);
+      if (own || !fromState(key)) return own;
       // An accessor, so that listing the keys (which asks for every descriptor) reads no value.
       return { enumerable: true, configurable: true, get: () => read(key), set: (value) => assign(key, value) };
     },
@@ -179,8 +187,9 @@ export function mapperScope<TParentScope>(mount: StageContext, mapper: MapperRol
   function whole(): Record<string | symbol, unknown> {
     const record: Record<string | symbol, unknown> = {};
     for (const key of keysOf()) {
-      if (!Object.hasOwn(own, key)) record[key] = read(key as string);
-      else if (Object.getOwnPropertyDescriptor(own, key)?.enumerable) record[key] = Reflect.get(own, key, scope);
+      const descriptor = Object.getOwnPropertyDescriptor(own, key);
+      if (!descriptor) record[key] = read(key as string);
+      else if (descriptor.enumerable) record[key] = Reflect.get(own, key, scope);
     }
     return record;
   }
@@ -192,6 +201,7 @@ export function mapperScope<TParentScope>(mount: StageContext, mapper: MapperRol
   }
   // Handed on whole, the view is taken as a plain record of its keys: each one read (see the header).
   rememberHandle(scope, whole);
+  preparation?.view(scope, keysOf, own, read);
   WATCH.set(scope, (seenBy) => {
     const previous = watcher;
     watcher = previous ? (key, value) => seenBy(key, previous(key, value)) : seenBy;

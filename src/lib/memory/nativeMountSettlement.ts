@@ -1,7 +1,8 @@
 /** Private native mount evidence. The writer proves a swap; the mount owner decides whether it yielded. */
 import { RecordFrame } from 'foottrace/write';
 
-import { type MountStamp, installNativeMountPort } from './nativeMountPort.js';
+import { detachedMapperPreparation } from './detachedMapperPreparation.js';
+import { type MapperPreparation, type MountStamp, installNativeMountPort } from './nativeMountPort.js';
 import { type RunFrame, stageRunFrameFor } from './RunFrame.js';
 import type { StageContext } from './StageContext.js';
 
@@ -110,6 +111,10 @@ export class NativeMountSettlement {
     private readonly occurrence: string,
     private readonly signal: AbortSignal | undefined,
   ) {}
+
+  get preparation(): MapperPreparation {
+    return detachedMapperPreparation(this.context);
+  }
 
   private matches(frame: RunFrame, occurrence: string): boolean {
     return (

@@ -14,12 +14,13 @@
  * | Neither present | Complete isolation (side effects only)    |
  */
 
+import type { MapperPreparation } from '../../memory/nativeMountPort.js';
 import { type RedactionRule, MapperTaint } from '../../memory/redaction.js';
 import type { NativeMappingBinding } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { unwrapHandles } from '../../reactive/handles.js';
 import type { HandlerDeps, IExecutionRuntime, SubflowMountOptions } from '../types.js';
-import { isMapperView, watchMapperReads } from './mapperScope.js';
+import { mapperReadHook } from './mapperScope.js';
 import { isPlainObject } from './plainObject.js';
 
 /**
@@ -28,9 +29,14 @@ import { isPlainObject } from './plainObject.js';
  * plain record handed to these helpers directly) is wrapped, as before.
  */
 function watched<TParentScope>(taint: MapperTaint, parentScope: TParentScope): TParentScope {
-  if (!isMapperView(parentScope)) return taint.watch(parentScope);
-  watchMapperReads(parentScope, taint.reads(parentScope));
+  const watch = mapperReadHook(parentScope);
+  if (!watch) return taint.watch(parentScope);
+  watch(taint.reads(parentScope as object));
   return parentScope;
+}
+
+function mapperValue<T>(value: T, taint?: MapperTaint, preparation?: MapperPreparation): T {
+  return preparation ? preparation.finish(value, taint) : unwrapHandles(taint?.inherit(value) ?? value);
 }
 
 /**
@@ -58,12 +64,7 @@ export function extractParentScopeValues<TParentScope, TSubflowInput>(
   // or narrated. Without a policy or a mark the mapper gets the state itself.
   const taint = MapperTaint.of(rule);
   const raw = options.inputMapper(taint ? watched(taint, parentScope) : parentScope, binding);
-  const result = taint ? taint.inherit(raw) : raw;
-  if (result === null || result === undefined) {
-    return {};
-  }
-
-  return unwrapHandles(result);
+  return mapperValue(raw ?? {}, taint);
 }
 
 /**
@@ -164,6 +165,7 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
   options?: SubflowMountOptions<TParentScope, any, TSubflowOutput>,
   rule?: RedactionRule,
   binding?: NativeMappingBinding,
+  preparation?: MapperPreparation,
 ): Record<string, unknown> | undefined {
   if (!options?.outputMapper) {
     return undefined;
@@ -174,12 +176,11 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
   // writes inherits the redaction of the selected value it copied — from the
   // subflow's output or the parent's state — before the merge-back is written.
   const taint = MapperTaint.of(rule);
-  const mappedOutput = unwrapHandles(
-    taint
-      ? taint.inherit(options.outputMapper(taint.watch(subflowOutput), watched(taint, parentScope), binding))
-      : options.outputMapper(subflowOutput, parentScope, binding),
-  );
-
+  preparation?.observe(taint);
+  const raw = taint
+    ? options.outputMapper(taint.watch(subflowOutput), watched(taint, parentScope), binding)
+    : options.outputMapper(subflowOutput, parentScope, binding);
+  const mappedOutput = mapperValue(raw, taint, preparation);
   if (mappedOutput === null || mappedOutput === undefined) {
     return undefined;
   }
@@ -197,21 +198,19 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
       // the mount read keeps its rule here (the same for each list or object among its fields, which is
       // written as a NEW array or object).
       parentContext.inheritRule([], key, value);
+      const path = [key];
       for (const [nestedKey, nestedValue] of fields) {
-        if (Array.isArray(nestedValue)) {
-          parentContext.inheritRule([key], nestedKey, nestedValue);
-          parentContext.appendToArray([key], nestedKey, nestedValue);
-        } else if (typeof nestedValue === 'object' && nestedValue !== null) {
-          parentContext.inheritRule([key], nestedKey, nestedValue);
-          parentContext.mergeObject([key], nestedKey, nestedValue as Record<string, unknown>);
+        if (typeof nestedValue === 'object' && nestedValue !== null) {
+          parentContext.inheritRule(path, nestedKey, nestedValue);
+          if (Array.isArray(nestedValue)) parentContext.appendToArray(path, nestedKey, nestedValue);
+          else parentContext.mergeObject(path, nestedKey, nestedValue as Record<string, unknown>);
         } else {
-          parentContext.setObject([key], nestedKey, nestedValue);
+          parentContext.setObject(path, nestedKey, nestedValue);
         }
       }
-    } else if (Array.isArray(value)) {
-      if (options?.arrayMerge === 'replace') {
-        parentContext.setGlobal(key, value);
-      } else {
+    } else {
+      let output = value;
+      if (Array.isArray(value) && options.arrayMerge !== 'replace') {
         // The mount READS the parent's array to add to it, so that is a read of the mount like any
         // other (`StageContext · readLiveRoot`). Read untracked, the new array had no source but the
         // subflow: a walk back from it named the mount and lost every stage that had written the
@@ -220,13 +219,10 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
         if (Array.isArray(existing)) {
           // Written as a new array: the list the mapper returned keeps its rule (see above).
           parentContext.inheritRule([], key, value);
-          parentContext.setGlobal(key, [...existing, ...value]);
-        } else {
-          parentContext.setGlobal(key, value);
+          output = [...existing, ...value];
         }
       }
-    } else {
-      parentContext.setGlobal(key, value);
+      parentContext.setGlobal(key, output);
     }
   }
 
