@@ -1303,6 +1303,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     branchPath?: string,
     mountSuccessor?: MountSuccessor,
   ): Promise<any> {
+    const admittedFunction = mountSuccessor?.(node, this.getPatch(node)) as StageFunction<TOut, TScope> | undefined;
+
     // Attach builder metadata to context for snapshot enrichment.
     // Subflow meta reads go through the dynamic-patch overlay — a node
     // patched by a dynamic-subflow return re-enters executeNode and must
@@ -1364,8 +1366,6 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     };
     const traversalContext = traversalContextFor(stamp);
     bindTraversalStage(context, this.deps.executionRuntime.runFrame, node, stamp);
-
-    const admittedFunction = mountSuccessor?.(node, this.getPatch(node)) as StageFunction<TOut, TScope> | undefined;
 
     // ─── Phase 0a: LAZY RESOLVE — deferred subflow resolution ───
     // Guard uses the per-traverser resolvedLazySubflows set (not the shared node) so

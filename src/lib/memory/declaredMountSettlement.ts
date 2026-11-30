@@ -90,7 +90,23 @@ function verify(node: MountNode, graph: MountGraph, expected: Finalized): void {
     unavailableMountSettlement();
 }
 
+// The traverser also consults inherited values. The declared path accepts only own dispatch data.
+const dispatchKeys = [
+  'fn',
+  'deciderFn',
+  'selectorFn',
+  'isLoopRef',
+  'isSubflowRoot',
+  'subflowId',
+  'subflowResolver',
+  'isDynamicParallel',
+  'parallelForEach',
+  'children',
+  'nextNodeSelector',
+];
+
 function unsupportedSuccessor(node: MountNode): boolean {
+  if (dispatchKeys.some((key) => !Object.hasOwn(node, key) && Reflect.has(node, key))) return true;
   return Boolean(
     own(node, 'selectorFn') ||
       own(node, 'isSubflowRoot') ||
