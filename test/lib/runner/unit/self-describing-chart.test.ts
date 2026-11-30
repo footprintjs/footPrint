@@ -177,6 +177,17 @@ describe('chart.toMCPTool() — Unit', () => {
     expect((tool.inputSchema as any).additionalProperties).toBe(false);
   });
 
+  it.each([
+    ['__API.Status-9__', 'API.Status-9'],
+    ['left ! right', 'left___right'],
+    ['αA💠Bé', 'A__B'],
+    ['_-A-_', '-A-'],
+    ['__ 💠 __', 'execute'],
+  ])('normalizes MCP tool name %j to %j', (id, expected) => {
+    const chart = flowChart('Display name', () => {}, id).build();
+    expect(chart.toMCPTool().name).toBe(expected);
+  });
+
   it('sanitizes MCP-invalid characters in root.id', () => {
     // Spaces and slashes are not in MCP name allowlist [A-Za-z0-9_\-.]
     const chart = flowChart<State>(
