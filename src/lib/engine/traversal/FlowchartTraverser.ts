@@ -1179,8 +1179,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         if (!isContinuationHop<TOut, TScope>(result)) {
           return result;
         }
-        if (enclosing !== undefined && result.loop === true && !ranHere.has(result.node.id)) {
-          const id = result.node.id;
+        const loop = result.loop;
+        if (enclosing !== undefined && loop !== undefined && !ranHere.has(loop === true ? result.node.id : loop)) {
+          const id = loop === true ? result.node.id : loop;
           const has = (ids: ReadonlySet<string | undefined>) => ids.has(id);
           if (enclosing.ran.some(has) || enclosing.tails.some(has)) return result; // the jump leaves this frame
         }
@@ -1273,7 +1274,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   ): ContinuationHop<TOut, TScope> {
     const target = this.continuationResolver.resolveTarget(loopRef, node, context, branchPath, traversalContext);
     const next = this.hop(target.node, target.context, branchPath);
-    return target.node === loopRef ? next : { ...next, loop: true };
+    return target.node === loopRef ? next : { ...next, loop: target.checkedTargetId ?? true };
   }
 
   /**

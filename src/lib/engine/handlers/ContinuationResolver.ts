@@ -39,6 +39,7 @@ export const DEFAULT_MAX_ITERATIONS = 1000;
 export interface ResolvedContinuation<TOut = any, TScope = any> {
   node: StageNode<TOut, TScope>;
   context: StageContext;
+  checkedTargetId?: string;
 }
 
 export class ContinuationResolver<TOut = any, TScope = any> {
@@ -175,7 +176,9 @@ export class ContinuationResolver<TOut = any, TScope = any> {
       iteratedStageName,
       checked ? nextNodeId : targetNode.id,
     );
-    return { node: targetNode, context: nextStageContext };
+    return checked
+      ? { node: targetNode, context: nextStageContext, checkedTargetId: nextNodeId }
+      : { node: targetNode, context: nextStageContext };
   }
 
   /**

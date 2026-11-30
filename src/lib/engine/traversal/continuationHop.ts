@@ -57,9 +57,10 @@ export interface ContinuationHop<TOut = any, TScope = any> {
    * Present when the hop follows a LOOP edge (a back-reference resolved by
    * `ContinuationResolver`). A decider's branch frame hands such a hop back
    * to its decider when the target is not a node the frame ran, so the loop
-   * re-enters at the target's own level — flat, never one frame per pass.
+   * re-enters at the target's own level without adding a frame per pass.
+   * A checked loop carries its admitted target ID across the awaited hop.
    */
-  readonly loop?: true;
+  readonly loop?: true | string;
 }
 
 /** Pause-invoker context recorded by the driver for flat decider dispatches. */
