@@ -14,11 +14,14 @@ import {
   type MapperPreparation,
   type MountNode,
   type MountStamp,
+  type SettledMapperRuntime,
+  type SettledScopeMapping,
   hasMountSettlementClaim,
   installNativeMountPort,
   unavailableMountSettlement,
 } from './nativeMountPort.js';
 import { type RunFrame, nativeMappingFrameFor, stageRunFrameFor } from './RunFrame.js';
+import { prepareSettledMapper, settledMapperExposure } from './settledMapperScope.js';
 import { compilerBranch, compilerFor, verifyCompiledStages } from './stageCompiler.js';
 import { type StageContext, mountRecordFor } from './StageContext.js';
 
@@ -73,8 +76,8 @@ export function registerNativeMountSettlement(mapper: object): void {
   installNativeMountPort(settlementPort);
 }
 
-export function offerNativeMountSettlement(options: object): void {
-  declared.offer(options);
+export function offerNativeMountSettlement(options: object, source?: 'settled-scope'): void {
+  declared.offer(options, source);
   installMountSettlementPort();
 }
 
@@ -95,6 +98,7 @@ export function requirePreparedMountInput(options: object, binding: unknown): vo
 
 const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
   ...declared,
+  ...settledMapperExposure,
   compiler: compilerFor,
   compilerBranch,
   registerEagerBranch(builder, node, stageMap, definitions, fresh) {
@@ -210,6 +214,7 @@ export class NativeMountSettlement {
   private readonly parentWriter: RecordFrame | undefined;
   private readonly entryAddress: readonly string[] | undefined;
   private readonly expectedAddress: readonly string[] | undefined;
+  private declare verifyPreparedSources?: () => void;
 
   constructor(
     private readonly context: StageContext,
@@ -266,6 +271,40 @@ export class NativeMountSettlement {
     return detachedMapperPreparation(this.context, this.declared && (() => this.verify('write')));
   }
 
+  get prepareSettledScope() {
+    return this.declared?.source === 'settled-scope' ? this.prepareScope : undefined;
+  }
+
+  private prepareScope(
+    childReturn: unknown,
+    runtime: SettledMapperRuntime,
+    frame: RunFrame | undefined,
+    settledRoot: Record<string, unknown>,
+  ): SettledScopeMapping {
+    // Native child settlement has already been checked. Select before looking at any explicit object.
+    if (childReturn !== null && childReturn !== undefined) unavailableMountSettlement();
+    const child = runtime.rootStageContext;
+    const store = runtime.globalStore;
+    const verify = () => {
+      this.verifyContinuation(undefined);
+      if (
+        !frame ||
+        frame.retired ||
+        frame.legKey !== this.parent.legKey ||
+        frame.runtime === this.parent.runtime ||
+        runtime.runFrame !== frame ||
+        runtime.rootStageContext !== child ||
+        runtime.globalStore !== store ||
+        mountRecordFor(child).state !== store
+      )
+        unavailableMountSettlement();
+    };
+    verify();
+    const mapping = prepareSettledMapper(this.context, child, settledRoot, verify);
+    this.verifyPreparedSources = mapping.verifySources;
+    return mapping;
+  }
+
   private matches(frame: RunFrame, occurrence: string): boolean {
     return (
       frame.runtime === this.parent.runtime && frame.legKey === this.parent.legKey && occurrence === this.occurrence
@@ -292,6 +331,7 @@ export class NativeMountSettlement {
     }
     this.verify('write');
     if (this.writer && record !== this.writer) throw new TypeError('Native mount writer unavailable for this commit');
+    this.verifyPreparedSources?.();
     const address = [...record.address];
     const observation = record.observeCommit();
     try {

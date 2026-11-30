@@ -9,13 +9,15 @@ import {
   unavailableMountSettlement,
 } from './nativeMountPort.js';
 
-type Offered = { authored?: MountNode; predecessor?: MountNode; checked?: true };
+type Offered = { authored?: MountNode; predecessor?: MountNode; checked?: true; source?: 'settled-scope' };
 type Finalized = {
   options: object;
   plan: SuccessorPlan | LegacyMountSuccessor;
+  source?: 'settled-scope';
 };
 export interface MountedDeclaration {
   readonly options: object;
+  readonly source?: 'settled-scope';
   open(verifyOwner: () => void, claim: () => void): MountNode | MountSuccessor;
   verify(): void;
 }
@@ -52,15 +54,16 @@ export function createDeclaredMounts() {
       if (!options || offered?.authored !== node || !next) unavailableMountSettlement();
       const predecessor = offered.predecessor;
       const terminal = terminalChoice(next);
-      if ((offered.checked || terminal) && !predecessor) unavailableMountSettlement();
+      const checked = offered.checked || terminal || offered.source;
+      if (checked && !predecessor) unavailableMountSettlement();
       const published = finalized.get(node);
       if (published) published.plan.verify(graph, true);
       const plan =
         published?.plan ??
-        ((offered.checked || terminal) && predecessor
+        (checked && predecessor
           ? declareMountSuccessor(graph.root, predecessor, node, next, graph, terminal)
           : legacyMountSuccessor(node, next, graph));
-      plans.set(node, { options, plan });
+      plans.set(node, { options, plan, source: offered.source });
     }
     for (const [node, binding] of plans) {
       finalized.set(node, binding);
@@ -75,6 +78,7 @@ export function createDeclaredMounts() {
     if (!binding) return;
     resolved.set(node, {
       options: binding.options,
+      source: binding.source,
       open: (verifyOwner, claim) => binding.plan.open(graph, verifyOwner, claim),
       verify: () => {
         if (ownMountField(authored, 'subflowMountOptions') !== binding.options) unavailableMountSettlement();
@@ -84,8 +88,8 @@ export function createDeclaredMounts() {
   }
 
   return {
-    offer(options: object) {
-      offers.set(options, {});
+    offer(options: object, source?: 'settled-scope') {
+      offers.set(options, { source });
     },
     checked(options: object) {
       const offer = offers.get(options);

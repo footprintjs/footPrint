@@ -31,6 +31,7 @@ import { settleOnce } from '../capture/sinkSettlement.js';
 import { type CommitTap, createCommitTap } from '../memory/commitTap.js';
 import type { StageSnapshot } from '../memory/frameTypes.js';
 import { childLogAddress } from '../memory/logAddress.js';
+import { mountSnapshotState } from '../memory/nativeMountPort.js';
 import type { RunFrame } from '../memory/RunFrame.js';
 import type { RunPolicy } from '../memory/runPolicy.js';
 import { DEFAULT_RUN_POLICY } from '../memory/runPolicy.js';
@@ -558,7 +559,7 @@ export class ExecutionRuntime {
     const collections = subflowCaptureFor(this.policy)?.view(this, options?.redact === true);
     return {
       ...(options?.resumePrefix === true && this.historyOmitted && { resumePrefixGap: 'resume-prefix-unavailable' }),
-      sharedState: useRedacted ? this.redactedStore!.getState() : this.globalStore.getState(),
+      sharedState: useRedacted ? this.redactedStore!.getState() : mountSnapshotState(this.globalStore),
       executionTree: snapshotRoot.getSnapshot(this.policy.redaction),
       // The original base is already frozen. Only a scrubbed copy needs to
       // enter the record's freeze/serve law; the raw fast path is unchanged.

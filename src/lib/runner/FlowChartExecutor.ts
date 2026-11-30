@@ -1056,12 +1056,16 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * engine memory; in dev mode a deep-frozen clone, so a mutation throws.
    */
   getSnapshot(options?: SnapshotOptions): RuntimeSnapshot {
-    return servedSnapshot(this.traverser, this.observers, options, this.record?.stats());
+    const snapshot = servedSnapshot(this.traverser, this.observers, options, this.record?.stats());
+    nativeMountPort.exposeSnapshotState?.(snapshot.sharedState);
+    return snapshot;
   }
 
   /** @internal */
   getRuntime() {
-    return this.traverser.getRuntime();
+    const runtime = this.traverser.getRuntime();
+    nativeMountPort.exposeLiveStore?.(runtime.globalStore);
+    return runtime;
   }
 
   /** @internal */

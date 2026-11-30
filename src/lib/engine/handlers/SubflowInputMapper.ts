@@ -175,7 +175,8 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
   // parent's typed scope too, so what it returns is taken as a value. A key it
   // writes inherits the redaction of the selected value it copied — from the
   // subflow's output or the parent's state — before the merge-back is written.
-  const taint = MapperTaint.of(rule);
+  // A settled-scope view admits each value against live inert authority before it is handed out.
+  const taint = preparation?.parentSlots ? undefined : MapperTaint.of(rule);
   preparation?.observe(taint);
   const raw = taint
     ? options.outputMapper(taint.watch(subflowOutput), watched(taint, parentScope), binding)

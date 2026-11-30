@@ -1,4 +1,4 @@
-import type { MapperOutputView, MapperPreparation } from './nativeMountPort.js';
+import type { MapperOutputView, MapperPreparation, MapperSlotLookup } from './nativeMountPort.js';
 import type { MapperTaint, PrepareMapperTaint } from './redaction.js';
 import type { StageContext } from './StageContext.js';
 
@@ -7,31 +7,44 @@ const MAX_SLOTS = 4_096;
 const MAX_DEPTH = 64;
 const unavailable = 'Native mount preparation value is unavailable or unsupported';
 
-export function detachedMapperPreparation(context: StageContext, verifyOutput?: () => void): MapperPreparation {
-  const detachRead = detachedGraph(context, new WeakMap());
+export function detachedMapperPreparation(
+  context: StageContext,
+  verifyOutput?: () => void,
+  scope?: {
+    readonly parentSlots: MapperSlotLookup;
+    readonly verifyObject: (value: object) => void;
+  },
+) {
+  const detachRead = detachedGraph(context, new WeakMap(), undefined, undefined, scope?.verifyObject);
   const outputViews = new WeakMap<object, MapperOutputView>();
   const taintViews = new WeakMap<object, PropertyDescriptorMap>();
   let failure: { error: unknown } | undefined;
 
-  function read(value: unknown): unknown {
+  function guard<T>(operation: () => T): T {
     if (failure) throw failure.error;
     try {
-      if (value === undefined) throw new TypeError(unavailable);
-      const copy = detachRead(value);
-      // Another key may have attached a stricter rule to an object already copied in this call.
-      context.copyOfSelected(copy, value);
-      return copy;
+      return operation();
     } catch (error) {
       failure = { error };
       throw error;
     }
   }
 
-  return {
-    read,
+  const preparation: MapperPreparation & { guard: typeof guard } = {
+    guard,
+    parentSlots: scope?.parentSlots,
+    read(value) {
+      return guard(() => {
+        if (value === undefined && !scope) throw new TypeError(unavailable);
+        const copy = detachRead(value);
+        // Another key may have attached a stricter rule to an object already copied in this call.
+        context.copyOfSelected(copy, value);
+        return copy;
+      });
+    },
     fallback(target, key, receiver) {
       return typeof key === 'string' && !Reflect.has(target, key)
-        ? read(undefined)
+        ? preparation.read(undefined)
         : Reflect.get(target, key, receiver);
     },
     view(scope, keys, own, read) {
@@ -46,11 +59,12 @@ export function detachedMapperPreparation(context: StageContext, verifyOutput?: 
       verifyOutput?.();
       const output = taint
         ? taint.inherit(value, prepareTaintedOutput(context, outputViews, taintViews))
-        : detachedGraph(context, new WeakMap(), outputViews)(value);
+        : detachedGraph(context, new WeakMap(), outputViews, undefined, scope?.verifyObject)(value);
       verifyOutput?.();
       return output;
     },
   };
+  return preparation;
 }
 
 function prepareTaintedOutput(
@@ -137,6 +151,7 @@ function detachedGraph(
   seen: WeakMap<object, object>,
   views?: WeakMap<object, MapperOutputView>,
   taint?: TaintViewSource,
+  verifyObject?: (value: object) => void,
 ) {
   let remaining = MAX_SLOTS;
   let remainingViewSlots = MAX_SLOTS;
@@ -175,6 +190,7 @@ function detachedGraph(
     // Only the exact view enrolled by the mapper scope can supply live reads. Unedited taint views
     // share the copy of their backing record. Other containers are inspected by descriptor.
     const view = views?.get(source);
+    if (!view) verifyObject?.(source);
     const prototype = view ? Object.prototype : Object.getPrototypeOf(source);
     const array = Array.isArray(source);
     if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null)
