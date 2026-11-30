@@ -15,6 +15,8 @@ type Finalized = {
 };
 export interface MountedDeclaration {
   readonly options: object;
+  readonly next: MountNode;
+  readonly fn: object;
   verify(): void;
 }
 
@@ -45,15 +47,7 @@ export function createDeclaredMounts() {
       const next = own(node, 'next');
       const decider = next && own(next, 'deciderFn');
       const fn = next && stageFunction(next, graph.stageMap);
-      if (
-        !options ||
-        offers.get(options)?.authored !== node ||
-        !next ||
-        !fn ||
-        own(next, 'selectorFn') ||
-        own(next, 'isSubflowRoot') ||
-        own(next, 'isLoopRef')
-      )
+      if (!options || offers.get(options)?.authored !== node || !next || !fn || unsupportedSuccessor(next))
         unavailableMountSettlement();
       const published = finalized.get(node);
       if (published) verify(node, graph, published);
@@ -65,7 +59,7 @@ export function createDeclaredMounts() {
   function resolve(authored: MountNode, node: MountNode, graph: MountGraph) {
     const binding = finalized.get(authored);
     if (!binding) return;
-    resolved.set(node, { options: binding.options, verify: () => verify(authored, graph, binding) });
+    resolved.set(node, { ...binding, verify: () => verify(authored, graph, binding) });
   }
 
   return {
@@ -91,11 +85,19 @@ function verify(node: MountNode, graph: MountGraph, expected: Finalized): void {
     own(node, 'next') !== next ||
     stageFunction(next, graph.stageMap) !== fn ||
     own(next, 'deciderFn') !== decider ||
-    own(next, 'selectorFn') ||
-    own(next, 'isSubflowRoot') ||
-    own(next, 'isLoopRef')
+    unsupportedSuccessor(next)
   )
     unavailableMountSettlement();
+}
+
+function unsupportedSuccessor(node: MountNode): boolean {
+  return Boolean(
+    own(node, 'selectorFn') ||
+      own(node, 'isSubflowRoot') ||
+      own(node, 'isLoopRef') ||
+      own(node, 'isDynamicParallel') ||
+      own(node, 'parallelForEach'),
+  );
 }
 
 function own<T extends object, K extends keyof T>(target: T, key: K): T[K] | undefined {

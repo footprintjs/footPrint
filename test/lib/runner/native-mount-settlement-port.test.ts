@@ -59,13 +59,13 @@ function mount(signal?: AbortSignal) {
   registerNativeMountSettlement(outputMapper);
   const node = { id: 'mount', name: 'Mount', subflowMountOptions: { outputMapper } };
   const port = nativeMountPort;
-  if (!port) throw Error('Expected the registered native mount port');
+  if (!port.admit || !port.writer) throw Error('Expected the registered native mount port');
   return {
     leg,
     frame,
     context,
     node,
-    port,
+    port: { open: port.open, writer: port.writer, admit: port.admit },
     open(at: RunFrame = frame) {
       const proof = port.open(node, context, at, signal, false);
       if (!proof) throw Error('Expected a registered settlement');
@@ -75,7 +75,7 @@ function mount(signal?: AbortSignal) {
 }
 
 it('keeps the dormant port private and refuses an unavailable or mismatched mount', () => {
-  expect(nativeMountPort).toBeUndefined();
+  expect(nativeMountPort.admit).toBeUndefined();
   expect(admitNativeMountParent(new StageContext('', 'Outside', 'outside', new SharedMemory()))).toBe(false);
   const m = mount();
   Reflect.deleteProperty(RecordFrame.prototype, observeKey);

@@ -1245,7 +1245,7 @@ export class StageContext {
   }
 
   private commitRetained(phase?: CommitPhase): void {
-    const writer = nativeMountPort?.writer(this, this.record) ?? this.record;
+    const writer = nativeMountPort.writer?.(this, this.record) ?? this.record;
     this._writeBoundaryObserver?.('committing');
     // A continuation only AFTER the execution's own bundle (see above).
     const continuation = this._committed ? phase : undefined;

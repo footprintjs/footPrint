@@ -27,6 +27,8 @@ interface MountedSettlement {
   settle(stopped: boolean): void;
 }
 
+export type MountSuccessor = (node: MountNode, overlay: object | undefined) => object;
+
 export interface MountNode {
   id: string;
   name: string;
@@ -37,6 +39,8 @@ export interface MountNode {
   selectorFn?: boolean;
   isSubflowRoot?: boolean;
   isLoopRef?: boolean;
+  isDynamicParallel?: boolean;
+  parallelForEach?: object;
 }
 
 export interface MountGraph {
@@ -56,7 +60,7 @@ interface NativeMountPort {
     resuming: boolean,
   ): MountedSettlement | undefined;
   writer(context: StageContext, record: RecordFrame): Pick<RecordFrame, 'commit'> | undefined;
-  admit(node: MountNode, context: StageContext, signal: AbortSignal | undefined): void;
+  admit(node: MountNode, context: StageContext, signal: AbortSignal | undefined): MountSuccessor | undefined;
 }
 
 // The symbol identifies an offered mode across package instances. The registration owns authority.
@@ -69,8 +73,13 @@ export function unavailableMountSettlement(): never {
   throw new TypeError('Native mount settlement declaration unavailable');
 }
 
-// Only the opt-in installs a port. The engine supplies the native frames and actual writer.
-export let nativeMountPort: NativeMountPort | undefined;
+// Before the opt-in installs its port, only the foreign-claim check is needed.
+export let nativeMountPort: Pick<NativeMountPort, 'open'> & Partial<NativeMountPort> = {
+  open({ subflowMountOptions }) {
+    if (subflowMountOptions && Reflect.has(subflowMountOptions, mountSettlementClaim)) unavailableMountSettlement();
+    return undefined;
+  },
+};
 
 export function installNativeMountPort(port: NativeMountPort): void {
   nativeMountPort = port;

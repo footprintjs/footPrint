@@ -1968,7 +1968,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     mountName?: string,
     options?: SubflowMountOptions,
   ): this {
-    const cur = this._needContinuationCursor(`addSubFlowChartNext('${id}')`);
+    const operation = `addSubFlowChartNext('${id}')`;
+    const cur = this._needContinuationCursor(operation);
     const curSpec = this._needCursorSpec();
 
     if (cur.next) {
@@ -1977,21 +1978,20 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     assertSubflowIdAllowed(id);
 
     const subflowName = mountName || id;
-    this._mountSubflow(id, `addSubFlowChartNext('${id}')`, subflow, () => {
+    this._mountSubflow(id, operation, subflow, () => {
       const { node, spec: attachedSpec } = eagerLinearMount<TOut, TScope>(
         id,
         subflowName,
         subflow.buildTimeStructure,
         options,
       );
-      nativeMountPort?.declare(this, node);
+      nativeMountPort.declare?.(this, node);
 
       // A linear mount moves the cursor, so `.tag()` after it also works —
       // `applyTags` refuses a second declaration if both sites are used.
-      applyTags(node, attachedSpec, options?.tags, `addSubFlowChartNext('${id}')`);
-      applyOutsideInputs(node, attachedSpec, options?.outsideInputs, `addSubFlowChartNext('${id}')`);
+      applyTags(node, attachedSpec, options?.tags, operation);
+      applyOutsideInputs(node, attachedSpec, options?.outsideInputs, operation);
 
-      const parentSpec = curSpec;
       cur.next = node;
       curSpec.next = attachedSpec;
       this._cursor = node;
@@ -1999,7 +1999,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
       this._knownStageIds.add(id);
       // L7.3 — Linear-mount subflow.
       this._fireStageAdded(attachedSpec);
-      this._fireNextEdgeFromParent(parentSpec, id);
+      this._fireNextEdgeFromParent(curSpec, id);
       this._fireSubflowMounted(id, subflowName, id, false, subflow.buildTimeStructure);
     });
     this._appendSubflowDescription(id, subflowName, subflow);
@@ -2386,7 +2386,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     if (rootSpec.budgetMs !== undefined) this._checkBudget(chart);
     // Seal once a chart exists: it shares the graph, so later doors refuse (`_refuseIfSealed`).
     const runnable = makeRunnable(chart);
-    nativeMountPort?.finalize(this, chart);
+    nativeMountPort.finalize?.(this, chart);
     this._sealed = true;
     return runnable;
   }

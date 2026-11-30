@@ -88,7 +88,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     // Capture once before any await. Output address changes and later context reuse
     // must not retarget the parent's runtime bank or native origin.
     const mappingFrame = stageRunFrameFor(parentContext);
-    const settlement = nativeMountPort?.open(node, parentContext, mappingFrame, this.deps.signal, !!this.resume);
+    const settlement = nativeMountPort.open(node, parentContext, mappingFrame, this.deps.signal, !!this.resume);
     // Use the authoritative resolved definition, not the mount/resume/spread copy.
     // Capture before mapper/narrative callbacks can declare another boundary.
     // What this mount runs: the definition its stage returned, else the registry's (by id).
@@ -96,19 +96,19 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       returned ?? this.deps.subflows?.[node.subflowId!];
     const componentRoot = declaredRunComponentRoot(definition?.root);
     const childRunFrame = this.deps.executionRuntime.runFrame?.mounted(componentRoot, mappingFrame?.origin);
-    const ownsComponent = componentRoot !== undefined && childRunFrame !== undefined;
+    const componentFrame = componentRoot && childRunFrame;
     let componentEnd: ComponentEnd = { kind: 'failed' };
     let escaped: { readonly reason: unknown } | undefined;
     let cleanupFailure: { readonly reason: unknown } | undefined;
     let componentOutput: any;
     try {
-      if (ownsComponent) {
-        captureComponentControl(childRunFrame);
-        openComponentControl(childRunFrame);
+      if (componentFrame) {
+        captureComponentControl(componentFrame);
+        openComponentControl(componentFrame);
       }
-      const mappingOptions = node.subflowMountOptions;
+      const mountOptions = node.subflowMountOptions;
       if (
-        (mappingOptions?.inputMapper || mappingOptions?.outputMapper) &&
+        (mountOptions?.inputMapper || mountOptions?.outputMapper) &&
         (!mappingFrame || mappingFrame.origin.kind !== 'stage')
       ) {
         throw new TypeError('[footprint] Native mapper requires a captured parent stage frame');
@@ -141,7 +141,6 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       // capture, not from the mapper — the capture is the post-input pre-pause
       // memory, and seeding the mapper's values would clobber post-input
       // writes (history, pausedToolCallId, etc.) with the start-of-subflow view.
-      const mountOptions = node.subflowMountOptions;
       let mappedInput: Record<string, unknown> = {};
       const resumeCapture = resumeHop?.seed;
       const isResumeForThisSubflow = resumeCapture !== undefined;
@@ -575,8 +574,8 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       escaped = { reason: error };
       componentEnd = { kind: isPauseSignal(error) ? 'paused' : 'failed' };
     } finally {
-      if (ownsComponent) {
-        const pending = retireComponentControl(childRunFrame, componentEnd);
+      if (componentFrame) {
+        const pending = retireComponentControl(componentFrame, componentEnd);
         if (pending) {
           const failures = await pending;
           reportFinalizationFailures(this.deps.logger, 0, failures.count);

@@ -117,7 +117,7 @@ export class NodeResolver<TOut = any, TScope = any> {
     mounted.subflowName = node.subflowName;
     mounted.id = root.id || node.id;
     mounted.subflowMountOptions = node.subflowMountOptions || root.subflowMountOptions;
-    nativeMountPort?.resolve(node, mounted, this.deps);
+    nativeMountPort.resolve?.(node, mounted, this.deps);
     return mounted;
   }
 }

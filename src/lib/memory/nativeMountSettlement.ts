@@ -98,7 +98,19 @@ const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
       const reason = signal.reason;
       throw reason instanceof Error ? reason : new Error(reason ?? 'Aborted');
     }
-    if (!admitNativeMountParent(context)) throw new TypeError('Native mount has no admitted parent settlement');
+    const settlement = active.get(context);
+    const binding = settlement?.declared;
+    if (!binding) {
+      requireParentSettlement(context);
+      return;
+    }
+    settlement.verify('admission');
+    // The hop may await before the next step. Verify and consume at that step's dispatch.
+    return (next, overlay) => {
+      if (next !== binding.next || overlay) unavailableMountSettlement();
+      requireParentSettlement(context);
+      return binding.fn;
+    };
   },
 };
 
@@ -129,6 +141,10 @@ function openNativeMountSettlement(
 export function admitNativeMountParent(context: StageContext): boolean {
   const frame = stageRunFrameFor(context);
   return frame !== undefined && active.get(context)?.take(frame, context.runtimeStageId) !== undefined;
+}
+
+function requireParentSettlement(context: StageContext): void {
+  if (!admitNativeMountParent(context)) throw new TypeError('Native mount has no admitted parent settlement');
 }
 
 export class NativeMountSettlement {
