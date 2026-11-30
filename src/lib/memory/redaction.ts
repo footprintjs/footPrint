@@ -1613,6 +1613,9 @@ function stricter(a: RedactionVerdict | undefined, b: RedactionVerdict): Redacti
   return { kind: 'fields', key: a.key, paths: [...new Set([...a.paths, ...b.paths])] };
 }
 
+type MapperTaintEvidence = Pick<MapperTaint, 'sources' | 'byName' | 'views' | 'records' | 'secretReads'>;
+export type PrepareMapperTaint = <T>(output: T, evidence: MapperTaintEvidence, combine: typeof stricter) => T;
+
 /**
  * THE TAINT RULE at a subflow mapper boundary (an `inputMapper` seeding a
  * subflow, an `outputMapper` merging it back): a key the mapper writes
@@ -1652,15 +1655,15 @@ function stricter(a: RedactionVerdict | undefined, b: RedactionVerdict): Redacti
  */
 export class MapperTaint {
   /** Each object the mapper read → the verdict of the key it read it under. */
-  private readonly sources = new Map<object, RedactionVerdict>();
+  readonly sources = new Map<object, RedactionVerdict>();
   /** Each key the mapper read → the values it read under that name. */
-  private readonly byName = new Map<string, unknown[]>();
+  readonly byName = new Map<string, unknown[]>();
   /** Each `fields` view handed out → the record behind it and its verdict. */
-  private readonly views = new Map<object, { raw: object; verdict: RedactionVerdict }>();
+  readonly views = new Map<object, { raw: object; verdict: RedactionVerdict }>();
   /** Each record the mapper was handed → as a view (passed on whole, it hands on its selected keys). */
-  private readonly records = new Map<object, Record<string, unknown>>();
+  readonly records = new Map<object, Record<string, unknown>>();
   /** The selected values the mapper read (whole keys, selected fields) — what it could plant by reference. */
-  private readonly secretReads: unknown[] = [];
+  readonly secretReads: unknown[] = [];
   private selectedRead = false;
   private open = true;
 
@@ -1700,8 +1703,9 @@ export class MapperTaint {
    * (see the class). Returns the output to use — the same object unless a view
    * had to be swapped back for the record behind it.
    */
-  inherit<T>(output: T): T {
+  inherit<T>(output: T, prepare?: PrepareMapperTaint): T {
     this.open = false;
+    if (prepare) output = prepare(output, this, stricter);
     if (output === null || typeof output !== 'object') return output;
     let out: Record<string, unknown> | undefined;
     for (const [target, value] of Object.entries(output)) {

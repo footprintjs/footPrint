@@ -74,9 +74,9 @@ export type MapperReadWatcher = (key: string, value: unknown) => unknown;
 /** Each view, by the object the mapper holds: how a watcher is put on it ({@link watchMapperReads}). */
 const WATCH = new WeakMap<object, (watcher: MapperReadWatcher) => void>();
 
-/** Is `scope` a view made by {@link mapperScope}? (The mapping helpers are also handed plain records.) */
-export function isMapperView(scope: unknown): scope is object {
-  return scope !== null && typeof scope === 'object' && WATCH.has(scope);
+/** The tracked read hook for an engine-owned mapper view, if the helper was handed one. */
+export function mapperReadHook(scope: unknown): ((watcher: MapperReadWatcher) => void) | undefined {
+  return WATCH.get(scope as object);
 }
 
 /**
@@ -144,15 +144,17 @@ export function mapperScope<TParentScope>(
   };
   const scope = new Proxy(own, {
     get(target, key, receiver) {
-      if (Object.hasOwn(target, key)) return Reflect.get(target, key, receiver);
-      if (fromState(key)) return read(key);
-      return preparation ? preparation.fallback(target, key, receiver) : Reflect.get(target, key, receiver);
+      if (!Object.hasOwn(target, key)) {
+        if (fromState(key)) return read(key);
+        if (preparation) return preparation.fallback(target, key, receiver);
+      }
+      return Reflect.get(target, key, receiver);
     },
-    has: (target, key) => Object.hasOwn(target, key) || fromState(key) || Reflect.has(target, key),
+    has: (target, key) => Reflect.has(target, key) || fromState(key),
     ownKeys: () => keysOf(),
     getOwnPropertyDescriptor(target, key) {
-      if (Object.hasOwn(target, key)) return Reflect.getOwnPropertyDescriptor(target, key);
-      if (!fromState(key)) return undefined;
+      const own = Object.getOwnPropertyDescriptor(target, key);
+      if (own || !fromState(key)) return own;
       // An accessor, so that listing the keys (which asks for every descriptor) reads no value.
       return { enumerable: true, configurable: true, get: () => read(key), set: (value) => assign(key, value) };
     },
@@ -185,8 +187,9 @@ export function mapperScope<TParentScope>(
   function whole(): Record<string | symbol, unknown> {
     const record: Record<string | symbol, unknown> = {};
     for (const key of keysOf()) {
-      if (!Object.hasOwn(own, key)) record[key] = read(key as string);
-      else if (Object.getOwnPropertyDescriptor(own, key)?.enumerable) record[key] = Reflect.get(own, key, scope);
+      const descriptor = Object.getOwnPropertyDescriptor(own, key);
+      if (!descriptor) record[key] = read(key as string);
+      else if (descriptor.enumerable) record[key] = Reflect.get(own, key, scope);
     }
     return record;
   }
@@ -198,6 +201,7 @@ export function mapperScope<TParentScope>(
   }
   // Handed on whole, the view is taken as a plain record of its keys: each one read (see the header).
   rememberHandle(scope, whole);
+  preparation?.view(scope, keysOf, own, read);
   WATCH.set(scope, (seenBy) => {
     const previous = watcher;
     watcher = previous ? (key, value) => seenBy(key, previous(key, value)) : seenBy;

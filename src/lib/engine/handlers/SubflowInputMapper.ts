@@ -20,7 +20,7 @@ import type { NativeMappingBinding } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { unwrapHandles } from '../../reactive/handles.js';
 import type { HandlerDeps, IExecutionRuntime, SubflowMountOptions } from '../types.js';
-import { isMapperView, watchMapperReads } from './mapperScope.js';
+import { mapperReadHook } from './mapperScope.js';
 import { isPlainObject } from './plainObject.js';
 
 /**
@@ -29,9 +29,14 @@ import { isPlainObject } from './plainObject.js';
  * plain record handed to these helpers directly) is wrapped, as before.
  */
 function watched<TParentScope>(taint: MapperTaint, parentScope: TParentScope): TParentScope {
-  if (!isMapperView(parentScope)) return taint.watch(parentScope);
-  watchMapperReads(parentScope, taint.reads(parentScope));
+  const watch = mapperReadHook(parentScope);
+  if (!watch) return taint.watch(parentScope);
+  watch(taint.reads(parentScope as object));
   return parentScope;
+}
+
+function mapperValue<T>(value: T, taint?: MapperTaint, preparation?: MapperPreparation): T {
+  return preparation ? preparation.finish(value, taint) : unwrapHandles(taint?.inherit(value) ?? value);
 }
 
 /**
@@ -59,12 +64,7 @@ export function extractParentScopeValues<TParentScope, TSubflowInput>(
   // or narrated. Without a policy or a mark the mapper gets the state itself.
   const taint = MapperTaint.of(rule);
   const raw = options.inputMapper(taint ? watched(taint, parentScope) : parentScope, binding);
-  const result = taint ? taint.inherit(raw) : raw;
-  if (result === null || result === undefined) {
-    return {};
-  }
-
-  return unwrapHandles(result);
+  return mapperValue(raw ?? {}, taint);
 }
 
 /**
@@ -176,13 +176,10 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
   // writes inherits the redaction of the selected value it copied — from the
   // subflow's output or the parent's state — before the merge-back is written.
   const taint = MapperTaint.of(rule);
-  const mapped = unwrapHandles(
-    taint
-      ? taint.inherit(options.outputMapper(taint.watch(subflowOutput), watched(taint, parentScope), binding))
-      : options.outputMapper(subflowOutput, parentScope, binding),
-  );
-
-  const mappedOutput = preparation ? preparation.finish(mapped) : mapped;
+  const raw = taint
+    ? options.outputMapper(taint.watch(subflowOutput), watched(taint, parentScope), binding)
+    : options.outputMapper(subflowOutput, parentScope, binding);
+  const mappedOutput = mapperValue(raw, taint, preparation);
   if (mappedOutput === null || mappedOutput === undefined) {
     return undefined;
   }
@@ -212,7 +209,7 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
       }
     } else {
       let output = value;
-      if (Array.isArray(value) && options?.arrayMerge !== 'replace') {
+      if (Array.isArray(value) && options.arrayMerge !== 'replace') {
         // The mount READS the parent's array to add to it, so that is a read of the mount like any
         // other (`StageContext · readLiveRoot`). Read untracked, the new array had no source but the
         // subflow: a walk back from it named the mount and lost every stage that had written the

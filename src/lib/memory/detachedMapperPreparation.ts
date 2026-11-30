@@ -1,4 +1,5 @@
-import type { MapperPreparation } from './nativeMountPort.js';
+import type { MapperOutputView, MapperPreparation } from './nativeMountPort.js';
+import type { MapperTaint, PrepareMapperTaint } from './redaction.js';
 import type { StageContext } from './StageContext.js';
 
 // This private mount accepts a bounded plain-data graph for each mapper invocation.
@@ -7,7 +8,8 @@ const MAX_DEPTH = 64;
 const unavailable = 'Native mount preparation value is unavailable or unsupported';
 
 export function detachedMapperPreparation(context: StageContext): MapperPreparation {
-  const detachRead = detachedGraph(context);
+  const detachRead = detachedGraph(context, new WeakMap());
+  const outputViews = new WeakMap<object, MapperOutputView>();
   let failure: { error: unknown } | undefined;
 
   function read(value: unknown): unknown {
@@ -31,16 +33,63 @@ export function detachedMapperPreparation(context: StageContext): MapperPreparat
         ? read(undefined)
         : Reflect.get(target, key, receiver);
     },
-    finish(value) {
+    view(scope, keys, own, read) {
+      outputViews.set(scope, { keys, own, read });
+    },
+    finish(value, taint?: MapperTaint) {
       // The mapper can catch a refused read, but it cannot publish from that preparation.
       if (failure) throw failure.error;
-      return detachedGraph(context)(value);
+      return taint
+        ? taint.inherit(value, prepareTaintedOutput(context, outputViews))
+        : detachedGraph(context, new WeakMap(), outputViews)(value);
     },
   };
 }
 
-function detachedGraph(context: StageContext) {
-  const seen = new WeakMap<object, object>();
+function prepareTaintedOutput(
+  context: StageContext,
+  outputViews: WeakMap<object, MapperOutputView>,
+): PrepareMapperTaint {
+  return (output, { sources, byName, views, records, secretReads }, combine) => {
+    const copies = new WeakMap<object, object>();
+    const copy = detachedGraph(context, copies, outputViews, (value) => views.get(value)?.raw ?? records.get(value));
+    const admitted = copy(output);
+    if (!admitted || typeof admitted !== 'object') return admitted;
+    for (const [index, value] of secretReads.entries()) secretReads[index] = copy(value);
+
+    // Inheritance only sees admitted data, including the selected inputs it searches for planted
+    // values. Point the owner's existing identity tables at the admitted copies.
+    for (const [value, verdict] of sources) {
+      const admitted = copies.get(value);
+      if (admitted) sources.set(admitted, combine(sources.get(admitted), verdict));
+    }
+    for (const [name, values] of byName) {
+      byName.set(
+        name,
+        values.map((value) => (value && typeof value === 'object' ? copies.get(value) ?? value : value)),
+      );
+    }
+    for (const [view, { verdict }] of views) {
+      const admitted = copies.get(view);
+      if (admitted) {
+        const remembered = combine(views.get(admitted)?.verdict, combine(sources.get(admitted), verdict));
+        views.set(admitted, { raw: admitted, verdict: remembered });
+      }
+    }
+    for (const view of records.keys()) {
+      const admitted = copies.get(view);
+      if (admitted) records.set(admitted, admitted as Record<string, unknown>);
+    }
+    return admitted;
+  };
+}
+
+function detachedGraph(
+  context: StageContext,
+  seen: WeakMap<object, object>,
+  views?: WeakMap<object, MapperOutputView>,
+  behind?: (value: object) => object | undefined,
+) {
   let remaining = MAX_SLOTS;
 
   function copy(value: unknown, depth: number): unknown {
@@ -49,29 +98,40 @@ function detachedGraph(context: StageContext) {
     if (type === 'function' || type === 'symbol' || depth > MAX_DEPTH) throw new TypeError(unavailable);
     if (typeof value !== 'object') return value;
 
-    const existing = seen.get(value);
+    const source = behind?.(value) ?? value;
+    const existing = seen.get(value) ?? seen.get(source);
     if (existing) {
+      seen.set(value, existing);
       context.sameRuleFor(existing, value);
       return existing;
     }
 
-    const prototype = Object.getPrototypeOf(value);
-    const array = Array.isArray(value);
+    // Only the exact view enrolled by the mapper scope can supply live reads. Taint views resolve
+    // to their engine-owned backing records. Other containers are inspected by descriptor.
+    const view = views?.get(source);
+    const prototype = view ? Object.prototype : Object.getPrototypeOf(source);
+    const array = Array.isArray(source);
     if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null)
       throw new TypeError(unavailable);
-    const keys = Reflect.ownKeys(value);
-    remaining -= 1 + Math.max(keys.length, array ? value.length : 0);
+    const length = array ? (Object.getOwnPropertyDescriptor(source, 'length')?.value as number) : 0;
+    if (length >= remaining) throw new TypeError(unavailable);
+    const keys = view ? view.keys() : Reflect.ownKeys(source);
+    remaining -= 1 + Math.max(keys.length, length);
     if (remaining < 0) throw new TypeError(unavailable);
 
-    const detached: object = array ? new Array(value.length) : Object.create(prototype);
+    const detached: object = array ? new Array(length) : Object.create(prototype);
     seen.set(value, detached);
+    seen.set(source, detached);
     // Follow every copied object's remembered disclosure rule, including aliases inside clear roots.
-    context.sameRuleFor(detached, value);
+    context.sameRuleFor(detached, source);
+    if (source !== value) context.sameRuleFor(detached, value);
     for (const key of keys) {
       if (array && key === 'length') continue;
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (typeof key !== 'string' || !descriptor?.enumerable || !Object.hasOwn(descriptor, 'value'))
-        throw new TypeError(unavailable);
+      if (typeof key !== 'string') throw new TypeError(unavailable);
+      const descriptor = view
+        ? Object.getOwnPropertyDescriptor(view.own, key) ?? { enumerable: true, value: view.read(key) }
+        : Object.getOwnPropertyDescriptor(source, key);
+      if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) throw new TypeError(unavailable);
       Object.defineProperty(detached, key, {
         configurable: true,
         enumerable: true,

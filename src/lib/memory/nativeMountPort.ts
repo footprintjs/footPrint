@@ -1,5 +1,6 @@
 import type { RecordFrame } from 'foottrace/write';
 
+import type { MapperTaint } from './redaction.js';
 import type { RunFrame } from './RunFrame.js';
 import type { StageContext } from './StageContext.js';
 
@@ -8,7 +9,14 @@ export type MountStamp = Parameters<RecordFrame['commit']>[0];
 export interface MapperPreparation {
   read(value: unknown): unknown;
   fallback(target: object, key: string | symbol, receiver: unknown): unknown;
-  finish<T>(value: T): T;
+  view(scope: object, keys: MapperOutputView['keys'], own: object, read: MapperOutputView['read']): void;
+  finish<T>(value: T, taint?: MapperTaint): T;
+}
+
+export interface MapperOutputView {
+  keys(): (string | symbol)[];
+  own: object;
+  read(key: string): unknown;
 }
 
 interface MountedSettlement {

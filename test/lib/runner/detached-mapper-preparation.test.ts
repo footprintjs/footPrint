@@ -1,7 +1,10 @@
 import { SharedMemory } from 'foottrace/write';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
+import { mapperScope } from '../../../src/lib/engine/handlers/mapperScope.js';
+import { applyOutputMapping } from '../../../src/lib/engine/handlers/SubflowInputMapper.js';
 import { detachedMapperPreparation } from '../../../src/lib/memory/detachedMapperPreparation.js';
+import { RedactionRule } from '../../../src/lib/memory/redaction.js';
 import { StageContext } from '../../../src/lib/memory/StageContext.js';
 
 const refusal = 'Native mount preparation value is unavailable or unsupported';
@@ -66,4 +69,103 @@ it('preserves cycles within a bounded data-only copy', () => {
   const copied = preparation().finish(original);
   expect(copied).not.toBe(original);
   expect(copied.back).toBe(copied);
+});
+
+it('admits mapper output before normalizing a forwarded view or walking an oversized array', () => {
+  const context = new StageContext('', 'Selected mount', 'selected', new SharedMemory());
+  const prep = detachedMapperPreparation(context);
+  const view = mapperScope(context, 'outputMapper', prep);
+  const read = vi.fn(() => 1);
+  const stage = vi.spyOn(context, 'setGlobal');
+  try {
+    const oversized = new Array(4097);
+    Object.defineProperty(oversized, '4096', { enumerable: true, get: read });
+    const unqualified = [
+      {
+        forwarded: view.scope,
+        get count() {
+          return read();
+        },
+      },
+      { selected: oversized },
+    ];
+    for (const raw of unqualified) {
+      expect(() =>
+        applyOutputMapping({}, view.scope, context, { outputMapper: () => raw }, undefined, undefined, prep),
+      ).toThrow(refusal);
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(stage).not.toHaveBeenCalled();
+  } finally {
+    view.close();
+    stage.mockRestore();
+  }
+});
+
+function selectedParent() {
+  const data = { payload: { secret: 'private', label: 'visible' }, token: { value: 'synthetic-token' } };
+  const context = new StageContext('', 'Selected mount', 'selected', new SharedMemory());
+  for (const [key, value] of Object.entries(data)) context.setGlobal(key, value);
+  context.commit();
+  const rule = new RedactionRule({ fields: { payload: ['secret'] }, keys: ['token'] });
+  const prep = detachedMapperPreparation(context);
+  return { context, data, rule, prep, parent: mapperScope<typeof data>(context, 'outputMapper', prep) };
+}
+
+it('carries the remembered field and whole-key verdicts through admitted output identities', () => {
+  const { context, data, rule, prep, parent } = selectedParent();
+  try {
+    const mapped = applyOutputMapping(
+      {},
+      parent.scope,
+      context,
+      {
+        outputMapper(_out, scope) {
+          return { alias: scope.payload, planted: { tokenValue: scope.token.value }, forwarded: scope };
+        },
+      },
+      rule,
+      undefined,
+      prep,
+    );
+    expect(mapped?.forwarded).toEqual(data);
+    expect(mapped?.alias).toBe((mapped?.forwarded as typeof data).payload);
+    expect(rule.verdict(['alias'])).toMatchObject({ kind: 'fields', paths: ['secret'] });
+    expect(rule.verdict(['forwarded', 'payload', 'secret']).kind).toBe('whole');
+    expect(rule.verdict(['forwarded', 'payload', 'label']).kind).toBe('clear');
+    expect(rule.verdict(['forwarded', 'token']).kind).toBe('whole');
+    expect(rule.verdict(['planted']).kind).toBe('whole');
+  } finally {
+    parent.close();
+  }
+});
+
+it('does not evaluate a getter added to a selected draft during masking inheritance', () => {
+  const { context, rule, prep, parent } = selectedParent();
+  const read = vi.fn(() => 'synthetic');
+  const stage = vi.spyOn(context, 'setGlobal');
+  try {
+    expect(() =>
+      applyOutputMapping(
+        {},
+        parent.scope,
+        context,
+        {
+          outputMapper(_out, scope) {
+            Object.defineProperty(scope.token, 'unsupported', { enumerable: true, get: read });
+            return { apparentData: 1 };
+          },
+        },
+        rule,
+        undefined,
+        prep,
+      ),
+    ).toThrow(refusal);
+    expect(read).not.toHaveBeenCalled();
+    expect(stage).not.toHaveBeenCalled();
+    expect(rule.verdict(['apparentData']).kind).toBe('clear');
+  } finally {
+    parent.close();
+    stage.mockRestore();
+  }
 });
