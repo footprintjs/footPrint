@@ -18,6 +18,7 @@ import { isCancelled } from '../../attempt/deadline.js';
 import type { ExplainCapture } from '../../capture/explainCoverage.js';
 import { subflowCaptureFor } from '../../capture/subflowCapability.js';
 import { childLogAddress } from '../../memory/logAddress.js';
+import { nativeMountPort } from '../../memory/nativeMountPort.js';
 import { observeRedactionDisclosure } from '../../memory/readAuthority/disclosure.js';
 import { declaredRunComponentRoot } from '../../memory/RunComponent.js';
 import { createNativeMappingBinding, stageRunFrameFor } from '../../memory/RunFrame.js';
@@ -43,6 +44,7 @@ import type {
 import { commitStageWrites } from './commitStage.js';
 import { detachMappedInput } from './mappedInput.js';
 import { type MapperScope, mapperScope } from './mapperScope.js';
+import { propagateMountedBreak } from './mountBreak.js';
 import { OutputHandoff } from './outputHandoff.js';
 import type { ResumeEntry } from './ResumeEntry.js';
 import { serveCompletedChild } from './servedSubflowResults.js';
@@ -86,6 +88,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     // Capture once before any await. Output address changes and later context reuse
     // must not retarget the parent's runtime bank or native origin.
     const mappingFrame = stageRunFrameFor(parentContext);
+    const settlement = nativeMountPort?.open(node, parentContext, mappingFrame, this.deps.signal);
     // Use the authoritative resolved definition, not the mount/resume/spread copy.
     // Capture before mapper/narrative callbacks can declare another boundary.
     // What this mount runs: the definition its stage returned, else the registry's (by id).
@@ -404,33 +407,10 @@ export class SubflowExecutor<TOut = any, TScope = any> {
         }
       }
 
-      // ─── Break propagation (opt-in via SubflowMountOptions.propagateBreak) ──
-      //
-      // If the subflow's inner traversal broke (because a stage called
-      // `scope.$break(reason)`) AND the mount declared `propagateBreak: true`,
-      // forward the break state to the PARENT's breakFlag. The parent
-      // traverser will see `shouldBreak` on its next step and stop.
-      //
-      // Without this, inner breaks are locally scoped to the subflow — the
-      // parent continues as if the subflow returned normally.
-      //
-      // IMPORTANT: this runs BEFORE `outputMapping` below, intentionally. The
-      // outputMapper still executes, so the subflow's partial result still
-      // lands in the parent scope. Consumers who need to suppress output on
-      // break check the break state inside their outputMapper and early-return.
-      // See `SubflowMountOptions.propagateBreak` JSDoc for rationale.
       if (traverserHandle && mountOptions?.propagateBreak === true) {
-        const innerBreak = traverserHandle.getBreakState();
-        if (innerBreak.shouldBreak) {
-          breakFlag.shouldBreak = true;
-          if (innerBreak.reason !== undefined && breakFlag.reason === undefined) {
-            breakFlag.reason = innerBreak.reason;
-          }
-          // Raise a parent-level onBreak event so recorders can distinguish
-          // the inner originating break (fired inside the subflow) from this
-          // propagated one (fired at the mount level on the parent).
-          this.deps.narrativeGenerator.onBreak(subflowName, parentTraversalContext, innerBreak.reason, subflowId);
-        }
+        propagateMountedBreak(traverserHandle.getBreakState(), breakFlag, (reason) =>
+          this.deps.narrativeGenerator.onBreak(subflowName, parentTraversalContext, reason, subflowId),
+        );
       }
 
       const subflowTreeContext = nestedRuntime.getSnapshot();
@@ -444,7 +424,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       let outputHandoff: SubflowResult['outputHandoff'];
 
       // ─── Output Mapping ───
-      if (!subflowError && mountOptions?.outputMapper) {
+      if (!subflowError && (settlement?.childSettled(traverserHandle) ?? true) && mountOptions?.outputMapper) {
         // Open until the merge-back is committed: the commit is where a value the mapper returned is
         // copied, and a getter inside it may still read the parent's state then.
         let parentView: MapperScope<unknown> | undefined;
@@ -502,7 +482,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
             createNativeMappingBinding(mappingFrame),
           );
 
-          outputContext.commit();
+          (settlement ?? outputContext).commit();
           if (handoff) {
             const landed = this.deps.executionRuntime.lastHandoffCommit?.();
             if (landed?.idx === parentCommitIdx) outputHandoff = handoff.finish(landed, parentCommitIdx);
@@ -518,7 +498,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           // were staged on the parent's frame, which was not committed again,
           // so the run went on — drop them, as it did. A linear mount's frame
           // is left as it always was.
-          if (parentContext.branchId && parentContext.parent) parentContext.discardStaged();
+          if (settlement || (parentContext.branchId && parentContext.parent)) parentContext.discardStaged();
           explanation?.mark('outputHandoff', 'capture-failed', 'failed');
           const retained = recordBoundaryError(parentContext, error, 'outputMapperError');
           this.deps.logger.error(`Error in outputMapper for subflow (${subflowId}):`, {
@@ -604,6 +584,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     }
     if (escaped) throw escaped.reason;
     if (cleanupFailure) throw cleanupFailure.reason;
+    settlement?.settle(breakFlag.shouldBreak);
     return componentOutput;
   }
 }

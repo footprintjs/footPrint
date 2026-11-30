@@ -13,9 +13,9 @@
  *                                `_markFailed` mutators called by drivers
  *
  * The class implements `DetachHandle` (which has only readonly fields
- * exposed). Drivers cast to `HandleImpl` via the `asImpl()` helper to
- * call the mutators — a controlled escape from readonly. Consumers
- * cannot do this (they only see the interface).
+ * exposed). Built-in drivers get a native handle from their internal
+ * registry helper. Custom drivers can use `asImpl()` to call the mutators.
+ * Consumers of `DetachHandle` see only the interface.
  *
  * Promise caching contract:
  *   - First `wait()` call:
@@ -134,8 +134,8 @@ export function asImpl(handle: DetachHandle): HandleImpl {
 }
 
 /**
- * Driver-facing factory. Drivers MUST use this to create handles
- * (NOT construct `HandleImpl` directly — keeps the impl type private).
+ * Factory for custom drivers. This exposes the public handle interface
+ * while using the same implementation as the built-in drivers.
  */
 export function createHandle(id: string): DetachHandle {
   return new HandleImpl(id);

@@ -38,6 +38,7 @@
  *   - A chain of n nested detaches needs n microtask boundaries
  */
 
+import { inProcessCapabilities } from '../driverCapabilities.js';
 import { type ChildRunner, defaultRunChild } from '../runChild.js';
 import type { DetachDriver } from '../types.js';
 import { createBatchSchedule } from './batch.js';
@@ -52,7 +53,7 @@ import { createBatchSchedule } from './batch.js';
 export function createMicrotaskBatchDriver(runChild: ChildRunner = defaultRunChild): DetachDriver {
   return {
     name: 'microtask-batch',
-    capabilities: { browserSafe: true, nodeSafe: true, edgeSafe: true },
+    capabilities: inProcessCapabilities(),
     schedule: createBatchSchedule((flush) => queueMicrotask(flush), runChild),
   };
 }

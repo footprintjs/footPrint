@@ -6,16 +6,17 @@
  */
 
 import type { FlowChart } from '../../builder/types.js';
+import { failDriverHandle, registerDriverHandle } from '../driverHandles.js';
 import { asError } from '../errors.js';
-import { asImpl, createHandle } from '../handle.js';
-import { register, unregister } from '../registry.js';
+import type { HandleImpl } from '../handle.js';
+import { unregister } from '../registry.js';
 import type { ChildRunner } from '../runChild.js';
-import type { DetachDriver, DetachHandle } from '../types.js';
+import type { DetachDriver } from '../types.js';
 
 interface WorkItem {
   readonly child: FlowChart;
   readonly input: unknown;
-  readonly handle: DetachHandle;
+  readonly handle: HandleImpl;
 }
 
 export function createBatchSchedule(
@@ -34,8 +35,7 @@ export function createBatchSchedule(
   }
 
   return (child, input, refId) => {
-    const handle = createHandle(refId);
-    register(handle);
+    const handle = registerDriverHandle(refId);
     const item = { child, input, handle };
     if (pending) {
       pending.push(item);
@@ -57,8 +57,7 @@ export function createBatchSchedule(
       if (refused.length > 0) {
         const failure = asError(error);
         for (const work of refused) {
-          asImpl(work.handle)._markFailed(failure);
-          unregister(work.handle.id);
+          failDriverHandle(work.handle, failure);
         }
       }
     }
@@ -66,14 +65,13 @@ export function createBatchSchedule(
   };
 }
 
-async function executeOne(item: WorkItem, runChild: ChildRunner): Promise<void> {
-  const impl = asImpl(item.handle);
-  impl._markRunning();
+async function executeOne({ handle, child, input }: WorkItem, runChild: ChildRunner): Promise<void> {
+  handle._markRunning();
   try {
-    impl._markDone(await runChild(item.child, item.input));
+    handle._markDone(await runChild(child, input));
   } catch (error) {
-    impl._markFailed(asError(error));
+    handle._markFailed(asError(error));
   } finally {
-    unregister(impl.id);
+    unregister(handle.id);
   }
 }

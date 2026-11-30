@@ -40,6 +40,7 @@ import { runAttempts } from '../../attempt/runner.js';
 import type { RetryPolicy, RunCorrelation, StageTouches } from '../../attempt/types.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import { refuseReservedId } from '../../ids/reservedIds.js';
+import { nativeMountPort } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { setDeclaredOutsideInputs } from '../../memory/stageOutsideInputs.js';
 import { storedControlFor } from '../../memory/storedControlLifecycle.js';
@@ -1455,9 +1456,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       // If the subflow was mounted with `propagateBreak: true` and broke
       // internally, `SubflowExecutor` has already flipped our breakFlag.
       // Stop the outer traversal here — do not run the next linear stage.
-      if (breakFlag.shouldBreak) {
-        return subflowOutput;
-      }
+      if (breakFlag.shouldBreak) return subflowOutput;
+      nativeMountPort?.admit(resolvedNode, context, this.signal);
 
       if (node.next && shouldExecuteContinuation) {
         // A mount's `next` can be a loop-ref STUB — a subflow mounted as a
