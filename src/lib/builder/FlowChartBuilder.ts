@@ -1985,7 +1985,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
         subflow.buildTimeStructure,
         options,
       );
-      nativeMountPort.declare?.(this, node);
+      nativeMountPort.declare?.(this, node, cur);
 
       // A linear mount moves the cursor, so `.tag()` after it also works —
       // `applyTags` refuses a second declaration if both sites are used.

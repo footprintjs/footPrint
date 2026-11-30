@@ -50,6 +50,7 @@ import {
 } from '../engine/types.js';
 import { type TerminalFailureContext, NativeFailureState } from '../errors/terminalFailure.js';
 import type { ReadTrackingMode, WriteTrackingMode } from '../memory/frameTypes.js';
+import { nativeMountPort } from '../memory/nativeMountPort.js';
 import { evidenceRedactionRule } from '../memory/redactionDisclosure.js';
 import { runPolicy } from '../memory/runPolicy.js';
 import { storedControlFor } from '../memory/storedControlLifecycle.js';
@@ -164,6 +165,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     flowChart: FlowChart<TOut, TScope>,
     factoryOrOptions?: ScopeFactory<TScope> | FlowChartExecutorOptions<TScope>,
   ) {
+    nativeMountPort.prepare?.(flowChart);
     this.flowChartArgs = resolveExecutorArgs(flowChart, factoryOrOptions);
     this.traverser = this.createTraverser(this.flowChartArgs.flowChart.root);
     nativeChildExecutors.set(this, [flowChart, nativeChildMethods]);
@@ -927,6 +929,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       const args = this.flowChartArgs;
       const { flowChart, sink } = args;
       const prepareStoredControl = sink && !this.redactionPolicy && args.explainCapture?.prepareStoredControl;
+      nativeMountPort.prepare?.(flowChart, Boolean(prepareStoredControl));
       const storedControl = prepareStoredControl ? prepareStoredControl(flowChart) : undefined;
       const root = storedControl?.root ?? flowChart.root;
       let validatedInput = options?.input;

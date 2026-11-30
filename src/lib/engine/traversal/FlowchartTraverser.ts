@@ -40,7 +40,7 @@ import { runAttempts } from '../../attempt/runner.js';
 import type { RetryPolicy, RunCorrelation, StageTouches } from '../../attempt/types.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import { refuseReservedId } from '../../ids/reservedIds.js';
-import { type MountSuccessor, nativeMountPort } from '../../memory/nativeMountPort.js';
+import { nativeMountPort } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { setDeclaredOutsideInputs } from '../../memory/stageOutsideInputs.js';
 import { storedControlFor } from '../../memory/storedControlLifecycle.js';
@@ -797,15 +797,15 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     const stack: StageNode<TOut, TScope>[] = [root];
     while (stack.length > 0) {
       const node = stack.pop()!;
-      if (node.isLoopRef || map.has(node.id)) continue; // references have no placement of their own
-      map.set(node.id, node);
-      // Push in reverse visit order (LIFO stack): next first, then children
-      // reversed — so children are visited before next, first child first,
-      // matching the recursive pre-order exactly.
-      if (node.next) stack.push(node.next);
-      if (node.children) {
-        for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
-      }
+      const indexed = nativeMountPort.index?.(node) ?? node;
+      if (indexed.isLoopRef || map.has(indexed.id)) continue;
+      map.set(indexed.id, node);
+      // LIFO preserves recursive pre-order: children before next, first child first.
+      if (indexed.next) stack.push(indexed.next as StageNode<TOut, TScope>);
+      if (indexed.children)
+        for (let i = indexed.children.length - 1; i >= 0; i--) {
+          stack.push(indexed.children[i] as StageNode<TOut, TScope>);
+        }
     }
     return map;
   }
@@ -1166,15 +1166,10 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     try {
       let current = this.hop(node, context, branchPath);
       for (;;) {
+        nativeMountPort.enter?.(current.node, current.context, this.deps, this.getPatch(current.node));
         this._frameOf.set(current.context, frame);
         ranHere.add(current.node.id);
-        const result = await this.executeNodeStep(
-          current.node,
-          current.context,
-          breakFlag,
-          current.branchPath,
-          current.mountSuccessor,
-        );
+        const result = await this.executeNodeStep(current.node, current.context, breakFlag, current.branchPath);
         if (!isContinuationHop<TOut, TScope>(result)) {
           return result;
         }
@@ -1244,6 +1239,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     branchPath: string | undefined,
     options?: HopOptions,
   ): ContinuationHop<TOut, TScope> {
+    nativeMountPort.route?.(node, context);
     return { [CONTINUE_HOP]: true, node, context, branchPath, ...options };
   }
 
@@ -1301,10 +1297,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     context: StageContext,
     breakFlag: BreakFlag,
     branchPath?: string,
-    mountSuccessor?: MountSuccessor,
   ): Promise<any> {
-    const admittedFunction = mountSuccessor?.(node, this.getPatch(node)) as StageFunction<TOut, TScope> | undefined;
-
     // Attach builder metadata to context for snapshot enrichment.
     // Subflow meta reads go through the dynamic-patch overlay — a node
     // patched by a dynamic-subflow return re-enters executeNode and must
@@ -1461,6 +1454,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       // Stop the outer traversal here — do not run the next linear stage.
       if (breakFlag.shouldBreak) return subflowOutput;
       const successor = nativeMountPort.admit?.(resolvedNode, context, this.signal);
+      if (successor) return this.linearHop(successor as StageNode<TOut, TScope>, context, branchPath);
 
       if (node.next && shouldExecuteContinuation) {
         // A mount's `next` can be a loop-ref STUB — a subflow mounted as a
@@ -1468,7 +1462,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         // Phase 6 does (iteration counted, `onLoop` fired); hopping into the
         // bare stub ran the target's function once and ended the run.
         if (node.next.isLoopRef) return this.loopHop(node.next, node, context, branchPath, traversalContext);
-        return this.linearHop(node.next, context, branchPath, successor && { mountSuccessor: successor });
+        return this.linearHop(node.next, context, branchPath);
       }
 
       return subflowOutput;
@@ -1492,7 +1486,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       return results;
     }
 
-    const stageFunc = admittedFunction ?? this.getStageFn(node);
+    const stageFunc = this.getStageFn(node);
     const hasStageFunction = Boolean(stageFunc);
     const isScopeBasedDecider = Boolean(node.deciderFn);
     const isScopeBasedSelector = Boolean(node.selectorFn);
@@ -1636,12 +1630,13 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     let returnedDynamicNode = false;
 
     if (stageFunc) {
+      const checkedStage = nativeMountPort.checked?.(node);
       try {
         stageOutput = await this.executeStage(node, stageFunc, context, breakFn, traversalContext);
         // The run-time door: a returned StageNode adopts ids (R5) and retry
         // policies the builder never saw. Refused here, inside the try, so it
         // takes the stage's error path (commit, onError, rethrow).
-        this.admitDynamicNodes(stageOutput);
+        if (!checkedStage) this.admitDynamicNodes(stageOutput);
       } catch (error: any) {
         // PauseSignal is expected control flow, not an error — fire narrative, commit, re-throw.
         if (isPauseSignal(error)) {
@@ -1674,8 +1669,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         return stageOutput;
       }
 
-      // ─── Phase 4: DYNAMIC — StageNode return detection ───
-      if (isStageNodeReturn(stageOutput)) {
+      // A checked function follows its authored edge even when its return resembles a node.
+      if (!checkedStage && isStageNodeReturn(stageOutput)) {
         const dynamicNode = stageOutput as StageNode<TOut, TScope>;
         storedControlFor(context)?.dynamic();
         returnedDynamicNode = true;

@@ -1,3 +1,4 @@
+import { type SuccessorPlan, declareMountSuccessor } from './declaredMountSuccessor.js';
 import {
   type MountGraph,
   type MountNode,
@@ -5,18 +6,14 @@ import {
   unavailableMountSettlement,
 } from './nativeMountPort.js';
 
-type Offered = { authored?: MountNode };
+type Offered = { authored?: MountNode; predecessor?: MountNode };
 type Finalized = {
-  root: MountNode;
   options: object;
-  next: MountNode;
-  fn: object;
-  decider: boolean | undefined;
+  plan: SuccessorPlan;
 };
 export interface MountedDeclaration {
   readonly options: object;
-  readonly next: MountNode;
-  readonly fn: object;
+  open(verifyOwner: () => void, claim: () => void): MountNode;
   verify(): void;
 }
 
@@ -25,14 +22,18 @@ export function createDeclaredMounts() {
   const offers = new WeakMap<object, Offered>();
   const pending = new WeakMap<object, Set<MountNode>>();
   const finalized = new WeakMap<MountNode, Finalized>();
+  const byChart = new WeakMap<MountGraph, ReadonlyMap<MountNode, Finalized>>();
+  const byRoot = new WeakMap<MountNode, ReadonlyMap<MountNode, Finalized>>();
   const resolved = new WeakMap<MountNode, MountedDeclaration>();
+  const indices = new WeakMap<MountNode, MountNode>();
 
-  function declare(builder: object, node: MountNode) {
+  function declare(builder: object, node: MountNode, predecessor: MountNode) {
     const options = own(node, 'subflowMountOptions');
     if (!hasMountSettlementClaim(options)) return;
     const offer = options && offers.get(options);
     if (!offer || offer.authored) unavailableMountSettlement();
     offer.authored = node;
+    offer.predecessor = predecessor;
     let mounts = pending.get(builder);
     if (!mounts) pending.set(builder, (mounts = new Set()));
     mounts.add(node);
@@ -45,21 +46,29 @@ export function createDeclaredMounts() {
     for (const node of mounts) {
       const options = own(node, 'subflowMountOptions');
       const next = own(node, 'next');
-      const decider = next && own(next, 'deciderFn');
-      const fn = next && stageFunction(next, graph.stageMap);
-      if (!options || offers.get(options)?.authored !== node || !next || !fn || unsupportedSuccessor(next))
-        unavailableMountSettlement();
+      const offered = options && offers.get(options);
+      if (!options || offered?.authored !== node || !offered.predecessor || !next) unavailableMountSettlement();
       const published = finalized.get(node);
-      if (published) verify(node, graph, published);
-      else plans.set(node, { root: graph.root, options, next, fn, decider });
+      if (published) published.plan.verify(graph, true);
+      const plan = published?.plan ?? declareMountSuccessor(graph.root, offered.predecessor, node, next, graph);
+      plans.set(node, { options, plan });
     }
-    for (const [node, plan] of plans) finalized.set(node, plan);
+    for (const [node, binding] of plans) {
+      finalized.set(node, binding);
+      for (const [authored, view] of binding.plan.index) indices.set(authored, view);
+    }
+    byChart.set(graph, plans);
+    byRoot.set(graph.root, plans);
   }
 
   function resolve(authored: MountNode, node: MountNode, graph: MountGraph) {
     const binding = finalized.get(authored);
     if (!binding) return;
-    resolved.set(node, { ...binding, verify: () => verify(authored, graph, binding) });
+    resolved.set(node, {
+      options: binding.options,
+      open: (verifyOwner, claim) => binding.plan.open(graph, verifyOwner, claim),
+      verify: () => binding.plan.verify(graph),
+    });
   }
 
   return {
@@ -69,6 +78,21 @@ export function createDeclaredMounts() {
     declare,
     finalize,
     resolve,
+    prepare(graph: MountGraph, stored?: boolean) {
+      const mounts = byChart.get(graph) ?? byRoot.get(graph.root);
+      if (!mounts) return;
+      if (stored) unavailableMountSettlement();
+      for (const { plan } of mounts.values()) plan.verify(graph, true);
+    },
+    index(node: MountNode) {
+      return indices.get(node);
+    },
+    isMount(node: MountNode) {
+      return finalized.has(node);
+    },
+    guardMount(node: MountNode, graph: MountGraph) {
+      finalized.get(node)?.plan.verify(graph);
+    },
     select(node: MountNode): MountedDeclaration | undefined {
       const declaration = resolved.get(node);
       if (!declaration && hasMountSettlementClaim(own(node, 'subflowMountOptions'))) unavailableMountSettlement();
@@ -77,55 +101,8 @@ export function createDeclaredMounts() {
   };
 }
 
-function verify(node: MountNode, graph: MountGraph, expected: Finalized): void {
-  const { root, options, next, fn, decider } = expected;
-  if (
-    graph.root !== root ||
-    own(node, 'subflowMountOptions') !== options ||
-    own(node, 'next') !== next ||
-    stageFunction(next, graph.stageMap) !== fn ||
-    own(next, 'deciderFn') !== decider ||
-    unsupportedSuccessor(next)
-  )
-    unavailableMountSettlement();
-}
-
-// The traverser also consults inherited values. The declared path accepts only own dispatch data.
-const dispatchKeys = [
-  'fn',
-  'deciderFn',
-  'selectorFn',
-  'isLoopRef',
-  'isSubflowRoot',
-  'subflowId',
-  'subflowResolver',
-  'isDynamicParallel',
-  'parallelForEach',
-  'children',
-  'nextNodeSelector',
-];
-
-function unsupportedSuccessor(node: MountNode): boolean {
-  if (dispatchKeys.some((key) => !Object.hasOwn(node, key) && Reflect.has(node, key))) return true;
-  return Boolean(
-    own(node, 'selectorFn') ||
-      own(node, 'isSubflowRoot') ||
-      own(node, 'isLoopRef') ||
-      own(node, 'isDynamicParallel') ||
-      own(node, 'parallelForEach'),
-  );
-}
-
 function own<T extends object, K extends keyof T>(target: T, key: K): T[K] | undefined {
   const descriptor = Object.getOwnPropertyDescriptor(target, key);
   if (descriptor && !Object.hasOwn(descriptor, 'value')) unavailableMountSettlement();
   return descriptor?.value as T[K] | undefined;
-}
-
-function stageFunction(node: MountNode, stageMap: ReadonlyMap<string, unknown>): object | undefined {
-  const explicit = own(node, 'fn');
-  if (typeof explicit === 'function') return explicit;
-  const byId = stageMap.get(own(node, 'id')!);
-  const mapped = byId === undefined ? stageMap.get(own(node, 'name')!) : byId;
-  return typeof mapped === 'function' ? mapped : undefined;
 }

@@ -2,9 +2,16 @@
 import { RecordFrame } from 'foottrace/write';
 
 import { type MountedDeclaration, createDeclaredMounts } from './declaredMountSettlement.js';
+import {
+  checkedMountLoopTarget,
+  chooseCheckedMountBranch,
+  enterCheckedMountNode,
+  isCheckedMountExecution,
+} from './declaredMountSuccessor.js';
 import { detachedMapperPreparation } from './detachedMapperPreparation.js';
 import {
   type MapperPreparation,
+  type MountNode,
   type MountStamp,
   hasMountSettlementClaim,
   installNativeMountPort,
@@ -31,6 +38,7 @@ const registered = new WeakSet<object>();
 const declared = createDeclaredMounts();
 const admittedInputs = new WeakMap<RunFrame, object>();
 const active = new WeakMap<StageContext, NativeMountSettlement>();
+const routes = new WeakMap<StageContext, MountNode>();
 const writing = new WeakMap<StageContext, NativeMountSettlement>();
 let pendingWrites = 0;
 
@@ -76,6 +84,18 @@ export function requirePreparedMountInput(options: object, binding: unknown): vo
 
 const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
   ...declared,
+  route(node, context) {
+    if (declared.isMount(node) || isCheckedMountExecution(node)) routes.set(context, node);
+  },
+  enter(node, context, graph, overlay) {
+    const expected = routes.get(context);
+    if (expected !== undefined && expected !== node) unavailableMountSettlement();
+    declared.guardMount(node, graph);
+    enterCheckedMountNode(node, overlay);
+  },
+  choose: chooseCheckedMountBranch,
+  loop: checkedMountLoopTarget,
+  checked: isCheckedMountExecution,
   open(node, context, frame, signal, resuming) {
     const binding = declared.select(node);
     if (!binding && !usesNativeMountSettlement(node.subflowMountOptions?.outputMapper)) return undefined;
@@ -101,16 +121,18 @@ const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
     const settlement = active.get(context);
     const binding = settlement?.declared;
     if (!binding) {
-      requireParentSettlement(context);
+      takeParentSettlement(context);
       return;
     }
     settlement.verify('admission');
     // The hop may await before the next step. Verify and consume at that step's dispatch.
-    return (next, overlay) => {
-      if (next !== binding.next || overlay) unavailableMountSettlement();
-      requireParentSettlement(context);
-      return binding.fn;
-    };
+    let generation: symbol | undefined;
+    return binding.open(
+      () => settlement.verifyContinuation(generation),
+      () => {
+        generation = takeParentSettlement(context);
+      },
+    );
   },
 };
 
@@ -139,12 +161,18 @@ function openNativeMountSettlement(
 
 /** The immediate native parent handoff consumes the matching mount's one available admission. */
 export function admitNativeMountParent(context: StageContext): boolean {
-  const frame = stageRunFrameFor(context);
-  return frame !== undefined && active.get(context)?.take(frame, context.runtimeStageId) !== undefined;
+  return takeParentSettlementIfAvailable(context) !== undefined;
 }
 
-function requireParentSettlement(context: StageContext): void {
-  if (!admitNativeMountParent(context)) throw new TypeError('Native mount has no admitted parent settlement');
+function takeParentSettlementIfAvailable(context: StageContext): symbol | undefined {
+  const frame = stageRunFrameFor(context);
+  return frame && active.get(context)?.take(frame, context.runtimeStageId);
+}
+
+function takeParentSettlement(context: StageContext): symbol {
+  const generation = takeParentSettlementIfAvailable(context);
+  if (!generation) throw new TypeError('Native mount has no admitted parent settlement');
+  return generation;
 }
 
 export class NativeMountSettlement {
@@ -192,6 +220,19 @@ export class NativeMountSettlement {
       !sameAddress(parent.address, this.expectedAddress!)
     )
       throw new TypeError('Native mount writer unavailable for this commit');
+  }
+
+  verifyContinuation(generation: symbol | undefined): void {
+    this.verify('admission');
+    const frame = stageRunFrameFor(this.context);
+    if (
+      !frame ||
+      frame.retired ||
+      !this.matches(frame, this.context.runtimeStageId) ||
+      active.get(this.context) !== this ||
+      (generation !== undefined && this.#landing?.generation !== generation)
+    )
+      unavailableMountSettlement();
   }
 
   get preparation(): MapperPreparation {

@@ -17,6 +17,7 @@
 
 import type { DecisionEvidence } from '../../decide/types.js';
 import { DECISION_RESULT } from '../../decide/types.js';
+import { nativeMountPort } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { storedControlFor } from '../../memory/storedControlLifecycle.js';
 import { isPauseSignal } from '../../pause/types.js';
@@ -144,7 +145,9 @@ export class DeciderHandler<TOut = any, TScope = any> {
     // Resolve child by matching branch ID against node.children.
     // Match branchId first (original unprefixed ID), fall back to id for backward compat.
     const children = node.children as StageNode<TOut, TScope>[];
-    const selected = children.find((child) => (child.branchId ?? child.id) === branchId);
+    const selected =
+      (nativeMountPort.choose?.(node, branchId) as StageNode<TOut, TScope> | undefined) ??
+      children.find((child) => (child.branchId ?? child.id) === branchId);
     const chosen = selected ?? children.find((child) => (child.branchId ?? child.id) === 'default');
     if (!chosen) {
       const errorMessage = `Scope-based decider '${node.name}' returned branch ID '${branchId}' which doesn't match any child and no default branch is set`;
