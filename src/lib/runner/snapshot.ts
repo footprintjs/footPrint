@@ -14,7 +14,8 @@ import type { RecorderCaptureAcknowledgement } from '../capture/nativeCoverage.j
 import { isDevMode } from '../devMode.js';
 import type { FlowRecorder } from '../engine/narrative/types.js';
 import type { FlowchartTraverser } from '../engine/traversal/FlowchartTraverser.js';
-import type { SnapshotOptions } from '../engine/types.js';
+import type { IExecutionRuntime, SnapshotOptions } from '../engine/types.js';
+import { nativeMountPort } from '../memory/nativeMountPort.js';
 import { captureRecorderSnapshot, createCaptureSnapshotContext } from '../recorder/captureSnapshot/index.js';
 import { copyBundle } from '../recorder/snapshot.js';
 import type { ScopeRecorder } from '../scope/types.js';
@@ -34,7 +35,7 @@ export function servedSnapshot(
   sink?: RecordSinkStats,
   captureOnly = false,
 ): RuntimeSnapshot {
-  const snapshot = servedLog(traverser.getSnapshot(options) as RuntimeSnapshot);
+  let snapshot = servedLog(traverser.getSnapshot(options) as RuntimeSnapshot);
   if (!captureOnly && isDevMode()) {
     // Dev-mode mutation guard: freeze a CLONE, never the live engine
     // state — `snapshot.sharedState` IS SharedMemory's current generation,
@@ -97,15 +98,21 @@ export function servedSnapshot(
     const capture = explain
       ? runtime.explainSnapshot(control, options?.redact === true)
       : runtime.captureSnapshot(snapshot.commitLog.length, control, options?.redact === true);
-    const served = {
+    snapshot = {
       ...snapshot,
       ...((!explain || capture) && { capture }),
       ...(runtime.captureExtent && { captureExtent: runtime.captureExtent.snapshot(snapshot.commitLog.length) }),
     };
-    if (explain && capture) rememberCaptureWitness(served, runtime.capture, served.commitLog.length);
-    return served;
+    if (explain && capture) rememberCaptureWitness(snapshot, runtime.capture, snapshot.commitLog.length);
   }
+  if (!captureOnly) nativeMountPort.exposeSnapshotState?.(snapshot.sharedState);
   return snapshot;
+}
+
+/** The executor's live runtime door exposes mutable engine storage. */
+export function exposeLiveRuntime<Runtime extends IExecutionRuntime>(runtime: Runtime): Runtime {
+  nativeMountPort.exposeLiveStore?.(runtime.globalStore);
+  return runtime;
 }
 
 /**

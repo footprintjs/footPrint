@@ -159,6 +159,7 @@ describe('package.json doors', () => {
       './declared-attempts',
       './detach',
       './explain',
+      './mount-settlement',
       './recorders',
       './sinks',
       './skipped-writers',

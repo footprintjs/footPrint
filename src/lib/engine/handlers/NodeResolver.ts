@@ -6,6 +6,7 @@
  * - Resolve subflow reference nodes to actual subflow structures
  */
 
+import { nativeMountPort } from '../../memory/nativeMountPort.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { HandlerDeps } from '../types.js';
 
@@ -74,31 +75,30 @@ export class NodeResolver<TOut = any, TScope = any> {
    * Reference nodes are lightweight placeholders (isSubflowRoot but no fn/children).
    * The actual structure lives in the subflows dictionary.
    */
-  resolveSubflowReference(node: StageNode<TOut, TScope>): StageNode<TOut, TScope> {
-    // Already has structure — not a reference
-    if (node.fn || (node.children && node.children.length > 0)) return node;
+  resolveSubflowReference(node: StageNode<TOut, TScope>, inBoundChild = false): StageNode<TOut, TScope> {
+    let root = nativeMountPort.eagerRoot?.(node, inBoundChild) as StageNode<TOut, TScope> | undefined;
+    if (!root) {
+      // Already has structure — not a reference.
+      if (node.fn || (node.children && node.children.length > 0) || !this.deps.subflows) return node;
 
-    if (!this.deps.subflows) return node;
-
-    // Try multiple keys in order of preference
-    const keysToTry = [node.subflowId, node.subflowName, node.name].filter(Boolean) as string[];
-    let subflowDef: { root: StageNode<TOut, TScope> } | undefined;
-
-    for (const key of keysToTry) {
-      if (this.deps.subflows[key]) {
-        subflowDef = this.deps.subflows[key];
-        break;
+      // Try multiple keys in order of preference.
+      const keysToTry = [node.subflowId, node.subflowName, node.name].filter(Boolean) as string[];
+      let subflowDef: { root: StageNode<TOut, TScope> } | undefined;
+      for (const key of keysToTry) {
+        if (this.deps.subflows[key]) {
+          subflowDef = this.deps.subflows[key];
+          break;
+        }
       }
+      if (!subflowDef) {
+        this.deps.logger.info(
+          `Subflow not found in dictionary for node '${node.name}' (tried keys: ${keysToTry.join(', ')})`,
+        );
+        return node;
+      }
+      root = subflowDef.root;
     }
-
-    if (!subflowDef) {
-      this.deps.logger.info(
-        `Subflow not found in dictionary for node '${node.name}' (tried keys: ${keysToTry.join(', ')})`,
-      );
-      return node;
-    }
-
-    return this.mountOf(node, subflowDef.root);
+    return this.mountOf(node, root);
   }
 
   /**
@@ -116,6 +116,7 @@ export class NodeResolver<TOut = any, TScope = any> {
     mounted.subflowName = node.subflowName;
     mounted.id = root.id || node.id;
     mounted.subflowMountOptions = node.subflowMountOptions || root.subflowMountOptions;
+    nativeMountPort.resolve?.(node, mounted, this.deps);
     return mounted;
   }
 }

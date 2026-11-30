@@ -6,7 +6,7 @@
 
 **Connected runtime logs for people and AI agents.**
 
-FootPrint runs your logic as a flowchart of named stages, recording each stage’s reads and writes, each decision and why, and every retry as they happen. People and agents follow results through that record. No model is involved and nothing is reconstructed afterwards.
+FootPrint runs named stages and records their reads, writes, decisions, reasons and retries during execution. People and agents follow the record without a model or later reconstruction.
 
 The one law: collect during the run, and never walk the tree afterwards. Evidence that was not collected stays unknown. The record shows what the program did, not whether it was right.
 
@@ -29,6 +29,7 @@ Foottrace is a required peer. Install the engine's declared range and keep one c
 | `footprintjs/detach` | Fire-and-forget child charts and their drivers. | `microtaskBatchDriver`, `immediateDriver`, `setTimeoutDriver`, `flushAllDetached`, `DetachHandle` |
 | `footprintjs/explain` | Enable exact run evidence. | `explain` |
 | `footprintjs/child-continuation` | Addressed pause and resume for a separately executed child. | `createChildContinuation` |
+| `footprintjs/mount-settlement` | Require an observed parent commit before an eager linear mount continues. | `settledMount` |
 | `footprintjs/subflow-capture` | Native input/fanout observations. | `subflowCapture` |
 | `footprintjs/skipped-writers` | Skipped writers. | `declareSkippedWriterPaths`, `readSkippedWriters`, `skippedWriterCaptureOptions`, `NativeSkippedWritersResult` |
 | `footprintjs/sinks` | Node only. The crash-safe record as a JSON-lines file. | `fileSink`, `readRecordFile`, `openIndexedRecordFile` |

@@ -18,7 +18,7 @@ import { isCancelled } from '../../attempt/deadline.js';
 import type { ExplainCapture } from '../../capture/explainCoverage.js';
 import { subflowCaptureFor } from '../../capture/subflowCapability.js';
 import { childLogAddress } from '../../memory/logAddress.js';
-import { nativeMountPort } from '../../memory/nativeMountPort.js';
+import { type SettledScopeMapping, nativeMountPort } from '../../memory/nativeMountPort.js';
 import { observeRedactionDisclosure } from '../../memory/readAuthority/disclosure.js';
 import { declaredRunComponentRoot } from '../../memory/RunComponent.js';
 import { createNativeMappingBinding, stageRunFrameFor } from '../../memory/RunFrame.js';
@@ -33,6 +33,7 @@ import {
 import { type ComponentEnd, reportFinalizationFailures } from '../../recorder/FinalizationBook.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
+import { nativeStopPort } from '../nativeStopPort.js';
 import type {
   HandlerDeps,
   IExecutionRuntime,
@@ -45,9 +46,9 @@ import { commitStageWrites } from './commitStage.js';
 import { detachMappedInput } from './mappedInput.js';
 import { type MapperScope, mapperScope } from './mapperScope.js';
 import { propagateMountedBreak } from './mountBreak.js';
-import { OutputHandoff } from './outputHandoff.js';
+import { mapperChildOutput, OutputHandoff } from './outputHandoff.js';
 import type { ResumeEntry } from './ResumeEntry.js';
-import { serveCompletedChild } from './servedSubflowResults.js';
+import { createChildTreeContext, serveCompletedChild } from './servedSubflowResults.js';
 import { recordBoundaryError } from './stageError.js';
 import { applyOutputMapping, getInitialScopeValues, seedSubflowGlobalStore } from './SubflowInputMapper.js';
 import type { BreakFlag } from './types.js';
@@ -88,27 +89,31 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     // Capture once before any await. Output address changes and later context reuse
     // must not retarget the parent's runtime bank or native origin.
     const mappingFrame = stageRunFrameFor(parentContext);
-    const settlement = nativeMountPort?.open(node, parentContext, mappingFrame, this.deps.signal);
+    const opened = nativeMountPort.open(node, parentContext, mappingFrame, this.deps.signal, !!this.resume);
+    const eager = opened?.eager;
+    const settlement = opened?.settlement;
     // Use the authoritative resolved definition, not the mount/resume/spread copy.
     // Capture before mapper/narrative callbacks can declare another boundary.
     // What this mount runs: the definition its stage returned, else the registry's (by id).
-    const definition: { root?: StageNode; buildTimeStructure?: unknown } | undefined =
-      returned ?? this.deps.subflows?.[node.subflowId!];
+    const definition = (eager ?? returned ?? this.deps.subflows?.[node.subflowId!]) as
+      | { root?: StageNode; buildTimeStructure?: unknown }
+      | undefined;
     const componentRoot = declaredRunComponentRoot(definition?.root);
     const childRunFrame = this.deps.executionRuntime.runFrame?.mounted(componentRoot, mappingFrame?.origin);
-    const ownsComponent = componentRoot !== undefined && childRunFrame !== undefined;
+    const componentFrame = componentRoot && childRunFrame;
     let componentEnd: ComponentEnd = { kind: 'failed' };
     let escaped: { readonly reason: unknown } | undefined;
     let cleanupFailure: { readonly reason: unknown } | undefined;
     let componentOutput: any;
+    let confirmStop: (() => void) | undefined;
     try {
-      if (ownsComponent) {
-        captureComponentControl(childRunFrame);
-        openComponentControl(childRunFrame);
+      if (componentFrame) {
+        captureComponentControl(componentFrame);
+        openComponentControl(componentFrame);
       }
-      const mappingOptions = node.subflowMountOptions;
+      const mountOptions = node.subflowMountOptions;
       if (
-        (mappingOptions?.inputMapper || mappingOptions?.outputMapper) &&
+        (mountOptions?.inputMapper || mountOptions?.outputMapper) &&
         (!mappingFrame || mappingFrame.origin.kind !== 'stage')
       ) {
         throw new TypeError('[footprint] Native mapper requires a captured parent stage frame');
@@ -141,7 +146,6 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       // capture, not from the mapper — the capture is the post-input pre-pause
       // memory, and seeding the mapper's values would clobber post-input
       // writes (history, pausedToolCallId, etc.) with the start-of-subflow view.
-      const mountOptions = node.subflowMountOptions;
       let mappedInput: Record<string, unknown> = {};
       const resumeCapture = resumeHop?.seed;
       const isResumeForThisSubflow = resumeCapture !== undefined;
@@ -326,6 +330,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       // conflated with the inner subflow's `next` chain.
       const subflowNode = copyStageNode(node);
       subflowNode.isSubflowRoot = false;
+      nativeStopPort?.child(childRunFrame, definition?.root, subflowNode);
 
       // ─── Execute via factory traverser ───
       // The factory creates a full FlowchartTraverser with the same 7-phase algorithm,
@@ -342,6 +347,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           // a re-visit of the paused stage) resolves against it, re-entry or not.
           root: subflowNode,
           ...(returned && { definition: returned }),
+          ...(eager && { eager: eager as NonNullable<Parameters<SubflowTraverserFactory<TOut, TScope>>[0]['eager']> }),
           // Where this traversal starts on a resume re-entry; visited once —
           // and the sibling pauses it raises once that entry's chain ends.
           ...(resumeHop?.entry && { entry: resumeHop.entry }),
@@ -408,6 +414,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       }
 
       if (traverserHandle && mountOptions?.propagateBreak === true) {
+        confirmStop = nativeStopPort?.propagate(mappingFrame, childRunFrame, breakFlag);
         propagateMountedBreak(traverserHandle.getBreakState(), breakFlag, (reason) =>
           this.deps.narrativeGenerator.onBreak(subflowName, parentTraversalContext, reason, subflowId),
         );
@@ -429,6 +436,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
         // copied, and a getter inside it may still read the parent's state then.
         let parentView: MapperScope<unknown> | undefined;
         let handoff: OutputHandoff | undefined;
+        let settledScope: SettledScopeMapping | undefined;
         try {
           // The merge-back is the MOUNT's act, so the mount's frame stages and
           // commits it — its bundle carries the mount's runtimeStageId (R13).
@@ -441,7 +449,13 @@ export class SubflowExecutor<TOut = any, TScope = any> {
             outputContext.useAddressOf(parentContext.parent);
           }
 
-          const preparation = settlement?.preparation;
+          settledScope = settlement?.prepareSettledScope?.(
+            subflowOutput,
+            nestedRuntime,
+            childRunFrame,
+            subflowTreeContext.sharedState,
+          );
+          const preparation = settledScope?.preparation ?? settlement?.preparation;
           parentView = mapperScope(outputContext, 'outputMapper', preparation);
           // For TypedScope subflows, stage functions return void — fall back to a shallow clone
           // of the subflow's shared state so outputMapper can access all scope values written
@@ -454,7 +468,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           // the policy names OR a key marked per-call inside the subflow is
           // scrubbed in the PARENT's log and mirror too (9.19.0; before, this
           // merge-back retained plaintext).
-          const effectiveOutput = subflowOutput ?? { ...subflowTreeContext.sharedState };
+          const effectiveOutput = settledScope ? undefined : subflowOutput ?? { ...subflowTreeContext.sharedState };
           if (policy.captureOutputHandoff && parentLogAddress && sourceAddress && mountRuntimeStageId) {
             handoff = new OutputHandoff(
               parentLogAddress,
@@ -470,12 +484,8 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           const noteEscape = policy.nestedReadTracking
             ? nestedRuntime.rootStageContext.capture?.explanation?.noteUntrackedNestedRead
             : undefined;
-          // Without a view, the mapper receives the whole raw child output.
-          if (!handoff && noteEscape && effectiveOutput !== null && typeof effectiveOutput === 'object') noteEscape();
           applyOutputMapping(
-            handoff
-              ? handoff.view(effectiveOutput, subflowOutput !== null && subflowOutput !== undefined, noteEscape)
-              : effectiveOutput,
+            mapperChildOutput(effectiveOutput, subflowOutput != null, handoff, noteEscape, settledScope),
             parentView.scope,
             outputContext,
             mountOptions,
@@ -507,28 +517,17 @@ export class SubflowExecutor<TOut = any, TScope = any> {
             error: retained,
           });
         } finally {
+          settledScope?.close();
           handoff?.close();
           parentView?.close();
         }
       }
 
       if (subflowError && mountOptions?.outputMapper) explanation?.mark('outputHandoff', 'missing-child');
-      const childCapture = explanation && nestedRuntime.explainSnapshot?.();
       const subflowResult: SubflowResult = {
         subflowId,
         subflowName,
-        treeContext: {
-          globalContext: subflowTreeContext.sharedState,
-          stageContexts: subflowTreeContext.executionTree as unknown as Record<string, unknown>,
-          history: subflowTreeContext.commitLog,
-          ...(subflowTreeContext.readSources && { readSources: subflowTreeContext.readSources }),
-          ...(childCapture && { capture: childCapture }),
-          ...(subflowTreeContext.fanoutCollections && { fanoutCollections: subflowTreeContext.fanoutCollections }),
-          ...(subflowTreeContext.logAddress === undefined ? {} : { logAddress: subflowTreeContext.logAddress }),
-          // The subflow's own fold base travels with its own log — same
-          // contract as the run-level `RuntimeSnapshot.initialState`.
-          initialState: subflowTreeContext.initialState,
-        },
+        treeContext: createChildTreeContext(subflowTreeContext, explanation && nestedRuntime.explainSnapshot?.()),
         parentStageId: parentContext.getStageId(),
         ...(outputHandoff && { outputHandoff }),
         ...(inputHandoff && { inputHandoff }),
@@ -575,8 +574,8 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       escaped = { reason: error };
       componentEnd = { kind: isPauseSignal(error) ? 'paused' : 'failed' };
     } finally {
-      if (ownsComponent) {
-        const pending = retireComponentControl(childRunFrame, componentEnd);
+      if (componentFrame) {
+        const pending = retireComponentControl(componentFrame, componentEnd);
         if (pending) {
           const failures = await pending;
           reportFinalizationFailures(this.deps.logger, 0, failures.count);
@@ -587,6 +586,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     if (escaped) throw escaped.reason;
     if (cleanupFailure) throw cleanupFailure.reason;
     settlement?.settle(breakFlag.shouldBreak);
+    confirmStop?.();
     return componentOutput;
   }
 }

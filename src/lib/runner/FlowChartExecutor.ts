@@ -76,6 +76,7 @@ import {
   type FlowChartExecutorOptions,
   type PreparedStoredControl,
   type TraverserOverrides,
+  prepareExecutionChart,
   resolveExecutorArgs,
 } from './options.js';
 import { closingError, openingMeta } from './recordMetadata/index.js';
@@ -87,7 +88,7 @@ import { generateRunId } from './runId.js';
 import type { RunAdmission } from './RunLease.js';
 import { RunLease } from './RunLease.js';
 import type { ResumeOptions } from './RunLifecycle.js';
-import { servedSnapshot } from './snapshot.js';
+import { exposeLiveRuntime, servedSnapshot } from './snapshot.js';
 import { validateInput } from './validateInput.js';
 
 export class FlowChartExecutor<TOut = any, TScope = any> {
@@ -923,11 +924,9 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     const terminal: NativeLegSettlement = { completed: false };
     let result!: ExecutorResult;
     try {
-      // Capture the admitted entry before caller/setup callbacks can change a future root.
       const args = this.flowChartArgs;
       const { flowChart, sink } = args;
-      const prepareStoredControl = sink && !this.redactionPolicy && args.explainCapture?.prepareStoredControl;
-      const storedControl = prepareStoredControl ? prepareStoredControl(flowChart) : undefined;
+      const storedControl = prepareExecutionChart(args, Boolean(this.redactionPolicy));
       const root = storedControl?.root ?? flowChart.root;
       let validatedInput = options?.input;
       if (validatedInput !== undefined && flowChart.inputSchema) {
@@ -1058,7 +1057,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
 
   /** @internal */
   getRuntime() {
-    return this.traverser.getRuntime();
+    return exposeLiveRuntime(this.traverser.getRuntime());
   }
 
   /** @internal */

@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { registerScopeRuntime } from '../../../src/advanced.js';
 import { explain } from '../../../src/explain.js';
 import { type RuntimeSnapshot, flowChart, FlowChartExecutor, getSubtreeSnapshot } from '../../../src/index.js';
+import { SubflowExecutor } from '../../../src/lib/engine/handlers/SubflowExecutor.js';
+import { ExecutionRuntime } from '../../../src/lib/runner/ExecutionRuntime.js';
 
 function capture(snapshot: RuntimeSnapshot) {
   if (snapshot.capture?.version !== 3) throw new Error('Expected an explain capture note');
@@ -167,4 +169,53 @@ describe('explain capture evidence gaps on the locked peer', () => {
       writePrefixes: { status: 'disabled', reasons: [] },
     });
   });
+});
+
+it('reports a missing output handoff observation without discarding the committed parent value', async () => {
+  const child = flowChart('Child', () => ({ value: 2 }), 'child').build();
+  const parent = flowChart('Parent', () => {}, 'parent')
+    .addSubFlowChartNext('mount', child, 'Mount', { outputMapper: (out) => ({ result: out.value }) })
+    .build();
+  const observed = new FlowChartExecutor(parent, explain(true));
+  await observed.run();
+  const positive = observed.getSnapshot();
+  expect(positive.sharedState.result).toBe(2);
+  expect(positive.subflowResults?.mount?.outputHandoff).toBeDefined();
+
+  const missing = vi.spyOn(ExecutionRuntime.prototype, 'lastHandoffCommit').mockReturnValue(undefined);
+  try {
+    const executor = new FlowChartExecutor(parent, explain(true));
+    await executor.run();
+    const snapshot = executor.getSnapshot();
+    expect(missing).toHaveBeenCalled();
+    expect(snapshot.sharedState.result).toBe(2);
+    expect(snapshot.subflowResults?.mount?.outputHandoff).toBeUndefined();
+    expect(capture(snapshot).channels.outputHandoff).toMatchObject(gap('partial', 'missing-evidence'));
+  } finally {
+    missing.mockRestore();
+  }
+});
+
+it('preserves merge-back while withholding attribution when the mount lacks its own log identity', async () => {
+  const child = flowChart('Child', () => ({ value: 2 }), 'child').build();
+  const parent = flowChart('Parent', () => {}, 'parent')
+    .addSubFlowChartNext('mount', child, 'Mount', { outputMapper: (out) => ({ result: out.value }) })
+    .build();
+  const executeSubflow = SubflowExecutor.prototype.executeSubflow;
+  const withoutMountIdentity = vi
+    .spyOn(SubflowExecutor.prototype, 'executeSubflow')
+    .mockImplementation(function (this: SubflowExecutor, ...args) {
+      args[5] = undefined;
+      return executeSubflow.apply(this, args);
+    });
+  try {
+    const executor = new FlowChartExecutor(parent, explain(true));
+    await executor.run();
+    const snapshot = executor.getSnapshot();
+    expect(snapshot.sharedState.result).toBe(2);
+    expect(snapshot.subflowResults?.mount?.outputHandoff).toBeUndefined();
+    expect(capture(snapshot).channels.outputHandoff.reasons).toContain('missing-evidence');
+  } finally {
+    withoutMountIdentity.mockRestore();
+  }
 });
