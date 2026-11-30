@@ -36,9 +36,11 @@ export interface MountNode {
   children?: readonly MountNode[];
   nextNodeSelector?: object;
   subflowId?: string;
+  subflowName?: string;
+  subflowDef?: object;
   subflowResolver?: object;
   resumeFn?: object;
-  subflowMountOptions?: { outputMapper?: object };
+  subflowMountOptions?: { inputMapper?: object; outputMapper?: object; propagateBreak?: boolean };
   next?: MountNode;
   fn?: object;
   deciderFn?: boolean;
@@ -52,10 +54,26 @@ export interface MountNode {
 export interface MountGraph {
   root: MountNode;
   stageMap: ReadonlyMap<string, unknown>;
+  subflows?: Readonly<Record<string, EagerDefinition>>;
 }
 
-interface NativeMountPort {
+interface EagerDefinition {
+  root: MountNode;
+}
+
+export interface BoundEagerMount extends EagerDefinition {
+  stageMap: ReadonlyMap<string, unknown>;
+  subflows: Readonly<Record<string, EagerDefinition>>;
+}
+
+export interface NativeMountPort {
   declare(builder: object, node: MountNode, predecessor?: MountNode): void;
+  registerEagerBranch(
+    node: MountNode,
+    stageMap: MountGraph['stageMap'],
+    definitions: ReadonlyMap<string, EagerDefinition>,
+    fresh: boolean,
+  ): void;
   finalize(builder: object, graph: MountGraph): void;
   prepare(graph: MountGraph, stored?: boolean): void;
   index(node: MountNode): MountNode | undefined;
@@ -65,6 +83,13 @@ interface NativeMountPort {
   loop(node: MountNode, edge: unknown): MountNode | undefined;
   checked(node: MountNode): boolean;
   resolve(authored: MountNode, resolved: MountNode, graph: MountGraph): void;
+  eagerRoot(node: MountNode, inBoundChild: boolean): MountNode | undefined;
+  openEager(
+    node: MountNode,
+    context: StageContext,
+    signal: AbortSignal | undefined,
+    resuming: boolean,
+  ): BoundEagerMount | undefined;
   open(
     node: MountNode,
     context: StageContext,
@@ -82,6 +107,7 @@ interface NativeMountPort {
 
 // The symbol identifies an offered mode across package instances. The registration owns authority.
 export const mountSettlementClaim = Symbol.for('footprintjs.mount-settlement');
+export const terminalMountClaim = Symbol.for('footprintjs.s5-terminal-mount');
 export function hasMountSettlementClaim(options: object | undefined): boolean {
   return options !== undefined && Reflect.has(options, mountSettlementClaim);
 }
@@ -93,7 +119,11 @@ export function unavailableMountSettlement(): never {
 // Before the opt-in installs its port, only the foreign-claim check is needed.
 export let nativeMountPort: Pick<NativeMountPort, 'open'> & Partial<NativeMountPort> = {
   open({ subflowMountOptions }) {
-    if (subflowMountOptions && Reflect.has(subflowMountOptions, mountSettlementClaim)) unavailableMountSettlement();
+    if (
+      hasMountSettlementClaim(subflowMountOptions) ||
+      (subflowMountOptions && Reflect.has(subflowMountOptions, terminalMountClaim))
+    )
+      unavailableMountSettlement();
     return undefined;
   },
 };

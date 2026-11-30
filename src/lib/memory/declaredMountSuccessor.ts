@@ -1,47 +1,8 @@
+import { type TerminalChoice } from './checkedTerminalMount.js';
+import { type AuthoredNode, callable, checkedNode, safeView } from './mountNodeDeclaration.js';
 import { type MountGraph, type MountNode, unavailableMountSettlement } from './nativeMountPort.js';
 import { copyRunComponentRoot } from './RunComponent.js';
-
-interface AuthoredNode {
-  readonly source: MountNode;
-  readonly fields: MountNode;
-  verify(): void;
-}
-
-function checkedNode(source: MountNode): AuthoredNode {
-  if (Object.getPrototypeOf(source) !== Object.prototype && Object.getPrototypeOf(source) !== null)
-    unavailableMountSettlement();
-  const fields = Object.create(null) as MountNode;
-  for (const key of Reflect.ownKeys(source)) {
-    const slot = Object.getOwnPropertyDescriptor(source, key);
-    if (!slot || !Object.hasOwn(slot, 'value')) unavailableMountSettlement();
-    Reflect.set(fields, key, slot.value);
-  }
-  if (typeof fields.id !== 'string' || typeof fields.name !== 'string') unavailableMountSettlement();
-  Object.freeze(fields);
-  return {
-    source,
-    fields,
-    verify() {
-      const prototype = Object.getPrototypeOf(source);
-      const keys = Reflect.ownKeys(fields);
-      if ((prototype !== Object.prototype && prototype !== null) || Reflect.ownKeys(source).length !== keys.length)
-        unavailableMountSettlement();
-      for (const key of keys) {
-        const slot = Object.getOwnPropertyDescriptor(source, key);
-        if (!slot || !Object.hasOwn(slot, 'value') || !Object.is(slot.value, Reflect.get(fields, key)))
-          unavailableMountSettlement();
-      }
-    },
-  };
-}
-
-function callable(node: AuthoredNode, graph: MountGraph): object {
-  const { id, name, fn } = node.fields;
-  const byId = graph.stageMap.get(id);
-  const selected = typeof fn === 'function' ? fn : byId === undefined ? graph.stageMap.get(name) : byId;
-  if (typeof selected !== 'function') unavailableMountSettlement();
-  return selected;
-}
+import type { StageContext } from './StageContext.js';
 
 function supported(node: MountNode): void {
   if (
@@ -58,19 +19,16 @@ function supported(node: MountNode): void {
     unavailableMountSettlement();
 }
 
-function safeView(values: MountNode, overlay: Partial<MountNode>): MountNode {
-  return Object.freeze(Object.assign(Object.create(null), values, overlay)) as MountNode;
-}
-
 interface Entry {
   readonly authored: AuthoredNode;
-  readonly execute: object;
+  readonly execute?: object;
 }
 
 interface Choice extends Entry {
   readonly index: number;
   readonly key: string;
   readonly loop?: AuthoredNode;
+  readonly terminal?: TerminalChoice;
 }
 
 function choiceAt(list: readonly MountNode[], index: number): MountNode {
@@ -122,15 +80,15 @@ export interface SuccessorPlan {
 }
 
 interface Visit {
-  enter(overlay: object | undefined): void;
+  enter(overlay: object | undefined, context: StageContext): void;
   select?(key: string): MountNode;
   loop?(edge: unknown): MountNode;
 }
 
 const visits = new WeakMap<MountNode, Visit>();
 
-export function enterCheckedMountNode(node: MountNode, overlay: object | undefined): void {
-  visits.get(node)?.enter(overlay);
+export function enterCheckedMountNode(node: MountNode, overlay: object | undefined, context: StageContext): void {
+  visits.get(node)?.enter(overlay, context);
 }
 
 export function chooseCheckedMountBranch(node: MountNode, key: string): MountNode | undefined {
@@ -151,29 +109,39 @@ export function declareMountSuccessor(
   mount: MountNode,
   next: MountNode,
   graph: MountGraph,
+  terminal?: TerminalChoice,
 ): SuccessorPlan {
   const mountEntry = checkedNode(mount);
   const entry = checkedNode(next);
   const selected = entry.fields;
   const execute = callable(entry, graph);
   supported(selected);
-  const choices = getChoices(selected, graph, mountEntry.fields);
+  if (terminal && (!selected.deciderFn || selected.next !== undefined)) unavailableMountSettlement();
+  const choices: readonly Choice[] = terminal
+    ? [{ authored: terminal.selected, key: 'final', index: terminal.index, terminal }]
+    : getChoices(selected, graph, mountEntry.fields);
   const childList = selected.children;
+  const childCount = childList?.length;
+  const reportedChoices = terminal?.choices.map((choice) => choice.fields);
   const nodes = [mountEntry, entry, ...choices.flatMap(({ authored, loop }) => (loop ? [authored, loop] : [authored]))];
   const index = new Map(nodes.map(({ source, fields }) => [source, fields]));
   if (childList)
-    index.set(next, safeView(selected, { children: Object.freeze(choices.map((choice) => choice.authored.source)) }));
+    index.set(
+      next,
+      safeView(selected, {
+        children: Object.freeze(
+          terminal?.choices.map((choice) => choice.source) ?? choices.map((choice) => choice.authored.source),
+        ),
+      }),
+    );
 
   function verifyChoice(choice: Choice, current: MountGraph): void {
-    if (
-      !childList ||
-      childList.length !== choices.length ||
-      choiceAt(childList, choice.index) !== choice.authored.source
-    )
+    if (!childList || childList.length !== childCount || choiceAt(childList, choice.index) !== choice.authored.source)
       unavailableMountSettlement();
     choice.authored.verify();
     choice.loop?.verify();
-    if (callable(choice.authored, current) !== choice.execute) unavailableMountSettlement();
+    if (choice.terminal) choice.terminal.verify(current);
+    else if (callable(choice.authored, current) !== choice.execute) unavailableMountSettlement();
   }
 
   function verify(current: MountGraph, allChoices = false): void {
@@ -194,7 +162,9 @@ export function declareMountSuccessor(
       let selectedBranch = false;
       const view = safeView(selected, {
         fn: execute,
-        children: childList ? Object.freeze(choices.map((choice) => choice.authored.fields)) : undefined,
+        children: childList
+          ? Object.freeze(reportedChoices ?? choices.map((choice) => choice.authored.fields))
+          : undefined,
       });
       copyRunComponentRoot(entry.source, view);
       visits.set(view, {
@@ -213,15 +183,24 @@ export function declareMountSuccessor(
             verifyChoice(choice, current);
             selectedBranch = true;
             const edge = choice.loop?.fields;
-            const branch = safeView(choice.authored.fields, { fn: choice.execute, next: edge });
+            const branch = safeView(choice.authored.fields, {
+              fn: choice.execute,
+              next: edge,
+              ...(choice.terminal && { subflowMountOptions: choice.terminal.options }),
+            });
             copyRunComponentRoot(choice.authored.source, branch);
+            const enterTerminal = choice.terminal?.issue(branch, () => {
+              verifyOwner();
+              verifyChoice(choice, current);
+            });
             let branchEntered = false;
             let loopClaimed = false;
             visits.set(branch, {
-              enter(overlay) {
+              enter(overlay, context) {
                 if (branchEntered || overlay) unavailableMountSettlement();
                 verifyOwner();
                 verifyChoice(choice, current);
+                enterTerminal?.(context);
                 branchEntered = true;
               },
               ...(edge && {

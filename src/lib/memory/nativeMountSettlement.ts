@@ -1,6 +1,7 @@
 /** Private native mount evidence. The writer proves a swap; the mount owner decides whether it yielded. */
 import { RecordFrame } from 'foottrace/write';
 
+import { terminalMounts } from './checkedTerminalMount.js';
 import { type MountedDeclaration, createDeclaredMounts } from './declaredMountSettlement.js';
 import {
   checkedMountLoopTarget,
@@ -89,6 +90,13 @@ export function requirePreparedMountInput(options: object, binding: unknown): vo
 
 const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
   ...declared,
+  registerEagerBranch: terminalMounts.registerEagerBranch,
+  eagerRoot: terminalMounts.eagerRoot,
+  openEager: terminalMounts.openEager,
+  resolve(authored, resolved, graph) {
+    terminalMounts.resolve(authored, resolved);
+    declared.resolve(authored, resolved, graph);
+  },
   route(node, context) {
     if (declared.isMount(node) || isCheckedMountExecution(node)) routes.set(context, node);
   },
@@ -96,7 +104,7 @@ const settlementPort: Parameters<typeof installNativeMountPort>[0] = {
     const expected = routes.get(context);
     if (expected !== undefined && expected !== node) unavailableMountSettlement();
     declared.guardMount(node, graph);
-    enterCheckedMountNode(node, overlay);
+    enterCheckedMountNode(node, overlay, context);
   },
   choose: chooseCheckedMountBranch,
   loop: checkedMountLoopTarget,

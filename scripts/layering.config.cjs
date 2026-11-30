@@ -104,6 +104,8 @@ const LAYERS = [
       'src/lib/memory/RunFrame.ts',
       'src/lib/memory/nativeMountPort.ts',
       'src/lib/memory/declaredMountSettlement.ts',
+      'src/lib/memory/checkedTerminalMount.ts',
+      'src/lib/memory/mountNodeDeclaration.ts',
       'src/lib/memory/declaredMountSuccessor.ts',
       'src/lib/memory/legacyMountSuccessor.ts',
       'src/lib/memory/detachedMapperPreparation.ts',

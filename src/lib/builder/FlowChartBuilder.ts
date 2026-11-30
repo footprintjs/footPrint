@@ -250,7 +250,7 @@ class BranchCursor<TOut, TScope> {
     subflow: FlowChart<any, any>,
     subflowName: string,
     options: SubflowMountOptions | undefined,
-  ): void {
+  ): StageNode<TOut, TScope> {
     const node: StageNode<TOut, TScope> = {
       name: subflowName,
       id,
@@ -284,6 +284,7 @@ class BranchCursor<TOut, TScope> {
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id });
     this.b._fireSubflowMountedFromSubBuilder(id, subflowName, id, false, subflow.buildTimeStructure);
+    return node;
   }
 
   lazySubflowBranch(
@@ -2681,23 +2682,30 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * the chart's stage map under `id`; register its nested subflows under
    * `id/<key>` (a key already registered is kept).
    */
-  _mountSubflow(id: string, door: string, subflow: FlowChart<any, any>, place: () => void): void {
-    if (!this._subflowDefs.has(id)) {
+  _mountSubflow(
+    id: string,
+    door: string,
+    subflow: FlowChart<any, any>,
+    place: () => StageNode<TOut, TScope> | void,
+  ): void {
+    const fresh = !this._subflowDefs.has(id);
+    if (fresh) {
       // The generated fork node's own message first; then the claim every stage door consults.
       if (this._forkNodeIds.has(id)) this._refuseForkNodeId(id);
       this._claimFreshId(id, door);
     }
     const prefixed = (root: StageNode<TOut, TScope>) => this._prefixNodeTree(root, id);
     this._registerSubflowDef(id, prefixed(subflow.root));
-    place();
+    const placement = place();
     this._mergeStageMap(subflow.stageMap, id);
-    if (!subflow.subflows) return;
-    for (const [key, def] of Object.entries(subflow.subflows)) {
+    let unambiguous = fresh;
+    for (const [key, def] of Object.entries(subflow.subflows ?? {})) {
       const prefixedKey = joinPath(id, key);
       if (!this._subflowDefs.has(prefixedKey)) {
         this._subflowDefs.set(prefixedKey, { root: prefixed(def.root as StageNode<TOut, TScope>) });
-      }
+      } else unambiguous = false;
     }
+    if (placement) nativeMountPort.registerEagerBranch?.(placement, this._stageMap, this._subflowDefs, unambiguous);
   }
 }
 

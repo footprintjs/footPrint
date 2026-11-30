@@ -40,7 +40,7 @@ import { runAttempts } from '../../attempt/runner.js';
 import type { RetryPolicy, RunCorrelation, StageTouches } from '../../attempt/types.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import { refuseReservedId } from '../../ids/reservedIds.js';
-import { type MountSuccessor, nativeMountPort } from '../../memory/nativeMountPort.js';
+import { type MountSuccessor, nativeMountPort, unavailableMountSettlement } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { setDeclaredOutsideInputs } from '../../memory/stageOutsideInputs.js';
 import { storedControlFor } from '../../memory/storedControlLifecycle.js';
@@ -127,7 +127,8 @@ export interface TraverserOptions<TOut = any, TScope = any> {
    * with `entry`; consumed by the first `execute()`. See `ResumeEntry`.
    */
   pendingPauses?: readonly QueuedPause[];
-  stageMap: Map<string, StageFunction<TOut, TScope>>;
+  stageMap: ReadonlyMap<string, StageFunction<TOut, TScope>>;
+  boundEager?: true;
   scopeFactory: ScopeFactory<TScope>;
   executionRuntime: IExecutionRuntime;
   readOnlyContext?: unknown;
@@ -275,6 +276,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   /** The resume's one-shot re-entry, shared with nested traversers. Undefined on a normal run. */
   private readonly resume: ResumeEntry<TOut, TScope> | undefined;
   private stageMap: Map<string, StageFunction<TOut, TScope>>;
+  private readonly boundEager: boolean;
   private readonly executionRuntime: IExecutionRuntime;
   private subflows: Record<string, { root: StageNode<TOut, TScope> }>;
   private readonly logger: ILogger;
@@ -427,6 +429,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     this._executionCounter = opts.executionCounter ?? { value: 0 };
     this._visitCounts = opts.visitCounts ?? new Map();
     this.root = opts.root;
+    this.boundEager = opts.boundEager === true;
     this.entry = opts.entry;
     this.entryPendingPauses = opts.entry ? opts.pendingPauses : undefined;
     this.resume = opts.resume;
@@ -541,7 +544,10 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         root: subflowOpts.root,
         ...(subflowOpts.entry && { entry: subflowOpts.entry }), // a resume hop's entry point
         ...(subflowOpts.pendingPauses && { pendingPauses: subflowOpts.pendingPauses }),
-        stageMap: own?.stageMap ? new Map([...parentStageMap, ...own.stageMap]) : parentStageMap, // Constructor shallow-copies this
+        ...(subflowOpts.eager && { boundEager: true }),
+        stageMap:
+          subflowOpts.eager?.stageMap ??
+          (own?.stageMap ? new Map([...parentStageMap, ...own.stageMap]) : parentStageMap),
         scopeFactory: parentOpts.scopeFactory,
         executionRuntime: subflowOpts.executionRuntime,
         readOnlyContext: subflowOpts.readOnlyContext,
@@ -549,9 +555,11 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         throttlingErrorChecker: parentOpts.throttlingErrorChecker,
         streamHandlers: parentOpts.streamHandlers,
         scopeProtectionMode: parentOpts.scopeProtectionMode,
-        subflows: own?.subflows
-          ? { ...parentSubflows, ...(own.subflows as Record<string, { root: StageNode<TOut, TScope> }>) }
-          : parentSubflows, // Constructor shallow-copies this
+        subflows:
+          subflowOpts.eager?.subflows ??
+          (own?.subflows
+            ? { ...parentSubflows, ...(own.subflows as Record<string, { root: StageNode<TOut, TScope> }>) }
+            : parentSubflows),
         narrativeGenerator, // Share parent's — all events flow to one place
         logger: parentOpts.logger,
         signal: parentOpts.signal,
@@ -1441,6 +1449,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         ? this.nodeResolver.mountOf(mountNode, returned.root as StageNode<TOut, TScope>)
         : this.nodeResolver.resolveSubflowReference(
             returned ? { ...mountNode, fn: undefined, children: undefined } : mountNode,
+            this.boundEager,
           );
 
       const subflowOutput = await this.subflowExecutor.executeSubflow(
@@ -1646,7 +1655,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         // The run-time door: a returned StageNode adopts ids (R5) and retry
         // policies the builder never saw. Refused here, inside the try, so it
         // takes the stage's error path (commit, onError, rethrow).
-        if (!checkedStage) this.admitDynamicNodes(stageOutput);
+        if (this.boundEager && !breakFlag.shouldBreak && isStageNodeReturn(stageOutput)) unavailableMountSettlement();
+        if (!checkedStage && !this.boundEager) this.admitDynamicNodes(stageOutput);
       } catch (error: any) {
         // PauseSignal is expected control flow, not an error — fire narrative, commit, re-throw.
         if (isPauseSignal(error)) {

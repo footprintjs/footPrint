@@ -3,7 +3,8 @@
  * @module footprintjs/mount-settlement
  */
 import type { SubflowMountOptions } from './lib/engine/types.js';
-import { mountSettlementClaim, unavailableMountSettlement } from './lib/memory/nativeMountPort.js';
+import { offerTerminalMount } from './lib/memory/checkedTerminalMount.js';
+import { mountSettlementClaim, terminalMountClaim, unavailableMountSettlement } from './lib/memory/nativeMountPort.js';
 import { offerNativeMountSettlement, requirePreparedMountInput } from './lib/memory/nativeMountSettlement.js';
 
 /**
@@ -33,5 +34,20 @@ export function settledMount<Options extends SubflowMountOptions & Required<Pick
   Object.defineProperty(declared, mountSettlementClaim, { value: true, enumerable: true });
   Object.freeze(declared);
   offerNativeMountSettlement(declared);
+  return declared;
+}
+
+/** Register the explicit Final branch immediately after a settled pass in the local trial. */
+export function checkedTerminalMount<Options extends SubflowMountOptions>(options: Options): Readonly<Options> {
+  const fields = Object.getOwnPropertyDescriptors(options);
+  for (const key of Reflect.ownKeys(fields)) {
+    if (!Object.hasOwn(Reflect.get(fields, key), 'value')) unavailableMountSettlement();
+  }
+  if (Reflect.has(options, terminalMountClaim) || Reflect.has(options, mountSettlementClaim))
+    unavailableMountSettlement();
+  const declared = Object.defineProperties({} as Options, fields);
+  Object.defineProperty(declared, terminalMountClaim, { value: true });
+  Object.freeze(declared);
+  offerTerminalMount(declared);
   return declared;
 }

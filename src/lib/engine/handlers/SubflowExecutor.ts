@@ -89,12 +89,14 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     // Capture once before any await. Output address changes and later context reuse
     // must not retarget the parent's runtime bank or native origin.
     const mappingFrame = stageRunFrameFor(parentContext);
+    const eager = nativeMountPort.openEager?.(node, parentContext, this.deps.signal, !!this.resume);
     const settlement = nativeMountPort.open(node, parentContext, mappingFrame, this.deps.signal, !!this.resume);
     // Use the authoritative resolved definition, not the mount/resume/spread copy.
     // Capture before mapper/narrative callbacks can declare another boundary.
     // What this mount runs: the definition its stage returned, else the registry's (by id).
-    const definition: { root?: StageNode; buildTimeStructure?: unknown } | undefined =
-      returned ?? this.deps.subflows?.[node.subflowId!];
+    const definition: { root?: StageNode; buildTimeStructure?: unknown } | undefined = eager
+      ? { root: eager.root as StageNode }
+      : returned ?? this.deps.subflows?.[node.subflowId!];
     const componentRoot = declaredRunComponentRoot(definition?.root);
     const childRunFrame = this.deps.executionRuntime.runFrame?.mounted(componentRoot, mappingFrame?.origin);
     const componentFrame = componentRoot && childRunFrame;
@@ -344,6 +346,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           // a re-visit of the paused stage) resolves against it, re-entry or not.
           root: subflowNode,
           ...(returned && { definition: returned }),
+          ...(eager && { eager: eager as NonNullable<Parameters<SubflowTraverserFactory<TOut, TScope>>[0]['eager']> }),
           // Where this traversal starts on a resume re-entry; visited once —
           // and the sibling pauses it raises once that entry's chain ends.
           ...(resumeHop?.entry && { entry: resumeHop.entry }),

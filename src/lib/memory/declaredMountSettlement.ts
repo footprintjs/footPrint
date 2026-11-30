@@ -1,3 +1,4 @@
+import { terminalChoice } from './checkedTerminalMount.js';
 import { type SuccessorPlan, declareMountSuccessor } from './declaredMountSuccessor.js';
 import { type LegacyMountSuccessor, legacyMountSuccessor, ownMountField } from './legacyMountSuccessor.js';
 import {
@@ -50,13 +51,14 @@ export function createDeclaredMounts() {
       const offered = options && offers.get(options);
       if (!options || offered?.authored !== node || !next) unavailableMountSettlement();
       const predecessor = offered.predecessor;
-      if (offered.checked && !predecessor) unavailableMountSettlement();
+      const terminal = terminalChoice(next);
+      if ((offered.checked || terminal) && !predecessor) unavailableMountSettlement();
       const published = finalized.get(node);
       if (published) published.plan.verify(graph, true);
       const plan =
         published?.plan ??
-        (offered.checked && predecessor
-          ? declareMountSuccessor(graph.root, predecessor, node, next, graph)
+        ((offered.checked || terminal) && predecessor
+          ? declareMountSuccessor(graph.root, predecessor, node, next, graph, terminal)
           : legacyMountSuccessor(node, next, graph));
       plans.set(node, { options, plan });
     }
