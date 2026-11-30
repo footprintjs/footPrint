@@ -31,9 +31,9 @@
 import type { FlowChart } from '../../builder/types.js';
 import { refuseSubflowTransport } from '../../capture/subflowCapability.js';
 import { markDetachBoundary } from '../boundary.js';
+import { registerDriverHandle } from '../driverHandles.js';
 import { asError } from '../errors.js';
-import { asImpl, createHandle } from '../handle.js';
-import { register, unregister } from '../registry.js';
+import { unregister } from '../registry.js';
 import type { DetachDriver, DetachHandle } from '../types.js';
 
 export interface SendBeaconDriverOptions {
@@ -71,24 +71,21 @@ export function createSendBeaconDriver(opts: SendBeaconDriverOptions): DetachDri
     },
     schedule(_child: FlowChart, input: unknown, refId: string): DetachHandle {
       refuseSubflowTransport(opts);
-      const handle = createHandle(refId);
-      register(handle);
-      const impl = asImpl(handle);
-      impl._markRunning();
+      const handle = registerDriverHandle(refId, true);
       try {
         const payload = serialize(input);
         const accepted = navigator.sendBeacon(opts.url, payload as BodyInit);
         if (accepted) {
-          impl._markDone({ accepted: true, url: opts.url });
+          handle._markDone({ accepted: true, url: opts.url });
         } else {
-          impl._markFailed(
+          handle._markFailed(
             new Error('[detach] navigator.sendBeacon refused the payload (likely over the ~64 KB limit).'),
           );
         }
       } catch (err) {
-        impl._markFailed(asError(err));
+        handle._markFailed(asError(err));
       } finally {
-        unregister(impl.id);
+        unregister(handle.id);
       }
       return handle;
     },

@@ -31,9 +31,9 @@
  */
 
 import type { FlowChart } from '../../builder/types.js';
+import { inProcessCapabilities } from '../driverCapabilities.js';
+import { failDriverHandle, finishDriverHandle, registerDriverHandle } from '../driverHandles.js';
 import { asError } from '../errors.js';
-import { asImpl, createHandle } from '../handle.js';
-import { register, unregister } from '../registry.js';
 import { type ChildRunner, defaultRunChild } from '../runChild.js';
 import type { DetachDriver, DetachHandle } from '../types.js';
 
@@ -44,12 +44,9 @@ import type { DetachDriver, DetachHandle } from '../types.js';
 export function createImmediateDriver(runChild: ChildRunner = defaultRunChild): DetachDriver {
   return {
     name: 'immediate',
-    capabilities: { browserSafe: true, nodeSafe: true, edgeSafe: true },
+    capabilities: inProcessCapabilities(),
     schedule(child: FlowChart, input: unknown, refId: string): DetachHandle {
-      const handle = createHandle(refId);
-      register(handle);
-      const impl = asImpl(handle);
-      impl._markRunning();
+      const handle = registerDriverHandle(refId, true);
       // Don't await here — driver schedule() must return synchronously
       // (passive recorder rule). The Promise from runChild handles the
       // rest; if it's already-resolved (sync runner), the .then runs on
@@ -57,14 +54,8 @@ export function createImmediateDriver(runChild: ChildRunner = defaultRunChild): 
       Promise.resolve()
         .then(() => runChild(child, input))
         .then(
-          (result) => {
-            impl._markDone(result);
-            unregister(impl.id);
-          },
-          (err: unknown) => {
-            impl._markFailed(asError(err));
-            unregister(impl.id);
-          },
+          (result) => finishDriverHandle(handle, result),
+          (err: unknown) => failDriverHandle(handle, asError(err)),
         );
       return handle;
     },

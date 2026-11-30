@@ -53,9 +53,9 @@
 import type { FlowChart } from '../../builder/types.js';
 import { refuseSubflowTransport } from '../../capture/subflowCapability.js';
 import { markDetachBoundary } from '../boundary.js';
+import { failDriverHandle, finishDriverHandle, registerDriverHandle } from '../driverHandles.js';
 import { asError } from '../errors.js';
-import { asImpl, createHandle } from '../handle.js';
-import { register, unregister } from '../registry.js';
+import type { HandleImpl } from '../handle.js';
 import type { DetachDriver, DetachHandle } from '../types.js';
 
 // Node-only CommonJS `require`. We don't ship @types/node, so declare
@@ -80,10 +80,6 @@ export interface WorkerThreadDriverOptions {
   readonly workerScript?: string;
 }
 
-interface InFlight {
-  readonly handle: DetachHandle;
-}
-
 let nextMessageId = 0;
 
 export function createWorkerThreadDriver(opts: WorkerThreadDriverOptions): DetachDriver {
@@ -91,50 +87,51 @@ export function createWorkerThreadDriver(opts: WorkerThreadDriverOptions): Detac
   let worker: WorkerLike | undefined;
   /** Set once the given `worker` stopped: there is no factory to rebuild it. */
   let givenWorkerStopped = false;
-  const inFlight = new Map<number, InFlight>();
+  const inFlight = new Map<number, HandleImpl>();
 
   /** The current Node worker stopped: fail what it held and drop it. It is never terminated here: it is gone. */
   function onStopped(stopped: WorkerLike, cause: unknown): void {
     if (worker !== stopped) return; // a worker already dropped (e.g. the `exit` after its `error`)
     worker = undefined;
     if (!opts.workerScript) givenWorkerStopped = true;
-    const error = new Error(`[detach] workerThreadDriver: the worker stopped (${asError(cause).message}).`);
-    for (const [messageId, slot] of [...inFlight]) {
+    const error = new Error(workerDiagnostic(`: the worker stopped (${asError(cause).message}).`));
+    for (const [messageId, handle] of [...inFlight]) {
       inFlight.delete(messageId);
-      const impl = asImpl(slot.handle);
-      impl._markFailed(error);
-      unregister(impl.id);
+      failDriverHandle(handle, error);
     }
+  }
+
+  function attachWorker(next: WorkerLike): WorkerLike {
+    worker = next;
+    bindWorker(worker, inFlight, onStopped);
+    return worker;
   }
 
   // If consumer provided a Worker at construction time, bind its
   // handlers eagerly so replies are routed back to handles.
   // Lazy construction (via `workerScript`) defers binding to first use.
-  if (opts.worker) {
-    worker = opts.worker;
-    bindWorker(worker, inFlight, onStopped);
-  }
+  if (opts.worker) attachWorker(opts.worker);
 
   function ensureWorker(): WorkerLike {
     if (worker) return worker;
     if (!opts.workerScript) {
       throw new Error(
-        givenWorkerStopped
-          ? '[detach] workerThreadDriver: the given `worker` stopped and cannot be rebuilt; ' +
-            'pass `workerScript` to have the driver build a fresh one.'
-          : '[detach] workerThreadDriver: provide either `worker` (a constructed Worker) ' +
-            'or `workerScript` (a path/URL) at driver creation.',
+        workerDiagnostic(
+          givenWorkerStopped
+            ? ': the given `worker` stopped and cannot be rebuilt; ' +
+                'pass `workerScript` to have the driver build a fresh one.'
+            : ': provide either `worker` (a constructed Worker) ' +
+                'or `workerScript` (a path/URL) at driver creation.',
+        ),
       );
     }
     // Lazy-import Node's worker_threads — keeps browser bundles clean.
     if (typeof require !== 'function') {
-      throw new Error('[detach] workerThreadDriver: `workerScript` requires Node.js (CommonJS `require`).');
+      throw new Error(workerDiagnostic(': `workerScript` requires Node.js (CommonJS `require`).'));
     }
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { Worker } = require('worker_threads') as { Worker: new (s: string) => WorkerLike };
-    worker = new Worker(opts.workerScript);
-    bindWorker(worker, inFlight, onStopped);
-    return worker;
+    return attachWorker(new Worker(opts.workerScript));
   }
 
   const driver: DetachDriver = {
@@ -142,25 +139,21 @@ export function createWorkerThreadDriver(opts: WorkerThreadDriverOptions): Detac
     capabilities: { nodeSafe: true, cpuIsolated: true },
     validate(): void {
       if (!opts.worker && !opts.workerScript) {
-        throw new Error('[detach] workerThreadDriver requires either a pre-built `worker` or a `workerScript` path.');
+        throw new Error(workerDiagnostic(' requires either a pre-built `worker` or a `workerScript` path.'));
       }
     },
     schedule(_child: FlowChart, input: unknown, refId: string): DetachHandle {
       refuseSubflowTransport(opts);
-      const handle = createHandle(refId);
-      register(handle);
-      const impl = asImpl(handle);
-      impl._markRunning();
+      const handle = registerDriverHandle(refId, true);
 
       const messageId = nextMessageId++;
-      inFlight.set(messageId, { handle });
+      inFlight.set(messageId, handle);
 
       try {
         const w = ensureWorker();
         w.postMessage({ messageId, refId, input });
       } catch (err) {
-        impl._markFailed(asError(err));
-        unregister(impl.id);
+        failDriverHandle(handle, asError(err));
         inFlight.delete(messageId);
       }
 
@@ -170,25 +163,27 @@ export function createWorkerThreadDriver(opts: WorkerThreadDriverOptions): Detac
   return markDetachBoundary(driver, 'worker-boundary');
 }
 
+function workerDiagnostic(detail: string): string {
+  return '[detach] workerThreadDriver' + detail;
+}
+
 function bindWorker(
   worker: WorkerLike,
-  inFlight: Map<number, InFlight>,
+  inFlight: Map<number, HandleImpl>,
   onStopped: (worker: WorkerLike, cause: unknown) => void,
 ): void {
   const handler = (msg: unknown): void => {
     const m = msg as { messageId?: number; ok?: boolean; result?: unknown; error?: string } | undefined;
     if (!m || typeof m.messageId !== 'number') return;
-    const slot = inFlight.get(m.messageId);
-    if (!slot) return;
+    const handle = inFlight.get(m.messageId);
+    if (!handle) return;
     inFlight.delete(m.messageId);
 
-    const impl = asImpl(slot.handle);
     if (m.ok) {
-      impl._markDone(m.result);
+      finishDriverHandle(handle, m.result);
     } else {
-      impl._markFailed(new Error(m.error ?? 'worker reported failure'));
+      failDriverHandle(handle, new Error(m.error ?? 'worker reported failure'));
     }
-    unregister(impl.id);
   };
 
   // Node Worker (worker_threads): EventEmitter-shape (`on('message', ...)`). `error` and `exit` mean it is gone.

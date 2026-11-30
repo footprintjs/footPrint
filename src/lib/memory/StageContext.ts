@@ -46,6 +46,7 @@ import type { CommitObserver, FlowControlType, FlowMessage, StageSnapshot } from
 import { type KeptWrite, HiddenObjectTrail } from './hiddenObjectTrail.js';
 import { KeptReads } from './keptReads.js';
 import { placeOf } from './markPlaces.js';
+import { nativeMountPort } from './nativeMountPort.js';
 import { createContextAuthority, observeContext, registerOwner } from './readAuthority.js';
 import {
   type RedactionRule,
@@ -1251,6 +1252,7 @@ export class StageContext {
   }
 
   private commitRetained(phase?: CommitPhase): void {
+    const writer = nativeMountPort?.writer(this, this.record) ?? this.record;
     this._writeBoundaryObserver?.('committing');
     // A continuation only AFTER the execution's own bundle (see above).
     const continuation = this._committed ? phase : undefined;
@@ -1264,7 +1266,7 @@ export class StageContext {
     const commitIndex = log?.length;
     const control = storedControlFor(log);
     let matchDeclarations: ReturnType<DeclaredWriteObserver['seal']> | undefined;
-    this.record.commit(() => {
+    writer.commit(() => {
       // Foottrace has selected the payload and has yet to apply it or call the raw commit sink.
       // Freeze the opted-in scope and its proof at that boundary.
       const declared = this.#declaredWrites;
@@ -1295,9 +1297,7 @@ export class StageContext {
     // state is released (#13b), so it sees the world as it was. D2's markers
     // and the declared tags release with it — one stamp per execution, so the
     // engine's double-commit paths record them exactly once.
-    if (this._commitObserver) {
-      this._commitObserver({ ...this._stageWrites });
-    }
+    if (this._commitObserver) this._commitObserver({ ...this._stageWrites });
     this.record.release();
     this._untrackedSources = undefined;
     this.keptReads.release();

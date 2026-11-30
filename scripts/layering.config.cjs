@@ -102,6 +102,8 @@ const LAYERS = [
       'src/lib/memory/storedControlEvidence.ts',
       'src/lib/memory/storedControlLifecycle.ts',
       'src/lib/memory/RunFrame.ts',
+      'src/lib/memory/nativeMountPort.ts',
+      'src/lib/memory/nativeMountSettlement.ts',
       // Fixed attention facts are stamped while the frame executes, never inferred by a snapshot reader.
       'src/lib/memory/attention.ts',
       // The run's policy — the dials, the rule, the mirror flag — handed to every frame by reference (F5).

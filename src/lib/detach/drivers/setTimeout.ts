@@ -21,6 +21,7 @@
  */
 
 import { setLongTimeout } from '../../timers/longTimeout.js';
+import { inProcessCapabilities } from '../driverCapabilities.js';
 import { type ChildRunner, defaultRunChild } from '../runChild.js';
 import type { DetachDriver } from '../types.js';
 import { createBatchSchedule } from './batch.js';
@@ -45,7 +46,7 @@ export function createSetTimeoutDriver(opts: SetTimeoutDriverOptions = {}): Deta
   const runChild = opts.runChild ?? defaultRunChild;
   return {
     name: delayMs === 0 ? 'set-timeout' : `set-timeout-${delayMs}ms`,
-    capabilities: { browserSafe: true, nodeSafe: true, edgeSafe: true },
+    capabilities: inProcessCapabilities(),
     schedule: createBatchSchedule((flush) => {
       setLongTimeout(flush, delayMs);
     }, runChild),
