@@ -27,6 +27,18 @@ const modes = [
   'scope-withheld',
   'scope-withheld-absent',
   'scope-edited-presence',
+  'scope-parent-edit-assign',
+  'scope-parent-edit-descriptor',
+  'scope-parent-edit-setter',
+  'scope-parent-edit-prototype',
+  'scope-parent-edit-extensions',
+  'scope-parent-accessor-keys',
+  'ordinary-parent-accessor-keys',
+  'ordinary-parent-edit-assign',
+  'ordinary-parent-edit-descriptor',
+  'ordinary-parent-edit-setter',
+  'ordinary-parent-edit-prototype',
+  'ordinary-parent-edit-delete',
   'scope-unavailable-parent',
   'scope-parent-accessor',
   'scope-returned-proxy',
@@ -61,7 +73,7 @@ async function trial(api, mode, synthesizeWriter = false) {
   const result = { mode, child: 0, mapper: 0, successor: 0, accessors: 0, proxyTraps: 0 };
   const explicit = mode.includes('explicit');
   const noRetrieval = mode.endsWith('no-retrieval');
-  const prior = /with-prior|no-retrieval|edited-presence|parent-own-undefined/.test(mode);
+  const prior = /with-prior|no-retrieval|edited-presence|parent-own-undefined|parent-edit/.test(mode);
   let executor;
   let parentStore;
   let savedView;
@@ -126,6 +138,25 @@ async function trial(api, mode, synthesizeWriter = false) {
         }
         return { escaped: true };
       }
+      if (mode.endsWith('parent-accessor-keys')) {
+        const root = parentStore.getState();
+        Object.defineProperty(root, 'danger', {
+          enumerable: true,
+          configurable: true,
+          get() {
+            result.accessors++;
+            return 1;
+          },
+        });
+        try {
+          return { result: Reflect.ownKeys(parent).includes('danger') ? 'enumerated' : 'absent' };
+        } catch {
+          result.caught = true;
+          return { escaped: true };
+        } finally {
+          delete root.danger;
+        }
+      }
       if (mode.endsWith('parent-accessor')) {
         Object.defineProperty(parentStore.getState(), 'danger', {
           get() {
@@ -140,10 +171,34 @@ async function trial(api, mode, synthesizeWriter = false) {
         }
         return { escaped: true };
       }
-      if (mode.endsWith('edited-presence')) {
-        delete parent.findingsLedger;
+      if (mode.endsWith('edited-presence') || mode.endsWith('parent-edit-delete')) {
         try {
-          Object.hasOwn(parent, 'findingsLedger');
+          delete parent.findingsLedger;
+          if (!scoped) return { result: Object.hasOwn(parent, 'findingsLedger') ? 'owned' : 'absent' };
+        } catch {
+          result.caught = true;
+        }
+        return { escaped: true };
+      }
+      if (mode.includes('parent-edit')) {
+        try {
+          if (mode.endsWith('-assign')) parent.findingsLedger = ['local'];
+          if (mode.endsWith('-descriptor')) {
+            Object.defineProperty(parent, 'findingsLedger', {
+              get() {
+                result.accessors++;
+                return ['local'];
+              },
+            });
+          }
+          if (mode.endsWith('-setter')) Object.getOwnPropertyDescriptor(parent, 'findingsLedger').set(['local']);
+          if (mode.endsWith('-prototype')) {
+            Object.setPrototypeOf(parent, { evidence: 'local' });
+            return { result: parent.evidence };
+          }
+          if (mode.endsWith('-extensions')) Reflect.preventExtensions(parent);
+          assert.equal(Object.hasOwn(parent, 'findingsLedger'), true);
+          return { result: parent.findingsLedger[0], ...(scoped && { escaped: true }) };
         } catch {
           result.caught = true;
         }
@@ -286,14 +341,15 @@ async function trial(api, mode, synthesizeWriter = false) {
 function assertTrial(row, writer) {
   const { mode, child, mapper, successor } = row;
   assert.equal(child, 1);
-  assert.equal(row.accessors, 0);
+  assert.equal(row.accessors, mode === 'ordinary-parent-edit-descriptor' ? 1 : 0);
   assert.equal(row.proxyTraps, 0);
   assert.equal(row.escaped, false);
   const checked = mode.startsWith('scope-');
   const explicit = mode.includes('explicit');
   const failed =
     checked &&
-    (explicit || /withheld|edited-presence|unavailable-parent|parent-accessor|returned-proxy|depth|wide$/.test(mode));
+    (explicit ||
+      /withheld|edited-presence|unavailable-parent|parent-accessor|parent-edit|returned-proxy|depth|wide$/.test(mode));
   assert.equal(mapper, checked && explicit ? 0 : 1);
   assert.equal(successor, failed ? 0 : 1);
   assert.equal(row.failure, failed ? 'Native mount has no admitted parent settlement' : undefined);
@@ -307,6 +363,7 @@ function assertTrial(row, writer) {
     assert.deepEqual(row.ledger, ['next']);
     assert.equal(row.mountWrites, 2);
   }
+  if (mode === 'ordinary-parent-accessor-keys') assert.equal(row.answer, 'enumerated');
   if (mode.endsWith('with-prior')) {
     assert.equal(row.parentHasLedger, true);
     assert.deepEqual(row.ledger, ['prior', 'next']);
@@ -322,7 +379,13 @@ function assertTrial(row, writer) {
   if (mode === 'ordinary-explicit-zero') assert.equal(row.explicit, 0);
   if (mode === 'ordinary-explicit-false') assert.equal(row.explicit, false);
   if (mode === 'ordinary-explicit-empty') assert.equal(row.explicit, '');
-  if (/parent-accessor|unavailable-parent|edited-presence/.test(mode)) assert.equal(row.caught, true);
+  if (/^scope-.*(?:parent-accessor|unavailable-parent|edited-presence|parent-edit)/.test(mode)) {
+    assert.equal(row.caught, true);
+  }
+  if (mode.includes('parent-edit') || mode.endsWith('edited-presence')) {
+    assert.deepEqual(row.ledger, ['prior']);
+    if (!checked) assert.equal(row.answer, mode.endsWith('-delete') ? 'absent' : 'local');
+  }
   if (mode === 'scope-unavailable-parent') assert.equal(row.observedGeneration, 2);
   if (mode.endsWith('parent-own-undefined')) {
     assert.equal(row.parentHasLedger, true);

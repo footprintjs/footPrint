@@ -116,13 +116,13 @@ export function mapperScope<TParentScope>(
   // Development mode only: what this call is handed, to be held against what it leaves (`mapperEdits.ts`).
   const slots = preparation?.parentSlots;
   const edits = slots ? undefined : watchForEdits(mount, mapper);
-  // What the mapper itself did to the view lands on `own` (assignments, definitions) and in `hidden`
-  // (root keys it deleted). Committed state is never touched.
+  // Ordinary mapper edits land on the view. A checked parent view refuses edits because only the
+  // admitted native root may supply a slot or membership observation.
   const own: Record<string | symbol, unknown> = {};
   let hidden: Set<string> | undefined;
   const fromState = (key: string | symbol): key is string => {
     if (typeof key !== 'string') return false;
-    if (hidden?.has(key)) return slots ? slots.refuse() : false;
+    if (hidden?.has(key)) return false;
     return slots ? !!slots.own(key) : mount.hasRootKey(key);
   };
   const explanation = mount.capture?.explanation;
@@ -164,15 +164,18 @@ export function mapperScope<TParentScope>(
     },
     set: (_target, key, value) => assign(key, value),
     defineProperty(target, key, descriptor) {
+      if (slots) return slots.refuse();
       if (typeof key === 'string') hidden?.delete(key);
       return Reflect.defineProperty(target, key, descriptor);
     },
     deleteProperty(target, key) {
-      if (typeof key === 'string' && (slots ? slots.own(key) : mount.hasRootKey(key))) (hidden ??= new Set()).add(key);
+      if (slots) return slots.refuse();
+      if (typeof key === 'string' && mount.hasRootKey(key)) (hidden ??= new Set()).add(key);
       return Reflect.deleteProperty(target, key);
     },
     // The view's keys are the state's, which a frozen or sealed object could not follow.
-    preventExtensions: () => false,
+    preventExtensions: slots?.refuse ?? (() => false),
+    setPrototypeOf: slots?.refuse,
   });
   // The view's keys: the state's, in its order, without the ones the mapper deleted; then what the
   // mapper added, each put where an object would list it. (The print hook is the target's one own key
@@ -200,6 +203,7 @@ export function mapperScope<TParentScope>(
   // An assignment does what it does on any object, to the view's own record: a new key is added, a key
   // the mapper defined as read-only refuses, and `__proto__` re-parents (the view, never the state).
   function assign(key: string | symbol, value: unknown): boolean {
+    if (slots) return slots.refuse();
     if (typeof key === 'string') hidden?.delete(key);
     return Reflect.set(own, key, value, own);
   }

@@ -42,19 +42,25 @@ function slotSource(context: StageContext, expectedRoot?: Record<string, unknown
     const prototype = Object.getPrototypeOf(root);
     if (prototype !== Object.prototype && prototype !== null) refuse();
   };
-  const own = (key: string) => {
-    observed = true;
-    verify();
+  const descriptor = (key: string) => {
     const field = Object.getOwnPropertyDescriptor(root, key);
     if (field ? !field.enumerable || !Object.hasOwn(field, 'value') : Reflect.has(root, key)) refuse();
     return field;
   };
   return {
-    own,
+    own(key: string) {
+      observed = true;
+      verify();
+      return descriptor(key);
+    },
     keys() {
       observed = true;
       verify();
-      return Object.keys(root);
+      const keys = Object.keys(root);
+      // Reporting an own name also supplies membership evidence. Use the same
+      // descriptor proof as a named lookup before giving the mapper any names.
+      for (const key of keys) descriptor(key);
+      return keys;
     },
     verifyObserved() {
       if (observed) verify();
