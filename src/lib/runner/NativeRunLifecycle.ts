@@ -1,5 +1,5 @@
 import type { FlowChart } from '../builder/types.js';
-import { type ExecutorResult, type SnapshotOptions, defaultLogger } from '../engine/types.js';
+import type { ExecutorResult, SnapshotOptions } from '../engine/types.js';
 import { canonicalRunComponentRoot, declareRunComponentRoot } from '../memory/RunComponent.js';
 import { type RunFrame, RunBanks } from '../memory/RunFrame.js';
 import type { FlowchartCheckpoint } from '../pause/types.js';
@@ -10,7 +10,9 @@ import {
   FinalizationBook,
   reportFinalizationFailures,
 } from '../recorder/FinalizationBook.js';
+import { unavailableInlineRecipients } from '../recorder/inlineRecipientFrame.js';
 import { scopeRunFrame } from '../scope/runtime.js';
+import { nativeLegLogger, rootInlineRecipients } from './inlineRecipientBinding.js';
 import { type NativeEntry, NativeRunAdapter } from './NativeRunAdapter.js';
 import { RunSlots } from './RunCells.js';
 import { type RunAdmission, RunLease } from './RunLease.js';
@@ -90,7 +92,7 @@ class NativeRunLifecycle implements RunLifecycle {
   private readonly slots = new RunSlots();
   private readonly componentSetup: RunLifecycleOptions['componentSetup'];
   private readonly componentPort: ComponentPort = {
-    open: (frame, finalizers) => {
+    open: (frame, finalizers, inline) => {
       if (!this.componentSetup) return {};
       this.slots.freeze();
       const write = () => {
@@ -101,17 +103,16 @@ class NativeRunLifecycle implements RunLifecycle {
         () => undefined,
         write,
       );
-      return this.componentSetup(
-        Object.freeze({
-          ...cells,
-          origin: frame.componentOrigin,
-          entry: frame.componentEntry,
-          onFinalize: (callback: Parameters<FinalizationBook['register']>[0]) => {
-            write();
-            finalizers.register(callback);
-          },
-        }),
-      );
+      const component = Object.freeze({
+        ...cells,
+        origin: frame.componentOrigin,
+        entry: frame.componentEntry,
+        onFinalize: (callback: Parameters<FinalizationBook['register']>[0]) => {
+          write();
+          finalizers.register(callback);
+        },
+      });
+      return inline ? inline.component(this.componentSetup, component) : this.componentSetup(component);
     },
   };
 
@@ -226,53 +227,60 @@ class NativeRunLifecycle implements RunLifecycle {
         });
         state.native = observe(execution);
         try {
+          const inline = setup && rootInlineRecipients.get(setup);
+          if (inline && inline.run !== owned) unavailableInlineRecipients();
           const selected = this.select(entry);
           const adapter = selected.adapter ?? new NativeRunAdapter(this.chart, this.options.executorOptions);
           state.view.adapter = adapter;
-          const native = adapter.execute(selected.entry, setup, {
-            legBanks: state.legBanks,
-            runtimeBanks: state.runtimeBanks,
-            componentBanks: state.componentBanks,
-            finalizers: state.finalizers,
-            signal: state.cancel.signal,
-            cleanup: (callback) => {
-              state.finalizers.register(callback);
-            },
-            bindOrigin: (frame) => {
-              state.view.frame = frame;
-              lease.bindRunId(frame.origin.runId);
-              this.pause = undefined;
-              this.latest = this.readView(state.view);
-            },
-            initialize: (callback) => {
-              if (!callback) return;
-              let open = true;
-              const allowed = () => {
-                if (!open) throw new TypeError('Run origin initializer has closed');
-              };
-              const initializerCells = this.slots.cells(bankFor, allowed, allowed);
-              let returned: unknown;
-              try {
-                returned = callback(initializerCells, state.view.frame!.origin);
-              } finally {
-                open = false;
-              }
-              if ((typeof returned === 'object' && returned !== null) || typeof returned === 'function') {
-                const then = (returned as { then?: unknown }).then;
-                if (typeof then === 'function') {
-                  // Read `then` once, observe before invoking foreign thenable code, and join it.
-                  const control = Promise.resolve().then(
-                    () =>
-                      new Promise<unknown>((resolve, reject) => {
-                        Reflect.apply(then, returned, [resolve, reject]);
-                      }),
-                  );
-                  state.controls.push(observe(control));
-                  throw new TypeError('Run onOrigin must be synchronous');
+          const native = adapter.execute(
+            selected.entry,
+            setup,
+            {
+              legBanks: state.legBanks,
+              runtimeBanks: state.runtimeBanks,
+              componentBanks: state.componentBanks,
+              finalizers: state.finalizers,
+              signal: state.cancel.signal,
+              cleanup: (callback) => {
+                state.finalizers.register(callback);
+              },
+              bindOrigin: (frame) => {
+                state.view.frame = frame;
+                lease.bindRunId(frame.origin.runId);
+                this.pause = undefined;
+                this.latest = this.readView(state.view);
+              },
+              initialize: (callback) => {
+                if (!callback) return;
+                let open = true;
+                const allowed = () => {
+                  if (!open) throw new TypeError('Run origin initializer has closed');
+                };
+                const initializerCells = this.slots.cells(bankFor, allowed, allowed);
+                let returned: unknown;
+                try {
+                  returned = callback(initializerCells, state.view.frame!.origin);
+                } finally {
+                  open = false;
                 }
-              }
+                if ((typeof returned === 'object' && returned !== null) || typeof returned === 'function') {
+                  const then = (returned as { then?: unknown }).then;
+                  if (typeof then === 'function') {
+                    // Read `then` once, observe before invoking foreign thenable code, and join it.
+                    const control = Promise.resolve().then(
+                      () =>
+                        new Promise<unknown>((resolve, reject) => {
+                          Reflect.apply(then, returned, [resolve, reject]);
+                        }),
+                    );
+                    state.controls.push(observe(control));
+                    throw new TypeError('Run onOrigin must be synchronous');
+                  }
+                }
+              },
             },
-          });
+            inline?.leg,
+          );
           native
             .then(
               (result) => {
@@ -348,7 +356,7 @@ class NativeRunLifecycle implements RunLifecycle {
         // A body that failed after finish() still withdraws its SAME continuation.
         this.withdrawPause(state);
       }
-      reportFinalizationFailures(this.chart.logger ?? defaultLogger, secondary, closed.cleanup.count);
+      reportFinalizationFailures(nativeLegLogger(state.view.frame, this.chart), secondary, closed.cleanup.count);
       if (bodyResult.status === 'rejected') throw bodyResult.reason;
       if (closed.native?.status === 'rejected') throw closed.native.reason;
       throwCleanupFailure(closed);

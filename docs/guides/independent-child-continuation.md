@@ -16,6 +16,16 @@ Pass the registration as the fourth argument to `createChildContinuationWithTerm
 
 On a cold restart, rebuild the registered chart in the new process and resume its saved v2 wait as usual. The disposition does not travel in that wait, the ordinary result or the recording. Keep the private receipt in the host's current dispatch path. The host still checks its current authorization and exact parent claim before acting.
 
+## Validate terminal registrations during host setup
+
+Import `isTerminalDispositionRegistration` from `footprintjs/child-continuation` alongside the optional terminal continuation factory. It returns `true` only for the exact registration issued by that loaded module. Hosts can call it synchronously before installing their registrations. The check reads no registration fields and creates no continuation. The factory still qualifies the selected chart and executor when the host advances the child.
+
+## Check current authority at native entry
+
+The optional terminal-disposition handle also exposes `advanceWithAdmission(entry, admitEntry)`. A host that requires a final grant checks that this method is available. It passes a synchronous decision for this invocation, based on its current authority. After resolving and qualifying the exact native executor, the continuation checks that decision once and invokes the native method in the same synchronous turn if it returns `true`.
+
+A refused decision returns `unavailable` with reason `missing-child` before the native method runs or the local entry is consumed. The host still owns any accepted claim and decides whether another request may resume the saved wait. The decision covers entry to this native method. The host and application continue to check later effects, results and successor entries at their own boundaries.
+
 ## Native execution limits
 
 - **Don't share an executor between concurrent runs.** A second `run()` rejects with `RunInFlightError`.

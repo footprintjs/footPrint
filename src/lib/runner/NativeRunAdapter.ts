@@ -5,6 +5,7 @@ import type { RunBanks, RunFrame } from '../memory/RunFrame.js';
 import type { FlowchartCheckpoint } from '../pause/types.js';
 import type { FinalizationBook } from '../recorder/FinalizationBook.js';
 import { FlowChartExecutor } from './FlowChartExecutor.js';
+import { type InlineRecipientLeg, armInlineRecipientEntry } from './inlineRecipientBinding.js';
 import { attachNativeRun, nativeRunFrame, nativeRunReady } from './nativeRunBinding.js';
 import type { FlowChartExecutorOptions } from './options.js';
 import type { ResumeOptions, RunSetup } from './RunLifecycle.js';
@@ -37,7 +38,13 @@ export class NativeRunAdapter {
     this.executor = new FlowChartExecutor(chart, options);
   }
 
-  execute(entry: NativeEntry, setup: RunSetup | undefined, admission: NativeAdmission): Promise<ExecutorResult> {
+  execute(
+    entry: NativeEntry,
+    setup: RunSetup | undefined,
+    admission: NativeAdmission,
+    inline?: InlineRecipientLeg,
+  ): Promise<ExecutorResult> {
+    if (inline) inline.prepare(this.executor);
     const redaction = setup?.redaction;
     const narrative = setup?.narrative;
     const attachments = setup?.attachments?.map((attachment) => ({
@@ -72,10 +79,12 @@ export class NativeRunAdapter {
         for (const attachment of attachments ?? []) {
           this.executor.attachCombinedRecorder(attachment.recorder, attachment.options);
         }
-        admission.initialize(initialize);
+        if (!inline) admission.initialize(initialize);
       },
+      onSealed: inline && (() => admission.initialize(initialize)),
     });
     admission.cleanup(detach);
+    if (inline) admission.cleanup(armInlineRecipientEntry(this.executor, inline));
     return entry.kind === 'run'
       ? this.executor.run(options)
       : this.executor.resume(entry.checkpoint, entry.input, options);

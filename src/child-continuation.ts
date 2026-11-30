@@ -21,4 +21,12 @@ export type {
 export {
   createChildContinuationWithTerminalDisposition,
   declareTerminalDisposition,
+  isTerminalDispositionRegistration,
 } from './lib/runner/childTerminalDisposition.js';
+export type {
+  NativeInlineChildRecipients,
+  NativeInlineChildSelection,
+  NativeInlineRecipientOptions,
+  NativeInlineRecipientOwner,
+} from './lib/runner/nativeInlineRecipients.js';
+export { createNativeInlineRecipientOwner } from './lib/runner/nativeInlineRecipients.js';

@@ -59,6 +59,7 @@ type PrepareLeg = (
   executor: ChildExecutor,
   leg: ChildLeg,
   binding: ChildContinuationBinding,
+  shouldEnter: (() => boolean) | undefined,
 ) => { readonly target: ChildExecutor; finish(finished: boolean): void } | undefined;
 
 function initialState(binding: ChildContinuationBinding, initial: ChildContinuationInitial): State {
@@ -113,12 +114,12 @@ export function buildChildContinuation(
   resolve: ResolveChild,
   initial: ChildContinuationInitial,
   prepare?: PrepareLeg,
-): ChildContinuation {
+): { advance(entry: ChildContinuationEntry, shouldEnter?: () => boolean): Promise<ChildContinuationOutcome> } {
   const selected = { occurrence: binding.occurrence, implementation: binding.implementation };
   let state = initialState(selected, initial);
   let inFlight = false;
   return {
-    async advance(entry) {
+    async advance(entry, ...[shouldEnter]) {
       if (inFlight) return { kind: 'unavailable', reason: 'in-flight' };
       if (state.kind === 'unavailable') return { kind: 'unavailable', reason: state.reason };
       inFlight = true;
@@ -127,7 +128,7 @@ export function buildChildContinuation(
         if (!leg) return { kind: 'unavailable', reason: 'wrong-gate' };
         const executor = await resolve(selected.implementation);
         if (!executor) return { kind: 'unavailable', reason: 'missing-child' };
-        const admission = prepare?.(executor, leg, selected);
+        const admission = prepare?.(executor, leg, selected, shouldEnter);
         if (prepare && !admission) return { kind: 'unavailable', reason: 'missing-child' };
         // Once the native leg is admitted, only that leg may offer a replacement. Rejection keeps it retired.
         state = { kind: 'unavailable', reason: 'retired' };

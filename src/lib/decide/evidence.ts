@@ -1,8 +1,8 @@
 /**
- * decide/evidence -- Lightweight temp recorder for auto-capturing reads
+ * decide/evidence -- Lightweight collector for auto-capturing reads
  * during a when() function call.
  *
- * Attached to scope before calling when(scope), detached after.
+ * Active only during when(scope), through either the ordinary recorder or the sealed read path.
  * Captures ReadEvent key + summarized value + redaction flag.
  * Uses summarizeValue() at capture time (no raw object references held).
  */
@@ -17,8 +17,7 @@ const MAX_VALUE_LEN = 80;
 let evidenceCounter = 0;
 
 /**
- * Minimal ScopeRecorder that captures reads for decision evidence.
- * Attach before when(), detach after. Collect via getInputs().
+ * Captures the scope’s served reads for decision evidence.
  */
 export class EvidenceCollector implements ScopeRecorder {
   readonly id: string;

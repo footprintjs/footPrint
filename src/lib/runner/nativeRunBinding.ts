@@ -5,6 +5,7 @@ import { type NativeLegOrigin, type RunBanks, RunFrame } from '../memory/RunFram
 import { captureComponentControl, openComponentControl } from '../recorder/ComponentRunControl.js';
 import type { FinalizationBook } from '../recorder/FinalizationBook.js';
 import type { ArmedRun } from './deadline.js';
+import { bindInlineRecipientLeg } from './inlineRecipientBinding.js';
 import type { NativeLegSettlement } from './nativeLegSettlement.js';
 
 interface NativeRunBinding {
@@ -13,6 +14,7 @@ interface NativeRunBinding {
   readonly componentBanks: RunBanks;
   readonly finalizers: FinalizationBook;
   readonly onOrigin: (frame: RunFrame) => void;
+  readonly onSealed?: () => void;
 }
 
 const bindings = new WeakMap<object, NativeRunBinding>();
@@ -40,11 +42,13 @@ export function beginNativeRun(
   const frame = RunFrame.open(origin, binding?.legBanks, binding?.runtimeBanks, binding?.componentBanks, componentRoot);
   nativeFrames.set(executor, frame);
   readyFrames.delete(executor);
+  const inline = bindInlineRecipientLeg(executor, frame);
   captureComponentControl(frame, binding?.finalizers);
   terminal.frame = frame;
   terminalRequests.get(executor)?.(frame, root, armed.signal, armed.sources);
   binding?.onOrigin(frame);
   openComponentControl(frame);
+  if (inline) binding?.onSealed?.();
 }
 
 /** Explicit executor relation for captured-view checks, never a process-current run. */

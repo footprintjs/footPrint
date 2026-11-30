@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createChildContinuationWithTerminalDisposition,
   declareTerminalDisposition,
+  isTerminalDispositionRegistration,
 } from '../../../src/child-continuation.js';
 import { flowChart, FlowChartExecutor } from '../../../src/index.js';
 import { StageContext } from '../../../src/lib/memory/StageContext.js';
@@ -41,6 +42,39 @@ function terminalFixture(
 }
 
 describe('private child terminal disposition', () => {
+  it('recognizes exact registration identity without touching the input or running a stage', () => {
+    const declare = declareTerminalDisposition(['approved']);
+    const enter = vi.fn();
+    const chart = flowChart('Terminal', enter, 'terminal').build();
+    const registration = declare.register(chart, chart.root);
+    const trap = vi.fn(() => {
+      throw new Error('registration check touched the input');
+    });
+    const foreignShape = Object.defineProperty({}, 'producer', { get: trap });
+    const wrapped = Proxy.revocable(registration, { get: trap, has: trap, getPrototypeOf: trap });
+
+    expect(isTerminalDispositionRegistration(registration)).toBe(true);
+    for (const candidate of [
+      undefined,
+      null,
+      'registration',
+      42,
+      true,
+      Symbol('registration'),
+      trap,
+      { ...registration },
+      Object.create(registration),
+      foreignShape,
+      wrapped.proxy,
+    ]) {
+      expect(isTerminalDispositionRegistration(candidate)).toBe(false);
+    }
+    wrapped.revoke();
+    expect(isTerminalDispositionRegistration(wrapped.proxy)).toBe(false);
+    expect(trap).not.toHaveBeenCalled();
+    expect(enter).not.toHaveBeenCalled();
+  });
+
   it('proves the actual terminal resume between two independent native executors, with public values unchanged', async () => {
     const declared = declareTerminalDisposition(['verified-approved', 'verified-declined']);
     let earlier: boolean | undefined;

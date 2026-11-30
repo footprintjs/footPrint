@@ -5,7 +5,7 @@
  * select() evaluates ALL rules and returns a SelectionResult with all matches.
  *
  * Each rule's `when` can be:
- * - A function: (s) => s.creditScore > 700  (auto-captures reads via temp recorder)
+ * - A function: (s) => s.creditScore > 700  (auto-captures reads during evaluation)
  * - A filter:   { creditScore: { gt: 700 } } (captures reads + operators + thresholds)
  */
 
@@ -14,8 +14,8 @@ import { evaluateFilter } from '../filter/evaluator.js';
 import { filterRow, firstMatch, functionRow, normalizeDefaultBranch } from '../filter/firstMatch.js';
 import type { EvidenceRule } from '../memory/redaction.js';
 import { valueBehind } from '../reactive/handles.js';
-import { requireDecisionScopeRuntime } from '../scope/runtime.js';
-import type { ScopeRecorder } from '../scope/types.js';
+import { inlinePredicateReadsFor } from '../recorder/inlineRecipientFrame.js';
+import { type ScopeRuntimeTarget, requireDecisionScopeRuntime } from '../scope/runtime.js';
 import { EvidenceCollector } from './evidence.js';
 import { pathKeyMessage, watchPathKeys } from './pathKeyNotice.js';
 import type {
@@ -34,8 +34,7 @@ import { DECISION_RESULT } from './types.js';
 
 /** What one decide()/select() asks of its scope, read once per call. */
 interface ScopeAccessors {
-  readonly attachFn?: (r: ScopeRecorder) => void;
-  readonly detachFn?: (id: string) => void;
+  readonly beginPredicateReads?: (collector: EvidenceCollector) => () => void;
   readonly valueFn: (key: string) => unknown;
   readonly redactedFn: (key: string) => boolean;
   /** Absent: `evaluateFilter`'s default, the value itself, or a hole when its key is masked. */
@@ -45,14 +44,25 @@ interface ScopeAccessors {
   readonly noticeOnce?: (notice: string) => boolean;
 }
 
+function predicateReadsFor(target: ScopeRuntimeTarget): ScopeAccessors['beginPredicateReads'] {
+  const native = inlinePredicateReadsFor(target);
+  if (native) return native;
+  const attach = target.attachScopeRecorder?.bind(target);
+  if (!attach) return undefined;
+  const detach = target.detachScopeRecorder?.bind(target);
+  return (collector) => {
+    attach(collector);
+    return () => detach?.(collector.id);
+  };
+}
+
 function scopeAccessors(scope: unknown): ScopeAccessors {
   const { target } = requireDecisionScopeRuntime(scope);
   // The run's rule, as answers passed in as data. A custom port without it names only its marked keys.
   const rule = target.decisionEvidenceRule?.(valueBehind);
   const keys = rule ? undefined : target.getRedactedKeys?.();
   return {
-    attachFn: target.attachScopeRecorder?.bind(target),
-    detachFn: target.detachScopeRecorder?.bind(target),
+    beginPredicateReads: predicateReadsFor(target),
     valueFn: target.getValue?.bind(target) ?? (() => undefined),
     redactedFn: rule?.masksActual ?? ((key: string) => keys?.has(key) ?? false),
     serveThreshold: rule?.serveThreshold,
@@ -95,12 +105,10 @@ function evaluateRule<S extends object>(
   index: number,
   accessors: ScopeAccessors,
 ): RuleEvidence {
-  const { attachFn, detachFn, valueFn, redactedFn, serveThreshold } = accessors;
+  const { beginPredicateReads, valueFn, redactedFn, serveThreshold } = accessors;
   if (typeof rule.when === 'function') {
-    // FUNCTION PATH: temp recorder captures reads (lazy — skip if no recorder support)
-    const hasRecorderSupport = Boolean(attachFn);
-    const collector = hasRecorderSupport ? new EvidenceCollector() : undefined;
-    if (collector && attachFn) attachFn(collector);
+    const collector = beginPredicateReads ? new EvidenceCollector() : undefined;
+    const closeReads = collector && beginPredicateReads?.(collector);
 
     let returned: unknown;
     let matchError: string | undefined;
@@ -116,7 +124,7 @@ function evaluateRule<S extends object>(
         console.warn(`[footprint] decide() rule ${index}${label} threw during evaluation: ${matchError}`);
       }
     } finally {
-      if (collector && detachFn) detachFn(collector.id);
+      closeReads?.();
     }
 
     // The one row assembler (`filter/firstMatch.ts`): `matched` is the return's truthiness, never the return itself.

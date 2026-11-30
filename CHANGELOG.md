@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Hosts using the optional terminal-disposition continuation can call `advanceWithAdmission` to check current authority synchronously after executor resolution and immediately before native entry. [Independent child continuation](docs/guides/independent-child-continuation.md#check-current-authority-at-native-entry)
+
+- The optional `footprintjs/child-continuation` entry exposes `isTerminalDispositionRegistration` so hosts can verify registration identity during setup. [Independent child continuation](docs/guides/independent-child-continuation.md#validate-terminal-registrations-during-host-setup)
+
+- The optional child-continuation entry lets a private adapter bind its inline recorder hooks and snapshot callbacks to the exact native execution leg. This profile requires a chart without an input schema.
+
 ### Security
 
 - Normalize MCP tool names in linear time while preserving their existing values.

@@ -46,7 +46,6 @@ import {
   type SnapshotOptions,
   type StageNode,
   type SubflowResult,
-  defaultLogger,
 } from '../engine/types.js';
 import { type TerminalFailureContext, NativeFailureState } from '../errors/terminalFailure.js';
 import type { ReadTrackingMode, WriteTrackingMode } from '../memory/frameTypes.js';
@@ -59,18 +58,24 @@ import type { CombinedRecorder } from '../recorder/CombinedRecorder.js';
 import { retireComponentControl, retireLegComponentObservations } from '../recorder/ComponentRunControl.js';
 import type { EmitRecorder } from '../recorder/EmitRecorder.js';
 import { reportFinalizationFailures } from '../recorder/FinalizationBook.js';
+import { unavailableInlineRecipients } from '../recorder/inlineRecipientFrame.js';
 import type { RedactionPolicy, RedactionReport, ScopeRecorder } from '../scope/types.js';
 import { RunObservers } from './attach.js';
 import { type CaptureHistoryLease, persistCaptureHistory } from './captureHistory.js';
-import { buildPauseCheckpoint } from './checkpoint.js';
+import { buildPauseCheckpoint, isLatestPause } from './checkpoint.js';
 import { type ArmedRun, armExecutorRun } from './deadline.js';
 import type { AttachRecorderOptions, ObserverDrainResult } from './DeferredObserverTier.js';
 import { type RuntimeSnapshot, ExecutionRuntime } from './ExecutionRuntime.js';
+import {
+  acquireInlineRecipientEntry,
+  nativeLegLogger,
+  validateInlineRecipientEntry,
+} from './inlineRecipientBinding.js';
 import { cutNativeCapture } from './nativeClosure/cut.js';
 import { type NativeClosedCaptureResult, NO_CLOSED_CAPTURE } from './nativeClosure/record.js';
 import { NativeClosureState } from './nativeClosure/state.js';
 import { type NativeLegSettlement, nativeLegResult } from './nativeLegSettlement.js';
-import { beginNativeRun, nativeRunFrame, readyNativeRun } from './nativeRunBinding.js';
+import { beginNativeRun, nativeRunFrame, nativeRunReady, readyNativeRun } from './nativeRunBinding.js';
 import {
   type ExecutorArgs,
   type FlowChartExecutorOptions,
@@ -166,7 +171,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   ) {
     this.flowChartArgs = resolveExecutorArgs(flowChart, factoryOrOptions);
     this.traverser = this.createTraverser(this.flowChartArgs.flowChart.root);
-    nativeChildExecutors.set(this, [flowChart, nativeChildMethods]);
+    nativeChildExecutors.set(this, [flowChart, nativeChildMethods, this.flowChartArgs, this.observers]);
   }
 
   private createTraverser(
@@ -266,7 +271,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
         subflows: fc.subflows,
         narrativeEnabled: narrativeFlag,
         buildTimeStructure: fc.buildTimeStructure,
-        logger: fc.logger ?? defaultLogger,
+        logger: nativeLegLogger(runtime.runFrame, fc),
         signal,
         executionEnv: env,
         flowRecorders: this.observers.flowRecordersList(),
@@ -404,7 +409,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     resumeInput?: unknown,
     options?: ResumeOptions,
   ): Promise<ExecutorResult> {
-    const admission = this.lease.acquire();
+    const admission = acquireInlineRecipientEntry(this, this.observers.sealedInline, this.lease);
     this.failureState = new NativeFailureState();
     const terminal: NativeLegSettlement = { completed: false };
     let result!: ExecutorResult;
@@ -424,7 +429,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       // checkpoint — a fresh executor, an older pause, another executor's — seeds a NEW runtime from
       // `checkpoint.sharedState`. Either way a NEW runId (a distinct logical run).
       const existingRuntime =
-        this._hasRunBefore && this.isLatestPause(checkpoint, plan.checkpoint)
+        this._hasRunBefore && isLatestPause(this.lastCheckpoint, checkpoint, plan.checkpoint)
           ? (this.traverser.getRuntime() as InstanceType<typeof ExecutionRuntime>)
           : undefined;
       // The record (P6): the same executor continues its root log, and its sink; a fresh one opens a new root log.
@@ -529,24 +534,6 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     return nativeLegResult(terminal, result);
   }
 
-  /**
-   * Whether `stored` is this executor's latest pause — the one its live runtime is still paused at. The same
-   * object, or a copy naming the same paused execution (runId + runtimeStageId).
-   */
-  private isLatestPause(stored: FlowchartCheckpoint, decoded: FlowchartCheckpoint): boolean {
-    const latest = this.lastCheckpoint;
-    if (latest === undefined) return false;
-    if (stored === latest) return true;
-    const own = latest.pausedExecution;
-    const named = decoded.pausedExecution;
-    return (
-      own !== undefined &&
-      named !== undefined &&
-      own.runId === named.runId &&
-      own.runtimeStageId === named.runtimeStageId
-    );
-  }
-
   /** Admit the same native origin and armed signals on a fresh run and a resume. */
   private openNativeLeg(
     admission: RunAdmission,
@@ -556,6 +543,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     startedAtMs: number,
     correlation: RunCorrelation | undefined,
   ): void {
+    if (this.observers.sealedInline)
+      disposeOnThrow(armed, () => validateInlineRecipientEntry(this, this.flowChartArgs.flowChart));
     this._currentRunId = generateRunId();
     this.nativeClosure?.reset();
     admission.bindRunId(this._currentRunId);
@@ -584,7 +573,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     });
     if (!pending) return;
     return pending.then((failures) => {
-      reportFinalizationFailures(this.flowChartArgs.flowChart.logger ?? defaultLogger, 0, failures.count);
+      reportFinalizationFailures(nativeLegLogger(frame, this.flowChartArgs.flowChart), 0, failures.count);
       if (paused) return;
       terminal.cleanupFailure = failures.first;
       if (!terminal.escaped && failures.first) {
@@ -918,7 +907,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   async run(options?: RunOptions): Promise<ExecutorResult> {
     // A failed entry leaves no side effects: the guard FIRST (the in-flight
     // run stays untouched), validation before the timeout timer exists.
-    const admission = this.lease.acquire();
+    const admission = acquireInlineRecipientEntry(this, this.observers.sealedInline, this.lease);
     this.failureState = new NativeFailureState();
     const terminal: NativeLegSettlement = { completed: false };
     let result!: ExecutorResult;
@@ -930,7 +919,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       const storedControl = prepareStoredControl ? prepareStoredControl(flowChart) : undefined;
       const root = storedControl?.root ?? flowChart.root;
       let validatedInput = options?.input;
-      if (validatedInput !== undefined && flowChart.inputSchema) {
+      if (validatedInput !== undefined && !this.observers.sealedInline && flowChart.inputSchema) {
         validatedInput = validateInput(flowChart.inputSchema, validatedInput);
       }
       // The env, read ONCE, and the run's correlation, before anything moves: a refused `traceparent` leaves no
@@ -1053,6 +1042,10 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * engine memory; in dev mode a deep-frozen clone, so a mutation throws.
    */
   getSnapshot(options?: SnapshotOptions): RuntimeSnapshot {
+    if (this.observers.sealedInline) {
+      const frame = nativeRunFrame(this);
+      if (!frame || !nativeRunReady(this, frame)) unavailableInlineRecipients();
+    }
     return servedSnapshot(this.traverser, this.observers, options, this.record?.stats());
   }
 

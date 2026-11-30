@@ -3,6 +3,7 @@ import { observeNativeFailure } from '../attempt/observerDiagnostics.js';
 import type { RunFrame } from '../memory/RunFrame.js';
 import type { CombinedRecorder } from './CombinedRecorder.js';
 import { type ComponentEnd, type FinalizationFailures, FinalizationBook } from './FinalizationBook.js';
+import { type InlineRecipientFrame, inlineRecipientLeg } from './inlineRecipientFrame.js';
 
 /** Component-local ordinary recorder using the canonical served-event/error boundary.
  * WHY: mid-run consumers need preceding events synchronously, never one beat behind.
@@ -21,7 +22,7 @@ export interface ComponentSetup {
   readonly recorder?: InlineComponentRecorder;
 }
 export interface ComponentPort {
-  open(frame: RunFrame, finalizers: FinalizationBook): ComponentSetup;
+  open(frame: RunFrame, finalizers: FinalizationBook, inline?: InlineRecipientFrame): ComponentSetup;
 }
 interface Registration {
   readonly namespace: WeakRef<object>;
@@ -141,8 +142,9 @@ export function openComponentControl(frame: RunFrame): void {
   const control = controls.get(frame.componentKey);
   if (!control || control.opened) return;
   control.opened = true;
+  const inline = inlineRecipientLeg(frame);
   for (const port of control.ports) {
-    const setup = admitSetup(port.open(frame, control.finalizers));
+    const setup = admitSetup(port.open(frame, control.finalizers, inline));
     if (setup.bindScope) control.binders.push(setup.bindScope);
     if (setup.recorder) control.recorders.push(setup.recorder);
   }
