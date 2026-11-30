@@ -14,6 +14,8 @@ const modes = [
   'observer-cancel',
   'admitted-callable',
   'admitted-definition',
+  'ordinary-nested-dispatch',
+  'checked-nested-dispatch',
   'validation-refused',
   'later-failure',
   'default-refused',
@@ -35,6 +37,9 @@ async function runTerminal(api, mode, { synthesizeWriter = false } = {}) {
     RecordFrame,
   } = api;
   const ordinary = mode.startsWith('ordinary');
+  const nestedDispatch = mode.endsWith('-nested-dispatch');
+  const dispatch = { awaited: 0, fallbackReads: 0 };
+  let memoryTraversal;
   const counts = { pass: 0, setup: 0, input: 0, prepare: 0, memory: 0, alternate: 0, output: 0, getters: 0, close: 0 };
   const events = [];
   const later = new Error('memory failed after delivery');
@@ -44,16 +49,34 @@ async function runTerminal(api, mode, { synthesizeWriter = false } = {}) {
   const alternate = () => {
     counts.alternate++;
   };
-  const writer = flowChart(
-    'Memory write',
-    () => {
-      counts.memory++;
-      if (mode === 'later-failure') throw later;
-    },
-    'store',
-  ).build();
-  // Keep the compiled memory stage on the real stageMap fallback, with an unchanged outer Final.
-  delete writer.root.fn;
+  const write = () => {
+    counts.memory++;
+    if (mode === 'later-failure') throw later;
+  };
+  let writerBuilder;
+  if (nestedDispatch) {
+    writerBuilder = flowChart(
+      'Before store',
+      async () => {
+        await Promise.resolve();
+        assert.ok(memoryTraversal, 'fixture reached the actual executing memory traverser');
+        dispatch.awaited++;
+        const table = memoryTraversal.stageMap;
+        const target = 'final/memory/store';
+        table.set(target, alternate);
+        table.get = function (key) {
+          if (key === target) dispatch.fallbackReads++;
+          return Map.prototype.get.call(this, key);
+        };
+      },
+      'before-store',
+    ).addFunction('Memory write', write, 'store');
+  } else {
+    writerBuilder = flowChart('Memory write', write, 'store');
+  }
+  const writer = writerBuilder.build();
+  // The compiled writer uses an ID lookup before it is admitted.
+  delete (nestedDispatch ? writer.root.next : writer.root).fn;
   const alternateWriter = flowChart('Alternate', alternate, 'alternate').build();
   let executor;
   let finalTraversal;
@@ -189,6 +212,7 @@ async function runTerminal(api, mode, { synthesizeWriter = false } = {}) {
   const executeTraversal = FlowchartTraverser.prototype.execute;
   FlowchartTraverser.prototype.execute = function (...args) {
     if (this.root.id === 'final/prepare') finalTraversal = this;
+    if (this.root.id === 'final/memory/before-store') memoryTraversal = this;
     return executeTraversal.apply(this, args);
   };
   let error;
@@ -234,6 +258,7 @@ async function runTerminal(api, mode, { synthesizeWriter = false } = {}) {
     mode,
     counts,
     events,
+    ...(nestedDispatch && { dispatch }),
     count: snapshot.sharedState.count,
     slots: snapshot.sharedState.slots,
     result: snapshot.sharedState.result,
@@ -247,14 +272,22 @@ async function runTerminal(api, mode, { synthesizeWriter = false } = {}) {
   };
 }
 
-function assertTerminal(row) {
+function assertTerminal(row, { prior = false } = {}) {
   const { mode, counts, events, error, originalFailure, originalCancellation } = row;
   assert.equal(row.count, 1);
   assert.deepEqual(row.slots, ['admitted']);
   assert.equal(counts.pass, 1);
   assert.equal(counts.getters, 0);
-  const ordinaryMutation = mode.startsWith('ordinary-admitted');
-  assert.equal(counts.alternate, +ordinaryMutation);
+  const redirected =
+    mode.startsWith('ordinary-admitted') ||
+    mode === 'ordinary-nested-dispatch' ||
+    (prior && mode === 'checked-nested-dispatch');
+  assert.equal(counts.alternate, +redirected);
+  if (mode.endsWith('-nested-dispatch')) {
+    assert.equal(row.dispatch.awaited, 1);
+    if (redirected) assert.ok(row.dispatch.fallbackReads > 0);
+    else assert.equal(row.dispatch.fallbackReads, 0);
+  }
   assert.equal(row.replayRefused, mode === 'native-replay');
   if (
     mode.startsWith('observer-') ||
@@ -292,7 +325,7 @@ function assertTerminal(row) {
   } else {
     assert.equal(error, undefined);
     assert.equal(counts.output, 1);
-    assert.equal(counts.memory, +!ordinaryMutation);
+    assert.equal(counts.memory, +!redirected);
     assert.deepEqual(events, ['entry', 'answer', 'turn_end', 'exit']);
     assert.deepEqual(row.result, { answer: 'approved', code: 7 });
   }

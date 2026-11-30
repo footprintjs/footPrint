@@ -105,7 +105,9 @@ function captureBindings(id: string, stageMap: MountGraph['stageMap'], definitio
       if (options) verify.push(options.verify);
 
       const next = fields.next && captureNode(fields.next);
-      const mount = safeView(fields, { next, subflowMountOptions: options?.options });
+      const execute = fields.isSubflowRoot ? undefined : callable(entry, { root: source, stageMap });
+      // Use the admitted callable at dispatch even if the child’s runtime stage map changes.
+      const mount = safeView(fields, { next, fn: execute, subflowMountOptions: options?.options });
       copyRunComponentRoot(source, mount);
       if (fields.isSubflowRoot) {
         const nestedId = fields.subflowId;
@@ -113,8 +115,7 @@ function captureBindings(id: string, stageMap: MountGraph['stageMap'], definitio
         const binding = captureDefinition(nestedId);
         nested.set(mount, binding);
         subflows[nestedId] = { root: binding.root };
-      } else {
-        const execute = callable(entry, { root: source, stageMap });
+      } else if (execute) {
         functions.set(fields.id, execute);
         verify.push((graph) => {
           if (callable(entry, graph) !== execute) unavailableMountSettlement();
