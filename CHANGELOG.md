@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add the optional `footprintjs/mount-settlement` entry. Declare an eager linear mount with `settledMount` to require an observed parent commit before its next stage on Foottrace 3.3.0.
 
+### Security
+
+- Normalize MCP tool names in linear time while preserving their existing values.
+
 ## [14.9.0] - 2026-11-29
 
 ### Added
