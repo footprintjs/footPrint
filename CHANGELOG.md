@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [14.10.0] - 2026-11-30
+
 ### Added
 
 - Add the optional `footprintjs/mount-settlement` entry. Declare an eager linear mount with `settledMount` to require an observed parent commit before its next stage on Foottrace 3.3.0.
