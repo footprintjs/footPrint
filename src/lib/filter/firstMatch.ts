@@ -132,6 +132,17 @@ function observeOrdinaryPromise(value: object, prototype: object): void {
     nativeThen.call(value, undefined, () => undefined);
 }
 
+/** Contain an ordinary native rejection without awaiting the value or reading a foreign then getter. */
+export function observeOrdinaryPromiseRejection(value: unknown): void {
+  if (value === null || typeof value !== 'object') return;
+  try {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== null) observeOrdinaryPromise(value, prototype);
+  } catch {
+    // Unrecognized Promise-like values remain outside the native observer contract.
+  }
+}
+
 function isAsyncRuleReturn(value: unknown): boolean {
   if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return false;
   try {

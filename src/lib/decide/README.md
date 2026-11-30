@@ -143,14 +143,11 @@ decide/
 
 ### 1. Temporary ScopeRecorder (EvidenceCollector)
 
-For function-based `when` clauses, evidence is captured by attaching a minimal ScopeRecorder
-to the scope for the duration of the `when()` call, then immediately detaching:
-
-```
-before when(): scope.attachScopeRecorder(collector)
-call when(scope) -- reads fire onRead to collector
-after when(): scope.detachScopeRecorder(collector.id)   [in finally block]
-```
+Function-based `when` clauses collect reads only while the predicate runs. Ordinary
+scopes attach a temporary recorder through their registered port. Sealed native
+scopes use an internal read-only collector outside the inline recipient roster.
+Both paths clean up in `finally`. Filter predicates continue to read through the
+value accessor.
 
 The collector captures `ReadEvent.key`, `ReadEvent.value` (summarized via `summarizeValue()`),
 and `ReadEvent.redacted` (for PII protection). No raw object references are held.

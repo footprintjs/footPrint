@@ -23,8 +23,10 @@ import { CombinedNarrativeRecorder } from '../engine/narrative/CombinedNarrative
 import { type ManifestEntry, ManifestFlowRecorder } from '../engine/narrative/recorders/ManifestFlowRecorder.js';
 import type { FlowRecorder } from '../engine/narrative/types.js';
 import type { ScopeFactory } from '../engine/types.js';
+import type { StageContext } from '../memory/StageContext.js';
 import type { CombinedRecorder } from '../recorder/CombinedRecorder.js';
 import { hasEmitRecorderMethods, hasFlowRecorderMethods, hasRecorderMethods } from '../recorder/CombinedRecorder.js';
+import { unavailableInlineRecipients } from '../recorder/inlineRecipientFrame.js';
 import type { ScopeRuntimeTarget } from '../scope/runtime.js';
 import { hasNativeCaptureTarget, hasNativeNestedScope, requireScopeRuntime } from '../scope/runtime.js';
 import type { RedactionPolicy, ScopeRecorder } from '../scope/types.js';
@@ -33,7 +35,14 @@ import { type AttachRecorderOptions, DeferredObserverTier } from './DeferredObse
 /** A step applied to every stage scope right after the base factory makes it. */
 type ScopeModifier = (target: ScopeRuntimeTarget) => void;
 
+interface SealedScopeObservers {
+  verify(target: ScopeRuntimeTarget, context: StageContext): void;
+  install: ScopeModifier;
+}
+
 export class RunObservers {
+  declare readonly sealedInline?: SealedScopeObservers;
+  boundNarrative?: CombinedNarrativeRecorder;
   narrativeEnabled = false;
   narrativeOptions?: CombinedNarrativeRecorderOptions;
   /** The built-in narrative recorder of the current leg (kept across a resume so it accumulates). */
@@ -54,6 +63,7 @@ export class RunObservers {
   }
 
   attachScope(recorder: ScopeRecorder, options?: AttachRecorderOptions): void {
+    if (this.sealedInline) unavailableInlineRecipients();
     // Tier swap, both directions: an id lives on exactly ONE tier per list.
     this.scopeRecorders = this.scopeRecorders.filter((r) => r.id !== recorder.id);
     if (options?.delivery === 'deferred') {
@@ -65,6 +75,7 @@ export class RunObservers {
   }
 
   attachFlow(recorder: FlowRecorder, options?: AttachRecorderOptions): void {
+    if (this.sealedInline) unavailableInlineRecipients();
     // Tier swap, both directions: an id lives on exactly ONE tier per list.
     this.flowRecorders = this.flowRecorders.filter((r) => r.id !== recorder.id);
     this.narrativeEnabled = true;
@@ -84,6 +95,7 @@ export class RunObservers {
    * same id on whichever channel(s) the recorder has methods for.
    */
   attachCombined(recorder: CombinedRecorder, options?: AttachRecorderOptions): void {
+    if (this.sealedInline) unavailableInlineRecipients();
     const hasData = hasRecorderMethods(recorder);
     const hasFlow = hasFlowRecorderMethods(recorder);
     const hasEmit = hasEmitRecorderMethods(recorder);
@@ -162,6 +174,7 @@ export class RunObservers {
    * Returns the leg's narrative flag.
    */
   startLeg(chartNarrative: boolean, preserve: boolean): boolean {
+    if (this.sealedInline) return this.combinedRecorder !== undefined;
     const narrativeFlag = this.narrativeEnabled || chartNarrative;
     if (!preserve || !this.combinedRecorder) {
       this.combinedRecorder = narrativeFlag ? new CombinedNarrativeRecorder(this.narrativeOptions) : undefined;
@@ -185,32 +198,26 @@ export class RunObservers {
   ): ScopeFactory<TScope> {
     const modifiers: ScopeModifier[] = [];
 
-    // 1. Narrative recorder (if enabled)
-    if (this.combinedRecorder) {
-      const recorder = this.combinedRecorder;
-      modifiers.push((target) => {
-        target.attachScopeRecorder?.(recorder);
-      });
-    }
+    const sealed = this.sealedInline;
+    if (sealed) {
+      modifiers.push(sealed.install);
+    } else {
+      // 1. Narrative recorder (if enabled)
+      const narrative = this.combinedRecorder;
+      if (narrative) modifiers.push((target) => target.attachScopeRecorder?.(narrative));
 
-    // 2. User-provided scope recorders
-    if (this.scopeRecorders.length > 0) {
-      const recorders = this.scopeRecorders;
-      modifiers.push((target) => {
-        for (const r of recorders) target.attachScopeRecorder?.(r);
-      });
-    }
+      // 2. User-provided scope recorders
+      if (this.scopeRecorders.length > 0) {
+        const recorders = this.scopeRecorders;
+        modifiers.push((target) => {
+          for (const r of recorders) target.attachScopeRecorder?.(r);
+        });
+      }
 
-    // 2b. Deferred-observer scope tap (RFC-001 Block 7) — a synthetic
-    // recorder whose hooks CAPTURE into the bounded queue instead of doing
-    // observer work. It rides the same per-stage recorder list as inline
-    // recorders, so it receives exactly the post-redaction events they do.
-    // Absent (zero work, identical list) when nobody opted into deferral.
-    const scopeTap = this.deferredTier?.buildScopeTap();
-    if (scopeTap) {
-      modifiers.push((target) => {
-        target.attachScopeRecorder?.(scopeTap);
-      });
+      // 2b. The deferred tap captures into the queue from the same served
+      // scope events as the inline roster. Without deferral there is no tap.
+      const scopeTap = this.deferredTier?.buildScopeTap();
+      if (scopeTap) modifiers.push((target) => target.attachScopeRecorder?.(scopeTap));
     }
 
     // 3. Redaction policy (conditional — only when policy is set). A
@@ -235,6 +242,7 @@ export class RunObservers {
     return ((ctx: any, stageName: string, readOnly?: unknown, envArg?: any) => {
       const scope = baseFactory(ctx, stageName, readOnly, envArg);
       const { target } = requireScopeRuntime(scope);
+      sealed?.verify(target, ctx);
       if (ctx.capture && !hasNativeCaptureTarget(target, ctx)) ctx.capture.limit('custom-scope');
       if (ctx.capture?.explanation && ctx.getPolicy().nestedReadTracking && !hasNativeNestedScope(scope, ctx))
         ctx.capture.explanation.mark('nestedReads', 'unsupported-scope', 'unknown');
@@ -257,7 +265,7 @@ export class RunObservers {
   flowRecordersList(): FlowRecorder[] | undefined {
     const recorders: FlowRecorder[] = [];
     if (this.combinedRecorder) {
-      recorders.push(this.combinedRecorder);
+      recorders.push(this.boundNarrative ?? this.combinedRecorder);
     }
     recorders.push(...this.flowRecorders);
     const flowTap = this.deferredTier?.buildFlowTap();
@@ -267,7 +275,9 @@ export class RunObservers {
 
   /** The inline flow listeners of an executor-made event (`onResume`): the narrative recorder first. */
   inlineFlowListeners(): FlowRecorder[] {
-    return this.combinedRecorder ? [this.combinedRecorder, ...this.flowRecorders] : this.flowRecorders;
+    return this.combinedRecorder
+      ? [this.boundNarrative ?? this.combinedRecorder, ...this.flowRecorders]
+      : this.flowRecorders;
   }
 
   getSubflowManifest(): ManifestEntry[] {

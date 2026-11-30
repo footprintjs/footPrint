@@ -6,19 +6,28 @@ import {
   terminalLegs,
   terminalRequests,
 } from '../engine/terminalDispositionPort.js';
+import { observeOrdinaryPromiseRejection } from '../filter/firstMatch.js';
 import { canonicalRunComponentRoot } from '../memory/RunComponent.js';
 import type { RunFrame } from '../memory/RunFrame.js';
 import type { StageContext } from '../memory/StageContext.js';
 import {
   type ChildContinuation,
   type ChildContinuationBinding,
+  type ChildContinuationEntry,
   type ChildContinuationInitial,
+  type ChildContinuationOutcome,
   type ChildExecutor,
   type ChildGate,
   type ChildLeg,
   type ResolveChild,
   buildChildContinuation,
 } from './childContinuation.js';
+import { armInlineRecipientEntry } from './inlineRecipientBinding.js';
+import {
+  type NativeInlineChildRecipients,
+  isInlineInputSchemaFree,
+  selectedChildInlineRecipients,
+} from './nativeInlineRecipients.js';
 
 export interface TerminalDispositionProducer<Value extends string> {
   /** Supply exactly one allowed value from the selected terminal stage's current native scope. */
@@ -46,6 +55,8 @@ export interface CommittedTerminalDisposition<Value extends string> extends Chil
 }
 
 export interface ChildContinuationWithTerminalDisposition<Value extends string> extends ChildContinuation {
+  /** Check current host authority synchronously after qualification and just before entering the native executor. */
+  advanceWithAdmission(entry: ChildContinuationEntry, admitEntry: () => boolean): Promise<ChildContinuationOutcome>;
   /** Take the exact finished leg's private disposition at most once. Never serialize the result. */
   takeTerminalDisposition(): CommittedTerminalDisposition<Value> | undefined;
 }
@@ -59,6 +70,12 @@ interface TerminalSpec {
   readonly openOffers: WeakMap<object, (value: unknown) => boolean>;
 }
 const registrations = new WeakMap<object, TerminalSpec>();
+
+/** Check whether this loaded module issued the exact registration. */
+export function isTerminalDispositionRegistration(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && registrations.has(value);
+}
+
 const signalAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')!.get!;
 
 function stillActive(signal: AbortSignal | undefined, sources: readonly AbortSignal[]): boolean {
@@ -243,6 +260,23 @@ function admitLeg<Value extends string>(
   };
 }
 
+function hostAdmitsEntry(admitEntry: () => boolean): boolean {
+  try {
+    if (typeof admitEntry !== 'function') return false;
+    const decision: unknown = admitEntry();
+    if (decision === true) return true;
+    observeOrdinaryPromiseRejection(decision);
+  } catch {
+    // Keep host policy failures private and use the same admission refusal.
+  }
+  return false;
+}
+
+function isInlineChartRoot(spec: TerminalSpec): boolean {
+  const root = Object.getOwnPropertyDescriptor(spec.chart, 'root');
+  return root !== undefined && Object.hasOwn(root, 'value') && root.value === spec.chartRoot;
+}
+
 /**
  * Extend the ordinary child continuation with a private, single-use receipt.
  * Use the same registration when reconstructing the private continuation around a native v2 wait.
@@ -252,14 +286,16 @@ export function createChildContinuationWithTerminalDisposition<Value extends str
   resolve: ResolveChild,
   initial: ChildContinuationInitial,
   registration: RegisteredTerminalDisposition<Value>,
+  recipients?: NativeInlineChildRecipients,
 ): ChildContinuationWithTerminalDisposition<Value> {
   const spec = registrations.get(registration);
   if (!spec) throw new TypeError('Unrecognized terminal disposition registration');
   let ready: Ready<Value> | undefined;
-  const continuation = buildChildContinuation(binding, resolve, initial, (executor, leg, selected) => {
+  const continuation = buildChildContinuation(binding, resolve, initial, (executor, leg, selected, shouldEnter) => {
     const native = nativeChildExecutors.get(executor);
-    if (!native || native[0] !== spec.chart || spec.chart.root !== spec.chartRoot || terminalRequests.has(executor))
-      return;
+    if (!native || native[0] !== spec.chart) return;
+    const matchesRoot = recipients === undefined ? spec.chart.root === spec.chartRoot : isInlineChartRoot(spec);
+    if (!matchesRoot || terminalRequests.has(executor)) return;
     const [run, resume, getCheckpoint] = native[1] as readonly [
       ChildExecutor['run'],
       ChildExecutor['resume'],
@@ -269,12 +305,38 @@ export function createChildContinuationWithTerminalDisposition<Value extends str
     const method = leg.consumedGate ? resume : run;
     if (!hasNativeMethod(executor, entry, method) || !hasNativeMethod(executor, 'getCheckpoint', getCheckpoint)) return;
     const methods = { run, resume, getCheckpoint };
-    return admitLeg<Value>(spec, executor, methods, leg, selected, (result) => {
-      ready = result;
-    });
+    if (recipients === undefined) {
+      if (shouldEnter && !shouldEnter()) return;
+      return admitLeg<Value>(spec, executor, methods, leg, selected, (result) => {
+        ready = result;
+      });
+    }
+    if (!shouldEnter) return;
+    const recipientsForLeg = selectedChildInlineRecipients(recipients, executor, selected, leg);
+    recipientsForLeg.prepare(executor);
+    if (!shouldEnter()) return;
+    if (!isInlineChartRoot(spec) || !isInlineInputSchemaFree(spec.chart)) return;
+    const detach = armInlineRecipientEntry(executor, recipientsForLeg);
+    try {
+      const admitted = admitLeg<Value>(spec, executor, methods, leg, selected, (result) => {
+        ready = result;
+      });
+      return {
+        target: admitted.target,
+        finish: (finished: boolean) => {
+          detach();
+          admitted.finish(finished);
+        },
+      };
+    } finally {
+      if (!terminalRequests.has(executor)) detach();
+    }
   });
   return {
-    advance: continuation.advance,
+    advance: (entry) => continuation.advance(entry),
+    advanceWithAdmission(entry, admitEntry) {
+      return continuation.advance(entry, () => hostAdmitsEntry(admitEntry));
+    },
     takeTerminalDisposition() {
       if (ready?.cancelled()) ready = undefined;
       const evidence = ready?.evidence;

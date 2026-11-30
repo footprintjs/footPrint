@@ -31,6 +31,7 @@ import {
   retireComponentControl,
 } from '../../recorder/ComponentRunControl.js';
 import { type ComponentEnd, reportFinalizationFailures } from '../../recorder/FinalizationBook.js';
+import { inlineRecipientLeg, unavailableInlineRecipients } from '../../recorder/inlineRecipientFrame.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type {
@@ -96,6 +97,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       returned ?? this.deps.subflows?.[node.subflowId!];
     const componentRoot = declaredRunComponentRoot(definition?.root);
     const childRunFrame = this.deps.executionRuntime.runFrame?.mounted(componentRoot, mappingFrame?.origin);
+    if (returned && inlineRecipientLeg(childRunFrame)) unavailableInlineRecipients();
     const ownsComponent = componentRoot !== undefined && childRunFrame !== undefined;
     let componentEnd: ComponentEnd = { kind: 'failed' };
     let escaped: { readonly reason: unknown } | undefined;

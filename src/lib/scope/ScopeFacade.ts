@@ -55,6 +55,12 @@ import { noteNativeCallStarted } from '../memory/stageOutsideInputs.js';
 import { componentRecorders, hasComponentRecorders } from '../recorder/ComponentRunControl.js';
 import type { HookFailure, HookPayload, ScopeHookName } from '../recorder/hooks.js';
 import { fire, recorderFailureEvent } from '../recorder/hooks.js';
+import {
+  inlinePredicateReadersFor,
+  inlineRecipientLeg,
+  registerInlineScope,
+  unavailableInlineRecipients,
+} from '../recorder/inlineRecipientFrame.js';
 import { assertNotReadonly, createFrozenArgs } from './protection/readonlyInput.js';
 import { firstTimeThisRun } from './runNotices.js';
 import {
@@ -62,6 +68,7 @@ import {
   registerNativeRunTarget,
   registerScopeRuntime,
   scopeRunFrame,
+  scopeRuntimeFor,
 } from './runtime.js';
 import type { CommitEvent, RedactionPolicy, RedactionReport, ScopeRecorder } from './types.js';
 
@@ -185,6 +192,10 @@ export class ScopeFacade {
     });
     registerNativeRunTarget(this, context);
     this._producer = scopeRunFrame(this);
+    if (inlineRecipientLeg(this._producer))
+      registerInlineScope(this, (recorders) => {
+        this._recorders = [...recorders];
+      });
     registerScopeRuntime(this, { target: this, handlesAssignments: false });
     if (context.capture || context.readSources?.observing) registerNativeCaptureTarget(this, context);
   }
@@ -261,12 +272,14 @@ export class ScopeFacade {
   // ── ScopeRecorder Management ──────────────────────────────────────────────────
 
   attachScopeRecorder(recorder: ScopeRecorder): void {
+    if (inlineRecipientLeg(this._producer)) unavailableInlineRecipients();
     // Replace existing recorder with same ID (idempotent — prevents double-counting)
     this._recorders = this._recorders.filter((r) => r.id !== recorder.id);
     this._recorders.push(recorder);
   }
 
   detachScopeRecorder(recorderId: string): void {
+    if (inlineRecipientLeg(this._producer)) unavailableInlineRecipients();
     this._recorders = this._recorders.filter((r) => r.id !== recorderId);
   }
 
@@ -776,6 +789,7 @@ export class ScopeFacade {
   /** See `ScopeMethods.$detachAndJoinLater`. */
   detachAndJoinLater(driver: DetachDriver, child: FlowChart, input?: unknown): DetachHandle {
     this.refuseIfAttemptEnded(detachKey(child), 'detach');
+    if (inlineRecipientLeg(this._producer)) unavailableInlineRecipients();
     this._stageContext.captureExtent?.limit('detached-work-not-tracked');
     return detachAndJoinLaterSpawn(driver, child, input, this._stageContext.runtimeStageId, this._stageContext.capture);
   }
@@ -783,6 +797,7 @@ export class ScopeFacade {
   /** See `ScopeMethods.$detachAndForget`. */
   detachAndForget(driver: DetachDriver, child: FlowChart, input?: unknown): void {
     this.refuseIfAttemptEnded(detachKey(child), 'detach');
+    if (inlineRecipientLeg(this._producer)) unavailableInlineRecipients();
     this._stageContext.captureExtent?.limit('detached-work-not-tracked');
     detachAndForgetSpawn(driver, child, input, this._stageContext.runtimeStageId, this._stageContext.capture);
   }
@@ -926,7 +941,10 @@ export class ScopeFacade {
     if (path.length === 0 && key !== undefined) this._trackedReadKeys.add(key);
     else if (path.length === 1 && key === undefined) this._trackedReadKeys.add(path[0]!);
 
-    if (this._hasRecorders()) {
+    const predicateReaders = inlineRecipientLeg(this._producer)
+      ? inlinePredicateReadersFor(scopeRuntimeFor(this)?.target ?? this)
+      : undefined;
+    if (predicateReaders || this._hasRecorders()) {
       // A whole-state read (no key) is served with every redacted key inside
       // it scrubbed; a keyed read is served under the key's verdict.
       const wholeState = path.length === 0 && key === undefined;
@@ -934,12 +952,14 @@ export class ScopeFacade {
       const recorderValue = wholeState ? this.rule.retainRecord(value) : RedactionRule.apply(verdict, value);
       const eventKey = path.length === 0 ? key : (key === undefined ? path : [...path, key]).join('.');
 
-      this._invokeHook('onRead', {
+      const event = {
         ...stageEvent(this._stageName, this._stageContext),
         key: eventKey,
         value: recorderValue,
         redacted: verdict.kind !== 'clear' || undefined,
-      });
+      };
+      this._invokeHook('onRead', event);
+      if (predicateReaders) fire(predicateReaders, 'onRead', event, this._routeFailure);
     }
 
     return value;

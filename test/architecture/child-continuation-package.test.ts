@@ -18,4 +18,19 @@ describe('optional child continuation built package', () => {
       receipt: { outcome: 'refunded', receipt: 'refund-order-fixture' },
     });
   });
+
+  it.each(['cjs', 'esm'])('isolates native logger output for protected issue and restore in %s', (format) => {
+    const worker = resolve('test/fixtures/protected-native-logger.cjs');
+    const run = spawnSync(process.execPath, [worker, format], { encoding: 'utf8', timeout: 30_000 });
+    expect(run.error).toBeUndefined();
+    expect(run.status, run.stderr).toBe(0);
+    const { outcomes, configuredProtectedRefused } = JSON.parse(run.stdout);
+    expect(configuredProtectedRefused).toBe(true);
+    expect(outcomes.filter((result: { exactRejection: boolean }) => result.exactRejection)).toHaveLength(6);
+    expect(run.stderr.match(/SYNTHETIC-LOGGER-protected-[a-z-]+/g) ?? []).toEqual([]);
+    expect(run.stderr.match(/SYNTHETIC-LOGGER-ordinary-[a-z-]+/g)).toEqual([
+      'SYNTHETIC-LOGGER-ordinary-default',
+      'SYNTHETIC-LOGGER-ordinary-configured',
+    ]);
+  });
 });

@@ -22,4 +22,7 @@ export const terminalLegs = new WeakMap<object, TerminalDispositionLeg>();
 export const nativeFrames = new WeakMap<object, RunFrame>();
 /** A genuine constructor binds the executor to its actual chart and original public methods. */
 type NativeChildMethods = readonly [run: object, resume: object, getCheckpoint: object];
-export const nativeChildExecutors = new WeakMap<object, readonly [chart: object, methods: NativeChildMethods]>();
+export const nativeChildExecutors = new WeakMap<
+  object,
+  readonly [chart: object, methods: NativeChildMethods, args: object, observers: object]
+>();
