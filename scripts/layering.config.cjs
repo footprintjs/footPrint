@@ -116,6 +116,7 @@ const LAYERS = [
       // writes the bytes).
       'src/lib/memory/redaction.ts',
       'src/lib/memory/mapperPlantedPaths.ts',
+      'src/lib/memory/mapperTaintVerdicts.ts',
       'src/lib/memory/redactionValues.ts',
       'src/lib/memory/redactionSelectors.ts',
       'src/lib/memory/redactionDisclosure.ts',

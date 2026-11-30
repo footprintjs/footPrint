@@ -10,6 +10,7 @@ export interface MapperPreparation {
   read(value: unknown): unknown;
   fallback(target: object, key: string | symbol, receiver: unknown): unknown;
   view(scope: object, keys: MapperOutputView['keys'], own: object, read: MapperOutputView['read']): void;
+  observe(taint: MapperTaint | undefined): void;
   finish<T>(value: T, taint?: MapperTaint): T;
 }
 

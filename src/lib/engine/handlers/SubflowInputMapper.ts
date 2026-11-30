@@ -176,6 +176,7 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
   // writes inherits the redaction of the selected value it copied — from the
   // subflow's output or the parent's state — before the merge-back is written.
   const taint = MapperTaint.of(rule);
+  preparation?.observe(taint);
   const raw = taint
     ? options.outputMapper(taint.watch(subflowOutput), watched(taint, parentScope), binding)
     : options.outputMapper(subflowOutput, parentScope, binding);

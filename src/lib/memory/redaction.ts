@@ -72,6 +72,7 @@ import { extractErrorInfo, thrownText } from '../errors/errorInfo.js';
 import { hasErrorEnvelopes } from '../errors/failureRetention/index.js';
 import type { RedactionMarks } from '../pause/types.js';
 import { plantedPaths } from './mapperPlantedPaths.js';
+import { isPlainRecord, stricter } from './mapperTaintVerdicts.js';
 import { CARRIED_OVER_A_PAUSE, forgetPlaces, notePlace, takePlace } from './markPlaces.js';
 import type { Step, Target } from './pathTargets.js';
 import { signatureOf, stepsOf, targetsOf } from './pathTargets.js';
@@ -1600,20 +1601,6 @@ function servedByPath(
   return copyByPath(root, dotted, targets, walk, placeholder, new Map(), 0, prune).out;
 }
 
-/** A plain record — the only shape a mapper is handed as a recording view (a class instance keeps its prototype). */
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
-/** The stricter of two verdicts on the same value: whole over fields over clear; fields unite. */
-function stricter(a: RedactionVerdict | undefined, b: RedactionVerdict): RedactionVerdict {
-  if (a === undefined || a.kind === 'clear' || b.kind === 'whole') return b;
-  if (a.kind === 'whole' || b.kind === 'clear') return a;
-  return { kind: 'fields', key: a.key, paths: [...new Set([...a.paths, ...b.paths])] };
-}
-
 type MapperTaintEvidence = Pick<MapperTaint, 'sources' | 'byName' | 'views' | 'records' | 'secretReads'>;
 export type PrepareMapperTaint = <T>(output: T, evidence: MapperTaintEvidence, combine: typeof stricter) => T;
 
@@ -1665,6 +1652,8 @@ export class MapperTaint {
   readonly records = new Map<object, Record<string, unknown>>();
   /** The selected values the mapper read (whole keys, selected fields) — what it could plant by reference. */
   readonly secretReads: unknown[] = [];
+  /** The opted-in preparation remembers only accessors created by this mapper's owner. */
+  declare observeView?: (view: object) => void;
   private selectedRead = false;
   private open = true;
 
@@ -1788,6 +1777,7 @@ export class MapperTaint {
         },
       });
     }
+    this.observeView?.(view);
     return view;
   }
 

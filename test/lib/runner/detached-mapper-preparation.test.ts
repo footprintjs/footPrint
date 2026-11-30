@@ -169,3 +169,122 @@ it('does not evaluate a getter added to a selected draft during masking inherita
     stage.mockRestore();
   }
 });
+
+it.each([
+  { form: 'edit', expected: 2 },
+  { form: 'fresh', expected: 2 },
+  { form: 'identity', expected: 1 },
+])('keeps returned child-view data for $form with an active policy', ({ form, expected }) => {
+  for (const enabled of [false, true]) {
+    const context = new StageContext('', 'Selected mount', 'selected', new SharedMemory());
+    const prep = enabled ? detachedMapperPreparation(context) : undefined;
+    const stage = vi.spyOn(context, 'setGlobal');
+    const child = { count: 1 };
+    const result = applyOutputMapping(
+      child,
+      {},
+      context,
+      {
+        outputMapper(draft) {
+          if (form === 'fresh') return { count: draft.count + 1 };
+          if (form === 'edit') draft.count++;
+          return draft;
+        },
+      },
+      new RedactionRule({ keys: ['unrelated'] }),
+      undefined,
+      prep,
+    );
+    expect(result).toEqual({ count: expected });
+    expect(stage).toHaveBeenCalledExactlyOnceWith('count', expected);
+    expect(child.count).toBe(1);
+    stage.mockRestore();
+  }
+});
+
+it('keeps plain additions and deletions on a returned selected view and inherits its field mask', () => {
+  const { context, rule, prep, parent } = selectedParent();
+  try {
+    const result = applyOutputMapping(
+      {},
+      parent.scope,
+      context,
+      {
+        outputMapper(_out, scope) {
+          const edited: { secret: string; label?: string; added?: string } = scope.payload;
+          edited.added = 'new';
+          delete edited.label;
+          return { selected: edited, forwarded: scope };
+        },
+      },
+      rule,
+      undefined,
+      prep,
+    );
+    expect(result?.selected).toEqual({ secret: 'private', added: 'new' });
+    expect((result?.forwarded as { payload: unknown }).payload).toEqual({ secret: 'private', label: 'visible' });
+    expect(rule.verdict(['selected', 'secret']).kind).toBe('whole');
+    expect(rule.verdict(['selected', 'added']).kind).toBe('clear');
+  } finally {
+    parent.close();
+  }
+});
+
+it.each(['count', 'new'])('refuses an authored accessor named %s on the native child view', (key) => {
+  const context = new StageContext('', 'Selected mount', 'selected', new SharedMemory());
+  const prep = detachedMapperPreparation(context);
+  const read = vi.fn(() => 2);
+  const stage = vi.spyOn(context, 'setGlobal');
+  try {
+    expect(() =>
+      applyOutputMapping(
+        { count: 1 },
+        {},
+        context,
+        {
+          outputMapper(draft) {
+            Object.defineProperty(draft, key, { enumerable: true, get: read });
+            return draft;
+          },
+        },
+        new RedactionRule({ keys: ['unrelated'] }),
+        undefined,
+        prep,
+      ),
+    ).toThrow(refusal);
+    expect(read).not.toHaveBeenCalled();
+    expect(stage).not.toHaveBeenCalled();
+  } finally {
+    stage.mockRestore();
+  }
+});
+
+it('refuses a returned taint view that exceeds the descriptor budget', () => {
+  const context = new StageContext('', 'Selected mount', 'selected', new SharedMemory());
+  const prep = detachedMapperPreparation(context);
+  const read = vi.fn(() => 2);
+  const stage = vi.spyOn(context, 'setGlobal');
+  const child = Object.fromEntries(Array.from({ length: 4096 }, (_, key) => [key, 1]));
+  try {
+    expect(() =>
+      applyOutputMapping(
+        child,
+        {},
+        context,
+        {
+          outputMapper(draft) {
+            Object.defineProperty(draft, 'tail', { enumerable: true, get: read });
+            return draft;
+          },
+        },
+        new RedactionRule({ keys: ['unrelated'] }),
+        undefined,
+        prep,
+      ),
+    ).toThrow(refusal);
+    expect(read).not.toHaveBeenCalled();
+    expect(stage).not.toHaveBeenCalled();
+  } finally {
+    stage.mockRestore();
+  }
+});

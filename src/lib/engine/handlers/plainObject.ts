@@ -12,8 +12,4 @@
  * of the test the advice drifts from the merge-back (the third reader of that report found a `Map`
  * told it would be merged). `mapperScope` sits between the two files, so neither can import the other.
  */
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
+export { isPlainRecord as isPlainObject } from '../../memory/mapperTaintVerdicts.js';
