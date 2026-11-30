@@ -5,7 +5,14 @@ import type { StageContext } from './StageContext.js';
 
 export type MountStamp = Parameters<RecordFrame['commit']>[0];
 
+export interface MapperPreparation {
+  read(value: unknown): unknown;
+  fallback(target: object, key: string | symbol, receiver: unknown): unknown;
+  finish<T>(value: T): T;
+}
+
 interface MountedSettlement {
+  readonly preparation: MapperPreparation;
   commit(): void;
   childSettled(child: { getBreakState(): { shouldBreak: boolean } } | undefined): boolean;
   settle(stopped: boolean): void;

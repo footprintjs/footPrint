@@ -41,13 +41,14 @@
  * of the root key `profile`, as for any stage. An assignment, a definition or a deletion lands on the
  * view, never on the state behind it.
  *
- * WHAT THE VIEW CANNOT STOP. The values it hands out are the live committed ones, so a change INSIDE a
+ * WHAT THE ORDINARY VIEW CANNOT STOP. It hands out live committed values, so a change INSIDE a
  * value (`parent.profile.name = 'x'`, `parent.list.push(1)`) edits committed state itself, and no row
  * records it. Stopping that would mean wrapping every value a mapper reads. As for a stage, it is
  * reported instead: development mode names the mount, the mapper, the key and the path. The view tells
  * the watch what it hands out and when the call is over (`mapperEdits.ts`, which says why the judging
  * is done per call).
  */
+import type { MapperPreparation } from '../../memory/nativeMountPort.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { rememberHandle } from '../../reactive/handles.js';
 import { type MapperRole, watchForEdits } from './mapperEdits.js';
@@ -106,7 +107,11 @@ function inObjectOrder(keys: (string | symbol)[]): (string | symbol)[] {
 }
 
 /** Open the view of the parent's state for one call of `mapper` on `mount`. */
-export function mapperScope<TParentScope>(mount: StageContext, mapper: MapperRole): MapperScope<TParentScope> {
+export function mapperScope<TParentScope>(
+  mount: StageContext,
+  mapper: MapperRole,
+  preparation?: MapperPreparation,
+): MapperScope<TParentScope> {
   let open = true;
   // Development mode only: what this call is handed, to be held against what it leaves (`mapperEdits.ts`).
   const edits = watchForEdits(mount, mapper);
@@ -126,8 +131,9 @@ export function mapperScope<TParentScope>(mount: StageContext, mapper: MapperRol
     : undefined;
   const read = (key: string): unknown => {
     if (!open) throw new Error(closedMessage(mount.stageName, key));
-    const value = mount.readLiveRoot(key);
+    let value = mount.readLiveRoot(key);
     edits?.saw(key, value);
+    if (preparation) value = preparation.read(value);
     if (watcher === undefined) return value;
     const handed = watcher(key, value);
     // The rule may hand the mapper a view of a record in place of the record (the record's selected
@@ -140,7 +146,7 @@ export function mapperScope<TParentScope>(mount: StageContext, mapper: MapperRol
     get(target, key, receiver) {
       if (Object.hasOwn(target, key)) return Reflect.get(target, key, receiver);
       if (fromState(key)) return read(key);
-      return Reflect.get(target, key, receiver);
+      return preparation ? preparation.fallback(target, key, receiver) : Reflect.get(target, key, receiver);
     },
     has: (target, key) => Object.hasOwn(target, key) || fromState(key) || Reflect.has(target, key),
     ownKeys: () => keysOf(),
