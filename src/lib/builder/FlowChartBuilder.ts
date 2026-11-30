@@ -24,7 +24,6 @@ import { assertCompilerBranch, stageCompilerFor } from '../memory/stageCompilerR
 import type { PausableHandler } from '../pause/types.js';
 import type { TypedScope } from '../reactive/types.js';
 import { type RunnableFlowChart, chartToMermaid, makeRunnable } from '../runner/RunnableChart.js';
-import { eagerLinearMount } from './eagerLinearMount.js';
 import { mergeEagerStageMap, mountEagerSubflow } from './eagerSubflowMount.js';
 import { applyRetryPolicy, applyTouches } from './effectDeclarations.js';
 import { startFlowChart } from './flowChartSeed.js';
@@ -33,6 +32,7 @@ import type { RetryLoopOptions } from './retryLoop.js';
 import { appendRetryLoop } from './retryLoop.js';
 import type { StructureEdgeKind, StructureRecorder } from './structure/StructureRecorder.js';
 import { StructureRecorderDispatcher } from './structure/StructureRecorderDispatcher.js';
+import { subflowMountNode, subflowMountSpec } from './subflowMountShape.js';
 import { type TypedStageFunction, createTypedScopeFactory } from './typedFlowChart.js';
 import type {
   FlowChart,
@@ -253,25 +253,9 @@ class BranchCursor<TOut, TScope> {
     subflowName: string,
     options: SubflowMountOptions | undefined,
   ): StageNode<TOut, TScope> {
-    const node: StageNode<TOut, TScope> = {
-      name: subflowName,
-      id,
-      branchId: id,
-      isSubflowRoot: true,
-      subflowId: id,
-      subflowName,
-    };
-    if (options) node.subflowMountOptions = options;
+    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, true);
 
-    const spec: SerializedPipelineStructure = {
-      name: subflowName,
-      type: 'stage',
-      id,
-      isSubflowRoot: true,
-      subflowId: id,
-      subflowName,
-      subflowStructure: subflow.buildTimeStructure,
-    };
+    const spec = subflowMountSpec(id, subflowName, { subflowStructure: subflow.buildTimeStructure });
     // STRUCTURE-ONLY convergence override (see `_fireNextEdgeFromParent` +
     // `SubflowMountOptions.convergeAt`): this branch's convergence edge points at
     // `convergeAt` (a DOWNSTREAM stage) instead of the shared next stage — e.g. a
@@ -301,28 +285,11 @@ class BranchCursor<TOut, TScope> {
     const subflowName = mountName || id;
 
     // Store resolver on the node — NO eager tree cloning
-    const node: StageNode<TOut, TScope> = {
-      name: subflowName,
-      id,
-      branchId: id,
-      isSubflowRoot: true,
-      subflowId: id,
-      subflowName,
-      subflowResolver: resolver as any,
-    };
-    if (options) node.subflowMountOptions = options;
+    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, true, { subflowResolver: resolver as any });
 
     // Spec stub — no subflowStructure (lazy). The lazy subflow's
     // internals will be shaped at resolution time.
-    const spec: SerializedPipelineStructure = {
-      name: subflowName,
-      type: 'stage',
-      id,
-      isSubflowRoot: true,
-      subflowId: id,
-      subflowName,
-      isLazy: true,
-    };
+    const spec = subflowMountSpec(id, subflowName, { isLazy: true });
 
     applyTags(node, spec, options?.tags, `addLazySubFlowChartBranch('${id}')`);
     applyOutsideInputs(node, spec, options?.outsideInputs, `addLazySubFlowChartBranch('${id}')`);
@@ -1803,26 +1770,13 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     const subflowName = mountName || id;
     const forkId = cur.id;
     this._mountSubflow(id, `addSubFlowChart('${id}')`, subflow, () => {
-      const node: StageNode<TOut, TScope> = {
-        name: subflowName,
-        id,
-        isSubflowRoot: true,
-        subflowId: id,
-        subflowName,
-      };
-      if (options) node.subflowMountOptions = options;
+      const node = subflowMountNode<TOut, TScope>(id, subflowName, options);
 
-      const spec: SerializedPipelineStructure = {
-        name: subflowName,
-        type: 'stage',
-        id,
-        isSubflowRoot: true,
-        subflowId: id,
-        subflowName,
+      const spec = subflowMountSpec(id, subflowName, {
         isParallelChild: true,
         parallelGroupId: forkId,
         subflowStructure: subflow.buildTimeStructure,
-      };
+      });
 
       // The mount's ONLY tag site: the cursor stays on the parent (see
       // `_cursorTail`), so `.tag()` after this call refuses.
@@ -1865,29 +1819,15 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     const subflowName = mountName || id;
     const forkId = cur.id;
 
-    const node: StageNode<TOut, TScope> = {
-      name: subflowName,
-      id,
-      isSubflowRoot: true,
-      subflowId: id,
-      subflowName,
-      subflowResolver: resolver as any,
-    };
-    if (options) node.subflowMountOptions = options;
+    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, false, { subflowResolver: resolver as any });
 
     // Lazy mount stub. The lazy subflow's internals will be shaped at
     // resolution time.
-    const spec: SerializedPipelineStructure = {
-      name: subflowName,
-      type: 'stage',
-      id,
-      isSubflowRoot: true,
-      subflowId: id,
-      subflowName,
+    const spec = subflowMountSpec(id, subflowName, {
       isParallelChild: true,
       parallelGroupId: forkId,
       isLazy: true,
-    };
+    });
 
     applyTags(node, spec, options?.tags, `addLazySubFlowChart('${id}')`);
     applyOutsideInputs(node, spec, options?.outsideInputs, `addLazySubFlowChart('${id}')`);
@@ -1928,27 +1868,11 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const subflowName = mountName || id;
 
-    const node: StageNode<TOut, TScope> = {
-      name: subflowName,
-      id,
-      isSubflowRoot: true,
-      subflowId: id,
-      subflowName,
-      subflowResolver: resolver as any,
-    };
-    if (options) node.subflowMountOptions = options;
+    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, false, { subflowResolver: resolver as any });
 
     // Lazy mount stub. The lazy subflow's internals will be shaped at
     // resolution time.
-    const spec: SerializedPipelineStructure = {
-      name: subflowName,
-      type: 'stage',
-      id,
-      isSubflowRoot: true,
-      subflowId: id,
-      subflowName,
-      isLazy: true,
-    };
+    const spec = subflowMountSpec(id, subflowName, { isLazy: true });
 
     applyTags(node, spec, options?.tags, `addLazySubFlowChartNext('${id}')`);
     applyOutsideInputs(node, spec, options?.outsideInputs, `addLazySubFlowChartNext('${id}')`);
@@ -1990,12 +1914,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const subflowName = mountName || id;
     this._mountSubflow(id, operation, subflow, () => {
-      const { node, spec: attachedSpec } = eagerLinearMount<TOut, TScope>(
-        id,
-        subflowName,
-        subflow.buildTimeStructure,
-        options,
-      );
+      const node = subflowMountNode<TOut, TScope>(id, subflowName, options);
+      const attachedSpec = subflowMountSpec(id, subflowName, { subflowStructure: subflow.buildTimeStructure });
       nativeMountPort.declare?.(this, node, cur);
 
       // A linear mount moves the cursor, so `.tag()` after it also works —

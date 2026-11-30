@@ -50,7 +50,6 @@ import {
 } from '../engine/types.js';
 import { type TerminalFailureContext, NativeFailureState } from '../errors/terminalFailure.js';
 import type { ReadTrackingMode, WriteTrackingMode } from '../memory/frameTypes.js';
-import { nativeMountPort } from '../memory/nativeMountPort.js';
 import { evidenceRedactionRule } from '../memory/redactionDisclosure.js';
 import { runPolicy } from '../memory/runPolicy.js';
 import { storedControlFor } from '../memory/storedControlLifecycle.js';
@@ -77,6 +76,7 @@ import {
   type FlowChartExecutorOptions,
   type PreparedStoredControl,
   type TraverserOverrides,
+  prepareExecutionChart,
   resolveExecutorArgs,
 } from './options.js';
 import { closingError, openingMeta } from './recordMetadata/index.js';
@@ -88,7 +88,7 @@ import { generateRunId } from './runId.js';
 import type { RunAdmission } from './RunLease.js';
 import { RunLease } from './RunLease.js';
 import type { ResumeOptions } from './RunLifecycle.js';
-import { servedSnapshot } from './snapshot.js';
+import { exposeLiveRuntime, servedSnapshot } from './snapshot.js';
 import { validateInput } from './validateInput.js';
 
 export class FlowChartExecutor<TOut = any, TScope = any> {
@@ -165,7 +165,6 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     flowChart: FlowChart<TOut, TScope>,
     factoryOrOptions?: ScopeFactory<TScope> | FlowChartExecutorOptions<TScope>,
   ) {
-    nativeMountPort.prepare?.(flowChart);
     this.flowChartArgs = resolveExecutorArgs(flowChart, factoryOrOptions);
     this.traverser = this.createTraverser(this.flowChartArgs.flowChart.root);
     nativeChildExecutors.set(this, [flowChart, nativeChildMethods]);
@@ -925,12 +924,9 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     const terminal: NativeLegSettlement = { completed: false };
     let result!: ExecutorResult;
     try {
-      // Capture the admitted entry before caller/setup callbacks can change a future root.
       const args = this.flowChartArgs;
       const { flowChart, sink } = args;
-      const prepareStoredControl = sink && !this.redactionPolicy && args.explainCapture?.prepareStoredControl;
-      nativeMountPort.prepare?.(flowChart, Boolean(prepareStoredControl));
-      const storedControl = prepareStoredControl ? prepareStoredControl(flowChart) : undefined;
+      const storedControl = prepareExecutionChart(args, Boolean(this.redactionPolicy));
       const root = storedControl?.root ?? flowChart.root;
       let validatedInput = options?.input;
       if (validatedInput !== undefined && flowChart.inputSchema) {
@@ -1056,16 +1052,12 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * engine memory; in dev mode a deep-frozen clone, so a mutation throws.
    */
   getSnapshot(options?: SnapshotOptions): RuntimeSnapshot {
-    const snapshot = servedSnapshot(this.traverser, this.observers, options, this.record?.stats());
-    nativeMountPort.exposeSnapshotState?.(snapshot.sharedState);
-    return snapshot;
+    return servedSnapshot(this.traverser, this.observers, options, this.record?.stats());
   }
 
   /** @internal */
   getRuntime() {
-    const runtime = this.traverser.getRuntime();
-    nativeMountPort.exposeLiveStore?.(runtime.globalStore);
-    return runtime;
+    return exposeLiveRuntime(this.traverser.getRuntime());
   }
 
   /** @internal */

@@ -20,6 +20,7 @@ import {
 } from '../capture/subflowCapability.js';
 import type { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
 import type { ScopeFactory, StreamHandlers } from '../engine/types.js';
+import { nativeMountPort } from '../memory/nativeMountPort.js';
 import type { RunDials } from '../memory/runPolicy.js';
 import { pickDials } from '../memory/runPolicy.js';
 import type { RedactionMarks } from '../pause/types.js';
@@ -160,6 +161,7 @@ export function resolveExecutorArgs<TOut, TScope>(
   flowChart: FlowChart<TOut, TScope>,
   factoryOrOptions: ScopeFactory<TScope> | FlowChartExecutorOptions<TScope> | undefined,
 ): ExecutorArgs<TOut, TScope> {
+  nativeMountPort.prepare?.(flowChart);
   const subflowCapture = resolveSubflowCapture(factoryOrOptions ?? {});
   const opts: FlowChartExecutorOptions<TScope> =
     typeof factoryOrOptions === 'function' ? { scopeFactory: factoryOrOptions } : factoryOrOptions ?? {};
@@ -253,4 +255,15 @@ export interface TraverserOverrides<TOut = any, TScope = any> {
   correlation?: RunCorrelation;
   /** The leg's record (10.1, P6): its sink, and the meta a NEW root log opens with. */
   record?: { link: RunRecord; meta?: Meta };
+}
+
+/** Capture the admitted chart before caller or setup callbacks can change a future root. */
+export function prepareExecutionChart<TOut, TScope>(
+  args: ExecutorArgs<TOut, TScope>,
+  redacted: boolean,
+): PreparedStoredControl<TOut, TScope> | undefined {
+  const { flowChart, sink } = args;
+  const prepareStoredControl = sink && !redacted && args.explainCapture?.prepareStoredControl;
+  nativeMountPort.prepare?.(flowChart, Boolean(prepareStoredControl));
+  return prepareStoredControl ? prepareStoredControl(flowChart) : undefined;
 }

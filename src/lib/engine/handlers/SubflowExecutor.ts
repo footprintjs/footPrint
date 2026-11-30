@@ -48,7 +48,7 @@ import { type MapperScope, mapperScope } from './mapperScope.js';
 import { propagateMountedBreak } from './mountBreak.js';
 import { mapperChildOutput, OutputHandoff } from './outputHandoff.js';
 import type { ResumeEntry } from './ResumeEntry.js';
-import { serveCompletedChild } from './servedSubflowResults.js';
+import { createChildTreeContext, serveCompletedChild } from './servedSubflowResults.js';
 import { recordBoundaryError } from './stageError.js';
 import { applyOutputMapping, getInitialScopeValues, seedSubflowGlobalStore } from './SubflowInputMapper.js';
 import type { BreakFlag } from './types.js';
@@ -524,22 +524,10 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       }
 
       if (subflowError && mountOptions?.outputMapper) explanation?.mark('outputHandoff', 'missing-child');
-      const childCapture = explanation && nestedRuntime.explainSnapshot?.();
       const subflowResult: SubflowResult = {
         subflowId,
         subflowName,
-        treeContext: {
-          globalContext: subflowTreeContext.sharedState,
-          stageContexts: subflowTreeContext.executionTree as unknown as Record<string, unknown>,
-          history: subflowTreeContext.commitLog,
-          ...(subflowTreeContext.readSources && { readSources: subflowTreeContext.readSources }),
-          ...(childCapture && { capture: childCapture }),
-          ...(subflowTreeContext.fanoutCollections && { fanoutCollections: subflowTreeContext.fanoutCollections }),
-          ...(subflowTreeContext.logAddress === undefined ? {} : { logAddress: subflowTreeContext.logAddress }),
-          // The subflow's own fold base travels with its own log — same
-          // contract as the run-level `RuntimeSnapshot.initialState`.
-          initialState: subflowTreeContext.initialState,
-        },
+        treeContext: createChildTreeContext(subflowTreeContext, explanation && nestedRuntime.explainSnapshot?.()),
         parentStageId: parentContext.getStageId(),
         ...(outputHandoff && { outputHandoff }),
         ...(inputHandoff && { inputHandoff }),

@@ -28,7 +28,7 @@
  * `commitStage` / `commitStageWrites` after it returns or throws.
  */
 
-import { buildRuntimeStageId, joinPath } from 'foottrace';
+import { buildRuntimeStageId } from 'foottrace';
 
 import { readDeadline } from '../../attempt/deadline.js';
 import type { EffectTarget } from '../../attempt/effect.js';
@@ -102,6 +102,7 @@ import {
   CONTINUE_HOP,
   isContinuationHop,
 } from './continuationHop.js';
+import { mergeSubflowBindings } from './subflowBindings.js';
 import { touchesRefusal } from './touchesRefusal/index.js';
 
 export interface TraverserOptions<TOut = any, TScope = any> {
@@ -1907,36 +1908,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     replace?: true,
   ): void {
     this.subflows[readPrefix()] = { root };
-    this.mergeSubflowBindings(chart, readPrefix, replace);
-  }
-
-  /** A returned graph registers its existing keys; lazy and generated graphs install prefixed keys. */
-  private mergeSubflowBindings(
-    chart: {
-      stageMap?: ReadonlyMap<string, StageFunction<TOut, TScope>>;
-      subflows?: Record<string, { root: StageNode }>;
-    },
-    readPrefix?: () => string,
-    replace?: true,
-    definitions?: typeof this.subflows,
-  ): void {
-    // Returned graphs take a snapshot of the entries. Lazy and generated graphs use
-    // the authored iterator and require a stage map.
-    const stages = readPrefix ? chart.stageMap! : chart.stageMap ? Array.from(chart.stageMap.entries()) : [];
-    for (const [key, fn] of stages) {
-      const id = readPrefix ? joinPath(readPrefix(), key) : key;
-      if (replace || !this.stageMap.has(id)) this.stageMap.set(id, fn);
-    }
-    if (chart.subflows) {
-      for (const [key, def] of Object.entries(chart.subflows)) {
-        const id = readPrefix ? joinPath(readPrefix(), key) : key;
-        const dictionary = definitions ?? this.subflows;
-        if (replace || !dictionary[id])
-          dictionary[id] = readPrefix
-            ? { root: prefixNodeTree(def.root as StageNode<TOut, TScope>, readPrefix()) }
-            : (def as { root: StageNode<TOut, TScope> });
-      }
-    }
+    mergeSubflowBindings(this.stageMap, this.subflows, chart, readPrefix, replace);
   }
 
   /**
@@ -1973,7 +1945,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       } as any;
     }
 
-    this.mergeSubflowBindings(subflowDef, undefined, undefined, subflowsDict);
+    mergeSubflowBindings(this.stageMap, subflowsDict, subflowDef);
 
     if (mountNodeId) {
       this.structureManager.updateDynamicSubflow(

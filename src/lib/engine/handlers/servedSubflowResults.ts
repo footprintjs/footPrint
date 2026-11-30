@@ -157,3 +157,22 @@ export function servedSubflowResults(
   }
   return served;
 }
+
+/** Construct the raw tree context before the completed child is served. */
+export function createChildTreeContext(
+  snapshot: ReturnType<IExecutionRuntime['getSnapshot']>,
+  capture: ExplainCaptureNote | undefined,
+): SubflowResult['treeContext'] {
+  return {
+    globalContext: snapshot.sharedState,
+    stageContexts: snapshot.executionTree as Record<string, unknown>,
+    history: snapshot.commitLog,
+    ...(snapshot.readSources && { readSources: snapshot.readSources }),
+    ...(capture && { capture }),
+    ...(snapshot.fanoutCollections && { fanoutCollections: snapshot.fanoutCollections }),
+    ...(snapshot.logAddress === undefined ? {} : { logAddress: snapshot.logAddress }),
+    // The subflow's own fold base travels with its own log — same
+    // contract as the run-level `RuntimeSnapshot.initialState`.
+    initialState: snapshot.initialState,
+  };
+}
