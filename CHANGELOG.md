@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [14.10.1] - 2026-12-01
+
 ### Fixed
 
 - Reopen acknowledged saved capture history when the evidence fits the writer's depth limit and the stored note wrapper adds one level.
