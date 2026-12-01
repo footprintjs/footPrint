@@ -9,7 +9,12 @@ import { ownData } from '../capture/noteShape.js';
 import type { EngineReadSources, NativeCaptureObservation } from '../capture/readSources.js';
 import type { StageSnapshot } from '../memory/frameTypes.js';
 import type { RecorderSnapshot } from './ExecutionRuntime.js';
-import { admitStoredCapture } from './storedCaptureAdmission.js';
+import {
+  type StoredCaptureProjection,
+  admitStoredCapture,
+  storedCaptureGap,
+  storedCaptureHistory,
+} from './storedCaptureAdmission.js';
 
 /** Engine history whose storage evidence matched. Channels and native limitations retain their original meanings. */
 export interface StoredCaptureHistory {
@@ -33,9 +38,14 @@ export interface StoredCaptureHistory {
   readonly initialState?: Record<string, unknown>;
   readonly receipt: CaptureHistoryReceipt;
 }
+/** @internal A fixed gap never carries evidence. */
+export type StoredCaptureGap = { readonly status: 'unknown'; readonly reason: string; readonly history?: never };
+
 export type StoredCaptureResult =
   | { readonly status: 'acknowledged'; readonly history: StoredCaptureHistory }
-  | { readonly status: 'unknown'; readonly reason: string; readonly history?: never };
+  | StoredCaptureGap;
+
+type StoredCaptureOptions = { runId: string; limits?: StoredRecordLimits; maxBytes?: number };
 
 function isCaptureHistoryEntry(entry: unknown): boolean {
   return ownData(entry, 'kind') === 'note' && ownData(entry, 'note') === CAPTURE_HISTORY_NOTE;
@@ -59,20 +69,29 @@ function* inertEntries(entries: Iterable<unknown>, maxBytes: number): Iterable<u
  * A receipt is a host-adapter assertion, not a signature. Callers still own storage authorization and trust.
  * Never performs causal analysis or upgrades partial native capture to complete.
  */
-export async function readStoredCapture(
+export function readStoredCapture(
   entries: Iterable<unknown>,
-  options: { runId: string; limits?: StoredRecordLimits; maxBytes?: number },
+  options: StoredCaptureOptions,
 ): Promise<StoredCaptureResult> {
-  const unknown = (reason: string): StoredCaptureResult => ({ status: 'unknown', reason });
+  return readCaptureEntries(entries, options, storedCaptureHistory);
+}
+
+/** @internal Run exactly one projection after the native metadata checks. */
+export async function readCaptureEntries<T>(
+  entries: Iterable<unknown>,
+  options: StoredCaptureOptions,
+  project: StoredCaptureProjection<T>,
+): Promise<T | StoredCaptureGap> {
   try {
     const maxBytes = options.maxBytes ?? 1024 * 1024;
-    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 8 * 1024 * 1024) return unknown('reader-limit');
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 8 * 1024 * 1024)
+      return storedCaptureGap('reader-limit');
     const stored = readStoredRecord(inertEntries(entries, maxBytes), options.limits);
     const log = stored.root(options.runId);
-    if (!log) return unknown('root-missing');
-    if (!log.complete || log.gaps.length || stored.unread.length) return unknown('history-incomplete');
-    return await admitStoredCapture(log, options.runId, maxBytes);
+    if (!log) return storedCaptureGap('root-missing');
+    if (!log.complete || log.gaps.length || stored.unread.length) return storedCaptureGap('history-incomplete');
+    return await admitStoredCapture(log, options.runId, maxBytes, project);
   } catch (error) {
-    return unknown(historyFailureReason(error, 'history'));
+    return storedCaptureGap(historyFailureReason(error, 'history'));
   }
 }
