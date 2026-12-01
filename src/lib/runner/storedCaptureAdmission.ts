@@ -7,14 +7,19 @@ import { copyHistoryReceipt, copyHistoryTarget } from '../capture/historyTarget.
 import type { CaptureHistoryReceipt, CaptureHistoryTarget } from '../capture/historyTypes.js';
 import { CAPTURE_HISTORY_NOTE, CAPTURE_RECEIPT_NOTE } from '../capture/historyTypes.js';
 import { validateClosureEvidence } from '../capture/nativeClosure/evidence.js';
-import { copyCaptureClosure } from '../capture/nativeClosure/format.js';
-import { copyNativeCaptureExtent } from '../capture/nativeExtent/format.js';
+import { type NativeCaptureClosure, copyCaptureClosure } from '../capture/nativeClosure/format.js';
+import { type NativeCaptureExtent, copyNativeCaptureExtent } from '../capture/nativeExtent/format.js';
 import { ownData } from '../capture/noteShape.js';
-import type { NativeCaptureObservation } from '../capture/readSources.js';
+import type { EngineReadSources, NativeCaptureObservation } from '../capture/readSources.js';
 import { storedReadSources } from '../capture/storedReadSources.js';
 import type { StageSnapshot } from '../memory/frameTypes.js';
 import type { RecorderSnapshot } from './ExecutionRuntime.js';
-import type { StoredCaptureResult } from './readStoredCapture.js';
+import type { StoredCaptureGap, StoredCaptureResult } from './readStoredCapture.js';
+
+/** @internal Keep the same fixed gap across preparation and projections. */
+export function storedCaptureGap(reason: string): StoredCaptureGap {
+  return { status: 'unknown', reason };
+}
 
 type Pair = {
   payload: Record<string, unknown>;
@@ -76,9 +81,11 @@ function captureEnding(
   return undefined;
 }
 
-function captureEvidence(payload: Record<string, unknown>, capture: NativeCaptureObservation): string | undefined {
-  if (!payload.executionTree || typeof payload.executionTree !== 'object' || Array.isArray(payload.executionTree))
-    return 'evidence-missing';
+/** @internal Both projections require native recorder evidence when control was captured. */
+export function captureRecorderRefusal(
+  payload: Record<string, unknown>,
+  capture: NativeCaptureObservation,
+): string | undefined {
   if (
     capture.channels.control === 'captured' &&
     (!Array.isArray(payload.recorders) ||
@@ -88,25 +95,35 @@ function captureEvidence(payload: Record<string, unknown>, capture: NativeCaptur
   return undefined;
 }
 
+/** @internal The projection runs only after the common storage and native metadata proof. */
+export type StoredCaptureProjection<T> = (
+  pair: Pair,
+  capture: NativeCaptureObservation,
+  captureExtent: NativeCaptureExtent | undefined,
+  closure: NativeCaptureClosure | undefined,
+  readSources: EngineReadSources | undefined,
+) => T;
+
 /** @internal Engine-metadata admission after Foottrace's generic record validation. */
-export async function admitStoredCapture(
+export async function admitStoredCapture<T>(
   log: StoredLog,
   runId: string,
   maxBytes: number,
-): Promise<StoredCaptureResult> {
-  const unknown = (reason: string): StoredCaptureResult => ({ status: 'unknown', reason });
+  project: StoredCaptureProjection<T>,
+): Promise<T | StoredCaptureGap> {
   const pair = capturePair(log, runId, maxBytes);
-  if (typeof pair === 'string') return unknown(pair);
-  const { payload, target, receipt, basis } = pair;
+  if (typeof pair === 'string') return storedCaptureGap(pair);
+  const { payload, target, basis } = pair;
   const body = historyEvidence(payload);
-  if ((await historyDigest({ evidence: body, record: basis })) !== target.digest) return unknown('evidence-mismatch');
-  if (!validateAbsentEntries(payload)) return unknown('absent-evidence-refused');
+  if ((await historyDigest({ evidence: body, record: basis })) !== target.digest)
+    return storedCaptureGap('evidence-mismatch');
+  if (!validateAbsentEntries(payload)) return storedCaptureGap('absent-evidence-refused');
   const capture = historyNote(payload.capture, target);
-  if (!capture || capture.limitations.includes('resumed-segment')) return unknown('capture-refused');
+  if (!capture || capture.limitations.includes('resumed-segment')) return storedCaptureGap('capture-refused');
   const captureExtent = Object.hasOwn(payload, 'captureExtent')
     ? copyNativeCaptureExtent(payload.captureExtent, capture, true)
     : undefined;
-  if (Object.hasOwn(payload, 'captureExtent') && !captureExtent) return unknown('extent-evidence-refused');
+  if (Object.hasOwn(payload, 'captureExtent') && !captureExtent) return storedCaptureGap('extent-evidence-refused');
   const closure =
     Object.hasOwn(payload, 'closure') && captureExtent
       ? copyCaptureClosure(payload.closure, capture, captureExtent)
@@ -117,24 +134,38 @@ export async function admitStoredCapture(
       !captureExtent ||
       !validateClosureEvidence(closure, captureExtent, payload.executionTree, basis.commitLog))
   )
-    return unknown('closure-evidence-refused');
+    return storedCaptureGap('closure-evidence-refused');
   const readSources =
     capture.version === 2
       ? storedReadSources(payload.readSources, capture, basis.commitLog, basis.initialState, payload.executionTree)
       : undefined;
   if (capture.version === 2 ? !readSources : Object.hasOwn(payload, 'readSources'))
-    return unknown('source-evidence-refused');
-  const refusal = captureEnding(log, capture, target) ?? captureEvidence(payload, capture);
-  if (refusal) return unknown(refusal);
+    return storedCaptureGap('source-evidence-refused');
+  const refusal = captureEnding(log, capture, target);
+  return refusal ? storedCaptureGap(refusal) : project(pair, capture, captureExtent, closure, readSources);
+}
+
+/** @internal Ordinary callers retain the linked-tree result and refusal order. */
+export const storedCaptureHistory: StoredCaptureProjection<StoredCaptureResult> = (
+  { payload, target, receipt, basis },
+  capture,
+  captureExtent,
+  closure,
+  readSources,
+) => {
+  const tree = payload.executionTree;
+  if (!tree || typeof tree !== 'object' || Array.isArray(tree)) return storedCaptureGap('evidence-missing');
+  const refused = captureRecorderRefusal(payload, capture);
+  if (refused) return storedCaptureGap(refused);
   return Object.freeze({
     status: 'acknowledged',
     history: Object.freeze({
-      runId,
+      runId: target.runId,
       capture,
       ...(captureExtent && { captureExtent }),
       ...(closure && { closure }),
       ...(readSources && { readSources }),
-      executionTree: payload.executionTree as StageSnapshot,
+      executionTree: tree as StageSnapshot,
       ...(payload.absent !== undefined ? { absent: payload.absent as readonly (readonly string[])[] } : {}),
       ...(payload.recorders !== undefined ? { recorders: payload.recorders as RecorderSnapshot[] } : {}),
       commitLog: basis.commitLog,
@@ -142,4 +173,4 @@ export async function admitStoredCapture(
       receipt,
     }),
   });
-}
+};
