@@ -23,6 +23,8 @@ export interface HistoryDataCopyOptions {
   readonly onOmitted?: (path: readonly string[]) => void;
   readonly onCopiedObject?: (value: Record<string, unknown>, path: readonly string[]) => void;
   readonly preserveObjectUndefined?: boolean;
+  /** Start the selected stored note's own data at the writer's depth origin. */
+  readonly captureHistoryDataAtRoot?: boolean;
 }
 
 /** @internal Copy bounded inert data without invoking accessors, toJSON or application coercion. */
@@ -74,8 +76,9 @@ export function copyHistoryData(value: unknown, maxBytes: number, options?: Hist
       }
       if (written++) charge(',');
       if (!array) charge(JSON.stringify(key) + ':');
+      const childDepth = key === 'data' && path.length === 0 && options?.captureHistoryDataAtRoot ? 0 : depth + 1;
       Object.defineProperty(output, key, {
-        value: copy(property.value, depth + 1, [...path, key], !array),
+        value: copy(property.value, childDepth, [...path, key], !array),
         enumerable: true,
         writable: true,
         configurable: true,

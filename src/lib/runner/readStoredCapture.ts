@@ -1,10 +1,11 @@
 import type { CommitBundle, StoredRecordLimits } from 'foottrace';
 import { readStoredRecord } from 'foottrace';
 
-import { copyHistoryData, historyFailureReason } from '../capture/historyData.js';
-import type { CaptureHistoryReceipt } from '../capture/historyTypes.js';
+import { copyHistoryData, HistoryDataError, historyFailureReason } from '../capture/historyData.js';
+import { type CaptureHistoryReceipt, CAPTURE_HISTORY_NOTE } from '../capture/historyTypes.js';
 import type { NativeCaptureClosure } from '../capture/nativeClosure/format.js';
 import type { NativeCaptureExtent } from '../capture/nativeExtent/format.js';
+import { ownData } from '../capture/noteShape.js';
 import type { EngineReadSources, NativeCaptureObservation } from '../capture/readSources.js';
 import type { StageSnapshot } from '../memory/frameTypes.js';
 import type { RecorderSnapshot } from './ExecutionRuntime.js';
@@ -36,11 +37,18 @@ export type StoredCaptureResult =
   | { readonly status: 'acknowledged'; readonly history: StoredCaptureHistory }
   | { readonly status: 'unknown'; readonly reason: string; readonly history?: never };
 
+function isCaptureHistoryEntry(entry: unknown): boolean {
+  return ownData(entry, 'kind') === 'note' && ownData(entry, 'note') === CAPTURE_HISTORY_NOTE;
+}
+
 /** Only inert bounded data reaches the generic record reader. The outer iterable remains host-owned. */
 function* inertEntries(entries: Iterable<unknown>, maxBytes: number): Iterable<unknown> {
   let remaining = maxBytes * 4;
   for (const entry of entries) {
-    const copied = copyHistoryData(entry, remaining);
+    // The writer measures the evidence payload before the stored note wraps it.
+    const captureHistoryDataAtRoot = isCaptureHistoryEntry(entry);
+    const copied = copyHistoryData(entry, remaining, { captureHistoryDataAtRoot });
+    if (captureHistoryDataAtRoot && !isCaptureHistoryEntry(copied)) throw new HistoryDataError('invalid-data');
     remaining -= new TextEncoder().encode(JSON.stringify(copied)).length;
     yield copied;
   }
