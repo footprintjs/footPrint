@@ -51,6 +51,9 @@ jobs:
       # attw exits non-zero on a types masquerade / internal resolution error.
       - run: npx publint
       - run: npx @arethetypeswrong/cli --pack
+      - name: Enforce coverage thresholds
+        if: matrix.node-version == 24
+        run: npm run test:coverage
 
   skipped-writer-cohort:
     name: skipped writer cohort (Foottrace ${{ matrix.foottrace }})
