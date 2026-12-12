@@ -190,6 +190,19 @@ export function appendRetryLoop<TScope>(
     return state;
   };
   const read = (host: Host): RetryLoopState | undefined => checked(host.getValue(into));
+  // Only the operation identity crosses a pass boundary. Older saved waits may still carry the prior outcome.
+  const freshPass = (series: string, attempt: number, idempotencyKey: string): RetryLoopState => ({
+    id,
+    series,
+    attempt,
+    of: attempts,
+    idempotencyKey,
+    effect: 'none',
+    reconciled: false,
+    delayMs: 0,
+    retryOn: true,
+    terminal: false,
+  });
   const identity = (state: RetryLoopState, phase: RetryLoopCall['phase']): RetryLoopCall =>
     Object.freeze({ id, series: state.series, attempt: state.attempt, of: attempts, phase });
   const call = async <T>(
@@ -229,21 +242,10 @@ export function appendRetryLoop<TScope>(
       async (scope: TScope) => {
         const host = hostOf(scope);
         const previous = read(host);
-        let state: RetryLoopState =
+        let state =
           previous && !previous.terminal
-            ? { ...previous, reconciled: false }
-            : {
-                id,
-                series: host.getAttempt().series,
-                attempt: 1,
-                of: attempts,
-                idempotencyKey: host.getAttempt().idempotencyKey as string,
-                effect: 'none',
-                reconciled: false,
-                delayMs: 0,
-                retryOn: true,
-                terminal: false,
-              };
+            ? freshPass(previous.series, previous.attempt, previous.idempotencyKey)
+            : freshPass(host.getAttempt().series, 1, host.getAttempt().idempotencyKey as string);
         host.writeRetryLoopState(into, state); // a pause re-runs from this committed operational key, never recomputes it
         const result = await call(scope, host, state, 'attempt', attempt);
         const record = result.record;
@@ -366,7 +368,7 @@ export function appendRetryLoop<TScope>(
     const signal = host.getAttempt().signal;
     await sleep(delay, signal);
     if (signal.aborted) throw signal.reason ?? new Error('retry loop aborted');
-    host.writeRetryLoopState(into, { ...state, attempt: state.attempt + 1, decision: undefined, resumeAt: undefined });
+    host.writeRetryLoopState(into, freshPass(state.series, state.attempt + 1, state.idempotencyKey));
   };
   // Branch-list methods keep their builder cursor on the decider. The wait callback is an ordinary branch;
   // pause mode uses interrupt semantics in that callback so its own stage resumes before it loops back.

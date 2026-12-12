@@ -375,6 +375,8 @@ These are tested and passing — not theoretical limits, but what the test suite
 
 Choose a `touches` name of at most 118 UTF-16 code units for an explicit retry loop. The builder validates the full 128-unit target including `.reconcile` before adding any stages. The `reconciled` flag means the lookup callback started. Check `effect` to see what it established.
 
+Each retry starts with the same operation key and a fresh outcome. Earlier failures remain in the attempt history. A lookup that confirms the original attempt succeeded keeps that attempt's error alongside `effect: 'applied'`, since the first reply still failed.
+
 Here an in-memory adapter applies the operation, then loses its response. Its ledger proves the operation already happened, so the workflow finishes without sending again.
 
 ```typescript

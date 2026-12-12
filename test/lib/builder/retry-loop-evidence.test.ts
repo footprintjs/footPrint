@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ScopeFacade } from '../../../src/advanced.js';
-import type { AttemptContext, CallOptions, RetryPolicy } from '../../../src/index.js';
+import type { AttemptContext, CallOptions, FlowAttemptEvent, RetryLoopState, RetryPolicy } from '../../../src/index.js';
 import { flowChart, FlowChartExecutor } from '../../../src/index.js';
 
 const lostReply = () => {
@@ -13,6 +13,112 @@ const config = () => ({
   retry: { attempts: 2 },
   attempt: vi.fn(lostReply),
   reconcile: vi.fn(() => 'applied' as const),
+});
+
+describe('retry loop pass boundaries', () => {
+  it.each(['sleep', 'pause'] as const)(
+    'keeps the failed call in history and starts a clean pass after %s',
+    async (wait) => {
+      const options = config();
+      const observed: FlowAttemptEvent['record'][] = [];
+      const keys: (string | undefined)[] = [];
+      const starts: (string | undefined)[] = [];
+      const chart = flowChart<{ charge?: RetryLoopState }>('Start', () => undefined, 'start')
+        .addRetryLoop('charge', {
+          ...options,
+          wait,
+          attempt: (scope, context) => {
+            starts.push(scope.charge?.error?.name);
+            keys.push(context.idempotencyKey);
+            if (context.retryLoop.attempt === 1) return lostReply();
+            return 'paid';
+          },
+          reconcile: () => 'none',
+        })
+        .build();
+      const start = () => {
+        const executor = new FlowChartExecutor(chart);
+        executor.attachFlowRecorder({
+          id: 'physical-calls',
+          onAttempt: ({ record }) => {
+            if (record.retryLoop?.phase === 'attempt') observed.push(record);
+          },
+        });
+        return executor;
+      };
+      let run = start();
+      await run.run();
+      if (wait === 'pause') {
+        expect(run.getSnapshot().sharedState.charge).toMatchObject({
+          attempt: 1,
+          error: { name: 'UnknownEffectError' },
+          reconciled: true,
+          terminal: false,
+        });
+        const checkpoint = run.getCheckpoint();
+        if (!checkpoint) throw new Error('Expected a checkpoint for the paused retry');
+        run = start();
+        await run.resume(structuredClone(checkpoint), undefined);
+      }
+      const { sharedState, commitLog } = run.getSnapshot();
+      const state = sharedState.charge;
+      const next = commitLog.filter((entry) => entry.stageId === 'charge-retry').at(-1)?.overwrite?.charge;
+      expect(next).toMatchObject({ attempt: 2, reconciled: false, terminal: false });
+      expect(next).not.toHaveProperty('error');
+      expect(next).not.toHaveProperty('outcome');
+      expect(options.idempotencyKey).toHaveBeenCalledOnce();
+      expect(keys).toEqual(['operation-1', 'operation-1']);
+      expect(observed.map(({ retryLoop, outcome }) => [retryLoop?.attempt, outcome])).toEqual([
+        [1, 'failed'],
+        [2, 'ok'],
+      ]);
+      expect(observed[0].retryLoop?.series).toBe(observed[1].retryLoop?.series);
+      expect(state).toMatchObject({
+        attempt: 2,
+        value: 'paid',
+        effect: 'applied',
+        outcome: 'ok',
+        reconciled: false,
+        terminal: true,
+        decision: { retryLoop: { next: 'done' } },
+      });
+      expect(state).not.toHaveProperty('error');
+      expect(starts).toEqual([undefined, undefined]);
+    },
+  );
+
+  it('resumes a previously saved pass with its original key and without the preceding error', async () => {
+    const options = config();
+    const saved: RetryLoopState = {
+      id: 'charge',
+      series: 'charge#1',
+      attempt: 2,
+      of: 2,
+      idempotencyKey: 'saved-key',
+      effect: 'none',
+      reconciled: true,
+      delayMs: 0,
+      retryOn: true,
+      terminal: false,
+      outcome: 'failed',
+      error: { name: 'Error', message: 'Earlier failure' },
+    };
+    const chart = flowChart<{ charge?: RetryLoopState }>(
+      'Restore',
+      (scope) => {
+        scope.charge = saved;
+      },
+      'restore',
+    )
+      .addRetryLoop('charge', { ...options, attempt: (_scope, context) => context.idempotencyKey })
+      .build();
+    const run = new FlowChartExecutor(chart);
+    await run.run();
+    expect(options.idempotencyKey).not.toHaveBeenCalled();
+    const state = run.getSnapshot().sharedState.charge;
+    expect(state).toMatchObject({ series: saved.series, attempt: 2, outcome: 'ok', value: 'saved-key' });
+    expect(state).not.toHaveProperty('error');
+  });
 });
 
 describe('retry loop reconciliation evidence', () => {
