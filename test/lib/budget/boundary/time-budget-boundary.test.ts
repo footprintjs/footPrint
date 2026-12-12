@@ -186,6 +186,19 @@ describe('loops, budgets and assumptions at the edge', () => {
     expect(report.knownMs).toBe(5);
   });
 
+  it('leaves the worst case unknown for a loop to a missing stage, even with an assumed count', () => {
+    const built = flowChart('Work', noop, 'work', { retry: { attempts: 1, timeoutMs: 7 } }).build();
+    const chart: FlowChart = {
+      ...built,
+      root: { ...built.root, next: { id: 'missing', name: 'Missing', isLoopRef: true } },
+    };
+    expect(timeBudget(chart, { assume: { loops: { missing: 2 } } })).toMatchObject({
+      knownMs: 7,
+      worstCaseMs: null,
+      unbounded: [{ stageId: 'missing', why: 'loop' }],
+    });
+  });
+
   it('assume.loops must be whole numbers >= 1; assumed charts must be charts', () => {
     const chart = flowChart('A', noop, 'a').build();
     for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '3' as unknown as number]) {

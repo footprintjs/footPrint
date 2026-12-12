@@ -11,7 +11,7 @@
  * failing half.
  */
 import { ESLint } from 'eslint';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -519,6 +519,35 @@ describe('the ESLint zones', () => {
     from: layering.globToRegExp(n.from),
     to: n.to,
   }));
+
+  it('keeps record files isolated even from ordinary files at their own layer', () => {
+    const root = mkdtempSync(join(tmpdir(), 'layering-record-'));
+    made.push(root);
+    const record = join(root, 'src/lib/capture/freeze.ts');
+    const ordinary = join(root, 'src/lib/devMode.ts');
+    mkdirSync(dirname(record), { recursive: true });
+    writeFileSync(record, 'export const freeze = true;');
+    writeFileSync(ordinary, 'export const dev = false;');
+    expect(layerZones(root)).toEqual([expect.objectContaining({ target: [record], from: [ordinary] })]);
+  });
+
+  it('refuses an unassigned source when constructing the lint rules', () => {
+    const root = mkdtempSync(join(tmpdir(), 'layering-missing-'));
+    made.push(root);
+    mkdirSync(join(root, 'src/lib/memory'), { recursive: true });
+    writeFileSync(join(root, 'src/lib/memory/unassigned.ts'), 'export const x = 1;');
+    expect(() => layerZones(root)).toThrow('src/lib/memory/unassigned.ts is not in any layer');
+  });
+
+  it('rejects a linked source before following it for a snapshot', () => {
+    const root = mkdtempSync(join(tmpdir(), 'layering-link-'));
+    made.push(root);
+    mkdirSync(join(root, 'src'));
+    symlinkSync('missing.ts', join(root, 'src/linked.ts'));
+    expect(() => listSourceFiles(root, 'src', { rejectSymlinks: true })).toThrow(
+      'Source inventory refuses symbolic link: ' + join('src', 'linked.ts'),
+    );
+  });
 
   it('forbid exactly the pairs the table forbids: an upward import that is not named', () => {
     const wrong: string[] = [];

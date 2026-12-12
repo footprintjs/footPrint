@@ -1,3 +1,4 @@
+import * as baseline from 'footprintjs-baseline';
 import { it } from 'vitest';
 
 import { flowChart, FlowChartBuilder, FlowChartExecutor } from '../../../src/index.js';
@@ -15,4 +16,8 @@ it.each(fixture.doors)('keeps checked %s on its actual receiver', async (door) =
   fixture.rejectReceiver(api, api, door, 'transparent');
   fixture.rejectReceiver(api, api, door, 'lying');
   await fixture.runBound(api, door);
+});
+
+it('refuses an ordinary chart from the published baseline as a compiler-owned child before any callback', () => {
+  fixture.rejectOlderSource(api, baseline);
 });

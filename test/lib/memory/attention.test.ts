@@ -11,6 +11,7 @@ import { EventLog, SharedMemory } from 'foottrace/write';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AttemptRecord, AttemptSummary } from '../../../src/index.js';
+import { NativeCapture } from '../../../src/lib/capture/nativeCoverage.js';
 import { StageContext } from '../../../src/lib/memory/StageContext.js';
 
 function context() {
@@ -176,6 +177,22 @@ describe('C2 synchronous stage attention', () => {
     expect(proof(ctx, 'not-collected')).toContain('attemptsDropped');
     expect(kinds(ctx)).not.toContain('timeout');
     expect(JSON.stringify(marks(ctx))).not.toContain(buildAttemptId('check#0', 1, { ordinal: 1001, attempt: 1 }));
+  });
+
+  it('reports partial capture when the failure has no retained stage error to point to', () => {
+    const { ctx } = context();
+    ctx.capture = new NativeCapture(ctx.runId, { logRunId: ctx.runId, drillPath: [] }, 0, {
+      readTracking: 'full',
+      writeTracking: 'full',
+      writeProvenance: 'off',
+      commitValues: 'full',
+    });
+    ctx.addDiagnostic('errors', 'unrelated', 'Unrelated diagnostic');
+    expect(ctx.capture.snapshot(0).channels.attention).toBe('captured');
+    ctx.markStageFailure();
+    expect(ctx.capture.snapshot(0).channels.attention).toBe('partial');
+    expect(ctx.capture.snapshot(0).limitations).toContain('attention-omitted');
+    expect(marks(ctx)).toEqual([{ kind: 'not-collected', reason: 'EVIDENCE_NOT_COLLECTED', evidence: [] }]);
   });
 
   it('uses the real retained stage failure field and clears the marks at a new execution boundary', () => {
