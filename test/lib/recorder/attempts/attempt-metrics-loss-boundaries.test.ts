@@ -94,6 +94,28 @@ describe('attempt metrics missing and rejected evidence', () => {
     expect(recorder.storage()).toMatchObject({ omittedRows: 1, incomplete: true });
   });
 
+  it('drops terminal links while preserving another active run with the same physical series', () => {
+    const recorder = attempts();
+    const other = context('other');
+    const current = context();
+    recorder.onRunStart({ traversalContext: current });
+    recorder.onRunStart({ traversalContext: other });
+    recorder.onAttempt(call(0));
+    recorder.onAttempt({ ...call(0), traversalContext: other });
+    recorder.onRunEnd({ traversalContext: current });
+    recorder.onRunFailed({ traversalContext: current, structuredError: { message: 'late', raw: undefined } });
+    expect(recorder.byRun().get('run')?.outcome).toBe('ok');
+    recorder.onDecision(decision(0));
+    expect(recorder.series('step#0@1.1', 'run').decisions).toEqual([]);
+    expect(recorder.storage().omittedRows).toBe(1);
+    recorder.clear();
+    recorder.onDecision({ ...decision(0), traversalContext: other });
+    expect(recorder.series('step#0@1.1')).toEqual({
+      attempts: [expect.objectContaining({ runId: 'other', target: 'provider' })],
+      decisions: [expect.objectContaining({ runId: 'other', attemptId: 'step#0@1.1@1' })],
+    });
+  });
+
   it('does not connect an evicted logical attempt to a later decision', () => {
     const recorder = attempts({ maxRows: 1 });
     recorder.onAttempt(call(0));

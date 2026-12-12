@@ -43,6 +43,14 @@ describe('FlowRecorderDispatcher', () => {
 
   // ── Fan-out to all hooks ───────────────────────────────────────────────
 
+  it('delivers the resume input flag with the execution identity on the flow channel', () => {
+    const events: unknown[] = [];
+    const traversalContext = { runId: 'run', stageId: 'ask', runtimeStageId: 'ask#2', stageName: 'Ask', depth: 1 };
+    dispatcher.attach({ id: 'resume', onResume: (event) => events.push(event) });
+    dispatcher.onResume('Ask', 'ask', false, traversalContext);
+    expect(events).toEqual([{ channel: 'flow', stageName: 'Ask', stageId: 'ask', hasInput: false, traversalContext }]);
+  });
+
   it('fans out onStageExecuted to all recorders', () => {
     const calls: string[] = [];
     dispatcher.attach({ id: 'a', onStageExecuted: (e) => calls.push(`a:${e.stageName}`) });

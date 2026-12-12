@@ -261,6 +261,23 @@ describe('Unit: lazy subflow — linear next', () => {
 // ---------------------------------------------------------------------------
 
 describe('Unit: lazy subflow — parallel child', () => {
+  it('refuses a duplicate lazy child before resolution and still runs the original child', async () => {
+    const order: string[] = [];
+    const builder = flowChart('Fork', noop, 'fork').addLazySubFlowChart('worker', () => {
+      order.push('original-resolved');
+      return buildTrackedSubflow('Original', 'original', order);
+    });
+    const duplicate = () => {
+      order.push('duplicate-resolved');
+      return buildTrackedSubflow('Duplicate', 'duplicate', order);
+    };
+
+    expect(() => builder.addLazySubFlowChart('worker', duplicate)).toThrow(/duplicate child id 'worker'/);
+    expect(order).toEqual([]);
+    await new FlowChartExecutor(builder.build()).run();
+    expect(order).toEqual(['original-resolved', 'original-start', 'original-end']);
+  });
+
   it('resolves and executes lazy subflow as parallel child', async () => {
     let resolved = 0;
     const order: string[] = [];

@@ -54,7 +54,7 @@ describe('record ownership follows declarations', () => {
       'src/lib/memory/SharedMemory.ts':
         'export interface Hidden { record: true }\nexport interface Published { public: true }',
       'src/lib/memory/EventLog.ts': "export type { Hidden } from './SharedMemory.js';",
-      'src/lib/memory/types.ts': 'export interface InternalOnly { privateRecord: true }',
+      'src/lib/memory/types.ts': 'export interface InternalOnly { privateRecord: true }\nexport interface AuditOnly {}',
       'src/lib/runner/engine.ts': 'export interface InternalOnly { engine: true }',
       'src/lib/runner/use.ts': [
         "import type { InternalOnly as RecordAlias } from '../memory/types.js';",
@@ -65,11 +65,16 @@ describe('record ownership follows declarations', () => {
         'export type Result = RecordAlias | Again | EngineAlias | AlreadyPublic | Missing;',
       ].join('\n'),
       'src/lib/runner/namespace.ts':
-        "import * as Record from '../memory/types.js';\nexport type Use = Record.InternalOnly;",
+        "import * as Record from '../memory/types.js';\nexport type Use = Record.InternalOnly | Record.AuditOnly;",
     });
     const doors = readDoors(root);
     expect(doors.get('src/advanced.ts')?.get('Renamed')).toEqual(['src/lib/memory/SharedMemory.ts']);
     expect(recordInternals(root)).toEqual([
+      {
+        name: 'AuditOnly',
+        declared: ['src/lib/memory/types.ts'],
+        importers: ['src/lib/runner/namespace.ts:1'],
+      },
       {
         name: 'InternalOnly',
         declared: ['src/lib/memory/types.ts'],

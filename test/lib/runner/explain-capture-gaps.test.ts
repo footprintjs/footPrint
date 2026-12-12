@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { registerScopeRuntime } from '../../../src/advanced.js';
+import { flushAllDetached, immediateDriver } from '../../../src/detach.js';
 import { explain } from '../../../src/explain.js';
 import { type RuntimeSnapshot, flowChart, FlowChartExecutor, getSubtreeSnapshot } from '../../../src/index.js';
 import { SubflowExecutor } from '../../../src/lib/engine/handlers/SubflowExecutor.js';
@@ -169,6 +170,44 @@ describe('explain capture evidence gaps on the locked peer', () => {
       writePrefixes: { status: 'disabled', reasons: [] },
     });
   });
+});
+
+it('records an executor detach only against the run that owns it', async () => {
+  let childRuns = 0;
+  const child = flowChart(
+    'Audit',
+    () => {
+      childRuns++;
+    },
+    'audit',
+  )
+    .setLogger(quiet)
+    .build();
+  let runSideEffect = true;
+  const chart = flowChart(
+    'Parent',
+    () => {
+      if (runSideEffect) executor.detachAndForget(immediateDriver, child);
+    },
+    'parent',
+  )
+    .setLogger(quiet)
+    .build();
+  const executor = new FlowChartExecutor(chart, explain(true));
+
+  await executor.run();
+  await flushAllDetached();
+  const active = capture(executor.getSnapshot());
+  expect(active.channels.outputHandoff.reasons).toContain('missing-child');
+
+  runSideEffect = false;
+  executor.detachAndForget(immediateDriver, child);
+  await flushAllDetached();
+  await executor.run();
+  const next = capture(executor.getSnapshot());
+  expect(next.runId).not.toBe(active.runId);
+  expect(next.channels.outputHandoff.reasons).not.toContain('missing-child');
+  expect(childRuns).toBe(2);
 });
 
 it('reports a missing output handoff observation without discarding the committed parent value', async () => {

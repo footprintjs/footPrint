@@ -92,6 +92,25 @@ describe('fire', () => {
     expect(failures).toEqual(['b:onLoop:Error: b broke']);
   });
 
+  it('keeps delivering events after a throw when no failure policy was supplied', () => {
+    const event = { from: 'collect', to: 'review' };
+    const later = vi.fn();
+    fire(
+      [
+        {
+          onNext() {
+            throw new Error('recorder unavailable');
+          },
+        },
+        { onNext: later },
+      ],
+      'onNext',
+      event,
+    );
+    expect(later.mock.calls).toEqual([[event]]);
+    expect(later.mock.calls[0][0]).toBe(event);
+  });
+
   it('swallows a throw from the failure policy itself', () => {
     const thrower = {
       id: 't',

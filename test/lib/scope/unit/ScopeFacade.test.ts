@@ -23,6 +23,26 @@ describe('ScopeFacade', () => {
     expect(scope.getArgs()).toEqual(ro);
   });
 
+  it('reports a resumed scope by stage visit without exposing the input', () => {
+    const ctx = makeCtx('run', 'ask');
+    ctx.runtimeStageId = 'ask#2';
+    const scope = new ScopeFacade(ctx, 'Ask', { secret: 'private answer' });
+    const events: unknown[] = [];
+    scope.attachScopeRecorder({ id: 'resume', onResume: (event) => events.push(event) });
+    scope.notifyResume(true);
+    expect(events).toEqual([
+      {
+        channel: 'scope',
+        stageName: 'Ask',
+        stageId: 'ask',
+        runtimeStageId: 'ask#2',
+        pipelineId: 'run',
+        hasInput: true,
+        timestamp: expect.any(Number),
+      },
+    ]);
+  });
+
   it('getValue reads from StageContext', () => {
     const ctx = makeCtx();
     ctx.setObject([], 'name', 'Alice');

@@ -64,6 +64,22 @@ describe('explicit retry-loop workflow', () => {
     );
   });
 
+  it('rethrows a known failed operation when no attempts remain', async () => {
+    let sends = 0;
+    const chart = build({
+      ...defaults(),
+      retry: { attempts: 1 },
+      attempt: () => {
+        sends++;
+        throw Object.assign(new Error('Not sent'), { effect: 'none', code: 'NOT_SENT' });
+      },
+    }).build();
+    const executor = new FlowChartExecutor(chart);
+    await expect(executor.run()).rejects.toMatchObject({ name: 'Error', message: 'Not sent', code: 'NOT_SENT' });
+    expect(sends).toBe(1);
+    expect(executor.getSnapshot().sharedState.charge).toMatchObject({ effect: 'none', terminal: true });
+  });
+
   it('stops with unknown effect when reconciliation still cannot establish the outcome', async () => {
     let sends = 0;
     const chart = build({

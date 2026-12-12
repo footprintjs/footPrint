@@ -86,6 +86,41 @@ describe('executor.flushRecord({ timeoutMs }) — one law, one answer', () => {
   );
 });
 
+describe('run flush deadline — late delivery failure', () => {
+  it('counts a flush that rejects after the deadline as one storage loss', async () => {
+    vi.useFakeTimers();
+    try {
+      let entered!: () => void;
+      let rejectFlush!: (reason: Error) => void;
+      const started = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const flush = new Promise<void>((_resolve, reject) => {
+        rejectFlush = reject;
+      });
+      const adapter = {
+        ...memorySink(),
+        flush: () => {
+          entered();
+          return flush;
+        },
+      };
+      const executor = new FlowChartExecutor(chart(), { sink: adapter });
+      const running = executor.run({ timeoutMs: 100 });
+      await started;
+      await vi.advanceTimersByTimeAsync(1_000); // A run's automatic flush keeps a one-second minimum.
+      await expect(running).resolves.toBeUndefined();
+      const initial = executor.getSnapshot().sink;
+      expect(initial).toMatchObject({ failed: 1, lastError: expect.stringContaining('did not settle') });
+      rejectFlush(new Error('late disk rejection'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(executor.getSnapshot().sink).toEqual(initial);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('executor.flushRecord({ timeoutMs }) — a finished flush leaves no timer behind', () => {
   afterEach(() => {
     vi.useRealTimers();

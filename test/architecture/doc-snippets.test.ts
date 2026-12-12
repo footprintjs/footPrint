@@ -5,7 +5,13 @@ import { dirname, join, resolve } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { analyze, checkSnippets, discoverDocuments, extractSnippets } from '../../scripts/doc-snippets/index.mjs';
+import {
+  analyze,
+  checkSnippets,
+  discoverDocuments,
+  extractSnippets,
+  format,
+} from '../../scripts/doc-snippets/index.mjs';
 import { docCompilerFixture } from '../helpers/doc-compiler';
 
 const repository = resolve(__dirname, '../..');
@@ -101,14 +107,38 @@ describe('documentation snippet discovery', () => {
     expect(quoted.errors).toEqual([]);
   });
 
-  it('fails closed when no import-bearing snippets were found', () => {
-    const fixture = mkdtempSync(join(tmpdir(), 'doc-empty-'));
-    made.push(fixture);
-    for (const directory of ['docs', 'docs-site/src/content', 'examples', 'src', 'ai-instructions']) {
-      mkdirSync(join(fixture, directory), { recursive: true });
+  function documentsFixture() {
+    const { root } = docCompilerFixture();
+    made.push(root);
+    for (const directory of ['docs', 'docs-site/src/content', 'examples', 'ai-instructions']) {
+      mkdirSync(join(root, directory), { recursive: true });
     }
-    for (const file of ['README.md', 'CLAUDE.md', 'AGENTS.md']) writeFileSync(join(fixture, file), '# Empty\n');
-    expect(analyze(fixture).diagnostics).toEqual([expect.objectContaining({ code: 'DOC_EMPTY' })]);
+    for (const file of ['README.md', 'CLAUDE.md', 'AGENTS.md']) writeFileSync(join(root, file), '# Empty\n');
+    return root;
+  }
+
+  it('fails closed when no import-bearing snippets were found', () => {
+    const result = analyze(documentsFixture());
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: 'DOC_EMPTY' })]);
+    expect(format(result)).toContain('<documents> DOC_EMPTY: No FootPrint-importing snippets found.');
+  });
+
+  it('distinguishes checked documents from snippets and reports the original line of a broken example', () => {
+    const fixture = documentsFixture();
+    const good = fence("import { flowChart } from 'footprintjs';");
+    const bad = fence("import { flowChart } from 'footprintjs';\nconst title: string = 42;");
+    writeFileSync(join(fixture, 'README.md'), good + good);
+    writeFileSync(join(fixture, 'CLAUDE.md'), fence('const x = 1;') + fence('const y = 2;'));
+    writeFileSync(join(fixture, 'AGENTS.md'), bad);
+
+    const result = analyze(fixture);
+    expect(result).toMatchObject({ files: 2, checked: 3, total: 5 });
+    const report = format(result);
+    expect(result.diagnostics).toHaveLength(1);
+    expect(report).toContain('check-doc-snippets: FAIL');
+    expect(report).toContain('3 FootPrint-importing snippets in 2 documents');
+    expect(report).toContain('2 other TypeScript fences');
+    expect(report).toContain('AGENTS.md:4:7 TS2322:');
   });
 });
 
