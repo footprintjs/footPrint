@@ -1,7 +1,9 @@
 import { EventEmitter } from 'node:events';
+
 import { describe, expect, it } from 'vitest';
+
 import { flowChart, FlowChartExecutor } from '../../../index.js';
-import { workerRecorder, listenForRecorderEvents } from '../../../worker-recorders.js';
+import { listenForRecorderEvents, workerRecorder } from '../../../worker-recorders.js';
 
 function channel() {
   const host = new EventEmitter();
@@ -50,7 +52,7 @@ describe('worker recorder delivery', () => {
     observer.close();
     expect(host.listenerCount('message') + port.listenerCount('message')).toBe(0);
   });
-  it.each(['inline', 'deferred'])('refuses a %s override before disturbing an existing recorder', async (delivery) => {
+  it.each(['inline', 'worker'])('refuses a %s override before disturbing an existing recorder', async (delivery) => {
     const { host } = channel();
     const observer = create(host);
     const executor = run();
@@ -61,8 +63,29 @@ describe('worker recorder delivery', () => {
     expect(seen).toEqual(['event']);
     observer.close();
   });
+  it('refuses copied transports before queue creation and keeps the original usable', async () => {
+    const { host, port } = channel();
+    const observer = create(host);
+    const executor = run();
+    const seen = [];
+    const stop = listenForRecorderEvents(port, (event) => seen.push(event.method));
+    try {
+      expect(() => executor.attachCombinedRecorder({ ...observer })).toThrow(/workerRecorder/);
+      expect(() => executor.attachEmitRecorder({ ...observer }, { delivery: 'deferred' })).toThrow(/workerRecorder/);
+      expect(executor.getSnapshot().observerStats).toBeUndefined();
+      expect(observer.delivery).toBe('deferred');
+      executor.attachCombinedRecorder(observer, { delivery: 'deferred' });
+      await executor.run();
+      await executor.drainObservers();
+      expect(seen).toEqual(['onEmit']);
+      expect(observer.stats()).toMatchObject({ sent: 1, done: 1, pending: 0 });
+    } finally {
+      stop();
+      observer.close();
+    }
+  });
   it('requires the worker factory for worker delivery', () => {
-    expect(() => run().attachFlowRecorder({ id: 'fake', onRunEnd() {} }, { delivery: 'worker' })).toThrow(
+    expect(() => run().attachFlowRecorder({ id: 'fake', onRunEnd: () => undefined }, { delivery: 'worker' })).toThrow(
       /workerRecorder/,
     );
   });
@@ -76,7 +99,7 @@ it.each([{ capture: 'ref' }, { overflow: 'block' }])(
     const executor = run();
     expect(() => executor.attachCombinedRecorder(observer, unsafe)).toThrow(/Worker/);
     expect(executor.getSnapshot().observerStats).toBeUndefined();
-    executor.attachFlowRecorder({ id: 'first', onRunEnd() {} }, { delivery: 'deferred', ...unsafe });
+    executor.attachFlowRecorder({ id: 'first', onRunEnd: () => undefined }, { delivery: 'deferred', ...unsafe });
     expect(() => executor.attachCombinedRecorder(observer)).toThrow(/Worker/);
     expect(executor.getScopeRecorders()).toEqual([]);
     observer.close();
@@ -95,7 +118,9 @@ it('honors summary capture and refuses an incompatible worker with the same id o
   const other = create(channel().host);
   expect(() => executor.attachCombinedRecorder(other)).toThrow(/unique/);
   expect(() => executor.attachCombinedRecorder(observer, { capture: 'clone' })).toThrow(/match/);
-  expect(() => executor.attachFlowRecorder({ id: 'sink', onRunEnd() {} }, { delivery: 'deferred' })).toThrow(/unique/);
+  expect(() =>
+    executor.attachFlowRecorder({ id: 'sink', onRunEnd: () => undefined }, { delivery: 'deferred' }),
+  ).toThrow(/unique/);
   await executor.run();
   await executor.drainObservers();
   expect(seen).toMatchObject([{ payload: { __payloadSummary: true } }]);
@@ -120,7 +145,7 @@ it('keeps filtered hooks, queue eviction and worker refusal distinct', async () 
   const stop = listenForRecorderEvents(port, (event) => {
     seen.push(event.seq);
   });
-  executor.attachEmitRecorder(observer, { delivery: 'worker', maxQueue: 2 });
+  executor.attachEmitRecorder(observer, { delivery: 'deferred', maxQueue: 2 });
   await executor.run();
   await executor.drainObservers();
   expect(seen).toEqual([4, 5]);
@@ -135,13 +160,15 @@ it('keeps raw recorder exceptions local even if the worker subscribes to flow er
   const observer = create(host, { hooks: ['onWrite', 'onError'] });
   const executor = run();
   executor.setRedactionPolicy({ keys: ['private'] });
+  // A plain thrown object would pass the transport's data checks if the routing guard leaked it.
+  const diagnostic = { private: 'PRIVATE_SENTINEL' };
   executor.attachScopeRecorder({
     id: 'sibling',
     onWrite() {
-      throw { private: 'PRIVATE_SENTINEL' };
+      throw diagnostic;
     },
   });
-  const stop = listenForRecorderEvents(port, () => {});
+  const stop = listenForRecorderEvents(port, () => undefined);
   executor.attachCombinedRecorder(observer);
   await executor.run();
   await executor.drainObservers();
@@ -171,7 +198,7 @@ it('refuses shared buffers and nested shared views before posting and keeps plai
       'emit',
     ).build(),
   );
-  const stop = listenForRecorderEvents(port, () => {});
+  const stop = listenForRecorderEvents(port, () => undefined);
   executor.attachCombinedRecorder(observer);
   await executor.run();
   await executor.drainObservers();
@@ -204,7 +231,7 @@ it('preserves posting order when an earlier sibling asks to drain during the fir
     },
     { delivery: 'deferred' },
   );
-  const stop = listenForRecorderEvents(port, () => {});
+  const stop = listenForRecorderEvents(port, () => undefined);
   executor.attachCombinedRecorder(observer);
   await executor.run();
   await executor.drainObservers();
@@ -237,7 +264,7 @@ it.each([false, true])('reserves scope diagnostics for real local subscribers (l
       },
       { delivery: 'deferred' },
     );
-  const stop = listenForRecorderEvents(port, () => {});
+  const stop = listenForRecorderEvents(port, () => undefined);
   try {
     await executor.run();
     await executor.drainObservers();

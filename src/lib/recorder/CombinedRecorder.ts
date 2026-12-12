@@ -118,7 +118,7 @@ export type CombinedRecorder = Partial<Omit<ScopeRecorder, SharedLifecycleOverla
      * properties only, so this string field never affects which channels
      * the recorder lands on.
      */
-    readonly delivery?: 'inline' | 'deferred' | 'worker';
+    readonly delivery?: 'inline' | 'deferred';
 
     // Shared lifecycle hooks — same on both interfaces, shape compatible.
     clear?(): void;

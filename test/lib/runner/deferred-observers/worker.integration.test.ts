@@ -42,7 +42,7 @@ it('sends only selected, served events to another thread in order, including a s
       },
       { delivery: 'deferred' },
     );
-    executor.attachCombinedRecorder(rec, { delivery: 'worker' });
+    executor.attachCombinedRecorder(rec);
     executor.attachCombinedRecorder(rec);
     expect(await ready).toEqual(['ready']);
     await executor.run();

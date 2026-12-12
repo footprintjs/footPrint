@@ -8,4 +8,7 @@ export interface WorkerBinding {
   deliver(event: CaptureEnvelope): void | Promise<void>;
 }
 
+// A spread or another package copy can carry the marker. Only the original
+// instance in the local WeakMap has a transport. The marker can only refuse.
+export const workerClaim = Symbol.for('footprintjs.worker-recorder');
 export const workerBindings = new WeakMap<object, WorkerBinding>();

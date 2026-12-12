@@ -25,7 +25,7 @@ import type { FlowRecorder } from '../engine/narrative/types.js';
 import type { ScopeFactory } from '../engine/types.js';
 import type { CombinedRecorder } from '../recorder/CombinedRecorder.js';
 import { hasEmitRecorderMethods, hasFlowRecorderMethods, hasRecorderMethods } from '../recorder/CombinedRecorder.js';
-import { workerBindings } from '../recorder/worker/binding.js';
+import { workerBindings, workerClaim } from '../recorder/worker/binding.js';
 import type { ScopeRuntimeTarget } from '../scope/runtime.js';
 import { hasNativeCaptureTarget, hasNativeNestedScope, requireScopeRuntime } from '../scope/runtime.js';
 import type { RedactionPolicy, ScopeRecorder } from '../scope/types.js';
@@ -71,10 +71,11 @@ export class RunObservers {
     options?: AttachRecorderOptions,
   ): T[] {
     const worker = workerBindings.get(recorder);
-    const delivery = options?.delivery ?? (worker ? 'worker' : undefined);
-    if ((delivery === 'worker') !== !!worker) throw new TypeError('Use workerRecorder with worker delivery');
+    const delivery: string | undefined = options?.delivery ?? (worker && 'deferred');
+    if (worker ? delivery !== 'deferred' : delivery === 'worker' || Object.hasOwn(recorder, workerClaim))
+      throw new TypeError('Use the original workerRecorder');
     const rest = list.filter((r) => r.id !== recorder.id);
-    if (worker || delivery === 'deferred') {
+    if (delivery === 'deferred') {
       const tier = this.deferredTier ?? new DeferredObserverTier(options);
       tier.register(recorder, channels, options, worker);
       this.deferredTier = tier;

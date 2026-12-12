@@ -27,7 +27,7 @@ Accepted by all four `attach*Recorder` methods:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `delivery` | `'inline'` | `'deferred'` uses the queue. The worker factory selects `'worker'`. |
+| `delivery` | `'inline'` | `'deferred'` uses the queue. The worker factory uses that same `'deferred'` queue. |
 | `capture` | `'clone'` | Payload materialization — see below |
 | `maxQueue` | `10000` | Queue bound (envelopes) |
 | `overflow` | `'drop-oldest'` | Policy at the bound: `'drop-oldest'` / `'sample'` / `'block'` |
@@ -194,7 +194,7 @@ listenForRecorderEvents(parentPort, ({ method, payload }) => {
 ### What crosses the thread boundary
 
 - Use a fresh, trusted worker dedicated to one recorder. Install the listener once. The disposer stops new events while earlier work may still finish. Neither endpoint can be reassigned. The app owns worker start, error handling, recovery and termination.
-- Import the executor and factory from the same package instance and module format. Pass the original recorder directly to `attachCombinedRecorder`. Its `delivery` is already `'worker'`. Spreading it, wrapping it in a composite or moving an existing function into a worker is unsupported. Keep synchronous lifecycle and snapshot logic local.
+- Import the executor and factory from the same package instance and module format. Pass the original recorder directly to `attachCombinedRecorder`. Its delivery tier is `'deferred'`. The factory connects the queue to your worker. Supplying a string alone cannot create that connection. Spreading it, wrapping it in a composite or moving an existing function into a worker is unsupported. Keep synchronous lifecycle and snapshot logic local.
 - Each selected hook receives a captured envelope with `method`, `channel`, `seq`, `runId`, `runtimeStageId`, `capturedAt` and `payload`. A missing run ID can be an empty string. Sequence numbers belong to the executor's shared queue. Filtering and drops can both produce gaps. The listener finishes each accepted message before starting the next, in posting order.
 - Capture uses the ordinary event after its channel's privacy rules. A scope recorder's own exception stays local. Selecting `onError` subscribes to flow errors only. Review the selected fields, including flow outputs and message text. An emit name or scope key policy does not scrub every nested value. The worker is trusted app code.
 - Send compact plain objects, arrays and primitives. Use data properties and keep other listeners from mutating captured events. The sender refuses captured binary views, shared buffers, maps, `Error` instances and other special objects. A flow error or `onRunFailed` event containing a raw `Error` can therefore increment `refused`. Choose summary capture when a preview suffices. A clone failure can instead produce a `__payloadSummary`. Explicit `capture: 'summary'` also changes the payload shape. Summaries may include previews. The main thread still captures, checks and posts each payload.

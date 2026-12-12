@@ -61,15 +61,15 @@ import { type WorkerBinding, workerBindings } from '../recorder/worker/binding.j
 import type { ScopeRecorder } from '../scope/types.js';
 
 /** Delivery tier for an attached observer (RFC-001). */
-export type ObserverDelivery = 'inline' | 'deferred' | 'worker';
+export type ObserverDelivery = 'inline' | 'deferred';
 
 /**
  * Options bag accepted by every `attach*Recorder` call.
  *
  * `delivery: 'deferred'` opts the recorder into the bounded capture queue
  * ("one beat behind"); absent / `'inline'` keeps the historical synchronous
- * call — byte-identical to the pre-RFC path. 'worker' uses this queue and the
- * workerRecorder transport. Only that factory can supply a worker listener.
+ * call — byte-identical to the pre-RFC path. The workerRecorder factory
+ * attaches a worker transport to the same deferred queue.
  *
  * The remaining fields configure the executor's ONE shared dispatcher and
  * are applied when the FIRST deferred attach creates it; later attaches

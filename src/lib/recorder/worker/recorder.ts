@@ -1,6 +1,6 @@
 import type { CombinedRecorder } from '../CombinedRecorder.js';
 import { type HookName, HOOKS } from '../hooks.js';
-import { workerBindings } from './binding.js';
+import { workerBindings, workerClaim } from './binding.js';
 import type { RecorderWorkerPort, WorkerRecorderStats } from './protocol.js';
 import { connect } from './transport.js';
 
@@ -17,7 +17,7 @@ export interface WorkerRecorderOptions {
 }
 
 export type WorkerRecorder = CombinedRecorder & {
-  readonly delivery: 'worker';
+  readonly delivery: 'deferred';
   stats(): WorkerRecorderStats;
   /** Stop accepting events and reject outstanding replies. Does not terminate the worker. */
   close(): void;
@@ -37,7 +37,7 @@ export function workerRecorder(options: WorkerRecorderOptions): WorkerRecorder {
   const { send, stats, close } = connect(worker, maxPending, timeoutMs);
   // Own hook names opt into the normal capture taps. Out-of-band diagnostics (including
   // direct recorder error callbacks) are not captured envelopes and must never be posted.
-  const recorder: WorkerRecorder = { id, delivery: 'worker', stats, close };
+  const recorder = { id, delivery: 'deferred' as const, stats, close, [workerClaim]: true };
   for (const hook of selected) Object.defineProperty(recorder, hook, { value: () => undefined, enumerable: true });
   workerBindings.set(recorder, {
     validate(applied, requested) {
