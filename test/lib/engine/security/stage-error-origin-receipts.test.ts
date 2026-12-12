@@ -1,11 +1,19 @@
+import { SharedMemory } from 'foottrace/write';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { flowChart, FlowChartExecutor } from '../../../../src/index.js';
+import {
+  captureStageFailure,
+  recordBoundaryError,
+  recordStageError,
+  servedStageError,
+} from '../../../../src/lib/engine/handlers/stageError.js';
 import { SubflowExecutor } from '../../../../src/lib/engine/handlers/SubflowExecutor.js';
 import { NullControlFlowNarrativeGenerator } from '../../../../src/lib/engine/narrative/NullControlFlowNarrativeGenerator.js';
 import { RedactionRule } from '../../../../src/lib/memory/redaction.js';
 import { runPolicy } from '../../../../src/lib/memory/runPolicy.js';
 import { StageContext } from '../../../../src/lib/memory/StageContext.js';
+import { prepareErrorSources } from '../../../../src/lib/memory/stageErrorRetention/index.js';
 import { ExecutionRuntime } from '../../../../src/lib/runner/ExecutionRuntime.js';
 import { stageErrorSurfaces } from '../../../helpers/stageErrorSurfaces.js';
 
@@ -15,6 +23,35 @@ const parentLogs = (text: string, start: string) =>
   JSON.parse(text).filter((parts: any[]) => String(parts[0]).startsWith(start));
 
 describe('a new commit cannot inherit invocation retention', () => {
+  it('withholds an invalidated invocation even before another diagnostic is recorded', () => {
+    const frame = new StageContext('run', 'Save', 'save', new SharedMemory());
+    frame.runtimeStageId = 'save#1';
+    frame.bindFailureIdentity('run', 'save#1');
+    frame.useRedactionRule(new RedactionRule({ keys: ['secret'] }));
+    prepareErrorSources(frame, {}, () => 0)();
+    const failure = new Error('save failed');
+    expect(recordStageError(frame, failure).structuredError.raw).toBe(failure);
+    captureStageFailure(frame, failure, true);
+    expect(servedStageError(frame, failure)).toEqual({ message: '[REDACTED]', raw: undefined });
+    expect(failure.message).toBe('save failed');
+  });
+
+  it('a mapper without a child receipt cannot borrow a public parent invocation', () => {
+    const frame = new StageContext('run', 'Mount', 'mount', new SharedMemory());
+    frame.runtimeStageId = 'mount#1';
+    frame.bindFailureIdentity('run', 'mount#1');
+    frame.useRedactionRule(new RedactionRule({ keys: ['secret'] }));
+    prepareErrorSources(frame, {}, () => 0)();
+    expect(servedStageError(frame, new Error('public')).message).toBe('public');
+    const failure = new Error(SECRET);
+    expect(recordBoundaryError(frame, failure, 'inputMapperError')).toEqual({
+      message: '[REDACTED]',
+      raw: undefined,
+    });
+    expect(frame.getSnapshot().errors.inputMapperError).toBe('[REDACTED]');
+    expect(failure.message).toBe(SECRET);
+  });
+
   it.each(
     [false, true].flatMap((captureClosure) =>
       ['object', 'scalar'].flatMap((kind) => [false, true].map((policy) => ({ captureClosure, kind, policy }))),

@@ -33,6 +33,18 @@ it('the real workflows admit only the isolated, event-bound tarball publication 
   expect(releaseWorkflowProblems(release, docs)).toEqual([]);
 });
 
+it('resolves the download step environment and refuses a redirected intake', () => {
+  const workflow = structuredClone(release);
+  const step = download(workflow);
+  const key = 'ARTIFACT_DIRECTORY';
+  step.env = { [key]: String(step.with?.path) };
+  step.with = { ...step.with, path: `\${{ env.${key} }}` };
+  expect(releaseWorkflowProblems(workflow, docs)).toEqual([]);
+
+  step.env[key] = 'trusted-source';
+  expect(releaseWorkflowProblems(workflow, docs)).toContain('download:isolated-absolute-intake');
+});
+
 it.each(['publish', 'docs', 'ci'])('each real workflow uses only available expression contexts: %s', (name) => {
   const workflow = parse(readFileSync(resolve(`.github/workflows/${name}.yml`), 'utf8'));
   expect(workflowContextProblems(workflow)).toEqual([]);

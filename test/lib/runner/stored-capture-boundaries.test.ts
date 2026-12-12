@@ -143,7 +143,9 @@ it('never treats unresolved commit promises as acknowledged even when ordinary f
   expect(ex.getSnapshot().sink!.capture!.status).toBe('unknown');
 });
 
-it.each(['evidence', 'receipt', 'commit', 'flush'])('never acknowledges a failed %s delivery', async (phase) => {
+const deliveryFailures = ['evidence', 'receipt', 'commit', 'async commit', 'flush'] as const;
+
+it.each(deliveryFailures)('never acknowledges a failed %s delivery', async (phase) => {
   const sink = memorySink();
   let callbacks = 0;
   let flushes = 0;
@@ -152,6 +154,7 @@ it.each(['evidence', 'receipt', 'commit', 'flush'])('never acknowledges a failed
     closed: sink.closed,
     commit: (entry: any) => {
       if (phase === 'commit') throw new Error('synthetic delivery loss');
+      if (phase === 'async commit') return Promise.reject(new Error('synthetic async delivery loss'));
       sink.commit(entry);
     },
     note: (entry: any) => {

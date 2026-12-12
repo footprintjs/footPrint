@@ -140,6 +140,19 @@ describe('the redaction-law relation — what it admits, and the live heaps it n
     [field]: bytes({ sub: { subflowId: 'sub', treeContext: { globalContext: heap, history } } }),
   });
 
+  it('locates a changed amount after a permitted redaction and bounds long diagnostic lines', () => {
+    const record = (token: string, amount: number) => ({
+      commits: [bytes({ token }), bytes({ amount, notes: 'x'.repeat(1_500) })].join('\n'),
+    });
+    const original = record('token-value', 20);
+    expect(firstDifference(original, record('REDACTED', 20), true)).toBe('');
+    const report = firstDifference(original, record('REDACTED', 21), true);
+    expect(report).toContain('the law refuses line 1:');
+    expect(report).toContain('20');
+    expect(report).toContain('21');
+    expect(report).not.toContain('x'.repeat(901));
+  });
+
   it.each(['subflowResults', 'leg0.sub'])(
     '%s: a placeholder in the recorded history is the law; one in the LIVE heap is a difference',
     (field) => {

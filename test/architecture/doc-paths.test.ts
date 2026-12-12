@@ -61,6 +61,13 @@ describe('doc paths', () => {
     expect(problemsOf('docs/guide.md', 'tsc src/env.d.ts')).toEqual(['docs/guide.md:1: src/env.d.ts']);
   });
 
+  it('uses the nearest package without borrowing a path from its parent package', () => {
+    const doc = 'docs-site/tools/README.md';
+    const files = [...TREE, 'docs-site/tools/package.json', 'docs-site/tools/src/cli.ts', doc];
+    const problems = findProblems(files, (file: string) => (file === doc ? 'See src/cli.ts and src/env.d.ts.' : ''));
+    expect(problems.map(formatProblem)).toEqual(['docs-site/tools/README.md:1: src/env.d.ts']);
+  });
+
   it('does not read the changelog or the dated design notes', () => {
     expect(problemsOf('CHANGELOG.md', 'Moved `src/lib/gone.ts`.')).toEqual([]);
     expect(problemsOf('docs/design/old.md', 'Moved `src/lib/gone.ts`.')).toEqual([]);

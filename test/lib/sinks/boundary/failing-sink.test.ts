@@ -98,20 +98,25 @@ describe("onFailure: 'report' (the default) — the run goes on", () => {
     expect(String(sinkWarnings[0][0])).toContain('commit refused');
   });
 
-  it("the adapter's own onFailure hears each loss; one that throws changes nothing", async () => {
-    const heard: string[] = [];
-    const sink = {
-      ...breaking('commit', 'throw'),
-      onFailure: ({ entry }: { entry: RecordEntry }) => {
-        heard.push(entry.kind);
-        throw new Error('listener broke');
-      },
-    };
-    const executor = new FlowChartExecutor(chart(2), { sink });
-    await executor.run();
-    expect(heard).toEqual(['commit', 'commit']);
-    expect(executor.getSnapshot().sink?.failed).toBe(2);
-  });
+  it.each(['throws', 'rejects', 'fulfills'] as const)(
+    'counts every loss when its onFailure listener %s',
+    async (settlement) => {
+      const heard: string[] = [];
+      const sink = {
+        ...breaking('commit', 'throw'),
+        onFailure: ({ entry }: { entry: RecordEntry }) => {
+          heard.push(entry.kind);
+          if (settlement === 'throws') throw new Error('listener broke');
+          if (settlement === 'rejects') return Promise.reject(new Error('listener rejected'));
+          return Promise.resolve();
+        },
+      };
+      const executor = new FlowChartExecutor(chart(2), { sink });
+      await executor.run();
+      expect(heard).toEqual(['commit', 'commit']);
+      expect(executor.getSnapshot().sink).toMatchObject({ failed: 2, lastError: 'Error: commit refused' });
+    },
+  );
 
   it('flushRecord({ timeoutMs }) reports a flush still pending at the deadline; the run itself never waits', async () => {
     const sink = { ...memorySink(), flush: () => new Promise<void>(() => {}) };

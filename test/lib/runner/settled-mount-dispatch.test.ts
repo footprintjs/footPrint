@@ -23,8 +23,11 @@ it.each(fixture.modes)('qualifies mounted dispatch with %s', async (mode: string
   fixture.assertDispatch(await fixture.dispatch(api, mode, { synthesizeWriter: true }));
 });
 
-it('reaches the replacement if the test strips the handoff guard alone', async () => {
-  const row = await fixture.dispatch(api, 'function-at-hop', { synthesizeWriter: true, removeHandoff: true });
-  expect(row.error).toBeUndefined();
-  expect(row.counts).toMatchObject({ producedHop: 1, other: 1, successor: 0 });
-});
+it.each(['function-at-hop', 'target-at-hop'])(
+  'exposes a %s replacement if the handoff guard alone is removed',
+  async (mode) => {
+    const row = await fixture.dispatch(api, mode, { synthesizeWriter: true, removeHandoff: true });
+    expect(row.error).toBeUndefined();
+    expect(row.counts).toMatchObject({ producedHop: 1, other: 1, successor: 0 });
+  },
+);

@@ -180,6 +180,35 @@ describe('C2 attention on real engine executions', () => {
     expectProof(failed);
   });
 
+  it('keeps the summary but reports partial attention when the final attempt has no bounded proof', async () => {
+    const id = 'charge' + 'x'.repeat(512);
+    const chart = flowChart<State>(
+      'Charge',
+      () => {
+        throw new Error('No reply');
+      },
+      id,
+    )
+      .touches('test-payments', { idempotencyKey: () => PRIVATE })
+      .retry({ attempts: 1 })
+      .build();
+    const executor = new FlowChartExecutor(chart, { captureCoverage: true });
+    await expect(executor.run()).rejects.toMatchObject({ name: 'UnknownEffectError' });
+
+    const failure = stage(executor, id);
+    expect(failure.attemptSummary?.effect).toBe('unknown');
+    expect(failure.attention).toContainEqual({
+      kind: 'unknown-effect',
+      reason: 'UNKNOWN_EFFECT_RECORDED',
+      evidence: ['attemptSummary'],
+    });
+    expect(kinds(failure)).toContain('not-collected');
+    expectProof(failure);
+    const capture = executor.getSnapshot().capture;
+    expect(capture?.channels.attention).toBe('partial');
+    expect(capture?.limitations).toContain('attention-omitted');
+  });
+
   it('records a real timer timeout as timeout evidence without provider calls', async () => {
     vi.useFakeTimers();
     const chart = flowChart<State>('Wait', () => new Promise<void>(() => {}), 'wait')

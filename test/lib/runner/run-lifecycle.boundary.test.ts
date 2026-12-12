@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { OwnedRun } from '../../../src';
 import { createRunLifecycle, flowChart, FlowChartExecutor, RunInFlightError } from '../../../src';
+import { RunLease } from '../../../src/lib/runner/RunLease.js';
 
 function deferred() {
   let resolveDeferred!: () => void;
@@ -13,6 +14,22 @@ function deferred() {
 }
 
 describe('run lifecycle boundaries', () => {
+  it('a retired admission cannot rename or release a later execution', () => {
+    const lease = new RunLease('runner');
+    const old = lease.acquire();
+    old.bindRunId('old');
+    old.release();
+    const current = lease.acquire();
+    current.bindRunId('current');
+    expect(() => old.bindRunId('old')).toThrow('Run admission has ended');
+    old.release();
+    expect(lease.owns('old')).toBe(false);
+    expect(lease.owns('current')).toBe(true);
+    expect(() => lease.acquire()).toThrow(RunInFlightError);
+    current.release();
+    expect(lease.owns('current')).toBe(false);
+  });
+
   it('a zero-execution admission never relabels the last actual run', async () => {
     const owner = createRunLifecycle(
       flowChart<{ done?: boolean }>(
