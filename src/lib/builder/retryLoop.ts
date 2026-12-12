@@ -4,6 +4,7 @@ import { parseRuntimeStageId } from 'foottrace';
 import { decideAttempt, retryRules } from '../attempt/decision.js';
 import { admitIdempotencyKey, touchesProblem } from '../attempt/effect.js';
 import { UnknownEffectError } from '../attempt/errors.js';
+import { admitAttemptName } from '../attempt/name.js';
 import { cappedWaitMs, retryPolicyProblem } from '../attempt/policy.js';
 import type { RetryLoopBudget } from '../attempt/retryLoopContext.js';
 import { registerRetryLoopCall } from '../attempt/retryLoopContext.js';
@@ -124,6 +125,7 @@ export function appendRetryLoop<TScope>(
   if (retryPolicyProblem(retry) || !Number.isSafeInteger(attempts)) fail('retry policy');
   if (touchesProblem({ system: touches, idempotencyKey }, retry) || typeof idempotencyKey !== 'function')
     fail('key rule or system');
+  const reconcileTarget = admitAttemptName('addRetryLoop', 'touches including .reconcile', `${touches}.reconcile`);
   if (typeof attempt !== 'function' || typeof reconcile !== 'function') fail('attempt or reconciliation callback');
   if (
     typeof into !== 'string' ||
@@ -207,7 +209,7 @@ export function appendRetryLoop<TScope>(
     });
     try {
       const value = await host.call(
-        phase === 'attempt' ? touches : `${touches}.reconcile`,
+        phase === 'attempt' ? touches : reconcileTarget,
         (context) => fn(scope, Object.freeze({ ...context, idempotencyKey: state.idempotencyKey, retryLoop: logical })),
         { attempts: 1, ...(timeoutMs === undefined ? {} : { timeoutMs }) },
         phase === 'attempt' ? { touches, idempotencyKey: state.idempotencyKey } : undefined,
@@ -291,13 +293,19 @@ export function appendRetryLoop<TScope>(
         const host = hostOf(scope);
         const state = read(host) as RetryLoopState;
         if (state.effect !== 'unknown') return;
-        const result = await call(scope, host, state, 'reconcile', reconcile);
-        const valid = result.value === 'applied' || result.value === 'none' || result.value === 'unknown';
+        // A host can refuse a call before dispatch. Only the callback can attest that a lookup began.
+        let reconciled = false;
+        const result = await call(scope, host, state, 'reconcile', (current, context) => {
+          reconciled = true;
+          return reconcile(current, context);
+        });
+        const valid =
+          reconciled && (result.value === 'applied' || result.value === 'none' || result.value === 'unknown');
         const effect = valid ? (result.value as AttemptEffect) : 'unknown';
         host.writeRetryLoopState(into, {
           ...state,
           effect,
-          reconciled: true,
+          reconciled,
           ...(Object.hasOwn(result, 'error')
             ? { error: host.serveRetryLoopError(result.error) }
             : !valid

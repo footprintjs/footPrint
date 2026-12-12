@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Validate the full `addRetryLoop` reconciliation target before dispatch. Shorten `touches` names longer than 118 UTF-16 code units to leave room for `.reconcile`. A lookup refused before its callback now leaves `reconciled` false.
+
 ## [14.10.1] - 2026-12-01
 
 ### Fixed
