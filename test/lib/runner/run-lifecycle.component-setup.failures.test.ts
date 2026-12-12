@@ -64,6 +64,24 @@ describe('component setup control boundaries', () => {
     },
   );
 
+  it('refuses asynchronous setup and joins failed finalizers before the body can enter', async () => {
+    const body = vi.fn();
+    const finalize = vi.fn();
+    const flow = flowChart('Work', body, 'work').build();
+    const owner = createRunLifecycle(flow, {
+      runnerId: 'async-setup-refusal',
+      componentSetup: (component) => {
+        component.onFinalize(finalize);
+        return Promise.reject(new Error('asynchronous setup failed')) as unknown as ComponentSetup;
+      },
+    });
+    owner.slot('component');
+    const executor = new FlowChartExecutor(flow);
+    await expect(executor.run()).rejects.toThrow('Component setup must return a synchronous own-data configuration');
+    expect(finalize).toHaveBeenCalledExactlyOnceWith({ kind: 'failed' });
+    expect(body).not.toHaveBeenCalled();
+  });
+
   it('finalizes a mount after an input mapper fails, before parent rejection', async () => {
     const primary = new Error('input');
     const body = vi.fn();

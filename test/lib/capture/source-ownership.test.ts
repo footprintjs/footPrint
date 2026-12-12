@@ -1,13 +1,34 @@
+import { createReadSourceRecord, SharedMemory } from 'foottrace/write';
 import { describe, expect, it } from 'vitest';
 
 import { SourceOwnershipCollector } from '../../../src/lib/capture/sourceOwnership.js';
 import { SOURCE_OWNERSHIP_V1_LIMITS } from '../../../src/lib/capture/sourceOwnershipFormat.js';
+import { EMPTY_SOURCE_READ_COUNTS } from '../../../src/lib/capture/sourceReadCounts.js';
+import { storedSourceOwnership } from '../../../src/lib/capture/storedSourceOwnership.js';
 
 function collector() {
   return new SourceOwnershipCollector('run', { logRunId: 'run', drillPath: [] }, 0);
 }
 
 describe('bounded native source ownership collector', () => {
+  it('does not treat equally deep sibling paths as the same selected state', () => {
+    const capture = collector();
+    const path = ['runs', 'first'];
+    capture.begin('run', 'read#0', path);
+    capture.attempt('read#0', 1);
+    capture.commit('read#0', 0);
+
+    capture.checkSelectedAddress('read#0', [...path]);
+    expect(capture.snapshot(1, 1)).toMatchObject({ status: 'captured', limitations: [] });
+
+    capture.checkSelectedAddress('read#0', ['runs', 'second']);
+    expect(capture.snapshot(1, 1)).toMatchObject({
+      status: 'unknown',
+      limitations: ['source-address-unproven'],
+      executions: [{ runtimeStageId: 'read#0', stateAddress: path }],
+    });
+  });
+
   it('retains the first real commit and never substitutes a later continuation', () => {
     const capture = collector();
     capture.begin('run', 's#0', []);
@@ -97,4 +118,32 @@ describe('bounded native source ownership collector', () => {
     expect(first.executions[0].attemptIds).toEqual(['s#0@1']);
     expect(Object.isFrozen(first.executions[0].attemptIds)).toBe(true);
   });
+});
+
+it('only reopens ownership for the same mounted log path, including a zero-read invocation', () => {
+  const address = { logRunId: 'run', drillPath: ['mount'] };
+  const book = createReadSourceRecord(new SharedMemory(), address);
+  try {
+    const record = book.snapshot();
+    const capture = new SourceOwnershipCollector('run', address, 0);
+    capture.begin('run', 'work#0', ['runs', 'mount']);
+    capture.attempt('work#0', 1);
+    capture.commit('work#0', 0);
+    const witness = capture.snapshot(1, record.segment);
+    const reopen = (candidate: typeof witness) =>
+      storedSourceOwnership(
+        candidate,
+        record,
+        'run',
+        { from: 0, to: 1 },
+        new Map([['work#0', 0]]),
+        new Map([['work#0', { ...EMPTY_SOURCE_READ_COUNTS, invocations: 1 }]]),
+      );
+
+    expect(record.occurrences).toEqual([]);
+    expect(reopen(witness)).toBe(witness);
+    expect(reopen({ ...witness, logAddress: { ...address, drillPath: ['sibling'] } })).toBeUndefined();
+  } finally {
+    book.retire();
+  }
 });

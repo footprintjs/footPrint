@@ -5,7 +5,7 @@ import { captureNativeSync } from './capture.js';
 import { assertBuildDeletedReadsUndefined, BuildTombstoneReadViolation, oracleDomain } from './domain.js';
 import type { NativeFact, Receipt } from './observationTypes.js';
 import { BufferPort, hooks, StagePort } from './portsFixture.js';
-import { sameStageDeletedReadInputs } from './selector.js';
+import { requireDeletedReadInput, sameStageDeletedReadInputs } from './selector.js';
 
 function capture(value: unknown, middle?: (stage: StagePort) => StagePort | void) {
   return captureNativeSync(hooks, 'run', () => {
@@ -102,7 +102,13 @@ it('nested native read methods are each bound to the ONE actual get, without rep
     return b.calls;
   });
   expect(seen.value.filter((row) => row[0] === 'get')).toHaveLength(1);
-  expect(sameStageDeletedReadInputs(seen.native)).toHaveLength(2);
+  const inputs = sameStageDeletedReadInputs(seen.native);
+  expect(inputs).toHaveLength(2);
+  const [outer, inner] = inputs;
+  expect(outer.read.id).not.toBe(inner.read.id);
+  expect(outer.get).toBe(inner.get);
+  expect(requireDeletedReadInput(seen.native, inner.read.id).read).toBe(inner.read);
+  expect(() => requireDeletedReadInput(seen.native, inner.get.id)).toThrow(/Unsupported native read-law/);
   expect(() => assertBuildDeletedReadsUndefined(seen.native)).toThrow(BuildTombstoneReadViolation);
 });
 it.each(['issue', 'unknown-tier', 'missing-get', 'duplicate-id', 'cross-leg', 'wrong-stage-phase'] as const)(

@@ -21,6 +21,7 @@ function advancedHost(chart: FlowChart) {
   const ignored = vi.fn();
   const runtime = new ExecutionRuntime(chart.root.name, chart.root.id);
   const traverser = new FlowchartTraverser({
+    runId: 'silent-narrative-test',
     root: chart.root,
     stageMap: chart.stageMap,
     subflows: chart.subflows,
@@ -36,6 +37,10 @@ function advancedHost(chart: FlowChart) {
         onDecision: ignored,
         onSelected: ignored,
         onSubflowEntry: ignored,
+        onSubflowRegistered: ignored,
+        onAttempt: ignored,
+        onStageRetry: ignored,
+        onPause: ignored,
         onError: ignored,
       },
     ],
@@ -167,6 +172,64 @@ describe('explicit public no-op strategy in an advanced host', () => {
     await expect(traverser.execute()).rejects.toBe(failure);
     expect(runtime.getSnapshot().sharedState.result).toBe('partial');
     expect(runtime.getSnapshot().commitLog.length).toBeGreaterThan(0);
+    expect(traverser.getNarrative()).toEqual([]);
+    expect(ignored).not.toHaveBeenCalled();
+  });
+
+  it('keeps a dynamically registered child, recovered retry and real pause silent', async () => {
+    const child = flowChart<State>(
+      'Read',
+      (scope) => {
+        scope.result = 'available';
+      },
+      'read',
+    ).build();
+    let attempts = 0;
+    const afterPause = vi.fn();
+    const chart = flowChart<State>(
+      'Try',
+      (scope) => {
+        attempts += 1;
+        if (attempts === 1) {
+          scope.result = 'abandoned';
+          throw new Error('temporary failure');
+        }
+        scope.batch = attempts;
+      },
+      'try',
+    )
+      .retry({ attempts: 2 })
+      .addFunction(
+        'Register lookup',
+        () => ({
+          name: 'Lookup',
+          isSubflowRoot: true,
+          subflowId: 'lookup',
+          subflowDef: { root: child.root, stageMap: child.stageMap },
+        }),
+        'register-lookup',
+      )
+      .addPausableFunction(
+        'Wait',
+        {
+          execute: () => ({ question: 'Continue?' }),
+          resume: () => undefined,
+        },
+        'wait',
+      )
+      .addFunction('After', afterPause, 'after')
+      .build();
+    const { runtime, traverser, ignored } = advancedHost(chart);
+
+    await expect(traverser.execute()).rejects.toMatchObject({
+      name: 'PauseSignal',
+      stageId: 'wait',
+      pauseData: { question: 'Continue?' },
+    });
+    expect(attempts).toBe(2);
+    expect(runtime.getSnapshot().sharedState).toEqual({ batch: 2 });
+    expect(traverser.getSubflowResults().get('lookup')?.treeContext.globalContext).toEqual({ result: 'available' });
+    expect(afterPause).not.toHaveBeenCalled();
     expect(traverser.getNarrative()).toEqual([]);
     expect(ignored).not.toHaveBeenCalled();
   });

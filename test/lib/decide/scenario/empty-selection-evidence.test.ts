@@ -166,6 +166,16 @@ describe('a selector that selected no branches', () => {
       .end()
       .build();
 
+    // The same unprotected run must expose the sentinel to every reader the policy protects.
+    const plain = await evidenceSurfaces(chart, undefined);
+    expect(surfacesHolding(plain, String(secret))).toEqual([
+      'live events',
+      'deferred observers',
+      'narrative',
+      'redacted recorders',
+      'capture-history on disk',
+      'record on disk',
+    ]);
     const surfaces = await evidenceSurfaces(chart, { keys: ['secret'] });
 
     expect(surfaces.storedStatus).toBe('acknowledged');

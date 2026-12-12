@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   beginStoredControl,
+  canBindStoredControl,
+  installStoredControl,
   noteStoredControlDecision,
   noteStoredControlLoop,
   noteStoredControlStage,
@@ -12,6 +14,15 @@ import {
 } from '../../../src/lib/memory/storedControlEvidence.js';
 
 const address = { logRunId: 'native-control', drillPath: [] };
+
+it('does not bind an ordinary sink log that did not opt into evidence collection', () => {
+  const sink = memorySink();
+  const log = new EventLog({}, { sink, address });
+  installStoredControl(log);
+  expect(canBindStoredControl(log)).toBe(false);
+  expect(sink.entries).toHaveLength(1);
+  expect(sink.entries[0]).not.toHaveProperty('collects');
+});
 
 describe.each(['full', 'delta'] as const)('native control note ordering (%s)', (commitValues) => {
   it.skipIf(typeof couldHaveChanged !== 'function')(

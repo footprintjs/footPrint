@@ -12,6 +12,21 @@ function createCtx(runId = 'p1', stageName = 'stage1') {
 }
 
 describe('StageContext', () => {
+  it('counts a selected operation key as a tainted read only for the execution that owns it', () => {
+    const { ctx } = createCtx();
+    ctx.beginEffects(true);
+    ctx.markKeylessEffect();
+    expect(ctx.effectKeyTainted).toBe(true);
+    expect(ctx.hasKeylessEffect).toBe(true);
+    expect(ctx.selectedReads).toBe(0);
+    expect(ctx.taintedReads).toBe(1);
+
+    ctx.beginEffects(false);
+    expect(ctx.effectKeyTainted).toBe(false);
+    expect(ctx.hasKeylessEffect).toBe(false);
+    expect(ctx.taintedReads).toBe(0);
+  });
+
   describe('write and read', () => {
     it('setObject and getValue within namespace', () => {
       const { ctx } = createCtx();

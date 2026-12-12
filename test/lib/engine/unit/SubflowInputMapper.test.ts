@@ -1,12 +1,43 @@
 import { vi } from 'vitest';
 
+import { createSubflowHandlerDeps, NullControlFlowNarrativeGenerator } from '../../../../src/advanced.js';
 import {
   applyOutputMapping,
   extractParentScopeValues,
   getInitialScopeValues,
 } from '../../../../src/lib/engine/handlers/SubflowInputMapper';
+import type { HandlerDeps } from '../../../../src/lib/engine/types.js';
+import { ExecutionRuntime } from '../../../../src/lib/runner/ExecutionRuntime.js';
 
 describe('SubflowInputMapper', () => {
+  it('keeps the parent input isolated when preparing an advanced subflow with its own runtime', () => {
+    const parentInput = { privateNote: 'parent only', selected: 4 };
+    const mappedInput = getInitialScopeValues(parentInput, { inputMapper: ({ selected }) => ({ quantity: selected }) });
+    const executionEnv = { traceId: 'local-checkout' };
+    const runtime = new ExecutionRuntime('Parent', 'parent');
+    const subflowRuntime = new ExecutionRuntime('Child', 'child');
+    const parent: HandlerDeps<void, object> = {
+      root: { id: 'parent', name: 'Parent' },
+      stageMap: new Map(),
+      scopeFactory: () => ({}),
+      scopeProtectionMode: 'error',
+      executionRuntime: runtime,
+      readOnlyContext: parentInput,
+      executionEnv,
+      narrativeGenerator: new NullControlFlowNarrativeGenerator(),
+      logger: { info() {}, log() {}, debug() {}, warn() {}, error() {} },
+    };
+    const child = createSubflowHandlerDeps(parent, subflowRuntime, mappedInput);
+    expect(child.readOnlyContext).toEqual({ quantity: 4 });
+    expect(child.executionRuntime).toBe(subflowRuntime);
+    expect(child.executionEnv).toBe(executionEnv);
+    expect(child.scopeFactory).toBe(parent.scopeFactory);
+    expect(child.narrativeGenerator).toBe(parent.narrativeGenerator);
+    expect(child.logger).toBe(parent.logger);
+    expect(parent.executionRuntime).toBe(runtime);
+    expect(parent.readOnlyContext).toEqual({ privateNote: 'parent only', selected: 4 });
+  });
+
   it('pure helper calls supply no native binding and preserve their data results', () => {
     const parent = { x: 3 };
     const inputMapper = vi.fn((p: typeof parent) => ({ y: p.x }));

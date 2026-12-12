@@ -74,6 +74,17 @@ describe('flushAllDetached({ timeoutMs }) — no limit and long limits wait for 
 });
 
 describe('flushAllDetached({ timeoutMs }) — a finite limit behaves as before', () => {
+  it('a zero deadline reports pending work without consuming it or arming a timer', async () => {
+    const pending = gate();
+    detach(() => pending.work);
+    const spy = vi.spyOn(globalThis, 'setTimeout');
+    expect(await flushAllDetached({ timeoutMs: 0 })).toEqual({ done: 0, failed: 0, pending: 1 });
+    expect(spy).not.toHaveBeenCalled();
+    const later = flushAllDetached({ timeoutMs: Infinity });
+    pending.release();
+    expect(await later).toEqual({ done: 1, failed: 0, pending: 0 });
+  });
+
   it('a child that outlasts the limit is reported pending once the limit passes', async () => {
     detach(() => gate().work);
     const started = Date.now();
