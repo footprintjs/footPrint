@@ -1,5 +1,7 @@
 # How much time does an observer add?
 
+See the [12 December 2026 results](results/2026-12-12/README.md) for both Node versions, all twelve captures and the two timing tables per workload. Keep this archive unchanged for future comparisons.
+
 From the repository root, with the locked development dependencies ready, run one process at a time. The test uses synthetic data and a local Node worker. Choose a fresh results path for each capture.
 
 ```sh

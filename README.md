@@ -218,6 +218,8 @@ To ask why a saved snapshot contains a particular value, use the [`why` command]
 
 **Choosing when to wait is separate from choosing where code runs.** `await executor.run()` gives you the chart outcome. Use `await executor.drainObservers({ timeoutMs: 5_000 })` before shutdown if you need outstanding observer work. Check queue losses and worker receipts as well. A worker can return control sooner while increasing the total time to finish.
 
+In a [warm Node 24 benchmark](bench/worker-recorders/results/2026-12-12/README.md), a CPU-heavy hook on a small event returned control in 0.098 ms with a worker and 0.842 ms inline. Waiting for the worker took 0.956 ms in total. For a large gzip event, inline returned sooner. Measure both clocks with your own data.
+
 See the [two-file Node example and failure handling](docs/guides/observers-deferred.md#worker-delivery) and [reproducible measurements](bench/worker-recorders/README.md) for choosing with your own payloads.
 
 ## A retry that needs reconciliation
