@@ -207,6 +207,19 @@ For offline investigation, persist the evidence each reader needs—not just the
 
 To ask why a saved snapshot contains a particular value, use the [`why` command](tools/why/README.md).
 
+## Which recorder delivery should I use?
+
+| What you need | Start with | What the app waits for |
+| --- | --- | --- |
+| A counter, an in-memory narrative or a value read by the next stage | **Inline** (default) | The hook runs in the stage. Keep it small. |
+| Optional I/O or a native async operation such as gzip | **Deferred** with `{ delivery: 'deferred' }` | Capture and synchronous callback work still use the main thread. Return the promise so the executor can track it. |
+| CPU-heavy JavaScript on compact events | **Worker** with `workerRecorder` from `footprintjs/worker-recorders` | The app captures and posts events. Your worker processes them on a separate thread. |
+| A business action that must finish or a record that must be saved | **Await a stage or use a record sink** | Verify the action or storage acknowledgement explicitly. |
+
+**Choosing when to wait is separate from choosing where code runs.** `await executor.run()` gives you the chart outcome. Use `await executor.drainObservers({ timeoutMs: 5_000 })` before shutdown if you need outstanding observer work. Check queue losses and worker receipts as well. A worker can return control sooner while increasing the total time to finish.
+
+See the [two-file Node example and failure handling](docs/guides/observers-deferred.md#worker-delivery) and [reproducible measurements](bench/worker-recorders/README.md) for choosing with your own payloads.
+
 ## A retry that needs reconciliation
 
 Use `addRetryLoop` when an outside operation may happen even though its response is lost. It puts the attempt, reconciliation, decision and wait into ordinary chart nodes. Each logical execution keeps one operation key; another send requires an authoritative `none` result. An uncertain reconciliation stops by default.

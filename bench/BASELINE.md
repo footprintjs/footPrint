@@ -1,5 +1,7 @@
 # Performance Baseline (backlog #12)
 
+The [recorder delivery comparison](worker-recorders/README.md) measures caller return and time through drain separately. It has its own raw samples and workload definitions.
+
 Reference numbers for the engine's hot paths. **These are single-machine
 numbers**: one run of each script on one laptop, on one day. They are a
 reference for comparing a change against, on the same machine, not a claim

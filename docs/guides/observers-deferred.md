@@ -17,18 +17,9 @@ executor.attachCombinedRecorder(observer, { delivery: 'deferred' });
 executor.attachCombinedRecorder({ id: 'audit', delivery: 'deferred', onWrite, onDecision });
 ```
 
-- the engine pays only for **capture** — a cheap, bounded, never-throwing
-  snapshot of the event into an envelope on ONE totally-ordered queue;
-- **delivery** happens at the next microtask checkpoint ("one beat behind"),
-  under an explicit time budget;
-- backpressure is a **policy with honest accounting** — a bounded queue with
-  counted drops, never an OOM, never a silent stall;
-- at every terminal boundary (run resolve, run reject, pause) the queue is
-  **drained synchronously before control returns to you** — nothing is lost
-  at exit.
+Each event is captured into a shared queue. At a microtask checkpoint the dispatcher calls listeners in order. A terminal flush starts outstanding callbacks before returning, subject to a safety cap. The caller decides when to wait for asynchronous work. See [worker delivery](#worker-delivery) to run the callback on another JavaScript thread.
 
-Omit `delivery` and nothing changes: the inline path is byte-identical to
-previous releases, and an executor where nobody opts in allocates nothing.
+Ordinary observers remain inline by default. The executor creates the dispatcher on the first queued attachment.
 
 ## The options bag
 
@@ -36,7 +27,7 @@ Accepted by all four `attach*Recorder` methods:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `delivery` | `'inline'` | `'deferred'` opts this recorder into the queue |
+| `delivery` | `'inline'` | `'deferred'` uses the queue. The worker factory selects `'worker'`. |
 | `capture` | `'clone'` | Payload materialization — see below |
 | `maxQueue` | `10000` | Queue bound (envelopes) |
 | `overflow` | `'drop-oldest'` | Policy at the bound: `'drop-oldest'` / `'sample'` / `'block'` |
@@ -49,9 +40,7 @@ dispatcher and are applied by the **first** deferred attach; a later attach
 passing different values keeps the original configuration and dev-warns
 (per-recorder queues would break the total cross-channel event order).
 
-**Tier swap is clean.** Attach is idempotent by `id` ACROSS tiers:
-re-attaching id `X` with a different `delivery` moves it — an id is never
-delivered on both tiers.
+An ordinary recorder can move between inline and deferred by ID. Keep worker IDs distinct and attach the original worker recorder directly.
 
 ## Capture policies — what your hooks receive
 
@@ -59,7 +48,7 @@ A deferred hook receives the envelope's **materialized payload**, not the
 live event:
 
 - **`'clone'` (default)** — a `structuredClone` of the event: the **same
-  shape an inline recorder sees**, fully detached. `{ delivery: 'deferred' }`
+  shape an inline recorder sees** for ordinary data. Shared memory can retain a live backing store. `{ delivery: 'deferred' }`
   is therefore a drop-in port — `event.key` / `event.value` /
   `event.runtimeStageId` all keep working unchanged. Unclonable payloads
   degrade to `'summary'` with a dev-warn.
@@ -111,19 +100,16 @@ checkpoints:
 
 ## Terminal boundaries + shutdown
 
-- `run()` resolve / reject and pause all drain the queue **synchronously
-  before returning** — a crash report or a checkpoint handoff always comes
-  with the complete observer record. A pathological listener that keeps
-  enqueueing during the terminal flush is cut off by a round cap; the
-  stranded remainder is counted in `observerStats.terminalStranded` and
-  dev-warned — never silent.
+- On completion, rejection or pause, the terminal flush starts queued callbacks synchronously. The safety cap counts any remainder in `observerStats.terminalStranded`.
+- A synchronous request to drain from inside a deferred listener returns pending work so it cannot reorder delivery to siblings. Drain from outside the listener.
+
 - **Async listeners** (hooks returning Promises) are never awaited by a
   flush. Before process exit / serverless freeze, settle them explicitly:
 
 ```ts
 await executor.run({ input });
 const { done, failed, pending } = await executor.drainObservers({ timeoutMs: 5_000 });
-// pending === 0 ⇒ fully drained; non-zero is an honest report, not a silent loss
+// Also check queue losses and any recorder-specific receipts.
 ```
 
 ## Stats — `snapshot.observerStats`
@@ -145,66 +131,114 @@ attached (zero-cost discipline for everyone else):
 }
 ```
 
+## Worker delivery
+
+Use a worker when each event triggers **expensive JavaScript** and the app can move on before that work finishes. A small event that triggers a large calculation is a good candidate. A large event that only increments a count is a poor one. First measure a deferred listener using a native async operation if one is available.
+
+### A complete Node example
+
+Save these two files together. The app chooses the worker, hooks, queue, deadline and shutdown point. Reuse the worker across runs. This example counts a single event in the worker so the handoff is easy to test. In an app, keep a simple count inline.
+
+`main.mjs`
+
+```js
+import { Worker } from 'node:worker_threads';
+import { flowChart, FlowChartExecutor } from 'footprintjs';
+import { workerRecorder } from 'footprintjs/worker-recorders';
+
+const chart = flowChart('Sample', s => s.$emit('batch', [1, 2, 3]), 'sample').build();
+const executor = new FlowChartExecutor(chart);
+const worker = new Worker(new URL('./metrics.mjs', import.meta.url));
+// Keep your own listener until exit, including after close or a timeout.
+worker.on('error', () => console.error('Metrics worker failed'));
+let metrics;
+try {
+  metrics = workerRecorder({
+    id: 'metrics', worker, hooks: ['onEmit'], maxPending: 64, timeoutMs: 30_000,
+  });
+  executor.attachCombinedRecorder(metrics, { maxQueue: 256, capture: 'clone' });
+  await executor.run();
+  // The caller can continue here, even while the worker is busy.
+} finally {
+  try {
+    const drain = await executor.drainObservers({ timeoutMs: 5_000 });
+    const queue = executor.getSnapshot().observerStats;
+    const receipt = metrics?.stats();
+    if (!receipt || receipt.done !== 1 || receipt.failed || receipt.refused ||
+        receipt.pending || receipt.closed || drain.pending || drain.failed ||
+        !queue || queue.drops || queue.terminalStranded) {
+      console.warn('Metrics incomplete');
+    }
+  } finally {
+    metrics?.close();
+    await worker.terminate();
+  }
+}
+```
+
+`metrics.mjs`
+
+```js
+import { parentPort } from 'node:worker_threads';
+import { listenForRecorderEvents } from 'footprintjs/worker-recorders';
+
+let rows = 0;
+listenForRecorderEvents(parentPort, ({ method, payload }) => {
+  if (method !== 'onEmit' || payload?.name !== 'batch' || !Array.isArray(payload.payload)) {
+    throw new Error('Expected a complete batch');
+  }
+  rows += payload.payload.length;
+});
+```
+
+### What crosses the thread boundary
+
+- Use a fresh, trusted worker dedicated to one recorder. Install the listener once. The disposer stops new events while earlier work may still finish. Neither endpoint can be reassigned. The app owns worker start, error handling, recovery and termination.
+- Import the executor and factory from the same package instance and module format. Pass the original recorder directly to `attachCombinedRecorder`. Its `delivery` is already `'worker'`. Spreading it, wrapping it in a composite or moving an existing function into a worker is unsupported. Keep synchronous lifecycle and snapshot logic local.
+- Each selected hook receives a captured envelope with `method`, `channel`, `seq`, `runId`, `runtimeStageId`, `capturedAt` and `payload`. A missing run ID can be an empty string. Sequence numbers belong to the executor's shared queue. Filtering and drops can both produce gaps. The listener finishes each accepted message before starting the next, in posting order.
+- Capture uses the ordinary event after its channel's privacy rules. A scope recorder's own exception stays local. Selecting `onError` subscribes to flow errors only. Review the selected fields, including flow outputs and message text. An emit name or scope key policy does not scrub every nested value. The worker is trusted app code.
+- Send compact plain objects, arrays and primitives. Use data properties and keep other listeners from mutating captured events. The sender refuses captured binary views, shared buffers, maps, `Error` instances and other special objects. A flow error or `onRunFailed` event containing a raw `Error` can therefore increment `refused`. Choose summary capture when a preview suffices. A clone failure can instead produce a `__payloadSummary`. Explicit `capture: 'summary'` also changes the payload shape. Summaries may include previews. The main thread still captures, checks and posts each payload.
+
+### Limits and shutdown
+
+The first queued attach configures the executor. The caller can choose `clone` or `summary` and `drop-oldest` or `sample`. A worker refuses `ref`, `block` and conflicting capture requests. Give it a unique ID. The shared queue counts events. The separate `maxPending` limit counts posted messages awaiting a reply across runs. Neither limits bytes.
+
+| What to check | What it tells you |
+| --- | --- |
+| `executor.getSnapshot().observerStats` | Check `drops` and `terminalStranded` before the worker handoff. |
+| `await executor.drainObservers({ timeoutMs })` | Wait for outstanding callbacks and replies. A short wait can leave work pending. Previously settled failures may be absent. Call from outside listeners. |
+| `metrics.stats()` | Lifetime counts satisfy `sent = done + failed + pending`. Compare `done` with expected work and inspect `refused` separately. |
+| `metrics.close()` | Stop accepting events and fail any outstanding replies. This leaves worker termination to the caller. |
+
+A full or closed transport, an unsupported payload or a failed post increments `refused`. A rejected handler fails its message. An error, exit, lost message or missed acknowledgement deadline can close the transport and fail all outstanding messages. A late reply cannot revive them. There is no automatic retry. A failed acknowledgement leaves the remote effect unknown. Use a new worker and recorder for recovery.
+
+An acknowledgement means the trusted handler returned or its promise resolved. Await any work you want included in that reply. For required persisted records use the [record sink](../../src/lib/runner/README.md) and check its flush and storage results separately.
+
 ## FAQ
 
-**Do recorders slow my chart down?**
-Inline recorders do — they run inside the producing statement. A deferred
-recorder costs the engine only the capture (≈ microseconds: summarize/clone
-+ enqueue). The observer's real work runs at scheduling checkpoints, off the
-stage path. With no recorders (or only deferred ones doing nothing), stage
-code runs at full speed.
+**Can a deferred listener slow down my chart?**
 
-**When does the deferred work actually run?**
-At the next microtask checkpoint. The engine `await`s every stage function,
-so the microtask queue runs at **every stage boundary** even in pure-CPU
-charts — a flush armed during stage N runs before stage N+1's body. In
-I/O-bound charts the work lands in the idle await window and overlaps the
-wait (see `examples/runtime-features/deferred-observers/04-slow-listener-bench.ts`).
+Yes. Events are cloned or summarized on the main thread. The flush budget checks time between events. It cannot interrupt synchronous JavaScript inside a hook. An async function still runs synchronously until it yields.
 
-**Can deferred work pile up until the end of the chart?**
-No. Every enqueue arms a flush at the next checkpoint, and each flush drains
-under `flushBudgetMs` (re-arming if backlog remains) — delivery interleaves
-with execution, "one beat behind". The queue is bounded (`maxQueue`), so even
-a pathological burst cannot grow memory without bound; the overflow policy
-decides, with counted evidence. Whatever is still queued at the end is
-drained synchronously before `run()` returns.
+**What order do I get?**
 
-**Will my recorder see a different order than inline?**
-No — per-listener delivery is FIFO in arrival order, totally ordered ACROSS
-all three channels (one merged queue, `seq` stamped at capture). The relative
-order inline recorders observe (reads/writes before the stage's flow event,
-etc.) is preserved. The single exception is `'block'` overflow: a refused
-event is delivered inline immediately and overtakes the queued backlog.
+For ordinary event data the shared queue uses capture order across all three channels. Under `block` overflow a refused event is delivered inline and can overtake the backlog. A worker rejects that policy. Concurrent async listeners can finish in any order.
 
-**What about slow or heavy listeners?**
-They can't block a stage anymore. The flush budget (`flushBudgetMs`, default
-2ms) bounds how much listener time any single checkpoint spends; the rest
-re-arms for the next one. Per-listener time accounting
-(`observerStats.perListener`) names the hog. A throwing or rejecting
-listener is isolated — siblings and the engine never see the failure (it
-routes to every scope observer's `onError`, the failing one included, exactly
-as inline delivery does — and a dev-warn).
+**What if the process exits?**
 
-**What happens on crash, pause, or serverless freeze?**
-Run reject and pause both drain the queue synchronously BEFORE the rejection
-reaches your `catch` / before the checkpoint is available — the record is
-complete at the moment you observe the outcome. For serverless / shutdown,
-`await executor.drainObservers({ timeoutMs })` settles async listener
-continuations and reports an honest `pending` count if the deadline cuts it
-off.
+A crash or serverless freeze can interrupt work. Drain while the process is still running, check losses and guard the caller's own shutdown deadline.
 
 ## When to stay inline
 
 - The executor-owned combined narrator (`enableNarrative()`) stays inline
   and feeds `getNarrativeEntries()` synchronously. An attached `narrative()`
-  is an independent view, read through `recorder.getEntries()`; it can use
-  either delivery tier without displacing the executor's narrator or changing
+  is an independent view, read through `recorder.getEntries()`; it can run
+  inline or deferred without displacing the executor's narrator or changing
   that view's formatting options.
 - Recorders whose results you read MID-run with zero lag (e.g. a live UI
   polling between stages) — deferred data is one beat behind until the next
   checkpoint.
-- Anything else — metrics, audit logs, exporters, token meters, quality
-  scorers — is a deferral candidate.
+- Optional metrics and exporters can use the queue. A required action belongs in an awaited stage or sink.
 
 ## See also
 

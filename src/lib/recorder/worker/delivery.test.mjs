@@ -1,0 +1,216 @@
+import { EventEmitter } from 'node:events';
+import { describe, expect, it } from 'vitest';
+import { flowChart, FlowChartExecutor } from '../../../index.js';
+import { workerRecorder, listenForRecorderEvents } from '../../../worker-recorders.js';
+
+function channel() {
+  const host = new EventEmitter();
+  const port = new EventEmitter();
+  const posted = [];
+  host.postMessage = (message) => {
+    posted.push(structuredClone(message));
+    port.emit('message', structuredClone(message));
+  };
+  port.postMessage = (message) => host.emit('message', structuredClone(message));
+  return { host, port, posted };
+}
+const create = (worker, opts = {}) => workerRecorder({ id: 'sink', worker, hooks: ['onEmit'], ...opts });
+const run = () =>
+  new FlowChartExecutor(
+    flowChart(
+      'Save',
+      (s) => {
+        s.$emit('event', { n: 1 });
+        s.saved = true;
+      },
+      'save',
+    ).build(),
+  );
+
+describe('worker recorder delivery', () => {
+  it('leaves the caller in control of waiting for the acknowledgement', async () => {
+    const { host, port } = channel();
+    const held = Promise.withResolvers();
+    const seen = [];
+    const stop = listenForRecorderEvents(port, async (event) => {
+      seen.push(event);
+      await held.promise;
+    });
+    const observer = create(host);
+    const executor = run();
+    executor.attachCombinedRecorder(observer);
+    await executor.run();
+    expect(executor.getSnapshot().sharedState.saved).toBe(true);
+    expect((await executor.drainObservers({ timeoutMs: 0 })).pending).toBe(1);
+    expect(seen).toMatchObject([{ method: 'onEmit', channel: 'emit', seq: 0, payload: { name: 'event' } }]);
+    held.resolve();
+    expect(await executor.drainObservers()).toEqual({ done: 1, failed: 0, pending: 0 });
+    expect(observer.stats()).toMatchObject({ sent: 1, done: 1, pending: 0, failed: 0, refused: 0 });
+    stop();
+    observer.close();
+    expect(host.listenerCount('message') + port.listenerCount('message')).toBe(0);
+  });
+  it.each(['inline', 'deferred'])('refuses a %s override before disturbing an existing recorder', async (delivery) => {
+    const { host } = channel();
+    const observer = create(host);
+    const executor = run();
+    const seen = [];
+    executor.attachEmitRecorder({ id: 'sink', onEmit: (e) => seen.push(e.name) });
+    expect(() => executor.attachCombinedRecorder(observer, { delivery })).toThrow(/worker/i);
+    await executor.run();
+    expect(seen).toEqual(['event']);
+    observer.close();
+  });
+  it('requires the worker factory for worker delivery', () => {
+    expect(() => run().attachFlowRecorder({ id: 'fake', onRunEnd() {} }, { delivery: 'worker' })).toThrow(
+      /workerRecorder/,
+    );
+  });
+});
+
+it.each([{ capture: 'ref' }, { overflow: 'block' }])(
+  'refuses unsafe queue settings at either attach position %j',
+  async (unsafe) => {
+    const { host } = channel();
+    const observer = create(host);
+    const executor = run();
+    expect(() => executor.attachCombinedRecorder(observer, unsafe)).toThrow(/Worker/);
+    expect(executor.getSnapshot().observerStats).toBeUndefined();
+    executor.attachFlowRecorder({ id: 'first', onRunEnd() {} }, { delivery: 'deferred', ...unsafe });
+    expect(() => executor.attachCombinedRecorder(observer)).toThrow(/Worker/);
+    expect(executor.getScopeRecorders()).toEqual([]);
+    observer.close();
+  },
+);
+
+it('honors summary capture and refuses an incompatible worker with the same id or conflicting capture', async () => {
+  const { host, port } = channel();
+  const observer = create(host);
+  const executor = run();
+  const seen = [];
+  const stop = listenForRecorderEvents(port, (e) => {
+    seen.push(e);
+  });
+  executor.attachCombinedRecorder(observer, { capture: 'summary' });
+  const other = create(channel().host);
+  expect(() => executor.attachCombinedRecorder(other)).toThrow(/unique/);
+  expect(() => executor.attachCombinedRecorder(observer, { capture: 'clone' })).toThrow(/match/);
+  expect(() => executor.attachFlowRecorder({ id: 'sink', onRunEnd() {} }, { delivery: 'deferred' })).toThrow(/unique/);
+  await executor.run();
+  await executor.drainObservers();
+  expect(seen).toMatchObject([{ payload: { __payloadSummary: true } }]);
+  stop();
+  observer.close();
+  other.close();
+});
+
+it('keeps filtered hooks, queue eviction and worker refusal distinct', async () => {
+  const { host, port } = channel();
+  const observer = create(host);
+  const executor = new FlowChartExecutor(
+    flowChart(
+      'Many',
+      (s) => {
+        for (let i = 0; i < 6; i++) s.$emit('record', i);
+      },
+      'many',
+    ).build(),
+  );
+  const seen = [];
+  const stop = listenForRecorderEvents(port, (event) => {
+    seen.push(event.seq);
+  });
+  executor.attachEmitRecorder(observer, { delivery: 'worker', maxQueue: 2 });
+  await executor.run();
+  await executor.drainObservers();
+  expect(seen).toEqual([4, 5]);
+  expect(executor.getSnapshot().observerStats.drops).toBe(4);
+  expect(observer.stats()).toMatchObject({ done: 2, refused: 0 });
+  stop();
+  observer.close();
+});
+
+it('keeps raw recorder exceptions local even if the worker subscribes to flow errors', async () => {
+  const { host, port, posted } = channel();
+  const observer = create(host, { hooks: ['onWrite', 'onError'] });
+  const executor = run();
+  executor.setRedactionPolicy({ keys: ['private'] });
+  executor.attachScopeRecorder({
+    id: 'sibling',
+    onWrite() {
+      throw { private: 'PRIVATE_SENTINEL' };
+    },
+  });
+  const stop = listenForRecorderEvents(port, () => {});
+  executor.attachCombinedRecorder(observer);
+  await executor.run();
+  await executor.drainObservers();
+  expect(posted.map((m) => m.event.method)).toEqual(['onWrite']);
+  expect(JSON.stringify(posted)).not.toContain('PRIVATE_SENTINEL');
+  observer.close();
+  stop();
+});
+
+it('refuses shared buffers and nested shared views before posting and keeps plain data usable', async () => {
+  const { host, port, posted } = channel();
+  const observer = create(host);
+  const shared = new SharedArrayBuffer(8);
+  const cyclic = {};
+  cyclic.self = cyclic;
+  const executor = new FlowChartExecutor(
+    flowChart(
+      'Emit',
+      (s) => {
+        s.$emit('shared', shared);
+        s.$emit('view', { items: [new Uint8Array(shared)] });
+        s.$emit('partial', new Uint8Array([99, 7]).subarray(1));
+        s.$emit('map', new Map([['secret', shared]]));
+        s.$emit('cycle', cyclic);
+        s.$emit('ok', { items: [null, 1] });
+      },
+      'emit',
+    ).build(),
+  );
+  const stop = listenForRecorderEvents(port, () => {});
+  executor.attachCombinedRecorder(observer);
+  await executor.run();
+  await executor.drainObservers();
+  expect(posted.map((m) => m.event.payload.name)).toEqual(['cycle', 'ok']);
+  expect(observer.stats()).toMatchObject({ refused: 4, sent: 2, done: 2 });
+  observer.close();
+  stop();
+});
+
+it('preserves posting order when an earlier sibling asks to drain during the first event', async () => {
+  const { host, port, posted } = channel();
+  const observer = create(host);
+  const executor = new FlowChartExecutor(
+    flowChart(
+      'Emit',
+      (s) => {
+        s.$emit('one', 1);
+        s.$emit('two', 2);
+      },
+      'emit',
+    ).build(),
+  );
+  let nested;
+  executor.attachEmitRecorder(
+    {
+      id: 'earlier',
+      onEmit(event) {
+        if (event.name === 'one') nested = executor.drainObservers({ timeoutMs: 0 });
+      },
+    },
+    { delivery: 'deferred' },
+  );
+  const stop = listenForRecorderEvents(port, () => {});
+  executor.attachCombinedRecorder(observer);
+  await executor.run();
+  await executor.drainObservers();
+  expect(posted.map((m) => m.event.payload.name)).toEqual(['one', 'two']);
+  expect((await nested).pending).toBeGreaterThan(0);
+  expect(observer.stats().done).toBe(2);
+  observer.close();
+  stop();
+});

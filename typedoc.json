@@ -3,6 +3,7 @@
   "entryPoints": [
     "src/index.ts",
     "src/recorders.ts",
+    "src/worker-recorders.ts",
     "src/trace.ts",
     "src/detach.ts",
     "src/child-continuation.ts",

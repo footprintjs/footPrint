@@ -24,6 +24,7 @@ Foottrace is a required peer. Install the engine's declared range and keep one c
 | --- | --- | --- |
 | `footprintjs` | The main door: build, run, decide, retry, pause. | `flowChart`, `FlowChartExecutor`, `decide`, `select`, `narrative`, `attempt`, `exponentialBackoff`, `timeBudget`, `interrupt`, `TypedScope`, `RetryPolicy`, `FlowRecorder`, `CombinedRecorder` |
 | `footprintjs/recorders` | Recorder factories. | `narrative`, `attempts`, `metrics`, `debug`, `manifest`, `adaptive`, `milestone`, `windowed`, `memoryStore`, `CompositeRecorder` |
+| `footprintjs/worker-recorders` | Send selected observer events to a consumer-owned worker. | `workerRecorder`, `listenForRecorderEvents` |
 | `footprintjs/declared-attempts` | Report a tool-declared failure when its native settlement commits. | `declaredFailures`, `DeclaredSettlement` |
 | `footprintjs/trace` | Engine recorders, recorder stores and structure walkers. Not the record. | `controlDepRecorder`, `topologyRecorder`, `inOutRecorder`, `QualityRecorder`, `KeyedStore`, `SequenceStore`, `BoundaryStateStore`, `walkSubflowSpec` |
 | `footprintjs/detach` | Fire-and-forget child charts and their drivers. | `microtaskBatchDriver`, `immediateDriver`, `setTimeoutDriver`, `flushAllDetached`, `DetachHandle` |
@@ -46,9 +47,9 @@ Foottrace is a required peer. Install the engine's declared range and keep one c
 
 ## Find your task
 
-Read the first path in the row and stop when you have your answer. For a signature or an option's meaning, read the JSDoc in `node_modules/footprintjs/dist/types/*.d.ts`, or the [generated reference](https://footprintjs.github.io/footPrint/api/).
+Start with the first link. For options, see `node_modules/footprintjs/dist/types/*.d.ts` or the [API reference](https://footprintjs.github.io/footPrint/api/).
 
-Paths are in the repository, not the npm package, except those under `node_modules`. Open them at `https://github.com/footprintjs/footPrint/blob/main/<path>`.
+Except for `node_modules`, paths are relative to `https://github.com/footprintjs/footPrint/blob/main/<path>`.
 
 | Task | Use | Read |
 | --- | --- | --- |

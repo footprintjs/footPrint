@@ -22,7 +22,7 @@
  *               accounting, and the Block 9 stats surface.
  *
  * Role:     One instance per `FlowChartExecutor`, created LAZILY on the
- *           first `delivery: 'deferred'` attach (zero allocation when nobody
+ *           first deferred or worker attach (zero allocation when nobody
  *           opts in — mirrors the emit fast-path precedent). Holds the ONE
  *           `DeferredDispatcher` (one merged queue, total order across
  *           channels) plus the registry of deferred recorders.
@@ -57,17 +57,19 @@ import {
   DeferredDispatcher,
 } from '../observer-queue/index.js';
 import { describeThrown, hooksOn, recorderFailureEvent } from '../recorder/hooks.js';
+import type { WorkerBinding } from '../recorder/worker/binding.js';
 import type { ScopeRecorder } from '../scope/types.js';
 
 /** Delivery tier for an attached observer (RFC-001). */
-export type ObserverDelivery = 'inline' | 'deferred';
+export type ObserverDelivery = 'inline' | 'deferred' | 'worker';
 
 /**
  * Options bag accepted by every `attach*Recorder` call.
  *
  * `delivery: 'deferred'` opts the recorder into the bounded capture queue
  * ("one beat behind"); absent / `'inline'` keeps the historical synchronous
- * call — byte-identical to the pre-RFC path.
+ * call — byte-identical to the pre-RFC path. 'worker' uses this queue and the
+ * workerRecorder transport. Only that factory can supply a worker listener.
  *
  * The remaining fields configure the executor's ONE shared dispatcher and
  * are applied when the FIRST deferred attach creates it; later attaches
@@ -136,6 +138,7 @@ interface AppliedDispatcherConfig {
 }
 
 interface DeferredRegistration {
+  readonly worker?: WorkerBinding;
   readonly recorder: ScopeRecorder | FlowRecorder;
   /** Which envelope channels reach this recorder (inline-tier parity). */
   readonly channels: Set<CaptureChannel>;
@@ -163,11 +166,8 @@ export class DeferredObserverTier {
       flushBudgetMs: options?.flushBudgetMs,
     };
     this.dispatcher = new DeferredDispatcher({
-      maxQueue: options?.maxQueue,
-      overflow: options?.overflow,
-      sampleEvery: options?.sampleEvery,
-      capturePolicy: options?.capture ?? 'clone',
-      flushBudgetMs: options?.flushBudgetMs,
+      ...this.appliedConfig,
+      capturePolicy: this.appliedConfig.capture,
       // The dev-warn seam (RFC-001 §"Resolution: the dev-warn seam"): the
       // pure module invokes `warn` on every 'ref' capture and every 'clone'
       // degradation; the tier binds it to the central isDevMode() flag and
@@ -194,15 +194,20 @@ export class DeferredObserverTier {
     recorder: ScopeRecorder | FlowRecorder,
     lists: { scope?: boolean; flow?: boolean },
     options?: AttachRecorderOptions,
+    worker?: WorkerBinding,
   ): void {
+    const previous = this.registrations.get(recorder.id);
+    if (previous && previous.worker !== worker) throw new TypeError('Use a unique worker recorder id');
+    worker?.validate(this.appliedConfig, options);
     this.warnOnConfigConflict(recorder.id, options);
-    const channels = this.registrations.get(recorder.id)?.channels ?? new Set<CaptureChannel>();
+    const channels = previous?.channels ?? new Set<CaptureChannel>();
     if (lists.scope) for (const c of SCOPE_LIST_CHANNELS) channels.add(c);
     if (lists.flow) for (const c of FLOW_LIST_CHANNELS) channels.add(c);
-    this.registrations.set(recorder.id, { recorder, channels });
+    this.registrations.set(recorder.id, { recorder, channels, worker });
     this.dispatcher.addListener(recorder.id, (envelope) => {
       const registration = this.registrations.get(recorder.id);
       if (!registration || !registration.channels.has(envelope.channel)) return;
+      if (worker) return worker.deliver(envelope);
       // SAME invoke helper as the inline tier (RFC-001 §9 mitigation) — a
       // returned Promise lands in the dispatcher's inflight set.
       return invokeRecorderHook(recorder, envelope.method, envelope.payload) as void | Promise<void>;
@@ -443,17 +448,8 @@ export class DeferredObserverTier {
   private warnOnConfigConflict(recorderId: string, options?: AttachRecorderOptions): void {
     if (!options) return;
     const conflicts: string[] = [];
-    const requested: AppliedDispatcherConfig = {
-      capture: options.capture,
-      maxQueue: options.maxQueue,
-      overflow: options.overflow,
-      sampleEvery: options.sampleEvery,
-      flushBudgetMs: options.flushBudgetMs,
-    };
-    for (const key of Object.keys(requested) as Array<keyof AppliedDispatcherConfig>) {
-      if (requested[key] !== undefined && requested[key] !== this.appliedConfig[key]) {
-        conflicts.push(String(key));
-      }
+    for (const key of Object.keys(this.appliedConfig) as Array<keyof AppliedDispatcherConfig>) {
+      if (options[key] !== undefined && options[key] !== this.appliedConfig[key]) conflicts.push(key);
     }
     if (conflicts.length > 0) {
       this.devWarnDeduped(

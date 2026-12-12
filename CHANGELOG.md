@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Opt into worker delivery for selected observer events with `footprintjs/worker-recorders`. The caller supplies a dedicated worker and controls when to wait, how many events can be pending and when to stop.
+
+### Fixed
+
+- A deferred listener that calls `drainObservers()` synchronously now receives a pending count. This keeps later events from overtaking the current one at sibling observers.
+
 ## [14.10.1] - 2026-12-01
 
 ### Fixed

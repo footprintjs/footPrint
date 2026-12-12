@@ -165,6 +165,7 @@ describe('package.json doors', () => {
       './skipped-writers',
       './subflow-capture',
       './trace',
+      './worker-recorders',
       './zod',
     ]);
   });

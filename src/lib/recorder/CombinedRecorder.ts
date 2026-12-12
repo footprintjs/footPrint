@@ -113,11 +113,12 @@ export type CombinedRecorder = Partial<Omit<ScopeRecorder, SharedLifecycleOverla
      * every attach site honors it. `'deferred'` routes the recorder's
      * events through the executor's bounded capture queue ("one beat
      * behind"); absent / `'inline'` keeps the historical synchronous call.
+     * Use workerRecorder from footprintjs/worker-recorders for worker delivery.
      * NOT an event method — channel routing detection counts event-METHOD
      * properties only, so this string field never affects which channels
      * the recorder lands on.
      */
-    readonly delivery?: 'inline' | 'deferred';
+    readonly delivery?: 'inline' | 'deferred' | 'worker';
 
     // Shared lifecycle hooks — same on both interfaces, shape compatible.
     clear?(): void;

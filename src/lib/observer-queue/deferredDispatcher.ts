@@ -152,6 +152,7 @@ export class DeferredDispatcher {
   private readonly onError?: DispatchErrorHandler;
   private readonly now: () => number;
   private inlineDeliveries = 0;
+  #dispatching = 0;
 
   constructor(opts?: DeferredDispatcherOptions) {
     this.onError = opts?.onError;
@@ -233,10 +234,13 @@ export class DeferredDispatcher {
     let done = 0;
     let failed = 0;
 
-    this.flushNow();
-    while (this.inflight.size > 0) {
+    // A listener cannot synchronously drain its own invocation. Re-entering the
+    // loop here lets later events overtake this one at the remaining listeners.
+    while (!this.#dispatching) {
+      this.flushNow();
+      if (!this.inflight.size) break;
       const remainingMs = timeoutMs - (Date.now() - startedAt);
-      if (remainingMs <= 0) return { done, failed, pending: this.inflight.size + this.queue.depth };
+      if (remainingMs <= 0) break;
 
       const batch = [...this.inflight];
       let cancelTimer: () => void = () => undefined;
@@ -245,18 +249,15 @@ export class DeferredDispatcher {
       });
       const settled = await Promise.race([Promise.allSettled(batch), timeoutPromise]);
       cancelTimer();
-      if (settled === '__drain_timeout__') {
-        return { done, failed, pending: this.inflight.size + this.queue.depth };
-      }
+      if (settled === '__drain_timeout__') break;
       for (const r of settled) {
         // Tracked promises never reject — they resolve true (ok) / false.
         if (r.status === 'fulfilled' && r.value === false) failed += 1;
         else done += 1;
       }
       // Continuations may have captured more events — flush and re-check.
-      this.flushNow();
     }
-    return { done, failed, pending: this.queue.depth };
+    return { done, failed, pending: this.#dispatching + this.queue.depth + this.inflight.size };
   }
 
   /** A4 — the stats object Block 9 consumes. Pure getter, fresh snapshot. */
@@ -287,20 +288,25 @@ export class DeferredDispatcher {
 
   /** Invoke every listener with full error isolation + time accounting. */
   private deliver(envelope: CaptureEnvelope): void {
-    for (const [id, listener] of this.listeners) {
-      const stats = this.listenerStats.get(id) as MutableListenerStats;
-      const start = this.now();
-      try {
-        const result = listener(envelope);
-        if (isThenable(result)) this.track(result, id, envelope);
-      } catch (error) {
-        this.safeOnError(error, { listenerId: id, envelope, phase: 'sync' });
-      } finally {
-        const elapsed = this.now() - start;
-        stats.events += 1;
-        stats.totalMs += elapsed;
-        stats.lastFlushMs += elapsed;
+    this.#dispatching++;
+    try {
+      for (const [id, listener] of this.listeners) {
+        const stats = this.listenerStats.get(id) as MutableListenerStats;
+        const start = this.now();
+        try {
+          const result = listener(envelope);
+          if (isThenable(result)) this.track(result, id, envelope);
+        } catch (error) {
+          this.safeOnError(error, { listenerId: id, envelope, phase: 'sync' });
+        } finally {
+          const elapsed = this.now() - start;
+          stats.events += 1;
+          stats.totalMs += elapsed;
+          stats.lastFlushMs += elapsed;
+        }
       }
+    } finally {
+      this.#dispatching--;
     }
   }
 
