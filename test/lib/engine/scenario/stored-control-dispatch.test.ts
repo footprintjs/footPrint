@@ -31,6 +31,10 @@ const silent = { log: () => {}, info: () => {}, debug: () => {}, warn: () => {},
 const dir = mkdtempSync(join(tmpdir(), 'fp-dispatch-proof-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+it('requires the stored-control evaluator on the supported Foottrace line', () => {
+  expect(typeof couldHaveChanged).toBe('function');
+});
+
 it.skipIf(typeof couldHaveChanged !== 'function')(
   'refuses a substituted log from another physical Foottrace copy',
   async () => {

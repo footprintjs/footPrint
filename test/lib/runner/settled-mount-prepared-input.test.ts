@@ -36,7 +36,7 @@ async function runMount(options: SubflowMountOptions) {
   const writer = RecordFrame.prototype;
   const hasObservation = Object.hasOwn(writer, 'observeCommit');
   if (!hasObservation) {
-    // Use the same synthetic landing observer around the real commit on both supported reader versions.
+    // Only the reader without native observation needs a synthetic observer around its real commit.
     Object.defineProperty(writer, 'observeCommit', {
       configurable: true,
       value(this: RecordFrame) {
