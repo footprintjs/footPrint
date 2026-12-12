@@ -4,7 +4,7 @@ import { parseRuntimeStageId } from 'foottrace';
 import { decideAttempt, retryRules } from '../attempt/decision.js';
 import { admitIdempotencyKey, touchesProblem } from '../attempt/effect.js';
 import { UnknownEffectError } from '../attempt/errors.js';
-import { admitAttemptName } from '../attempt/name.js';
+import { MAX_NAME_LENGTH } from '../attempt/name.js';
 import { cappedWaitMs, retryPolicyProblem } from '../attempt/policy.js';
 import type { RetryLoopBudget } from '../attempt/retryLoopContext.js';
 import { registerRetryLoopCall } from '../attempt/retryLoopContext.js';
@@ -129,7 +129,9 @@ export function appendRetryLoop<TScope>(
   if (retryPolicyProblem(retry) || !Number.isSafeInteger(attempts)) fail('retry policy');
   if (touchesProblem({ system: touches, idempotencyKey }, retry) || typeof idempotencyKey !== 'function')
     fail('key rule or system');
-  const reconcileTarget = admitAttemptName('addRetryLoop', 'touches including .reconcile', `${touches}.reconcile`);
+  // The system name is already valid. Keep it whole when the suffix won't fit.
+  // The recorded retryLoop.phase distinguishes a lookup from the operation in either case.
+  const reconcileTarget = `${touches}.reconcile`;
   if (typeof attempt !== 'function' || typeof reconcile !== 'function') fail('attempt or reconciliation callback');
   if (
     typeof into !== 'string' ||
@@ -225,7 +227,7 @@ export function appendRetryLoop<TScope>(
     });
     try {
       const value = await host.call(
-        phase === 'attempt' ? touches : reconcileTarget,
+        phase === 'attempt' || reconcileTarget.length > MAX_NAME_LENGTH ? touches : reconcileTarget,
         (context) => fn(scope, Object.freeze({ ...context, idempotencyKey: state.idempotencyKey, retryLoop: logical })),
         { attempts: 1, ...(timeoutMs === undefined ? {} : { timeoutMs }) },
         phase === 'attempt' ? { touches, idempotencyKey: state.idempotencyKey } : undefined,

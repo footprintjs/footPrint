@@ -144,15 +144,29 @@ describe('retry loop pass boundaries', () => {
 });
 
 describe('retry loop reconciliation evidence', () => {
-  it('runs the longest admissible reconciliation target and keeps the original physical failure', async () => {
-    const options = { ...config(), touches: 'a'.repeat(118) };
+  it.each([118, 119, 128])('preserves a %i-unit name and records the two physical phases', async (length) => {
+    const touches = 'a'.repeat(length - 2) + '🚚';
+    const options = { ...config(), touches };
     const chart = flowChart('Start', () => undefined, 'start')
       .addRetryLoop('charge', options)
       .build();
     const executor = new FlowChartExecutor(chart);
+    const calls: FlowAttemptEvent['record'][] = [];
+    executor.attachFlowRecorder({
+      id: 'lookups',
+      onAttempt: ({ record }) => {
+        if (record.kind === 'call') calls.push(record);
+      },
+    });
     await executor.run();
     expect(options.attempt).toHaveBeenCalledOnce();
     expect(options.reconcile).toHaveBeenCalledOnce();
+    expect(calls.map(({ target, retryLoop }) => [target, retryLoop?.phase])).toEqual([
+      [touches, 'attempt'],
+      [length === 118 ? touches + '.reconcile' : touches, 'reconcile'],
+    ]);
+    expect(calls[0].series).not.toBe(calls[1].series);
+    expect(calls[0].retryLoop?.series).toBe(calls[1].retryLoop?.series);
     expect(executor.getSnapshot().sharedState.charge).toMatchObject({
       attempt: 1,
       outcome: 'failed',
@@ -163,12 +177,22 @@ describe('retry loop reconciliation evidence', () => {
     });
   });
 
-  it.each([119, 128])('refuses length %i before registering stages or dispatching the operation', (length) => {
-    const options = { ...config(), touches: 'a'.repeat(length) };
+  it('allows a 128-unit system to succeed without looking up or repeating the operation', async () => {
+    const options = { ...config(), touches: 'x'.repeat(128), attempt: vi.fn(() => 'paid') };
+    const chart = flowChart('Start', () => undefined, 'start')
+      .addRetryLoop('charge', options)
+      .build();
+    const executor = new FlowChartExecutor(chart);
+    await executor.run();
+    expect(options.attempt).toHaveBeenCalledOnce();
+    expect(options.reconcile).not.toHaveBeenCalled();
+    expect(executor.getSnapshot().sharedState.charge).toMatchObject({ outcome: 'ok', reconciled: false });
+  });
+
+  it.each(['a'.repeat(129), 'a'.repeat(118) + '\n'])('refuses an invalid name before adding stages', (touches) => {
+    const options = { ...config(), touches };
     const builder = flowChart('Start', () => undefined, 'start');
-    expect(() => builder.addRetryLoop('charge', options)).toThrow(
-      /^addRetryLoop: touches including \.reconcile must be at most 128 characters — it is a name from code, never a value$/,
-    );
+    expect(() => builder.addRetryLoop('charge', options)).toThrow(/^addRetryLoop: invalid key rule or system$/);
     expect(options.idempotencyKey).not.toHaveBeenCalled();
     expect(options.attempt).not.toHaveBeenCalled();
     expect(options.reconcile).not.toHaveBeenCalled();
