@@ -214,3 +214,38 @@ it('preserves posting order when an earlier sibling asks to drain during the fir
   observer.close();
   stop();
 });
+
+it.each([false, true])('reserves scope diagnostics for real local subscribers (local %j)', async (local) => {
+  const { host, port, posted } = channel();
+  const observer = create(host, { hooks: ['onEmit', 'onError'] });
+  const executor = run();
+  const diagnostics = [];
+  executor.attachScopeRecorder({
+    id: 'throws',
+    onWrite() {
+      throw new Error('private');
+    },
+  });
+  executor.attachCombinedRecorder(observer, { maxQueue: local ? 2 : 1 });
+  if (local)
+    executor.attachScopeRecorder(
+      {
+        id: 'diagnostics',
+        onError(e) {
+          diagnostics.push(e.operation);
+        },
+      },
+      { delivery: 'deferred' },
+    );
+  const stop = listenForRecorderEvents(port, () => {});
+  try {
+    await executor.run();
+    await executor.drainObservers();
+    expect(executor.getSnapshot().observerStats.drops).toBe(0);
+    expect(posted.map((m) => m.event.method)).toEqual(['onEmit']);
+    expect(diagnostics.length).toEqual(local ? 1 : 0);
+  } finally {
+    observer.close();
+    stop();
+  }
+});

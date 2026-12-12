@@ -57,7 +57,7 @@ import {
   DeferredDispatcher,
 } from '../observer-queue/index.js';
 import { describeThrown, hooksOn, recorderFailureEvent } from '../recorder/hooks.js';
-import type { WorkerBinding } from '../recorder/worker/binding.js';
+import { type WorkerBinding, workerBindings } from '../recorder/worker/binding.js';
 import type { ScopeRecorder } from '../scope/types.js';
 
 /** Delivery tier for an attached observer (RFC-001). */
@@ -275,7 +275,10 @@ export class DeferredObserverTier {
     // (which rides the scope list) — a hook the registry gains is tapped with no edit here.
     for (const channel of ['scope', 'emit'] as const) {
       for (const method of hooksOn(channel)) {
-        if (!this.anyImplements(recorders, method)) continue;
+        // A worker subscribes only to flow errors. An unused scope diagnostic
+        // must not take a queue slot away from a requested event.
+        const candidates = method === 'onError' ? recorders.filter((r) => !workerBindings.has(r)) : recorders;
+        if (!this.anyImplements(candidates, method)) continue;
         tap[method] = (event: unknown) => this.captureScopeEvent(channel, method, event);
       }
     }
