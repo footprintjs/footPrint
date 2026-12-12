@@ -131,7 +131,9 @@ describe('checked terminal nested mount', () => {
       nested.addPausableFunction('Wait', { execute: () => ({ pending: true }), resume: () => undefined }, 'wait');
     }
     const child = nested.build();
-    const final = flowChart('Final', () => undefined, 'prepare')
+    const finalInput = vi.fn(() => ({}));
+    const prepare = vi.fn(() => undefined);
+    const final = flowChart('Final', prepare, 'prepare')
       .addSubFlowChartNext('join', child, 'Join', nestedOptions)
       .addFunction(
         'Complete',
@@ -163,27 +165,31 @@ describe('checked terminal nested mount', () => {
         final,
         'Final',
         checkedTerminalMount({
-          inputMapper: () => ({}),
+          inputMapper: finalInput,
           outputMapper: (value) => value,
           propagateBreak,
         }),
       )
       .end()
       .build();
-    return { run: new FlowChartExecutor(chart), childRan, admittedInput, replacement };
+    return { run: new FlowChartExecutor(chart), finalInput, prepare, childRan, admittedInput, replacement };
   }
 
   it('dispatches the admitted mapper options and serves the nested result', async () => {
-    const { run, childRan, admittedInput } = terminal('none');
+    const { run, finalInput, prepare, childRan, admittedInput } = terminal('none');
     await run.run();
+    expect(finalInput).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledTimes(1);
     expect(admittedInput).toHaveBeenCalledTimes(1);
     expect(childRan).toHaveBeenCalledTimes(1);
     expect(run.getSnapshot().sharedState).toEqual({ settled: true, total: 4 });
   });
 
   it.each(['mapper', 'key', 'choices'] as const)('refuses a change to %s before a child starts', async (change) => {
-    const { run, childRan, admittedInput, replacement } = terminal(change);
+    const { run, finalInput, prepare, childRan, admittedInput, replacement } = terminal(change);
     await expect(run.run()).rejects.toThrow('Native mount settlement declaration unavailable');
+    expect(finalInput).not.toHaveBeenCalled();
+    expect(prepare).not.toHaveBeenCalled();
     expect(childRan).not.toHaveBeenCalled();
     expect(admittedInput).not.toHaveBeenCalled();
     expect(replacement).not.toHaveBeenCalled();
