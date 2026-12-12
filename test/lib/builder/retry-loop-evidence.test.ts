@@ -15,6 +15,21 @@ const config = () => ({
   reconcile: vi.fn(() => 'applied' as const),
 });
 
+const savedPass = (): RetryLoopState => ({
+  id: 'charge',
+  series: 'charge#1',
+  attempt: 2,
+  of: 2,
+  idempotencyKey: 'saved-key',
+  effect: 'none',
+  reconciled: true,
+  delayMs: 0,
+  retryOn: true,
+  terminal: false,
+  outcome: 'failed',
+  error: { name: 'Error', message: 'Earlier failure' },
+});
+
 describe('retry loop pass boundaries', () => {
   it.each(['sleep', 'pause'] as const)(
     'keeps the failed call in history and starts a clean pass after %s',
@@ -87,22 +102,29 @@ describe('retry loop pass boundaries', () => {
     },
   );
 
+  it.each([
+    ['non-numeric wait', { resumeAt: '0' }],
+    ['unrecognized effect', { effect: 'success' }],
+    ['missing error details', { error: null }],
+  ] as const)('rejects a saved pass with %s before sending anything', async (_, patch) => {
+    const options = config();
+    const chart = flowChart<{ charge?: unknown }>(
+      'Restore',
+      (scope) => {
+        scope.charge = { ...savedPass(), ...patch };
+      },
+      'restore',
+    )
+      .addRetryLoop('charge', options)
+      .build();
+    await expect(new FlowChartExecutor(chart).run()).rejects.toThrow(/addRetryLoop: invalid restored/);
+    expect(options.attempt).not.toHaveBeenCalled();
+    expect(options.reconcile).not.toHaveBeenCalled();
+  });
+
   it('resumes a previously saved pass with its original key and without the preceding error', async () => {
     const options = config();
-    const saved: RetryLoopState = {
-      id: 'charge',
-      series: 'charge#1',
-      attempt: 2,
-      of: 2,
-      idempotencyKey: 'saved-key',
-      effect: 'none',
-      reconciled: true,
-      delayMs: 0,
-      retryOn: true,
-      terminal: false,
-      outcome: 'failed',
-      error: { name: 'Error', message: 'Earlier failure' },
-    };
+    const saved = savedPass();
     const chart = flowChart<{ charge?: RetryLoopState }>(
       'Restore',
       (scope) => {

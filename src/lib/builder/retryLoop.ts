@@ -97,6 +97,10 @@ interface Builder {
   tag(...names: string[]): this;
 }
 
+const isObject = (value: unknown): value is object => value !== null && typeof value === 'object';
+const isEffect = (value: unknown): value is AttemptEffect =>
+  value === 'none' || value === 'unknown' || value === 'applied';
+
 const fail = (field: string): never => {
   throw new TypeError(`addRetryLoop: invalid ${field}`);
 };
@@ -108,7 +112,7 @@ export function appendRetryLoop<TScope>(
   stamp: (budget: RetryLoopBudget, branch?: string) => void,
 ): void {
   // Snapshot named configuration once; never retain arbitrary caller fields or invoke a policy callback at build.
-  if (supplied === null || typeof supplied !== 'object') fail('options');
+  if (!isObject(supplied)) fail('options');
   const {
     touches,
     idempotencyKey,
@@ -119,7 +123,7 @@ export function appendRetryLoop<TScope>(
     onStop = 'throw',
     wait = 'sleep',
   } = supplied;
-  if (given === null || typeof given !== 'object') fail('retry');
+  if (!isObject(given)) fail('retry');
   const { attempts, timeoutMs, backoffMs, maxBackoffMs, retryOn } = given;
   const retry: RetryPolicy = Object.freeze({ attempts, timeoutMs, backoffMs, maxBackoffMs, retryOn });
   if (retryPolicyProblem(retry) || !Number.isSafeInteger(attempts)) fail('retry policy');
@@ -151,18 +155,17 @@ export function appendRetryLoop<TScope>(
   };
   const checked = (value: unknown): RetryLoopState | undefined => {
     if (value === undefined) return undefined;
-    if (value === null || typeof value !== 'object') fail('restored loop state');
+    if (!isObject(value)) fail('restored loop state');
     const state = value as RetryLoopState;
+    const { error } = state;
     if (
-      state.error !== undefined &&
-      (state.error === null ||
-        typeof state.error !== 'object' ||
-        typeof state.error.message !== 'string' ||
-        Object.keys(state.error).some((key) => !['message', 'name', 'code'].includes(key)))
+      error !== undefined &&
+      (!isObject(error) ||
+        typeof error.message !== 'string' ||
+        Object.keys(error).some((key) => !['message', 'name', 'code'].includes(key)))
     )
       fail('restored loop error');
-    if (state.resumeAt !== undefined && (typeof state.resumeAt !== 'number' || !Number.isFinite(state.resumeAt)))
-      fail('restored wait time');
+    if (state.resumeAt !== undefined && !Number.isFinite(state.resumeAt)) fail('restored wait time');
     if (
       state.id !== id ||
       state.of !== attempts ||
@@ -173,7 +176,7 @@ export function appendRetryLoop<TScope>(
       state.idempotencyKey.trim() === '' ||
       typeof state.series !== 'string' ||
       typeof state.terminal !== 'boolean' ||
-      !['none', 'unknown', 'applied'].includes(state.effect) ||
+      !isEffect(state.effect) ||
       typeof state.reconciled !== 'boolean' ||
       typeof state.retryOn !== 'boolean' ||
       !Number.isFinite(state.delayMs) ||
@@ -191,12 +194,12 @@ export function appendRetryLoop<TScope>(
   };
   const read = (host: Host): RetryLoopState | undefined => checked(host.getValue(into));
   // Only the operation identity crosses a pass boundary. Older saved waits may still carry the prior outcome.
-  const freshPass = (series: string, attempt: number, idempotencyKey: string): RetryLoopState => ({
+  const freshPass = (source: Pick<AttemptContext, 'series' | 'idempotencyKey'>, attempt: number): RetryLoopState => ({
     id,
-    series,
+    series: source.series,
     attempt,
     of: attempts,
-    idempotencyKey,
+    idempotencyKey: source.idempotencyKey as string,
     effect: 'none',
     reconciled: false,
     delayMs: 0,
@@ -243,9 +246,7 @@ export function appendRetryLoop<TScope>(
         const host = hostOf(scope);
         const previous = read(host);
         let state =
-          previous && !previous.terminal
-            ? freshPass(previous.series, previous.attempt, previous.idempotencyKey)
-            : freshPass(host.getAttempt().series, 1, host.getAttempt().idempotencyKey as string);
+          previous && !previous.terminal ? freshPass(previous, previous.attempt) : freshPass(host.getAttempt(), 1);
         host.writeRetryLoopState(into, state); // a pause re-runs from this committed operational key, never recomputes it
         const result = await call(scope, host, state, 'attempt', attempt);
         const record = result.record;
@@ -301,9 +302,9 @@ export function appendRetryLoop<TScope>(
           reconciled = true;
           return reconcile(current, context);
         });
-        const valid =
-          reconciled && (result.value === 'applied' || result.value === 'none' || result.value === 'unknown');
-        const effect = valid ? (result.value as AttemptEffect) : 'unknown';
+        const value = reconciled && Object.hasOwn(result, 'value') ? result.value : undefined;
+        const valid = isEffect(value);
+        const effect = valid ? value : 'unknown';
         host.writeRetryLoopState(into, {
           ...state,
           effect,
@@ -368,7 +369,7 @@ export function appendRetryLoop<TScope>(
     const signal = host.getAttempt().signal;
     await sleep(delay, signal);
     if (signal.aborted) throw signal.reason ?? new Error('retry loop aborted');
-    host.writeRetryLoopState(into, freshPass(state.series, state.attempt + 1, state.idempotencyKey));
+    host.writeRetryLoopState(into, freshPass(state, state.attempt + 1));
   };
   // Branch-list methods keep their builder cursor on the decider. The wait callback is an ordinary branch;
   // pause mode uses interrupt semantics in that callback so its own stage resumes before it loops back.
