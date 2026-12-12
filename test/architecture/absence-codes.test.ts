@@ -51,6 +51,7 @@ const NOT_KEY_READERS: Record<string, string> = {
   RequirementValidationError: 'a fixed structural-admission refusal class, no state-key query (foottrace 1.3.0)',
   readObservationRecord: 'bounded expected-subject observation admission, no state-key query (foottrace 2.0.0)',
   ObservationError: 'an observation-admission refusal class, no state-key query (foottrace 2.0.0)',
+  LoopBackEdges: 'tracks loop ancestry for control decisions without reading a state key',
   controlDepsFromMap: 'a control dependency lookup provider, not a state-key answer',
   joinPath: 'id grammar',
   idPathSegments: 'id grammar',

@@ -15,7 +15,11 @@ import { StageContext } from '../../../src/lib/memory/StageContext.js';
 
 const require = createRequire(import.meta.url);
 const peer = require('foottrace/package.json').version as string;
-const hasWriter = peer === '3.3.0';
+const hasWriter = typeof Reflect.get(RecordFrame.prototype, 'observeCommit') === 'function';
+
+it.runIf(peer === '3.1.0' || peer === '3.3.0')('pins writer support at the floor and locked versions', () => {
+  expect(hasWriter).toBe(peer === '3.3.0');
+});
 
 const prior = { activeSlots: ['prior'], completedPasses: 1 };
 const published = { activeSlots: ['next'], completedPasses: 2 };

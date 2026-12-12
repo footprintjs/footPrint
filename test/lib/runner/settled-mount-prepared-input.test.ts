@@ -36,7 +36,7 @@ async function runMount(options: SubflowMountOptions) {
   const writer = RecordFrame.prototype;
   const hasObservation = Object.hasOwn(writer, 'observeCommit');
   if (!hasObservation) {
-    // The locked Foottrace 2 peer needs a synthetic landing observer around its real commit.
+    // Use the same synthetic landing observer around the real commit on both supported reader versions.
     Object.defineProperty(writer, 'observeCommit', {
       configurable: true,
       value(this: RecordFrame) {

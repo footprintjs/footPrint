@@ -1,7 +1,8 @@
 # Saved external-call evidence
 
-This feature shipped in footprintjs 11.0.0 with Foottrace 1.11.1. Engine 13 requires Foottrace 2 as a peer; install the version admitted by the engine's peer range and retain one physical record owner. Its public APIs supply the record writer and per-write call-answer sources described below. Testing against a local, unpublished copy of `foottrace` does not show that a normal install
-from the npm registry works or that consumers stay compatible.
+Foottrace supplies the record writer and per-write call-answer sources described below. Use one physical copy of the required `^3.1.0` peer across runtime packages. Verify the installation with the published package when checking consumer compatibility.
+
+This feature shipped in footprintjs 11.0.0 with Foottrace 1.11.1. Engine 13 used Foottrace 2. See [how to interpret older recordings](#interpret-effects-and-old-recordings-honestly) when migrating.
 
 ## One attempt, separate observations
 

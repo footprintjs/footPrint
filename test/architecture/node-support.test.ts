@@ -53,7 +53,11 @@ describe('Node support policy', () => {
     expect(Object.keys(jobs).sort()).toEqual(['hold', 'lint', 'skipped-writer-cohort', 'test']);
     expect(literalVersions(jobs.lint)).toEqual([24]);
     expect(literalVersions(jobs['skipped-writer-cohort'])).toEqual([24]);
-    expect(jobs['skipped-writer-cohort']).toContain("foottrace: ['2.3.1', '3.1.0']");
+    const cohort = jobs['skipped-writer-cohort'];
+    expect(cohort).toContain("foottrace: ['3.1.0', '3.3.0']");
+    expect(cohort).toContain("if: matrix.foottrace == '3.1.0'");
+    expect(cohort).toContain('test/lib/runner/native-mount-settlement.test.ts');
+    expect(jobs.test).toContain('npm run test:native --prefix tools/why');
     expect(literalVersions(jobs.test)).toEqual([]);
     expect(jobs.test).toMatch(/node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/);
   });

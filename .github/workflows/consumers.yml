@@ -34,9 +34,9 @@ on:
 permissions:
   contents: read
 
-# Published Foottrace 2.3.1 source. Packing and verification share this immutable identity.
+# Published Foottrace 3.1.0 source. Packing and verification share this immutable identity.
 env:
-  PROTOCOL_READER_HEAD: 24673dbad8d1124786384c520310a676cfef7665
+  PROTOCOL_READER_HEAD: 0a95d62db45aced9d9cff1b186971abca99e6469
 
 concurrency:
   group: consumers-${{ github.ref }}

@@ -1,6 +1,6 @@
 # Follow a write with `explain`
 
-Enable `explain(true)` before a run when you need to follow a recorded write through earlier reads and local subflow handoffs. The engine gathers evidence as the chart runs. Foottrace 2.2.0 can check whether the available evidence covers the question. This uses no model calls.
+Enable `explain(true)` before a run when you need to follow a recorded write through earlier reads and local subflow handoffs. The engine gathers evidence as the chart runs. Use Foottrace to check whether the available evidence covers your question. This uses no model calls.
 
 Import `explain` from `footprintjs/explain` and pass `explain(true, hostOptions)` as the executor's options. It fills the settings the host left unset with full reads, read prefixes for writes, nested member reads, bounded scalar read sources, input/output/fan-out handoffs and capture coverage. Explicit host settings and evidence limits still apply. Coverage is required when the switch is on. With the switch omitted or `false`, the executor uses the host's original options. Redaction and storage are controlled separately.
 
