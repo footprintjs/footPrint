@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [14.11.0] - 2026-12-12
+
 ### Added
 
 - Opt into worker delivery for selected observer events with `footprintjs/worker-recorders`. The caller supplies a dedicated worker and controls when to wait, how many events can be pending and when to stop.
