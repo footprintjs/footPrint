@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve all valid `addRetryLoop` system names, including those too long for a `.reconcile` suffix. The recorded `retryLoop.phase` identifies the lookup. A lookup refused before its callback now leaves `reconciled` false.
+- Keep earlier errors in attempt history and out of a successful retry's state, including after a saved wait resumes.
+
 ## [14.10.1] - 2026-12-01
 
 ### Fixed
