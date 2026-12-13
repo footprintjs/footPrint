@@ -9,6 +9,8 @@
 
 ---
 
+[Choose inline, deferred or worker delivery](../../../README.md#which-recorder-delivery-should-i-use) · [Worker internals](worker/README.md)
+
 ## 1. The shape
 
 `ComponentRunControl.ts` captures private component setup and inline recorder lists;

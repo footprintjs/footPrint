@@ -118,6 +118,16 @@
         "default": "./dist/recorders.js"
       }
     },
+    "./worker-recorders": {
+      "import": {
+        "types": "./dist/esm/worker-recorders.d.ts",
+        "default": "./dist/esm/worker-recorders.js"
+      },
+      "require": {
+        "types": "./dist/types/worker-recorders.d.ts",
+        "default": "./dist/worker-recorders.js"
+      }
+    },
     "./trace": {
       "import": {
         "types": "./dist/esm/trace.d.ts",
@@ -227,6 +237,9 @@
       ],
       "recorders": [
         "./dist/types/recorders.d.ts"
+      ],
+      "worker-recorders": [
+        "./dist/types/worker-recorders.d.ts"
       ],
       "trace": [
         "./dist/types/trace.d.ts"

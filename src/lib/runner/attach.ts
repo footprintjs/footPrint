@@ -25,6 +25,7 @@ import type { FlowRecorder } from '../engine/narrative/types.js';
 import type { ScopeFactory } from '../engine/types.js';
 import type { CombinedRecorder } from '../recorder/CombinedRecorder.js';
 import { hasEmitRecorderMethods, hasFlowRecorderMethods, hasRecorderMethods } from '../recorder/CombinedRecorder.js';
+import { workerBindings, workerClaim } from '../recorder/worker/binding.js';
 import type { ScopeRuntimeTarget } from '../scope/runtime.js';
 import { hasNativeCaptureTarget, hasNativeNestedScope, requireScopeRuntime } from '../scope/runtime.js';
 import type { RedactionPolicy, ScopeRecorder } from '../scope/types.js';
@@ -42,7 +43,7 @@ export class RunObservers {
   scopeRecorders: ScopeRecorder[] = [];
   /**
    * RFC-001 deferred-observer wiring — created LAZILY on the first
-   * `delivery: 'deferred'` attach. `undefined` for every executor that never
+   * deferred or worker attach. `undefined` for every executor that never
    * opts in: zero allocation, zero per-event cost, byte-identical behavior
    * (the emit fast-path precedent).
    */
@@ -54,26 +55,35 @@ export class RunObservers {
   }
 
   attachScope(recorder: ScopeRecorder, options?: AttachRecorderOptions): void {
-    // Tier swap, both directions: an id lives on exactly ONE tier per list.
-    this.scopeRecorders = this.scopeRecorders.filter((r) => r.id !== recorder.id);
-    if (options?.delivery === 'deferred') {
-      this.ensureDeferredTier(options).register(recorder, { scope: true }, options);
-      return;
-    }
-    this.deferredTier?.removeFromLists(recorder.id, { scope: true });
-    this.scopeRecorders.push(recorder);
+    this.scopeRecorders = this.route(this.scopeRecorders, recorder, { scope: true }, options);
   }
 
   attachFlow(recorder: FlowRecorder, options?: AttachRecorderOptions): void {
-    // Tier swap, both directions: an id lives on exactly ONE tier per list.
-    this.flowRecorders = this.flowRecorders.filter((r) => r.id !== recorder.id);
+    this.flowRecorders = this.route(this.flowRecorders, recorder, { flow: true }, options);
     this.narrativeEnabled = true;
-    if (options?.delivery === 'deferred') {
-      this.ensureDeferredTier(options).register(recorder, { flow: true }, options);
-      return;
+  }
+
+  /** Validate before replacing an existing listener or committing the first queue's settings. */
+  private route<T extends ScopeRecorder | FlowRecorder>(
+    list: T[],
+    recorder: T,
+    channels: { scope?: boolean; flow?: boolean },
+    options?: AttachRecorderOptions,
+  ): T[] {
+    const worker = workerBindings.get(recorder);
+    const delivery: string | undefined = options?.delivery ?? (worker && 'deferred');
+    if (worker ? delivery !== 'deferred' : delivery === 'worker' || Object.hasOwn(recorder, workerClaim))
+      throw new TypeError('Use the original workerRecorder');
+    const rest = list.filter((r) => r.id !== recorder.id);
+    if (delivery === 'deferred') {
+      const tier = this.deferredTier ?? new DeferredObserverTier(options);
+      tier.register(recorder, channels, options, worker);
+      this.deferredTier = tier;
+    } else {
+      this.deferredTier?.removeFromLists(recorder.id, channels);
+      rest.push(recorder);
     }
-    this.deferredTier?.removeFromLists(recorder.id, { flow: true });
-    this.flowRecorders.push(recorder);
+    return rest;
   }
 
   /**
@@ -282,16 +292,5 @@ export class RunObservers {
       | ManifestFlowRecorder
       | undefined;
     return recorder?.getSpec(subflowId);
-  }
-
-  /**
-   * Lazily create the executor's ONE deferred-observer tier (one merged
-   * queue, total event order across all three channels). The FIRST deferred
-   * attach's options configure the dispatcher; later differing options are
-   * dev-warned and ignored (see `AttachRecorderOptions`).
-   */
-  private ensureDeferredTier(options?: AttachRecorderOptions): DeferredObserverTier {
-    if (!this.deferredTier) this.deferredTier = new DeferredObserverTier(options);
-    return this.deferredTier;
   }
 }
