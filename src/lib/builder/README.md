@@ -373,6 +373,10 @@ These are tested and passing — not theoretical limits, but what the test suite
 
 **Rule:** declare a stable operation key and a reconciliation adapter before retrying a mutating operation with `addRetryLoop`. The helper uses the same retry decision table as a stage policy, through ordinary chart nodes. `attempts` includes the first pass. A reconciliation result of `applied` completes the workflow; only authoritative `none` allows another attempt. An invalid, failed or unknown reconciliation stops by default.
 
+A `touches` name can use up to 128 UTF-16 code units. The lookup target appends `.reconcile` when it fits. For longer names the lookup keeps the full original name. Read `retryLoop.phase` to distinguish the operation from the lookup. The `reconciled` flag means the lookup callback started. Check `effect` to see what it established.
+
+Each retry starts with the same operation key and a fresh outcome. Earlier failures remain in the attempt history. A lookup that confirms the original attempt succeeded keeps that attempt's error alongside `effect: 'applied'`, since the first reply still failed.
+
 Here an in-memory adapter applies the operation, then loses its response. Its ledger proves the operation already happened, so the workflow finishes without sending again.
 
 ```typescript

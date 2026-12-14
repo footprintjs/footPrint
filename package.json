@@ -1,6 +1,6 @@
 {
   "name": "footprintjs",
-  "version": "14.10.1",
+  "version": "14.11.0",
   "description": "TypeScript workflow engine that records each run's stages, state changes and decision evidence, so AI agents and people can explain and debug what happened.",
   "license": "MIT",
   "author": "Sanjay Krishna Anbalagan",
@@ -118,6 +118,16 @@
         "default": "./dist/recorders.js"
       }
     },
+    "./worker-recorders": {
+      "import": {
+        "types": "./dist/esm/worker-recorders.d.ts",
+        "default": "./dist/esm/worker-recorders.js"
+      },
+      "require": {
+        "types": "./dist/types/worker-recorders.d.ts",
+        "default": "./dist/worker-recorders.js"
+      }
+    },
     "./trace": {
       "import": {
         "types": "./dist/esm/trace.d.ts",
@@ -227,6 +237,9 @@
       ],
       "recorders": [
         "./dist/types/recorders.d.ts"
+      ],
+      "worker-recorders": [
+        "./dist/types/worker-recorders.d.ts"
       ],
       "trace": [
         "./dist/types/trace.d.ts"

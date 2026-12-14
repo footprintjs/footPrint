@@ -17,6 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If a dependency still requires Foottrace 2, remain on a compatible FootPrint 14 release. Applications using Foottrace 1 should remain on FootPrint 12 until they migrate.
 - Recheck saved records with the new reader. Upgrading cannot recover evidence that was never recorded. Keep unsupported conclusions unknown.
 
+## [14.11.0] - 2026-12-12
+
+### Added
+
+- Opt into worker delivery for selected observer events with `footprintjs/worker-recorders`. The caller supplies a dedicated worker and controls when to wait, how many events can be pending and when to stop.
+
+### Fixed
+
+- A deferred listener that calls `drainObservers()` synchronously now receives a pending count. This keeps later events from overtaking the current one at sibling observers.
+- Preserve all valid `addRetryLoop` system names, including those too long for a `.reconcile` suffix. The recorded `retryLoop.phase` identifies the lookup. A lookup refused before its callback now leaves `reconciled` false.
+- Keep earlier errors in attempt history and out of a successful retry's state, including after a saved wait resumes.
+
 ## [14.10.1] - 2026-12-01
 
 ### Fixed

@@ -156,6 +156,24 @@ describe('an app compiled with exactOptionalPropertyTypes attaches every built-i
   }, 60_000);
 });
 
+it('keeps delivery exhaustive for existing apps and accepts the original worker recorder', () => {
+  const probe = `
+    import type { AttachRecorderOptions, CombinedRecorder, FlowChartExecutor, ObserverDelivery } from 'footprintjs';
+    import type { WorkerRecorder } from 'footprintjs/worker-recorders';
+    const labels: Record<ObserverDelivery, string> = { inline: 'now', deferred: 'later' };
+    const fromField: Record<NonNullable<CombinedRecorder['delivery']>, string> = labels;
+    const fromOption: Record<NonNullable<AttachRecorderOptions['delivery']>, string> = labels;
+    declare const executor: FlowChartExecutor;
+    declare const recorder: WorkerRecorder;
+    const tier: 'deferred' = recorder.delivery;
+    executor.attachCombinedRecorder(recorder);
+    executor.attachCombinedRecorder(recorder, { delivery: tier });
+    // @ts-expect-error only the factory can supply a worker transport
+    executor.attachCombinedRecorder({ id: 'ordinary', onRunEnd() {} }, { delivery: 'worker' });
+  `;
+  expect(consumerDiagnostics(probe)).toEqual([]);
+}, 60_000);
+
 describe('the footprintjs/sinks declarations', () => {
   it('keep the indexed writer types available alongside the published reader', () => {
     const probe = `
