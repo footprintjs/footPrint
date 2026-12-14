@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        foottrace: ['3.1.0', '3.3.0']
+        foottrace: ['3.1.0', '3.3.1']
     env:
       FOOTTRACE: ${{ matrix.foottrace }}
     steps:

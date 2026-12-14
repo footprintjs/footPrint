@@ -112,7 +112,7 @@ describe('the declaration fixture is prepared for every npm test runner', () => 
     for (const version of ['2.3.1', '2.99.0', '3.0.0', '3.1.0-beta.1', '4.0.0'])
       expect(semver.satisfies(version, owner)).toBe(false);
     expect(semver.satisfies('3.1.0', owner)).toBe(true);
-    expect(root.devDependencies.foottrace).toBe('^3.3.0');
+    expect(root.devDependencies.foottrace).toBe('^3.3.1');
     expect(semver.subset(root.devDependencies.foottrace, owner)).toBe(true);
   });
 
@@ -120,7 +120,7 @@ describe('the declaration fixture is prepared for every npm test runner', () => 
     for (const dir of [repo, join(repo, 'tools/why')]) {
       const { packages } = JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8'));
       const version = packages['node_modules/foottrace'].version;
-      expect(version).toBe('3.3.0');
+      expect(version).toBe('3.3.1');
       expect(semver.satisfies(version, root.peerDependencies.foottrace)).toBe(true);
     }
   });
