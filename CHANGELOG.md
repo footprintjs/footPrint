@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [15.0.0] - 2026-12-14
+
 ### Breaking
 
 - FootPrint now requires Foottrace `^3.1.0`. This drops support for Foottrace 2. The Node.js minimum stays at 22.
