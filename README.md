@@ -44,17 +44,18 @@ FootPrint records tracked data activity and evaluated decision evidence as the f
 
 This example uses **synthetic image metadata** and performs no real export. The execution output below comes from a reviewed run.
 
-Requires Node.js 22 or newer.
+Use Node.js 22 or newer with the required Foottrace peer `^3.1.0`. This example pins Foottrace 3.3.1.
 
 ```bash
-npm install footprintjs foottrace
+npm install footprintjs foottrace@3.3.1
+npm ls foottrace --all
 ```
 
 Save the following as [`example.mts`](example.mts) and run it with your TypeScript runner, for example `npx tsx example.mts`.
 
 **Why two import paths?** Recorders belong to the execution engine (`footprintjs/trace`); querying the captured record belongs to `foottrace`.
 
-Engine 13 requires stable Foottrace 2.0.0 or newer within its `^2.0.0` peer range. Install the version admitted by the engine's peer range and keep one physical Foottrace copy across participating runtime packages (`npm ls foottrace`). Consumers using Foottrace 1 should remain on engine 12 until they migrate.
+All runtime packages that share a record must resolve to **one physical copy of Foottrace**. If you see multiple copies, align their dependency ranges and refresh the application lockfile. If your app still needs Foottrace 2, stay on a compatible FootPrint 14 release until you can migrate. For Foottrace 1, stay on FootPrint 12.
 
 ```typescript
 import { flowChart, decide, FlowChartExecutor } from 'footprintjs';
@@ -244,7 +245,7 @@ adapter-supplied input/output references and an observed remote request ID. Unde
 dial, `readAttempts` identifies delivered call answers that may have fed each write; state paths stay in `readKeys`.
 These are conservative program observations, not proof of dispatch, application success or receiver commitment.
 
-This feature originally used the Foottrace 1.11 record writer; engine 13 uses its required Foottrace 2 peer. Read the [contract and migration guide](docs/guides/external-evidence.md) before adopting it.
+Read the [contract and migration guide](docs/guides/external-evidence.md) before adopting this feature.
 
 ## What the record cannot prove
 

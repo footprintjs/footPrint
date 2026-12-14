@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- FootPrint now requires Foottrace `^3.1.0`. This drops support for Foottrace 2. The Node.js minimum stays at 22.
+
+### Migration
+
+- Upgrade packages that share records together. Install Foottrace 3.3.1 to match the contributor lock, refresh the application lockfile and run `npm ls foottrace --all`. Verify that all participating runtime packages resolve to one physical copy.
+- If a dependency still requires Foottrace 2, remain on a compatible FootPrint 14 release. Applications using Foottrace 1 should remain on FootPrint 12 until they migrate.
+- Recheck saved records with the new reader. Upgrading cannot recover evidence that was never recorded. Keep unsupported conclusions unknown.
+
 ## [14.11.0] - 2026-12-12
 
 ### Added

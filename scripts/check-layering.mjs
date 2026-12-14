@@ -88,9 +88,8 @@ export function extractionProblems(root, files = defaultConfig.listSourceFiles(r
     if (/^foottrace(?:\/|$)/.test(edge.spec)) {
       if (!extraction.doors.includes(edge.spec))
         problems.push(`${edge.from}:${edge.line}: private foottrace path ${edge.spec}`);
-      // This one optional public reader probes exports introduced after the supported Foottrace 2 peer.
-      if (edge.kind === 'dynamic' && isOptionalFoottraceProbe(edge.from, edge.spec))
-        continue;
+      // This optional public reader probes a callable capability before exposing evidence.
+      if (edge.kind === 'dynamic' && isOptionalFoottraceProbe(edge.from, edge.spec)) continue;
       if (edge.names.includes('*') || edge.names.includes('default') || edge.names.length === 0)
         problems.push(`${edge.from}:${edge.line}: foottrace imports must name their symbols`);
       else if (extraction.doors.includes(edge.spec)) {

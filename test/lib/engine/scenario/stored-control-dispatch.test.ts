@@ -31,50 +31,9 @@ const silent = { log: () => {}, info: () => {}, debug: () => {}, warn: () => {},
 const dir = mkdtempSync(join(tmpdir(), 'fp-dispatch-proof-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-it.skipIf(typeof couldHaveChanged === 'function')(
-  'returns a gap when the installed peer has no skipped evaluator',
-  async () => {
-    const chart = flowChart('Start', () => {}, 'start')
-      .addFunction('Finish', () => {}, 'finish')
-      .build();
-    const sink = memorySink();
-    const executor = new FlowChartExecutor(chart, await skippedWriterCaptureOptions({ sink }));
-    await executor.run();
-    const snapshot = executor.getSnapshot();
-    expect(await readSkippedWriters(snapshot, 'target', snapshot.commitLog.length)).toEqual({
-      candidates: [],
-      gaps: ['not-collected'],
-    });
-    expect(sink.entries.find((entry) => entry.kind === 'closed')?.meta).not.toHaveProperty('skippedChart');
-  },
-);
-
-it.skipIf(typeof couldHaveChanged === 'function')(
-  'keeps declared skipped paths uncollected when the installed peer has no evaluator',
-  async () => {
-    const chart = flowChart('Start', () => {}, 'start')
-      .addDeciderFunction('Choose', () => 'send', 'choose')
-      .addFunctionBranch('send', 'Send', (scope) => scope.$setValue('sent', true), 'send-stage')
-      .addFunctionBranch('skip', 'Skip', (scope) => scope.$setValue('target', 1), 'skip-stage')
-      .end()
-      .build();
-    const skipped = chart.root.next?.children?.[1];
-    if (!skipped) throw new Error('Expected skipped placement');
-    declareSkippedWriterPaths(skipped, ['target']);
-    const sink = memorySink();
-    const executor = new FlowChartExecutor(chart, await skippedWriterCaptureOptions({ sink }));
-    await executor.run();
-    const snapshot = executor.getSnapshot();
-    expect(snapshot.sharedState.sent).toBe(true);
-    expect(snapshot.sharedState).not.toHaveProperty('target');
-    expect(liveSkippedChartOf(snapshot)).toBeUndefined();
-    expect(await readSkippedWriters(snapshot, 'target', snapshot.commitLog.length)).toEqual({
-      candidates: [],
-      gaps: ['not-collected'],
-    });
-    expect(sink.entries.find((entry) => entry.kind === 'closed')?.meta).not.toHaveProperty('skippedChart');
-  },
-);
+it('requires the stored-control evaluator on the supported Foottrace line', () => {
+  expect(typeof couldHaveChanged).toBe('function');
+});
 
 it.skipIf(typeof couldHaveChanged !== 'function')(
   'refuses a substituted log from another physical Foottrace copy',

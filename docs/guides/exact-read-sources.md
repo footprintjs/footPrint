@@ -1,8 +1,8 @@
 # Exact read sources: engine wiring (packet 3)
 
-Engine 13 uses the published native writer API from its required Foottrace 2 peer.
-The original implementation of issue #113 used Foottrace 1.11.1. Match the engine's
-peer range and keep one installed owner; no local source override is shipped.
+Use the native writer from the engine's required Foottrace `^3.1.0` peer.
+The original implementation of issue #113 used Foottrace 1.11.1, and engine 13
+used Foottrace 2. Keep one physical copy across the packages that share the log.
 
 ```ts
 const executor = new FlowChartExecutor(chart, {

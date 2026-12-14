@@ -108,9 +108,21 @@ describe('the declaration fixture is prepared for every npm test runner', () => 
     expect(root.dependencies?.foottrace).toBeUndefined();
     expect(root.peerDependenciesMeta?.foottrace?.optional).not.toBe(true);
     const owner = root.peerDependencies.foottrace;
-    expect(owner).toBe('^2.3.1 || ^3.1.0');
-    expect(root.devDependencies.foottrace).toBe('^2.3.1');
+    expect(owner).toBe('^3.1.0');
+    for (const version of ['2.3.1', '2.99.0', '3.0.0', '3.1.0-beta.1', '4.0.0'])
+      expect(semver.satisfies(version, owner)).toBe(false);
+    expect(semver.satisfies('3.1.0', owner)).toBe(true);
+    expect(root.devDependencies.foottrace).toBe('^3.3.1');
     expect(semver.subset(root.devDependencies.foottrace, owner)).toBe(true);
+  });
+
+  it('locks the engine and its private why tool to the same supported reader', () => {
+    for (const dir of [repo, join(repo, 'tools/why')]) {
+      const { packages } = JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8'));
+      const version = packages['node_modules/foottrace'].version;
+      expect(version).toBe('3.3.1');
+      expect(semver.satisfies(version, root.peerDependencies.foottrace)).toBe(true);
+    }
   });
 
   it('pins the private fixture exactly and uses a normally resolved registry lock', () => {

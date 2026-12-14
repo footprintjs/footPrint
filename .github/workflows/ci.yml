@@ -37,6 +37,11 @@ jobs:
       - name: Foottrace consumer contract
         run: npm run test:contract:foottrace
       - run: npm test
+      - name: Check the standalone reader against saved engine records
+        run: |
+          npm ci --prefix tools/why --ignore-scripts --strict-peer-deps
+          npm test --prefix tools/why
+          npm run test:native --prefix tools/why
       # Examples are integration tests; doc code snippets must reference the real API.
       - run: npm run test:examples
       # Every example runs, in its own step: its child processes must not starve the timed tests above.
@@ -58,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        foottrace: ['2.3.1', '3.1.0']
+        foottrace: ['3.1.0', '3.3.1']
     env:
       FOOTTRACE: ${{ matrix.foottrace }}
     steps:
@@ -82,6 +87,7 @@ jobs:
         run: |
           npx --no-install vitest run --maxWorkers=2 \
             test/fixtures/record-bytes/explain-off-byte-law.test.ts \
+            test/lib/runner/native-mount-settlement.test.ts \
             test/lib/runner/capture-input-admission.test.ts \
             test/lib/runner/explain-witness.test.ts \
             test/lib/memory/scenario/repeated-path-byte-identity.test.ts \

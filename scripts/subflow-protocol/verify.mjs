@@ -1,35 +1,41 @@
 /** Run after both same-run packs, using only a strict neutral tarball install. */
 import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { mkdirSync, copyFileSync, writeFileSync, realpathSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import {
   bytes,
   command,
   digest,
-  source,
-  installedPackage,
-  strictLock,
-  onePhysicalReader,
   engineReaderResolution,
+  installedPackage,
+  onePhysicalReader,
   recordOutcome,
+  source,
+  strictLock,
 } from './identity.mjs';
 
-const require = createRequire(import.meta.url),
-  ownRoot = fileURLToPath(new URL('../../', import.meta.url));
+const require = createRequire(import.meta.url);
+const ownRoot = fileURLToPath(new URL('../../', import.meta.url));
 const { inspectArchive: inspectEngine } = require('../publish-release/archive/inspector.cjs');
 const [readerSourceArg, engineArtifactArg, readerArtifactArg, neutralArg, expectedReader] = process.argv.slice(2);
-const readerSource = resolve(readerSourceArg),
-  engineArtifact = resolve(engineArtifactArg),
-  readerArtifact = resolve(readerArtifactArg),
-  neutral = resolve(neutralArg);
+const readerSource = resolve(readerSourceArg);
+const engineArtifact = resolve(engineArtifactArg);
+const readerArtifact = resolve(readerArtifactArg);
+const neutral = resolve(neutralArg);
 assert.match(expectedReader ?? '', /^[a-f0-9]{40}$/);
 const readerWitness = source(readerSource, expectedReader);
 const { inspectArchive: inspectReader } = require(join(readerSource, 'scripts/release-archive.cjs'));
 const engineWitness = source(ownRoot);
-const runId = process.env.GITHUB_RUN_ID,
-  attempt = process.env.GITHUB_RUN_ATTEMPT;
+assert.equal(
+  engineWitness.manifest.peerDependencies.foottrace,
+  '^' + readerWitness.manifest.version,
+  'the paired reader must exercise the declared Foottrace floor',
+);
+const runId = process.env.GITHUB_RUN_ID;
+const attempt = process.env.GITHUB_RUN_ATTEMPT;
 assert.match(runId ?? '', /^\d+$/);
 assert.match(attempt ?? '', /^\d+$/);
 const artifacts = {
