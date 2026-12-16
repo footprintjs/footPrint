@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 
 import { describe, expect, it } from 'vitest';
 
-import { flowChart, FlowChartExecutor } from '../../../index.js';
+import { CompositeRecorder, flowChart, FlowChartExecutor } from '../../../index.js';
 import { listenForRecorderEvents, workerRecorder } from '../../../worker-recorders.js';
 
 function channel() {
@@ -83,6 +83,15 @@ describe('worker recorder delivery', () => {
       stop();
       observer.close();
     }
+  });
+  it('refuses to be wrapped in a composite, which could not reach its worker', () => {
+    const { host } = channel();
+    const observer = create(host);
+    expect(() => new CompositeRecorder('bundle', [{ id: 'plain', onEmit: () => undefined }, observer])).toThrow(
+      /workerRecorder/,
+    );
+    expect(() => new CompositeRecorder('bundle', [{ ...observer }])).toThrow(/workerRecorder/);
+    observer.close();
   });
   it('requires the worker factory for worker delivery', () => {
     expect(() => run().attachFlowRecorder({ id: 'fake', onRunEnd: () => undefined }, { delivery: 'worker' })).toThrow(

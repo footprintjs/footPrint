@@ -154,7 +154,7 @@ worker.on('error', () => console.error('Metrics worker failed'));
 let metrics;
 try {
   metrics = workerRecorder({
-    id: 'metrics', worker, hooks: ['onEmit'], maxPending: 64, timeoutMs: 30_000,
+    id: 'metrics', worker, hooks: ['onEmit'], maxPending: 64, maxWaiting: 4096, timeoutMs: 30_000,
   });
   executor.attachCombinedRecorder(metrics, { maxQueue: 256, capture: 'clone' });
   await executor.run();
@@ -165,7 +165,7 @@ try {
     const queue = executor.getSnapshot().observerStats;
     const receipt = metrics?.stats();
     if (!receipt || receipt.done !== 1 || receipt.failed || receipt.refused ||
-        receipt.pending || receipt.closed || drain.pending || drain.failed ||
+        receipt.pending || receipt.waiting || receipt.closed || drain.pending || drain.failed ||
         !queue || queue.drops || queue.terminalStranded) {
       console.warn('Metrics incomplete');
     }
@@ -194,23 +194,23 @@ listenForRecorderEvents(parentPort, ({ method, payload }) => {
 ### What crosses the thread boundary
 
 - Use a fresh, trusted worker dedicated to one recorder. Install the listener once. The disposer stops new events while earlier work may still finish. Neither endpoint can be reassigned. The app owns worker start, error handling, recovery and termination.
-- Import the executor and factory from the same package instance and module format. Pass the original recorder directly to `attachCombinedRecorder`. Its delivery tier is `'deferred'`. The factory connects the queue to your worker. Supplying a string alone cannot create that connection. Spreading it, wrapping it in a composite or moving an existing function into a worker is unsupported. Keep synchronous lifecycle and snapshot logic local.
+- Import the executor and factory from the same package instance and module format. Pass the original recorder directly to `attachCombinedRecorder`. Its delivery tier is `'deferred'`. The factory connects the queue to your worker. Supplying a string alone cannot create that connection. A spread copy and a `CompositeRecorder` that contains one are both refused. Moving an existing function into a worker is unsupported. Keep synchronous lifecycle and snapshot logic local.
 - Each selected hook receives a captured envelope with `method`, `channel`, `seq`, `runId`, `runtimeStageId`, `capturedAt` and `payload`. A missing run ID can be an empty string. Sequence numbers belong to the executor's shared queue. Filtering and drops can both produce gaps. The listener finishes each accepted message before starting the next, in posting order.
 - Capture uses the ordinary event after its channel's privacy rules. A scope recorder's own exception stays local. Selecting `onError` subscribes to flow errors only. Review the selected fields, including flow outputs and message text. An emit name or scope key policy does not scrub every nested value. The worker is trusted app code.
 - Send compact plain objects, arrays and primitives. Use data properties and keep other listeners from mutating captured events. The sender refuses captured binary views, shared buffers, maps, `Error` instances and other special objects. A flow error or `onRunFailed` event containing a raw `Error` can therefore increment `refused`. Choose summary capture when a preview suffices. A clone failure can instead produce a `__payloadSummary`. Explicit `capture: 'summary'` also changes the payload shape. Summaries may include previews. The main thread still captures, checks and posts each payload.
 
 ### Limits and shutdown
 
-The first queued attach configures the executor. The caller can choose `clone` or `summary` and `drop-oldest` or `sample`. A worker refuses `ref`, `block` and conflicting capture requests. Give it a unique ID. The shared queue counts events. The separate `maxPending` limit counts posted messages awaiting a reply across runs. Neither limits bytes.
+The first queued attach configures the executor. The caller can choose `clone` or `summary` and `drop-oldest` or `sample`. A worker refuses `ref`, `block` and conflicting capture requests. Give it a unique ID. The shared queue counts events. The separate `maxPending` limit counts posted messages awaiting a reply across runs. A flush hands the worker recorder everything queued before any reply can arrive, so events past `maxPending` are held on the main thread, in order, and posted as replies come back. `maxWaiting` (default 4096) bounds that list. None of the three limits bytes.
 
 | What to check | What it tells you |
 | --- | --- |
 | `executor.getSnapshot().observerStats` | Check `drops` and `terminalStranded` before the worker handoff. |
 | `await executor.drainObservers({ timeoutMs })` | Wait for outstanding callbacks and replies. A short wait can leave work pending. Previously settled failures may be absent. Call from outside listeners. |
-| `metrics.stats()` | Lifetime counts satisfy `sent = done + failed + pending`. Compare `done` with expected work and inspect `refused` separately. |
+| `metrics.stats()` | Lifetime counts satisfy `sent = done + failed + pending`. `waiting` counts events accepted but not yet posted. Compare `done` with expected work and inspect `refused` separately. |
 | `metrics.close()` | Stop accepting events and fail any outstanding replies. This leaves worker termination to the caller. |
 
-A full or closed transport, an unsupported payload or a failed post increments `refused`. A rejected handler fails its message. An error, exit, lost message or missed acknowledgement deadline can close the transport and fail all outstanding messages. A late reply cannot revive them. There is no automatic retry. A failed acknowledgement leaves the remote effect unknown. Use a new worker and recorder for recovery.
+A closed transport, an unsupported payload, a failed post, or an event that arrives while both `maxPending` and `maxWaiting` are reached increments `refused`. A rejected handler fails its message. The deadline is for the next reply: `timeoutMs` with a message outstanding and no reply closes the transport, and each reply restarts it, so a worker that keeps answering stays open however long its backlog. An error, exit, lost message or missed deadline closes the transport, fails all posted messages and refuses those still waiting. A late reply cannot revive them. There is no automatic retry. A failed acknowledgement leaves the remote effect unknown. Use a new worker and recorder for recovery.
 
 An acknowledgement means the trusted handler returned or its promise resolved. Await any work you want included in that reply. For required persisted records use the [record sink](../../src/lib/runner/README.md) and check its flush and storage results separately.
 

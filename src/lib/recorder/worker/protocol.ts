@@ -14,7 +14,10 @@ export interface RecorderWorkerPort {
 /** Cumulative for this recorder, independent of when the executor is drained. */
 export interface WorkerRecorderStats {
   readonly sent: number;
+  /** Posted and awaiting a reply. */
   readonly pending: number;
+  /** Accepted and held on the sending side until the worker has room. Not yet posted. */
+  readonly waiting: number;
   readonly done: number;
   readonly failed: number;
   readonly refused: number;

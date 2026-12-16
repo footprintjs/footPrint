@@ -98,3 +98,43 @@ it('worker exit after post never causes an inline retry or changes the saved res
     await worker.terminate();
   }
 });
+
+it('delivers a burst larger than maxPending from one stage, in order, across the real thread boundary', async () => {
+  const worker = start();
+  const rec = workerRecorder({ id: 'visible', worker, hooks: ['onEmit'] });
+  const seen: number[] = [];
+  try {
+    const ready = once(worker, 'message');
+    worker.on('message', (m) => {
+      if (m?.event) seen.push(m.event.payload.payload);
+    });
+    const executor = new FlowChartExecutor(
+      flowChart(
+        'Burst',
+        (s) => {
+          // No timer or I/O turn: no reply can arrive before the last emit.
+          for (let i = 0; i < 200; i++) s.$emit('tick', i);
+        },
+        'burst',
+      ).build(),
+    );
+    executor.attachCombinedRecorder(rec);
+    await ready;
+    await executor.run();
+    expect(await executor.drainObservers({ timeoutMs: 5000 })).toMatchObject({ failed: 0, pending: 0 });
+    expect(rec.stats()).toEqual({
+      sent: 200,
+      done: 200,
+      failed: 0,
+      refused: 0,
+      pending: 0,
+      waiting: 0,
+      closed: false,
+    });
+    expect(seen).toEqual(Array.from({ length: 200 }, (_, i) => i));
+    expect(executor.getSnapshot().observerStats?.drops).toBe(0);
+  } finally {
+    rec.close();
+    await worker.terminate();
+  }
+});

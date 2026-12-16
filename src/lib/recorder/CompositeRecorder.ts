@@ -51,6 +51,7 @@ import { captureRecorderSnapshot, registerCaptureSnapshot } from './captureSnaps
 import type { HookName, HookPayload } from './hooks.js';
 import { fire, HOOK_NAMES } from './hooks.js';
 import { copyBundle } from './snapshot.js';
+import { workerClaim } from './worker/binding.js';
 
 /** Snapshot format for composite recorders — wraps child snapshots, each copied by the one
  *  bundle copier (`recorder/snapshot.ts`), so a child keeps `description`/`preferredOperation`/`meta`. */
@@ -81,6 +82,10 @@ export class CompositeRecorder implements ScopeRecorder, FlowRecorder {
   private readonly children: Array<ScopeRecorder | FlowRecorder>;
 
   constructor(id: string, children: Array<ScopeRecorder | FlowRecorder>) {
+    // A worker recorder's hooks are placeholders: delivery belongs to the queued tier,
+    // reached only by attaching the original. Wrapped here it would deliver nothing.
+    if (children.some((child) => Object.hasOwn(child, workerClaim)))
+      throw new TypeError('Attach a workerRecorder directly. A CompositeRecorder cannot deliver to its worker.');
     this.id = id;
     this.children = [...children];
   }
