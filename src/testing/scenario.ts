@@ -1,4 +1,5 @@
 import { FlowChartExecutor } from '../index.js';
+import { finishController } from './call.js';
 import { admitScenario, ScenarioUnavailableError } from './policy.js';
 import { scenarioChart } from './scenario/chart.js';
 import type { DriverContext } from './scenario/context.js';
@@ -17,7 +18,7 @@ export async function runOwnedScenario(
   };
   const context: DriverContext = { options, mode, maxPauses, freshExecutor, pauses: 0, checkpoints: [], legs: [] };
   const driver = new FlowChartExecutor(scenarioChart(context));
-  await driver.run();
+  await finishController(driver);
   const executor = context.executor!;
   const snapshot = context.legs.at(-1) ?? executor.getSnapshot();
   return {

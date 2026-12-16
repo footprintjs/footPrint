@@ -1,5 +1,5 @@
 import { decide } from '../../../index.js';
-import { callPort } from '../../call.js';
+import { guardPort } from '../../call.js';
 import { ScenarioUnavailableError } from '../../policy.js';
 import type { DriverContext, DriverState } from '../context.js';
 
@@ -13,7 +13,7 @@ export function inspectStage(context: DriverContext) {
     if (context.pauses >= context.maxPauses) throw new ScenarioUnavailableError('declared-pause-limit-reached');
     const checkpoint = executor.getCheckpoint();
     if (!checkpoint) throw new ScenarioUnavailableError('paused-without-checkpoint');
-    if ((await callPort(context.options.acceptPause, checkpoint, context.pauses + 1)) !== true)
+    if ((await guardPort(context.options.acceptPause, checkpoint, context.pauses + 1)) !== true)
       throw new ScenarioUnavailableError('undeclared-pause-occurrence');
     context.checkpoint = checkpoint;
   };

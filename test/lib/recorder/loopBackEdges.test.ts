@@ -5,6 +5,8 @@
 import { LoopBackEdges } from 'foottrace';
 import { describe, expect, it, vi } from 'vitest';
 
+import { loopChart, record } from './helpers/controlDepLoops.js';
+
 type Step = [string, string | undefined] | ['loop', string];
 
 function feed(steps: Step[]) {
@@ -93,4 +95,20 @@ describe('LoopBackEdges — what a pass costs to note (counted, never timed)', (
     // Measured (vitest run): 5.2 reads per pass at 10 passes, 5.0 at 1,000.
     expect(large).toBeLessThanOrEqual(8);
   });
+});
+
+it('native loop events produce the same exits as the live and saved control record', async () => {
+  const steps: Step[] = [];
+  const { ctrl, find } = await record(loopChart(2).build(), ({ id, parent }) => {
+    steps.push([id, parent]);
+    if (id.startsWith('again#')) steps.push(['loop', id]);
+  });
+  const edges = feed(steps);
+  const work = find('work');
+  expect(work).toHaveLength(3);
+  for (const id of work.slice(1)) {
+    expect(edges.exitTo(id, new Set(['more']))).toBe(work[0]);
+    expect(ctrl.lookup(id)).toBeDefined();
+  }
+  expect(ctrl.lookup(find('after1')[0]!)).toBeUndefined();
 });

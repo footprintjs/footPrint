@@ -2,6 +2,7 @@ import { deepEqual } from 'foottrace';
 
 import { type RuntimeSnapshot, flowChart, FlowChartExecutor } from '../index.js';
 import { assertObserved } from './assertion.js';
+import { finishController, guardPort } from './call.js';
 import { type DeliveryArm, runArm } from './delivery/arm.js';
 import { ScenarioUnavailableError } from './policy.js';
 import type { ScenarioArm } from './types.js';
@@ -24,14 +25,14 @@ export async function compareDelivery<T>({ fresh, observe, assertEqual, maxEvent
   const chart = flowChart(
     'Run inline',
     async () => {
-      inline = await runArm('inline', await fresh(), seen, maxEvents);
+      inline = await runArm('inline', await guardPort(fresh), seen, maxEvents);
     },
     'inline',
   )
     .addFunction(
       'Run deferred',
       async () => {
-        deferred = await runArm('deferred', await fresh(), seen, maxEvents);
+        deferred = await runArm('deferred', await guardPort(fresh), seen, maxEvents);
       },
       'deferred',
     )
@@ -39,13 +40,13 @@ export async function compareDelivery<T>({ fresh, observe, assertEqual, maxEvent
       'Compare delivered events and observation',
       async () => {
         if (!deepEqual(inline.events, deferred.events)) throw new Error('Inline and deferred control events differ');
-        const expected = await observe(inline.snapshot);
-        await assertObserved(assertEqual, await observe(deferred.snapshot), expected);
+        const expected = await guardPort(observe, inline.snapshot);
+        await assertObserved(assertEqual, await guardPort(observe, deferred.snapshot), expected);
       },
       'compare',
     )
     .build();
   const controller = new FlowChartExecutor(chart);
-  await controller.run();
+  await finishController(controller);
   return { inline: inline!, deferred: deferred!, controller };
 }

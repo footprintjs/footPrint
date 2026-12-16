@@ -1,4 +1,5 @@
 import { FlowChartExecutor } from '../index.js';
+import { finishController } from './call.js';
 import { readbackChart } from './readback/chart.js';
 import type { ReadbackContext, ReadbackOptions } from './readback/types.js';
 
@@ -10,7 +11,7 @@ export async function savedReadback(scenario: ReadbackOptions) {
   const options = { ...scenario, queries: scenario.queries.map((query) => ({ ...query })) };
   const context: ReadbackContext = { options, rows: [] };
   const controller = new FlowChartExecutor(readbackChart(context));
-  await controller.run();
+  await finishController(controller);
   return {
     status: context.reason
       ? ('unavailable' as const)
