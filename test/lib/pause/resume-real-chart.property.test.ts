@@ -58,6 +58,7 @@ import { describe, expect, it } from 'vitest';
 import { ArrayMergeMode } from '../../../src/advanced.js';
 import type { FlowChart, SubflowMountOptions } from '../../../src/index.js';
 import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
+import { runScenario } from '../../../src/testing.js';
 import { resumePropertyParameters } from './resume-property-config.js';
 import { type ResumeMode, type S, drive } from './resume-real-chart-fixture.js';
 
@@ -426,6 +427,18 @@ async function pausedRun(plan: Plan, mode: ResumeMode) {
   });
 }
 
+/** The deterministic anchors use the public kit; randomized batches retain the native driver. */
+function kitPausedRun(plan: Plan, mode: ResumeMode) {
+  return runScenario({
+    fresh: () => ({ executor: new FlowChartExecutor(buildChart(plan, 'pause')) }),
+    mode,
+    maxPauses: 96,
+    collectLegs: false,
+    answer: (_n, checkpoint) => answerFor(keyOf(checkpoint.pauseData)),
+    acceptPause: (checkpoint) => typeof keyOf(checkpoint.pauseData) === 'string',
+  });
+}
+
 const LINEAR: Pick<Plan, 'place' | 'side'> = { place: ['linear', 'linear', 'linear'], side: [[], [], []] };
 
 // Name the seed before any async work, so even an outer test timeout is reproducible.
@@ -469,10 +482,10 @@ describe('property: a paused-and-resumed run equals the run that never paused', 
     };
     const direct = await directRun(plan);
     for (const mode of ['same', 'cross'] as const) {
-      const paused = await pausedRun(plan, mode);
+      const paused = await kitPausedRun(plan, mode);
       expect(paused.pauses).toBe(expectedPauses(plan)); // 2 deep + 3 inner + 2 top + 3 branch = 10
       expect(paused.pauses).toBe(10);
-      expect(paused.trace).toEqual(direct.trace);
+      expect(paused.state.trace).toEqual(direct.trace);
       expect(paused.state).toEqual(direct);
       expect(paused.state.marks).toEqual(['s1', 's2', 's3']); // the two-deep resumes re-ran nothing
     }
@@ -493,9 +506,9 @@ describe('property: a paused-and-resumed run equals the run that never paused', 
       };
       const direct = await directRun(plan);
       for (const mode of ['same', 'cross'] as const) {
-        const paused = await pausedRun(plan, mode);
+        const paused = await kitPausedRun(plan, mode);
         expect(paused.pauses).toBe(expectedPauses(plan));
-        expect(paused.trace).toEqual(direct.trace);
+        expect(paused.state.trace).toEqual(direct.trace);
         expect(paused.state).toEqual(direct);
         expect(paused.state.marks).toEqual(['s1', 's2']);
         // A parallel placement really had two siblings paused at once.

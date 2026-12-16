@@ -16,10 +16,18 @@ export function checkSnippets(root, units) {
     typeRoots: [resolve(root, 'node_modules/@types')],
     lib: ['lib.esnext.d.ts', 'lib.dom.d.ts'],
     paths: Object.fromEntries(
-      ['index', 'trace', 'write', 'advanced', 'recorders', 'zod', 'detach', 'subflow-capture', 'explain'].map((door) => [
-        door === 'index' ? 'footprintjs' : `footprintjs/${door}`,
-        [resolve(root, `src/${door}.ts`)],
-      ]),
+      [
+        'index',
+        'trace',
+        'write',
+        'advanced',
+        'recorders',
+        'zod',
+        'detach',
+        'subflow-capture',
+        'explain',
+        'testing',
+      ].map((door) => [door === 'index' ? 'footprintjs' : `footprintjs/${door}`, [resolve(root, `src/${door}.ts`)]]),
     ),
   };
   // Virtual files live beside their documents, preserving relative import resolution.
