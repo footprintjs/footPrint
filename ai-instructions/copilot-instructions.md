@@ -6,7 +6,7 @@
 
 **Connected runtime logs for people and AI agents.**
 
-FootPrint runs named stages and records their reads, writes, decisions, reasons and retries during execution. People and agents follow the record without a model or later reconstruction.
+FootPrint records stage reads, writes, decisions, reasons and retries as they happen. The record needs no model or reconstruction.
 
 The one law: collect during the run, and never walk the tree afterwards. Evidence that was not collected stays unknown. The record shows what the program did, not whether it was right.
 

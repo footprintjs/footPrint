@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Use the optional `footprintjs/testing` entry to compare paused and uninterrupted charts, check saved record queries and compare inline and deferred observers.
+
+### Changed
+
+- Live control dependencies now use Foottrace's `LoopBackEdges` so that a loop exit and a re-entry follow the same rule during execution and on replay.
+
 ## [15.0.0] - 2026-12-14
 
 ### Breaking
