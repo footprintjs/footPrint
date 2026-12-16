@@ -199,7 +199,8 @@ const BUDGET_BYTES: Readonly<Record<string, number>> = {
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
-  'worker-recorders': 6_400,
+  // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
+  'worker-recorders': 7_000,
   trace: 46_500,
   detach: 340_400,
   sinks: 26_700,
