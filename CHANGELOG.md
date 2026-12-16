@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [15.1.0] - 2026-12-16
+
 ### Added
 
 - Use the optional `footprintjs/testing` entry to compare paused and uninterrupted charts, check saved record queries and compare inline and deferred observers.
