@@ -61,7 +61,7 @@ others.
 ## Making Changes
 
 1. **Fork** the repository and create a branch from `main`.
-2. **Write tests** for any new functionality. We maintain high coverage (check `npm run test:coverage`).
+2. **Write tests** for any new functionality. We maintain high coverage (check `npm run test:coverage`). Use the [chart test kit](src/testing/README.md) for pause, replay and observer comparisons.
 3. **Run the full suite** before submitting:
 
 ```bash

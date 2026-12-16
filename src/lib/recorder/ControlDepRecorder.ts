@@ -38,7 +38,7 @@
  *      the stop governs the stage itself — so `lookup` is unchanged, and a
  *      reader walking a failed stage reads the stop off its decision record.
  *
- *   4. loop back-edges — `onLoop` (`loopBackEdges.ts`): the re-entered
+ *   4. loop back-edges — `onLoop` (Foottrace’s `LoopBackEdges`): the re-entered
  *      target's parent is the branch that looped. A step AFTER the loop
  *      runs whenever the loop is left, so it must not inherit a decision
  *      that chose to go round again; a walk that passed the loop's gate
@@ -73,7 +73,7 @@
  */
 
 import type { ControlDependency, ControlDepLookup } from 'foottrace';
-import { stageIdOf } from 'foottrace';
+import { LoopBackEdges, stageIdOf } from 'foottrace';
 
 import type { DecisionEvidence, SelectionEvidence } from '../decide/types.js';
 import type {
@@ -86,7 +86,6 @@ import type {
   FlowStageEvent,
 } from '../engine/narrative/types.js';
 import { isRetryEvidence } from './attemptSeries.js';
-import { LoopBackEdges } from './loopBackEdges.js';
 
 /** One recorded decision/selection event (RFC-003 D5). */
 export interface ControlDecisionRecord {

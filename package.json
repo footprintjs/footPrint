@@ -228,6 +228,16 @@
         "types": "./dist/types/mount-settlement.d.ts",
         "default": "./dist/mount-settlement.js"
       }
+    },
+    "./testing": {
+      "import": {
+        "types": "./dist/esm/testing.d.ts",
+        "default": "./dist/esm/testing.js"
+      },
+      "require": {
+        "types": "./dist/types/testing.d.ts",
+        "default": "./dist/testing.js"
+      }
     }
   },
   "typesVersions": {
@@ -270,6 +280,9 @@
       ],
       "mount-settlement": [
         "./dist/types/mount-settlement.d.ts"
+      ],
+      "testing": [
+        "./dist/types/testing.d.ts"
       ]
     }
   },

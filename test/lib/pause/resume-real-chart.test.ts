@@ -41,6 +41,8 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { FlowChartExecutor } from '../../../src/index.js';
+import { runScenario } from '../../../src/testing.js';
 import {
   type ResumeMode,
   askLoopInSubflowChart,
@@ -60,7 +62,18 @@ const MODES: ResumeMode[] = ['same', 'cross'];
 
 describe.each(MODES)('resume resolves against the real chart — %s-executor', (mode) => {
   it('fact 1: a decider looping back to the PAUSED stage inside a subflow pauses it again (a re-ask)', async () => {
-    const run = await drive(askLoopInSubflowChart(), mode);
+    const native = await drive(askLoopInSubflowChart(), mode);
+    const result = await runScenario({
+      fresh: () => ({ executor: new FlowChartExecutor(askLoopInSubflowChart()) }),
+      mode,
+      maxPauses: 12,
+      answer: (n) => ({ n }),
+      acceptPause: (checkpoint) => checkpoint.pausedStageId === 'sf/ask',
+    });
+    const run = { ...result, trace: result.state.trace as string[] };
+
+    expect(run.trace).toEqual(native.trace);
+    expect(run.state).toEqual(native.state);
 
     expect(run.trace).toEqual(HEALTHY.askLoopInSubflow.trace);
     expect(run.pauses).toBe(2);

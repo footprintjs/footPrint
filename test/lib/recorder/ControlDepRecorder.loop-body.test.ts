@@ -1,5 +1,5 @@
 /**
- * ControlDepRecorder — which steps are INSIDE a loop (`recorder/loopBackEdges.ts`).
+ * ControlDepRecorder — which steps are INSIDE a loop (Foottrace's `LoopBackEdges`).
  *
  * A step inside the loop keeps the decision that sent the run round again; a step after the loop does not. The
  * rule is the walk's own: a step whose walk passes the loop's gate (the step that chose the looping branch) before
