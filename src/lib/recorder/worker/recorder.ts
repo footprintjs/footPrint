@@ -10,9 +10,17 @@ export interface WorkerRecorderOptions {
   readonly worker: RecorderWorkerPort;
   /** Only deliver these methods. onError selects flow errors. Scope diagnostics stay local. */
   readonly hooks: readonly HookName[];
-  /** Outstanding events across all runs. Default 64. */
+  /** Messages posted and awaiting a reply, across all runs. Default 64. */
   readonly maxPending?: number;
-  /** A missing reply closes this transport and fails outstanding work. Default 30 seconds. */
+  /** Events held on the sending side while the worker is at `maxPending`, in order.
+   * One flush hands over a whole burst before any reply can arrive, so this is what
+   * lets a burst larger than `maxPending` through. Past it an event is refused and
+   * counted. Default 4096. `0` refuses as soon as the worker is full.
+   */
+  readonly maxWaiting?: number;
+  /** No reply for this long while a message is outstanding closes this transport and
+   * fails outstanding work. Each reply restarts it. Default 30 seconds.
+   */
   readonly timeoutMs?: number;
 }
 
@@ -25,7 +33,7 @@ export type WorkerRecorder = CombinedRecorder & {
 
 /** Construct an opt-in observer. Pass it directly to attachCombinedRecorder before the run. */
 export function workerRecorder(options: WorkerRecorderOptions): WorkerRecorder {
-  const { id, worker, hooks, maxPending = 64, timeoutMs = 30_000 } = options;
+  const { id, worker, hooks, maxPending = 64, timeoutMs = 30_000, maxWaiting = 4096 } = options;
   if (typeof id !== 'string' || !id.trim()) throw new TypeError('Supply a non-empty worker recorder id');
   if (!Array.isArray(hooks) || !hooks.length) throw new TypeError('Choose at least one worker recorder hook');
   const selected = new Set<string>();
@@ -34,7 +42,7 @@ export function workerRecorder(options: WorkerRecorderOptions): WorkerRecorder {
       throw new TypeError('Choose a supported recorder hook');
     selected.add(hook);
   }
-  const { send, stats, close } = connect(worker, maxPending, timeoutMs);
+  const { send, stats, close } = connect(worker, maxPending, timeoutMs, maxWaiting);
   // Own hook names opt into the normal capture taps. Out-of-band diagnostics (including
   // direct recorder error callbacks) are not captured envelopes and must never be posted.
   const recorder = { id, delivery: 'deferred' as const, stats, close, [workerClaim]: true };

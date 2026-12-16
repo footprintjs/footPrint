@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [15.1.0] - 2026-12-16
+
 ### Added
 
 - Use the optional `footprintjs/testing` entry to compare paused and uninterrupted charts, check saved record queries and compare inline and deferred observers.
@@ -14,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Live control dependencies now use Foottrace's `LoopBackEdges` so that a loop exit and a re-entry follow the same rule during execution and on replay.
+
+### Fixed
+
+- A worker recorder no longer loses the part of a burst that exceeds `maxPending`. One flush hands over every queued event before any reply can arrive, so a stage that emitted 200 selected events delivered 64 and refused 136, visible only in `stats().refused`. Events past `maxPending` now wait on the main thread, in order, and are posted as replies come back. The new `maxWaiting` option (default 4096) bounds that list, and `stats().waiting` reports it. Set `maxWaiting: 0` for the previous refuse-when-full behaviour.
+- The worker recorder's `timeoutMs` is now a deadline for the next reply and restarts on each one. Before, every message carried its own deadline from the moment it was posted, so a healthy worker with a long backlog and slow handlers could be closed.
+- A `CompositeRecorder` that contains a worker recorder is refused at construction. It used to attach without error and deliver nothing.
 
 ## [15.0.0] - 2026-12-14
 
