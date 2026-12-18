@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The checkout-only `why` command distinguishes recorded filter comparisons from plain reads when following a saved branch. It shows operators and rule positions while keeping the operands and results private.
+
 ## [15.1.0] - 2026-12-16
 
 ### Added

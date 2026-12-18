@@ -73,8 +73,8 @@ jobs:
           node-version: 24
       - run: npm install -g npm@11
       - run: npm ci --ignore-scripts
+      # Node 22 and 24 exercise the locked reader. Both historical jobs need their own exact peer.
       - name: Use the exact alternative peer
-        if: matrix.foottrace == '3.1.0'
         run: |
           npm pkg set "devDependencies.foottrace=$FOOTTRACE"
           npm install --no-save --package-lock=false --ignore-scripts --strict-peer-deps "foottrace@$FOOTTRACE"

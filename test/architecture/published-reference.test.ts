@@ -112,17 +112,24 @@ describe('the declaration fixture is prepared for every npm test runner', () => 
     for (const version of ['2.3.1', '2.99.0', '3.0.0', '3.1.0-beta.1', '4.0.0'])
       expect(semver.satisfies(version, owner)).toBe(false);
     expect(semver.satisfies('3.1.0', owner)).toBe(true);
-    expect(root.devDependencies.foottrace).toBe('^3.3.1');
+    expect(root.devDependencies.foottrace).toBe('^3.5.0');
     expect(semver.subset(root.devDependencies.foottrace, owner)).toBe(true);
   });
 
   it('locks the engine and its private why tool to the same supported reader', () => {
-    for (const dir of [repo, join(repo, 'tools/why')]) {
+    const why = join(repo, 'tools/why');
+    const tool = JSON.parse(readFileSync(join(why, 'package.json'), 'utf8'));
+    expect(tool.dependencies.foottrace).toBe('3.5.0');
+    const [engineReader, toolReader] = [repo, why].map((dir) => {
       const { packages } = JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8'));
-      const version = packages['node_modules/foottrace'].version;
-      expect(version).toBe('3.3.1');
-      expect(semver.satisfies(version, root.peerDependencies.foottrace)).toBe(true);
-    }
+      const reader = packages['node_modules/foottrace'];
+      expect(reader.version).toBe(tool.dependencies.foottrace);
+      expect(semver.satisfies(reader.version, root.peerDependencies.foottrace)).toBe(true);
+      expect(reader.resolved).toBe(`https://registry.npmjs.org/foottrace/-/foottrace-${reader.version}.tgz`);
+      expect(reader.integrity).toMatch(/^sha512-/u);
+      return reader;
+    });
+    expect(toolReader.integrity).toBe(engineReader.integrity);
   });
 
   it('pins the private fixture exactly and uses a normally resolved registry lock', () => {

@@ -1,5 +1,18 @@
 import { commitValueAtWithBasis, findLastWriterWithBasis, findUnchangedWrites } from 'foottrace';
-import { createRecordGraph, explain, recordScopesFromSnapshot } from 'foottrace/cause';
+import { classifyEdge, createRecordGraph, explain, recordScopesFromSnapshot } from 'foottrace/cause';
+
+// Keep this command value-free even if the reader adds fields to a comparison.
+function describeEdge(edge) {
+  const { from, to, kind, attribution, evidence } = edge;
+  const classification = classifyEdge(edge);
+  const description = { from, to, kind, attribution, evidence, classification };
+  if (classification === 'compared') {
+    description.comparisons = edge.comparisons.map(({ op, ruleIndex, conditionIndex }) => ({
+      op, ruleIndex, conditionIndex,
+    }));
+  }
+  return description;
+}
 
 /** Explain the final recorded value of one key in a saved FootPrint root snapshot. */
 export async function inspectSnapshotKey(snapshot, key, sourceLinks) {
@@ -45,10 +58,10 @@ export async function inspectSnapshotKey(snapshot, key, sourceLinks) {
   );
   const nodeId = graph.nodeId(root.address, { runtimeStageId, commitIdx, key });
   const { backward } = await explain(graph, nodeId, { includeBackward: true, impact: { maxCalls: 1 } });
-  const { sourceLinks: links = [], sourceLinkGaps: gaps = [], ...walk } = backward;
-  report.walk = walk;
+  const { nodes, edges, confidence, gaps, sourceLinks: links = [], sourceLinkGaps = [] } = backward;
+  report.walk = { nodes, edges: edges.map(describeEdge), confidence, gaps };
   report.sourceLinks = sourceLinks === undefined
     ? { status: 'not-collected' }
-    : { status: 'queried', links, gaps };
+    : { status: 'queried', links, gaps: sourceLinkGaps };
   return report;
 }
