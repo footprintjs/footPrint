@@ -82,7 +82,9 @@ test('reports the writer, its data dependency, and the later same-value write', 
   const { snapshot } = fixture();
   const report = await inspectSnapshotKey(snapshot, 'answer');
   assert.deepEqual(report.writer, { runtimeStageId: 'answer', commitIdx: 1 });
-  assert.ok(report.walk.edges.some((edge) => edge.kind === 'data' && edge.to.includes('"key":"prepared"')), JSON.stringify(report.walk));
+  const prepared = report.walk.edges.find((edge) => edge.kind === 'data' && edge.to.includes('"key":"prepared"'));
+  assert.equal(prepared?.classification, 'read', JSON.stringify(report.walk));
+  assert.ok(!Object.hasOwn(prepared, 'comparisons'));
   assert.deepEqual(report.unchangedWrites.writes.map((write) => write.runtimeStageId), ['reassert']);
   assert.deepEqual(report.sourceLinks, { status: 'not-collected' });
   assert.doesNotMatch(JSON.stringify(report), /input-only-value|output-only-value/);

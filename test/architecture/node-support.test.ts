@@ -55,7 +55,13 @@ describe('Node support policy', () => {
     expect(literalVersions(jobs['skipped-writer-cohort'])).toEqual([24]);
     const cohort = jobs['skipped-writer-cohort'];
     expect(cohort).toContain("foottrace: ['3.1.0', '3.3.1']");
-    expect(cohort).toContain("if: matrix.foottrace == '3.1.0'");
+    const install = cohort
+      .split('- name: Use the exact alternative peer')[1]
+      .split('- name: Verify the installed Foottrace')[0];
+    expect(install).not.toMatch(/^\s*if:/m);
+    expect(install).toContain('npm pkg set "devDependencies.foottrace=$FOOTTRACE"');
+    expect(install).toContain('"foottrace@$FOOTTRACE"');
+    expect(cohort).toContain('result.version === process.env.FOOTTRACE');
     expect(cohort).toContain('test/lib/runner/native-mount-settlement.test.ts');
     expect(jobs.test).toContain('npm run test:native --prefix tools/why');
     expect(literalVersions(jobs.test)).toEqual([]);

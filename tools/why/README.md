@@ -18,6 +18,35 @@ includes reader gaps for evidence that is missing, redacted, or incomplete.
 from the last writer and its evidence. Keys and record identifiers remain
 visible. The command emits no state values.
 
+### Follow a checkout decision
+
+Before running the chart, enable reads with `executor.setReadTracking('full')`
+and attach `executor.attachCombinedRecorder(controlDepRecorder())`. Import
+`controlDepRecorder` from `footprintjs/trace`. Save `executor.getSnapshot()` as
+JSON. If the chosen branch writes `status`, run the following command.
+
+```sh
+npm run --silent why -- checkout.json status
+```
+
+Follow `walk.edges` from each `from` node back to its `to` node. The
+`classification` on a `control` edge identifies the decision that selected
+the branch. Continue to the writer of `queuedMs`. A `decide()` filter that
+checked a greater-than condition can yield this excerpt.
+
+```json
+{
+  "classification": "compared",
+  "comparisons": [{ "op": "gt", "ruleIndex": 0, "conditionIndex": 0 }]
+}
+```
+
+The indices are zero-based. The CLI omits actual values, thresholds, condition
+results and rule labels. A `read` edge means only the read is known. Plain
+JavaScript can read the wait and ignore it. A misspelled operator like `gle`
+also gives no comparison evidence. A `built-on` edge means a write retained
+some earlier state. Treat gaps and `unknown` as missing evidence.
+
 If your application produced a bound Foottrace source-link inventory for this
 same root snapshot, pass its JSON file explicitly.
 
