@@ -12,7 +12,7 @@
  *   1. clone its default branch (and any sibling checkout it needs), install it, run its `setup`;
  *   2. save exact candidate/registry replacements in the disposable manifest, then run its checks;
  *   3. if a step is red, run the same steps again on the PUBLISHED footprintjs:
- *        red on both               → the consumer's own failure: reported, not blocking;
+ *        same failure on both      → the consumer's own failure: reported, not blocking;
  *        red only on the candidate → the failure must repeat (step 4).
  *   4. run the whole candidate leg again in a FRESH workspace (`prepareWorkspace`): every checkout cloned
  *      again at the commit the first workspace audited, installed and set up again, the same candidate
@@ -71,6 +71,7 @@ import {
   uniqueDeclarations,
 } from './consumer-range.mjs';
 import { relabelCandidate } from './consumer-relabel.mjs';
+import { compare, comparison, noteComparisons, runCheck } from './consumer-results.mjs';
 import { narrowAudit } from './consumer-shards.mjs';
 import { importsIn, recordSymbolsAt } from './doors.mjs';
 export { aptFailure, aptInstall } from './audit-process.mjs';
@@ -172,7 +173,11 @@ export function leg(spec, dirs, pins, checks, notes, installedDirs, originalMani
     { key: 'install footprintjs', ...swap(dirs, spec, pins, notes, installedDirs, originalManifests, options) },
   ];
   for (const check of checks) {
-    steps.push(steps[0].ok ? { key: check, ...runCommand(check, dirs[0]) } : { key: check, ok: false, skipped: true });
+    steps.push(
+      steps[0].ok
+        ? { key: check, ...runCheck(check, dirs[0], options.vitestCheck, runCommand) }
+        : { key: check, ok: false, skipped: true },
+    );
   }
   return steps;
 }
@@ -191,25 +196,13 @@ export function declaredRange(dirs, pins, originalManifests, services = {}) {
     // The local files are read before the registry: a tree that cannot be read stops here, offline.
     const pinned = new Set(pins.map(pinName));
     const tree = dirs.flatMap((d, i) => treeDeclarations(io.installedTree(d), i === 0 ? pinned : new Set()));
+    // A private test host constrains the label, never the consumer's public opt-in.
+    if (io.privateInstall) tree.push(...treeDeclarations(io.installedTree(join(dirs[0], io.privateInstall.dir))));
     const fromNpm = pins.flatMap((pin) => pinDeclarations(pin, io.publishedPeers(pin)));
     return { declarations: uniqueDeclarations([...own, ...fromNpm, ...tree]) };
   } catch (error) {
     return { unread: `range: not read (${String(error?.message ?? error).slice(0, 200)}); judged inside its range` };
   }
-}
-
-/**
- * The first comparison: a step red on the candidate and green on the published footprintjs would
- * block. An entry with `fallback: false` (a migration branch, which cannot build on the published
- * footprintjs at all) has no published leg to compare with: any red step would block.
- */
-function compare(candidate, published, fallback) {
-  const red = candidate.filter((step) => !step.ok);
-  if (red.length === 0) return 'pass';
-  if (!fallback) return candidate[0].ok ? 'BLOCKING' : 'no verdict';
-  if (!published?.[0].ok) return 'no verdict';
-  const greenThere = new Set(published.filter((step) => step.ok).map((step) => step.key));
-  return red.some((step) => greenThere.has(step.key)) ? 'BLOCKING' : 'own failure';
 }
 
 /**
@@ -229,8 +222,7 @@ export function repeatKeys(candidate, published, fallback = true) {
   if (!candidate[0]?.ok || compare(candidate, published, fallback) !== 'BLOCKING') return [];
   const red = candidate.slice(1).filter((step) => !step.ok);
   if (!fallback) return red.map((step) => step.key);
-  const greenThere = new Set(published.filter((step) => step.ok).map((step) => step.key));
-  return red.filter((step) => greenThere.has(step.key)).map((step) => step.key);
+  return red.filter((step) => comparison(step, published) === 'BLOCKING').map((step) => step.key);
 }
 
 /**
@@ -352,7 +344,7 @@ const errorText = (error) => String(error?.message ?? error).slice(0, 200);
 export function planRange(dirs, pins, originalManifests, home, ctx, io, notes) {
   const strict = { candidate: ctx.candidate, published: `footprintjs@${ctx.published}`, judge };
   const base = ctx.baseVersion ?? ctx.candidateVersion;
-  const found = io.declaredRange(dirs, pins, originalManifests);
+  const found = io.declaredRange(dirs, pins, originalManifests, { privateInstall: io.privateInstall });
   let decision;
   try {
     if (found.unread) throw new Error(found.unread);
@@ -479,12 +471,19 @@ export function prepareWorkspace(entry, home, opts, io, notes, commits = null) {
     dirs: installedDirs.filter((d) => d === dir || existsSync(join(d, 'node_modules/footprintjs'))),
     installedDirs,
     originalManifests,
-    installOptions: { strategy, sourceOnly, runCommand: io.run },
+    installOptions: {
+      strategy,
+      sourceOnly,
+      runCommand: io.run,
+      privateInstall: entry.privateInstall,
+      vitestCheck: entry.vitestCheck,
+    },
   };
 }
 
 export function audit(entry, ws, ctx, opts, services = {}) {
   const io = {
+    privateInstall: entry.privateInstall,
     clone,
     run,
     read,
@@ -557,6 +556,7 @@ export function audit(entry, ws, ctx, opts, services = {}) {
       installOptions,
     );
   }
+  noteComparisons(result);
   // The second look, before a consumer may block (`repeatKeys`): the whole candidate leg again, in a
   // FRESH workspace. WHY FRESH: the published leg ran in between, in the first workspace, and a check
   // may trust what it left there. agent-playground's `tsc -b` keeps its build info beside its
@@ -636,8 +636,10 @@ export function report(r, ctx) {
     );
   for (const line of [...r.notes, adv].filter(Boolean)) console.log(`  ${line}`);
 
-  const redOnly = r.candidate.filter((s, i) => !s.ok && r.published?.[i]?.ok).map((s) => s.key);
-  const redBoth = r.candidate.filter((s, i) => !s.ok && r.published?.[i] && !r.published[i].ok).map((s) => s.key);
+  const byVerdict = (verdict) =>
+    r.candidate.filter((s) => !s.ok && r.published && comparison(s, r.published) === verdict).map((s) => s.key);
+  const redOnly = byVerdict('BLOCKING');
+  const redBoth = byVerdict('own failure');
   const redHere = r.candidate.filter((s) => !s.ok).map((s) => s.key);
   // The second run, named beside the first wherever a verdict rests on both, in words keyed on what it
   // found: only the checks red again are called red again, and a run not carried out confirmed nothing.

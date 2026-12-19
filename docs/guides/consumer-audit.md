@@ -136,7 +136,14 @@ A relabelled consumer's table column reads `Candidate code as 11.2.0`. After "N 
 
 Their checks would run on 12.0.0's code and judge it as on any pull request. After 12.0.0 is merged (base 12.0.0), a consumer whose statements still refuse 12 reports only until it widens its range and publishes; hcifootprint, whose own range accepts 12, keeps blocking. These shapes are tests in `test/architecture/consumer-range.test.ts` and `consumer-range-audit.test.ts`.
 
-The rule compares steps, not single tests. While a consumer is red on its own, a new failure inside that same step cannot be seen, so fix an `own failure` promptly.
+The audit normally compares whole steps. Viz opts into individual Vitest results for `npm test`.
+It keeps the default reporter and writes a separate, temporary JSON report for each run.
+When both commands fail, the audit matches failed assertions by relative file, suite path and test title.
+A candidate failure that passed in the published run triggers the normal fresh-workspace repeat of the whole command.
+If all candidate failures also failed on the published leg, the result is `own failure`.
+Without a clear candidate-only failure, missing or ambiguous evidence for any candidate failure yields `no verdict`.
+The same repeat, range and timeout rules still apply. Other consumers need prompt fixes for any `own failure`
+because a new failure can be hidden in a step that already fails.
 
 The original dependency fields and ranges are retained across both audit legs and printed in the
 report. Only concrete dependency declarations for footprintjs and the entry's configured `registry`
@@ -179,7 +186,13 @@ or source symlinks. Existing conflicting or broken workspace links are refused b
 After each leg the sibling's engine and record resolution must match the app's physical owners.
 Only the app is an install root, and its complete `npm ls` and one-Foottrace checks still run.
 
-Runtime-linked siblings, such as Viz's storydeck, keep the producer-first strategy and the strict
+Viz uses the packaged strategy so its root manifest and lock agree on each leg. Its private demo owns
+Agent and its debugger. The demo's locked peers constrain the install label only. After installing
+the root, the audit runs `npm run install:demo-agent` and verifies the private lock and shared physical
+engine and reader from the demo and each private package. The root still gets full installed-graph inspection.
+A failed private install is an installation failure, including on the published leg.
+
+Runtime-linked siblings keep the producer-first strategy and the strict
 whole-workspace identity check. Packaged and runtime-linked strategies cannot be mixed in one entry.
 
 Each job also counts the consumer's imports from `footprintjs/advanced`. Record symbols are identified
@@ -286,6 +299,8 @@ Add an entry to `scripts/family.json`:
 - `apt`: Ubuntu packages its checks need (CI installs them; locally they must be on PATH).
 - `install`: replaces the default `npm ci` / `npm install`. `setup`: one command run after the install, such as a browser download its tests need.
 - `installStrategy: "packaged"`: apply the centrally planned replacements before the first strict install. No custom `install` override or runtime-linked siblings; absent means the existing linked strategy.
+- `privateInstall`: a separately locked host inside the checkout. Its `dir` supplies its lock and `command` runs from the consumer root after each install. It must link footprintjs and foottrace to that root.
+- `vitestCheck`: a check such as `npm test` that forwards reporter arguments to Vitest. When both legs fail, compare individual failed tests.
 - `siblings`: runtime checkouts (`{ repo, branch, dir, setup }`) are cloned and installed before their consumer; any sibling installing footprintjs gets the same swap. A packaged app may instead declare `{ repo, branch, dir, sourceOnly: true }` for examples only, without `setup` or an independent install.
 - `registry`: family packages it links by `file:` path that should come from npm instead.
 - `shards: { "check": "npm test", "count": 4 }`: run that check's test files in that many jobs, each the whole audit at one consumer commit, plus one aggregate job named for the consumer. See [A suite in shards](#a-suite-in-shards).

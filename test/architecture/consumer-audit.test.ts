@@ -88,10 +88,10 @@ describe('consumer audit orchestration', () => {
       },
     },
     {
-      name: 'vizfootprint',
+      name: 'fixture-with-optional-peer',
       engineSection: 'dependencies',
       authored: {
-        name: 'vizfootprint',
+        name: 'fixture-with-optional-peer',
         version: '0.1.0',
         private: true,
         peerDependencies: { agentfootprint: '>=9.0.0' },
@@ -103,7 +103,10 @@ describe('consumer audit orchestration', () => {
   ])('$name configured compatibility pair', ({ name, engineSection, authored: manifest }) => {
     it.each([true, false])('uses the common override and original peer preflight (accepts 10: %s)', (accepts10) => {
       const { family } = JSON.parse(readFileSync(resolve('scripts/family.json'), 'utf8'));
-      const consumer = family.find((value) => value.package === name);
+      const consumer =
+        name === 'fixture-with-optional-peer'
+          ? { ...entry, registry: ['agentfootprint'] }
+          : family.find((value) => value.package === name);
       expect(consumer.registry).toEqual(['agentfootprint']);
       const authored = structuredClone(manifest);
       if (!accepts10) authored.peerDependencies.agentfootprint = '^9.116.0';

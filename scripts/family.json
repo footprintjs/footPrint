@@ -54,8 +54,10 @@
       "branch": "main",
       "dir": "vizfootprint",
       "published": false,
-      "registry": ["agentfootprint"],
-      "note": "ui/ and studio/ take the published footprint-storydeck (npm alias \"storydeck\"), so no sibling checkout. The browser tests launch Playwright's headless shell, so setup fetches it. The demo-agent tests read the built ui stylesheet, so build:ui runs first.",
+      "installStrategy": "packaged",
+      "privateInstall": { "dir": "demo-agent", "command": "npm run install:demo-agent" },
+      "vitestCheck": "npm test",
+      "note": "The release checks compare the root manifest with its lock. The private demo owns its own locked Agent and debugger, links to the root engine and reader, and reads the built UI stylesheet.",
       "setup": "npx playwright-core install chromium-headless-shell",
       "checks": ["npm run build:ui", "npm run typecheck", "npm test"]
     },
