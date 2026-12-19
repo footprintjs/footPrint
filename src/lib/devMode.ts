@@ -1,17 +1,17 @@
 /**
  * devMode — the library-wide developer-diagnostics flag.
  *
- * Only dependency-free diagnostic helpers sit below this flag. It lives at the
+ * This module has no runtime dependencies. It lives at the
  * bottom of `src/lib/` (it used to sit in `scope/detectCircular.ts`) because memory/,
  * recorder/, decide/, engine/ and runner/ all gate their developer-only checks on it —
  * and a leaf inside a mid-layer module made each of them import upward, which closed the
  * one value-level module cycle (memory ⇄ scope ⇄ recorder). `footprintjs` re-exports
- * `enableDevMode` / `disableDevMode` / `isDevMode` from here (src/index.ts).
+ * `enableDevMode` / `disableDevMode` / `isDevMode` through src/index.ts.
  *
  * The circular-reference check that used to share this file is `capture/circular.ts`.
  */
 
-import { type MutationDiagnostics, createMutationDiagnostics } from './capture/mutationDiagnostics.js';
+import type { MutationDiagnostics } from './capture/mutationDiagnostics.js';
 
 /**
  * Global dev-mode flag for the whole `footprintjs` library.
@@ -64,24 +64,9 @@ export function mutationDiagnostics(): MutationDiagnostics | undefined {
   return active;
 }
 
-/**
- * Enable dev-mode diagnostics across the whole library.
- *
- * When on, the library performs developer-only checks (circular references,
- * empty recorder detection, suspicious predicate shapes, etc.) and emits
- * `console.warn` messages to help you catch mistakes early.
- *
- * Call once at application startup. See the module header for the full
- * list of what dev-mode gates.
- *
- * @example
- * ```ts
- * import { enableDevMode } from 'footprintjs';
- * if (process.env.NODE_ENV !== 'production') enableDevMode();
- * ```
- */
-export function enableDevMode(): void {
-  active ??= createMutationDiagnostics();
+// Keep this flag a runtime leaf even for unbundled trace readers.
+export function activateDiagnostics(create: () => MutationDiagnostics): void {
+  active ??= create();
 }
 
 /**

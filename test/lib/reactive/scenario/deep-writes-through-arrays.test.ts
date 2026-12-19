@@ -41,9 +41,9 @@ import type { CommitValuesMode } from 'foottrace';
 import { applySmartMerge } from 'foottrace';
 import { describe, expect, it, vi } from 'vitest';
 
+import { disableDevMode, enableDevMode } from '../../../../src/index';
 import { flowChart } from '../../../../src/lib/builder';
 import type { PausableHandler } from '../../../../src/lib/builder/types';
-import { disableDevMode, enableDevMode } from '../../../../src/lib/devMode';
 import { FlowChartExecutor } from '../../../../src/lib/runner';
 
 type State = Record<string, any>;

@@ -3,8 +3,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { disableDevMode, enableDevMode, isDevMode } from '../../../../src/index';
 import { hasCircularReference } from '../../../../src/lib/capture/circular';
-import { disableDevMode, enableDevMode, isDevMode } from '../../../../src/lib/devMode';
 
 // -- hasCircularReference unit tests -----------------------------------------
 
