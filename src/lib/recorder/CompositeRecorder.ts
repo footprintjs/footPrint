@@ -79,15 +79,17 @@ export class CompositeRecorder implements ScopeRecorder, FlowRecorder {
   }
 
   readonly id: string;
-  private readonly children: Array<ScopeRecorder | FlowRecorder>;
+  private readonly children: ReadonlyArray<ScopeRecorder | FlowRecorder>;
 
   constructor(id: string, children: Array<ScopeRecorder | FlowRecorder>) {
     // A worker recorder's hooks are placeholders: delivery belongs to the queued tier,
     // reached only by attaching the original. Wrapped here it would deliver nothing.
-    if (children.some((child) => Object.hasOwn(child, workerClaim)))
+    // Check exactly the membership we keep. Reading the input again can yield different children.
+    const members = [...children];
+    if (members.some((child) => Object.hasOwn(child, workerClaim)))
       throw new TypeError('Attach a workerRecorder directly. A CompositeRecorder cannot deliver to its worker.');
     this.id = id;
-    this.children = [...children];
+    this.children = Object.freeze(members);
   }
 
   // ── Child access ──────────────────────────────────────────────────────
@@ -104,7 +106,7 @@ export class CompositeRecorder implements ScopeRecorder, FlowRecorder {
     return this.children.find((c) => c instanceof type) as T | undefined;
   }
 
-  /** Get all child recorders. */
+  /** The child list is frozen. Each recorder keeps its own mutable state. */
   getChildren(): ReadonlyArray<ScopeRecorder | FlowRecorder> {
     return this.children;
   }

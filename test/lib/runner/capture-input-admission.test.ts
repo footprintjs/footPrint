@@ -246,7 +246,8 @@ it('automatic composite collection uses private children, not an author access h
 
 it('automatic built-in composite collection refuses a cycle instead of recurring', () => {
   const composite = new CompositeRecorder('cycle', []);
-  (composite.getChildren() as FlowRecorder[]).push(composite);
+  // Simulate a corrupt instance directly now that getChildren() returns a frozen list.
+  Object.defineProperty(composite, 'children', { value: Object.freeze([composite]) });
   expect(() => collectAutomatic(composite)).toThrow(HistoryDataError);
 });
 
