@@ -41,7 +41,7 @@ function exercise(repo) {
   const manifest = candidate(current);
   const verify = (profile.pnpm ? installPnpm : install)(dir, repo, manifest, inputs);
   if (repo === 'vizfootprint' && !process.env.PLAYWRIGHT_BROWSERS_PATH) {
-    run(dir, ['npm', 'exec', '--no', '--', 'playwright', 'install', 'chromium', '--only-shell']);
+    run(dir, ['node', 'node_modules/playwright-core/cli.js', 'install', 'chromium-headless-shell']);
   }
   for (const command of profile.checks) {
     if (isCaller || command === 'npm run build') run(dir, command.split(' '));
@@ -52,7 +52,7 @@ function exercise(repo) {
 }
 
 try {
-  const runner = cache ? join(cache, 'footPrint') : resolve(import.meta.dirname, '../..');
+  const runner = cache && join(cache, 'footPrint');
   const engine = join(workspace, 'footPrint');
   snapshot(engine, 'footPrint', sources.footPrint, runner);
   verifyEngine(engine);

@@ -1,6 +1,6 @@
 # Foottrace candidate checks
 
-The calling pull request runs its normal stable checks unchanged. This separate read-only job tests that same head with the published Foottrace prerelease and a pinned engine draft. It never publishes or edits the caller. The draft engine commit must be the parent of the reusable workflow commit so the two-commit checkout contains both.
+The calling pull request runs its normal stable checks unchanged. This separate read-only job tests that same head with the published Foottrace prerelease and a pinned engine draft. It never publishes or edits the caller. The runner fetches the pinned engine revision separately, so changes to the test workflow cannot change the engine being exercised. Browser tests use the consumer’s locked playwright-core CLI.
 
 Pin both the reusable workflow and its `runner` input to the same full commit. Set `reader` to the exact version in [profiles.mjs](profiles.mjs). The runner verifies the registry URL and integrity, builds the engine once from its committed lock, packs each prerequisite once and checks the installed reader and engine owners. No test expectations are rewritten. Ordinary consumers run Node 22 and 24. The two pnpm consumers run their supported Node 24.
 
