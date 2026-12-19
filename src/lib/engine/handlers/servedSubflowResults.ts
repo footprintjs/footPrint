@@ -1,3 +1,4 @@
+import type { CommitBundle } from 'foottrace';
 import { LOG_PLACEHOLDER } from 'foottrace/write';
 
 /**
@@ -28,11 +29,13 @@ import {
 import { captureWitnessOf, rememberCaptureWitness, shareCaptureWitness } from '../../capture/explainWitness.js';
 import { redactReadSources } from '../../capture/readSources.js';
 import type { SubflowCapturePort } from '../../capture/subflowCapability.js';
+import { hasComputations, withoutComputation } from '../../memory/derivation.js';
 import { observeRedactionDisclosure } from '../../memory/readAuthority/disclosure.js';
 import type { RedactionRule } from '../../memory/redaction.js';
 import type { IExecutionRuntime, SubflowResult } from '../types.js';
 
 interface ChildProjection {
+  computedHistory?: CommitBundle[];
   mirror?: Record<string, unknown>;
   note?: ExplainCaptureNote;
   policy?: string;
@@ -75,7 +78,9 @@ export function serveCompletedChild(
     rememberCaptureWitness(context, runtime.rootStageContext.capture, context.history.length);
     note = runtime.explainSnapshot?.(undefined, true);
   }
-  if (mirror || note || policy !== undefined) projections.set(result, { mirror, note, policy, capture });
+  const computedHistory = hasComputations(runtime.executionHistory) ? (context.history as CommitBundle[]) : undefined;
+  if (mirror || note || policy !== undefined || computedHistory)
+    projections.set(result, { mirror, note, policy, capture, computedHistory });
   const state = mirror ?? context.globalContext;
   return rule?.retainBoundary(state, mirror && LOG_PLACEHOLDER) ?? state;
 }
@@ -93,7 +98,7 @@ export function servedSubflowResults(
   capture?: SubflowCapturePort,
   redaction?: RedactionRule,
   explainEnabled = false,
-  retainedHistory = false,
+  retainedHistory: false | 'shared' | 'plain' = false,
 ): Record<string, SubflowResult> {
   const livePrivacy = explainEnabled && redaction?.isInert() === false;
   if (!redact && !livePrivacy) return Object.fromEntries(results);
@@ -121,9 +126,14 @@ export function servedSubflowResults(
           identity && !hidesExplainIdentity(redaction, identity.runId, identity.logAddress)
             ? projection?.note
             : undefined;
-        if (mirror || sources || handoff || originalNote) {
+        const computedHistory = projection?.computedHistory;
+        if (computedHistory && !mirror && retainedHistory !== 'plain')
+          throw new TypeError('Sharing a computation requires a redaction policy and active mirror.');
+        if (mirror || sources || handoff || originalNote || computedHistory) {
           const context = { ...retained.treeContext };
           const projection = { ...retained, treeContext: context };
+          if (computedHistory)
+            context.history = Object.freeze(computedHistory.map(withoutComputation)) as CommitBundle[];
           if (mirror) {
             context.globalContext = mirror;
             if (retainedHistory && redaction)

@@ -208,9 +208,7 @@ describe('evaluator -- security: unknown operator', () => {
       score: { greaterThan: 700 },
     } as any);
     expect(matched).toBe(false);
-    expect(conditions).toHaveLength(1);
-    expect(conditions[0].op).toBe('greaterThan');
-    expect(conditions[0].result).toBe(false);
+    expect(conditions).toEqual([]);
   });
 
   it('dev mode warns on unknown operator, naming the operator and key (B5)', () => {
@@ -263,9 +261,7 @@ describe('evaluator -- security: unknown operator', () => {
       const filter = { score: { [op]: 999 } } as any;
       const { matched, conditions } = evaluateFilter(makeGetter({ score: 5 }), noRedaction, filter);
       expect(matched).toBe(false);
-      expect(conditions).toHaveLength(1);
-      expect(conditions[0].op).toBe(op);
-      expect(conditions[0].result).toBe(false);
+      expect(conditions).toEqual([]);
     },
   );
 
@@ -377,16 +373,11 @@ describe('evaluator -- security: thresholds', () => {
     expect(conditions[0].threshold).toBe(real);
   });
 
-  it('an unknown operator row serves its threshold through the same verdict', () => {
-    const { conditions, matched } = evaluateFilter(
-      makeGetter({ a: 1 }),
-      noRedaction,
-      { a: { typo: 'held' } } as never,
-      () => THRESHOLD_HOLE,
-    );
-    expect(matched).toBe(false);
-    expect(conditions[0].threshold).toBe('[REDACTED]');
-    expect(conditions[0].thresholdRedacted).toBe(true);
+  it('an unknown operator serves no threshold, even when the key is visible', () => {
+    const serve = vi.fn(() => THRESHOLD_HOLE);
+    const result = evaluateFilter(makeGetter({ a: 1 }), noRedaction, { a: { typo: 'held' } } as never, serve);
+    expect(result).toEqual({ matched: false, conditions: [], matchError: 'unknown filter operator' });
+    expect(serve).not.toHaveBeenCalled();
   });
 });
 

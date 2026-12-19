@@ -258,7 +258,10 @@ function evaluateRule<S extends object>(
   let conditions: FilterCondition[] = [];
   let matchError: string | undefined;
   try {
-    ({ matched, conditions } = evaluateFilter(read, keeping.masked, rule.when as WhereFilter<S>));
+    const result = evaluateFilter(read, keeping.masked, rule.when as WhereFilter<S>);
+    matched = result.matched;
+    conditions = result.conditions;
+    if (result.matchError) matchError = keeping.matchError(result.matchError);
   } catch (error) {
     matchError = keeping.matchError(error);
   }

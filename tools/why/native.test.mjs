@@ -7,7 +7,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { createRecordGraph, explain, recordScopesFromSnapshot } from 'foottrace/cause';
-import { FlowChartExecutor, decide, flowChart } from '../../dist/esm/index.js';
+import { RecordFrame } from 'foottrace/write';
+import { FlowChartExecutor, decide, derive, flowChart, ref } from '../../dist/esm/index.js';
 import { controlDepRecorder } from '../../dist/esm/trace.js';
 
 const command = fileURLToPath(new URL('why.mjs', import.meta.url));
@@ -64,10 +65,20 @@ const filter = (op) => (scope) =>
   decide(scope, [{ when: { queuedMs: { [op]: 750 } }, then: 'late', label: 'private-rule' }], 'within');
 
 async function saveCheckout(context, decider, { redact = false, initialWait = 805, record = true } = {}) {
-  const chart = flowChart('Observe', (scope) => { scope.queuedMs = initialWait; }, 'observe')
+  const chart = flowChart(
+    'Observe',
+    (scope) => {
+      scope.queuedMs = initialWait;
+    },
+    'observe',
+  )
     .addDeciderFunction('Check wait', decider, 'check')
-    .addFunctionBranch('late', 'Pause', (scope) => { scope.status = 'private-paused'; })
-    .addFunctionBranch('within', 'Continue', (scope) => { scope.status = 'private-within'; })
+    .addFunctionBranch('late', 'Pause', (scope) => {
+      scope.status = 'private-paused';
+    })
+    .addFunctionBranch('within', 'Continue', (scope) => {
+      scope.status = 'private-within';
+    })
     .setDefault('within')
     .end()
     .build();
@@ -107,8 +118,11 @@ async function checkout(context, decider, options) {
 }
 
 test('a saved checkout cannot distinguish a plain comparison from an ignored read', async (context) => {
-  const used = await checkout(context, (scope) => scope.queuedMs > 750 ? 'late' : 'within');
-  const ignored = await checkout(context, (scope) => { void scope.queuedMs; return 'late'; });
+  const used = await checkout(context, (scope) => (scope.queuedMs > 750 ? 'late' : 'within'));
+  const ignored = await checkout(context, (scope) => {
+    void scope.queuedMs;
+    return 'late';
+  });
   const normalized = ({ snapshot, report }) => JSON.stringify(report.walk).replaceAll(snapshot.runId, 'RUN');
   assert.match(used.report.writer.runtimeStageId, /^late#/);
   assert.equal(normalized(used), normalized(ignored));
@@ -117,10 +131,14 @@ test('a saved checkout cannot distinguish a plain comparison from an ignored rea
 });
 
 test('a decider that replaces the wait cannot credit the old writer with its comparison', async (context) => {
-  const { input } = await checkout(context, (scope) => {
-    scope.queuedMs = 805;
-    return filter('gt')(scope);
-  }, { initialWait: 20 });
+  const { input } = await checkout(
+    context,
+    (scope) => {
+      scope.queuedMs = 805;
+      return filter('gt')(scope);
+    },
+    { initialWait: 20 },
+  );
   assert.equal(input.classification, 'read');
   assert.ok(!Object.hasOwn(input, 'comparisons'));
 });
@@ -149,3 +167,100 @@ for (const redact of [false, true]) {
     assert.equal(condition.result, true);
   });
 }
+
+async function computed(wait, limit) {
+  const chart = flowChart(
+    'Wait',
+    (s) => {
+      if (wait !== undefined) s.queuedMs = wait;
+    },
+    'measure',
+  )
+    .addFunction(
+      'Policy',
+      (s) => {
+        if (limit !== undefined) s.waitLimitMs = limit;
+      },
+      'policy',
+    )
+    .addFunction(
+      'Check',
+      (s) => {
+        derive(s, 'timedOut', { queuedMs: { gt: ref('waitLimitMs') } });
+      },
+      'check',
+    )
+    .addDeciderFunction(
+      'Route',
+      (s) =>
+        decide(
+          s,
+          [
+            { when: { timedOut: { eq: true } }, then: 'late' },
+            { when: { timedOut: { eq: false } }, then: 'within' },
+          ],
+          'investigate',
+        ),
+      'route',
+    )
+    .addFunctionBranch('late', 'Pause', (s) => {
+      s.status = 'private-paused';
+    })
+    .addFunctionBranch('within', 'Continue', (s) => {
+      s.status = 'private-within';
+    })
+    .addFunctionBranch('investigate', 'Investigate', (s) => {
+      s.status = 'private-unknown';
+    })
+    .setDefault('investigate')
+    .end()
+    .build();
+  const run = new FlowChartExecutor(chart, {
+    readSources: true,
+    writeProvenance: 'reads-prefix',
+    captureCoverage: true,
+  });
+  run.attachCombinedRecorder(controlDepRecorder());
+  await run.run();
+  return run.getSnapshot();
+}
+
+test('a saved numeric rule reaches both input writes, or refuses an older peer', async (context) => {
+  if (typeof RecordFrame.prototype.writeDerived !== 'function') {
+    await assert.rejects(computed(805, 750), /foottrace/);
+    return;
+  }
+  const { report, snapshot } = await reopen(context, await computed(805, 750), 'status');
+  assert.equal(snapshot.sharedState.timedOut, true);
+  assert.equal(snapshot.sharedState.status, 'private-paused');
+  const { edges } = report.walk;
+  assert.deepEqual(
+    edges.map((e) => e.classification),
+    ['control', 'compared', 'derived', 'compared', 'compared'],
+  );
+  const { scopes } = recordScopesFromSnapshot(snapshot);
+  const graph = createRecordGraph(scopes);
+  for (const [commitIdx, key, operand] of [
+    [0, 'queuedMs', 'left'],
+    [1, 'waitLimitMs', 'right'],
+  ]) {
+    const edge = edges[3 + commitIdx];
+    assert.equal(edge.from, edges[2].to);
+    assert.equal(
+      edge.to,
+      graph.nodeId(scopes[0].address, { runtimeStageId: snapshot.commitLog[commitIdx].runtimeStageId, commitIdx, key }),
+    );
+    assert.deepEqual(edge.comparisons, [{ op: 'gt', ruleIndex: 0, conditionIndex: 0, operand }]);
+  }
+  for (const pair of [
+    [805, undefined],
+    [undefined, 750],
+    [undefined, undefined],
+  ]) {
+    const missing = await reopen(context, await computed(...pair), 'status');
+    assert.equal(missing.snapshot.sharedState.timedOut, null);
+    assert.equal(missing.snapshot.sharedState.status, 'private-unknown');
+    assert.equal(missing.report.walk.confidence, 'incomplete');
+    assert.ok(!missing.report.walk.edges.some((e) => e.classification === 'derived'));
+  }
+});

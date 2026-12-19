@@ -41,9 +41,16 @@ function admitArchive(runtime: ExecutionRuntime, settings: RunPolicy, settled?: 
   return archive;
 }
 
-function projectRetainedChildren(archive: ChildArchive, settings: RunPolicy, explain: boolean) {
+function projectRetainedChildren(archive: ChildArchive, settings: RunPolicy, explain: boolean, redact = false) {
   // Historical evidence always uses its retained projection, even in a plain snapshot.
-  return servedSubflowResults(archive.entries, true, archive.capture, settings.redaction, explain, true);
+  return servedSubflowResults(
+    archive.entries,
+    true,
+    archive.capture,
+    settings.redaction,
+    explain,
+    redact ? 'shared' : 'plain',
+  );
 }
 
 export function snapshotChildResults(
@@ -57,7 +64,7 @@ export function snapshotChildResults(
   const current = traverser.getSubflowResults();
   const explain = runtime.capture?.explanation !== undefined;
   if (archive?.withheld) snapshot.subflowEvidenceGap = 'retained-child-evidence-withheld';
-  if (archive?.entries.size) snapshot.subflowResults = projectRetainedChildren(archive, settings, explain);
+  if (archive?.entries.size) snapshot.subflowResults = projectRetainedChildren(archive, settings, explain, redact);
   if (current.size) {
     snapshot.subflowResults = {
       ...snapshot.subflowResults,
@@ -79,9 +86,13 @@ export function continueRuntime(
   let leaf = runtime.rootStageContext;
   while (leaf.next) leaf = leaf.next;
   runtime.rootStageContext = leaf.createNext('', root.name, root.id);
+  const prior =
+    policy.mirror || (policy.readSources && policy.writeProvenance === 'reads-prefix')
+      ? observeRedactionDisclosure(leaf.getPolicy().redaction)
+      : undefined;
   runtime.usePolicy(policy);
   admitArchive(runtime, policy);
-  runtime.resumeReadSources(runId);
+  runtime.resumeReadSources(runId, prior !== undefined && prior === observeRedactionDisclosure(policy.redaction));
   return runtime;
 }
 

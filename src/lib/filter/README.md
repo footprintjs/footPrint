@@ -2,10 +2,13 @@
 
 `evaluator.ts · evaluateFilter` evaluates a `WhereFilter` (Prisma-style: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`; every key ANDed) against a value reader and a redaction check, and returns `{ matched, conditions }` — the condition rows a `DecisionEvidence` carries. Pure: it receives callbacks, never a scope. It owns the two comparison laws: `gt`/`gte`/`lt`/`lte` hold only between two numbers, two bigints, two strings or two Dates (no coercion, so a missing value satisfies none of them), and `eq`/`ne`/`in`/`notIn` share one equality (`===`, plus `NaN` with `NaN` and two Dates at one time); the reasons and an example are in `decide/README.md`. Unknown operators and prototype keys are refused; array operands are capped; a redacted value is summarised as the placeholder. The rule runs on the real threshold. A fourth argument, `serveThreshold(key, threshold)`, is the run's answer passed in as data (`RedactionRule · serveThreshold`), asked after the key's read: what the row keeps, and whether that is a hole (the placeholder plus `thresholdRedacted: true`). Without it, the row keeps the value itself, or a hole when its key is masked.
 
-Its readers sit in two modules that must not reach each other, so it is a module of its own (P2, 10.1):
+Both forms dispatch through `compare`. The numeric form used by `derive()` returns `null` before comparison when an input is missing or unusable. A decision or retry table with an unknown operator or a direct `ref()` threshold falls through without comparison rows. Its fixed `matchError` follows the same masking policy as a thrown rule's diagnostic. Valid rules retain their original evidence.
+
+Its readers sit in modules that must not reach each other, so it is a module of its own (P2, 10.1):
 
 | Reader | Why |
 |---|---|
+| [`decide/derive`](../decide/derive/README.md) | one checked numeric operation over a pair of resolved inputs |
 | `decide/decide.ts` — `decide()` / `select()` | a decider's filter rules, over the stage's scope |
 | `filter/firstMatch.ts` — `ruleOver` | one rule without a scope: the retry rule table's rows (`attempt/decision.ts · decideAttempt`) and `decideFromFacts`'s (`decide/fromFacts.ts`) |
 

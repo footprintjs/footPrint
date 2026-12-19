@@ -47,6 +47,23 @@ JavaScript can read the wait and ignore it. A misspelled operator like `gle`
 also gives no comparison evidence. A `built-on` edge means a write retained
 some earlier state. Treat gaps and `unknown` as missing evidence.
 
+A saved comparison can be reliable while the whole walk still says
+`incomplete`. The record may show what a decision compared but lack the
+individual write behind another read, or omit attention and coverage data.
+Check the gaps for each connection. Attaching the decision recorder alone
+cannot fill these gaps.
+
+### Follow a recorded computation
+
+The [two-input example](../../examples/building-blocks/08-recorded-computation.md)
+needs a computation-capable Foottrace in both the engine and this tool.
+The current 3.5.0 lock predates that capability. With the paired packages,
+a `derived` edge leads from `timedOut` to its rule. Its `compared` edges
+identify the `left` and `right` writers. One writer can have `both` roles.
+The rule is a graph node and has no independent runtime step. A missing
+limit leads to investigation. A value-free CLI cannot tell you the amounts,
+and no comparison here proves a payment outcome.
+
 If your application produced a bound Foottrace source-link inventory for this
 same root snapshot, pass its JSON file explicitly.
 

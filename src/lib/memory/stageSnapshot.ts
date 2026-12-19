@@ -19,7 +19,7 @@ type SnapshotFrame = {
     DiagnosticCollector,
     'logContext' | 'errorContext' | 'metricContext' | 'evalContext' | 'flowMessages'
   >;
-  readonly readSources?: { readonly observing: boolean };
+  readonly readSources?: { readonly servingCounts: boolean };
   readonly captureClosureTracking?: boolean;
 };
 
@@ -89,7 +89,7 @@ export function buildStageSnapshot<Frame extends SnapshotFrame>(
     metrics: frame.debug.metricContext,
     evals: frame.debug.evalContext,
   };
-  if (frame.readSources?.observing) {
+  if (frame.readSources?.servingCounts) {
     snapshot.readSourceCounts = inputs.sourceReadCounter(frame)?.snapshot() ?? EMPTY_SOURCE_READ_COUNTS;
     snapshot.readSourceInvocations = inputs.sourceInvocations(frame);
   }

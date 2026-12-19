@@ -45,10 +45,11 @@ import type { DetachDriver, DetachHandle } from '../detach/types.js';
 import { isDevMode } from '../devMode.js';
 import type { ExecutionEnv } from '../engine/types.js';
 import { deadFrameMessage, lateAttemptMessage } from '../memory/borrowedMutation.js';
+import type { Computation, OperandRead } from '../memory/derivation.js';
 import { type EvidenceRule, type StageSources, RedactionRule } from '../memory/redaction.js';
 import { CLEAR } from '../memory/redactionValues.js';
 import type { RunFrame } from '../memory/RunFrame.js';
-import { StageContext } from '../memory/StageContext.js';
+import { readOperand, stageComputation, StageContext } from '../memory/StageContext.js';
 import { attemptError, bindFacadeSources, boundSources } from '../memory/stageErrorRetention/index.js';
 import { serveOwnedError } from '../memory/stageErrorRetention/owned.js';
 import { noteNativeCallStarted } from '../memory/stageOutsideInputs.js';
@@ -58,6 +59,7 @@ import { fire, recorderFailureEvent } from '../recorder/hooks.js';
 import { assertNotReadonly, createFrozenArgs } from './protection/readonlyInput.js';
 import { firstTimeThisRun } from './runNotices.js';
 import {
+  hasNativeRunTarget,
   registerNativeCaptureTarget,
   registerNativeRunTarget,
   registerScopeRuntime,
@@ -75,7 +77,31 @@ function stageEvent(stageName: string, context: StageContext) {
   };
 }
 
+interface DerivationPort {
+  readonly context: StageContext;
+  readonly rule: EvidenceRule;
+  read(key: string, receipt: OperandRead): unknown;
+  set(key: string, value: boolean | null, hidden: boolean, proof?: Computation): void;
+}
+
+/** Internal native port. A public caller cannot pass a proof to an ordinary setter. */
+export let derivationPort: (target: object) => DerivationPort | undefined;
+
 export class ScopeFacade {
+  static {
+    derivationPort = (target) => (target as ScopeFacade).#computation();
+  }
+
+  #computation(): DerivationPort | undefined {
+    if (!hasNativeRunTarget(this, this._stageContext)) return undefined;
+    return {
+      context: this._stageContext,
+      rule: this.rule.evidenceRule(() => this.stageSources()),
+      read: (key, receipt) => ScopeFacade.#readAt(this, [], key, receipt),
+      set: (key, value, hidden, proof) => ScopeFacade.#setAt(this, [], key, value, hidden, undefined, undefined, proof),
+    };
+  }
+
   public static readonly BRAND = Symbol.for('ScopeFacade@v1');
 
   /**
@@ -916,26 +942,37 @@ export class ScopeFacade {
    * a literal top-level `'user.ssn'` produce the same event key (same for the writes below).
    */
   getValueAt(path: string[], key?: string) {
-    this.refuseIfAttemptEnded(key === undefined ? path.join('.') || '*' : [...path, key].join('.'));
-    const value = this._stageContext.getValue(path, key);
+    return ScopeFacade.#readAt(this, path, key);
+  }
+
+  static #readAt(facade: ScopeFacade, path: string[], key?: string, receipt?: OperandRead) {
+    facade.refuseIfAttemptEnded(key === undefined ? path.join('.') || '*' : [...path, key].join('.'));
+    const value =
+      receipt && key !== undefined
+        ? readOperand(facade._stageContext, key, receipt)
+        : facade._stageContext.getValue(path, key);
 
     // RFC-003 D2: remember tracked keys so later SILENT reads of the same
     // key count as shadowed (edge already captured) instead of untracked.
     // Only a whole top-level value shadows a later silent read of that value.
     // Reading one nested field must not claim to have observed its siblings.
-    if (path.length === 0 && key !== undefined) this._trackedReadKeys.add(key);
-    else if (path.length === 1 && key === undefined) this._trackedReadKeys.add(path[0]!);
+    if (path.length === 0 && key !== undefined) facade._trackedReadKeys.add(key);
+    else if (path.length === 1 && key === undefined) facade._trackedReadKeys.add(path[0]!);
 
-    if (this._hasRecorders()) {
+    if (facade._hasRecorders()) {
       // A whole-state read (no key) is served with every redacted key inside
       // it scrubbed; a keyed read is served under the key's verdict.
       const wholeState = path.length === 0 && key === undefined;
-      const verdict = wholeState ? CLEAR : key === undefined ? this.rule.verdict(path) : this.rule.verdictAt(path, key);
-      const recorderValue = wholeState ? this.rule.retainRecord(value) : RedactionRule.apply(verdict, value);
+      const verdict = wholeState
+        ? CLEAR
+        : key === undefined
+        ? facade.rule.verdict(path)
+        : facade.rule.verdictAt(path, key);
+      const recorderValue = wholeState ? facade.rule.retainRecord(value) : RedactionRule.apply(verdict, value);
       const eventKey = path.length === 0 ? key : (key === undefined ? path : [...path, key]).join('.');
 
-      this._invokeHook('onRead', {
-        ...stageEvent(this._stageName, this._stageContext),
+      facade._invokeHook('onRead', {
+        ...stageEvent(facade._stageName, facade._stageContext),
         key: eventKey,
         value: recorderValue,
         redacted: verdict.kind !== 'clear' || undefined,
@@ -958,9 +995,22 @@ export class ScopeFacade {
     description?: string,
     declared?: readonly DeclaredWrite[],
   ) {
+    return ScopeFacade.#setAt(this, path, key, value, shouldRedact, description, declared);
+  }
+
+  static #setAt(
+    facade: ScopeFacade,
+    path: string[],
+    key: string,
+    value: unknown,
+    shouldRedact?: boolean,
+    description?: string,
+    declared?: readonly DeclaredWrite[],
+    proof?: Computation,
+  ) {
     const eventKey = path.length === 0 ? key : [...path, key].join('.');
-    assertNotReadonly(this._readOnlyValues, path[0] ?? key, 'write');
-    this.assertLive(eventKey);
+    assertNotReadonly(facade._readOnlyValues, path[0] ?? key, 'write');
+    facade.assertLive(eventKey);
 
     // Dev-mode: warn if the value contains circular references.
     // Check AFTER assertNotReadonly — don't warn for writes that will be blocked.
@@ -981,11 +1031,13 @@ export class ScopeFacade {
     // policy key/pattern, per-run mark, or field-level scrub), stages the
     // write with the paths the log will scrub, and hands the verdict back so
     // recorders see the same decision the retained record holds.
-    const verdict = this._stageContext.setObject(path, key, value, shouldRedact, description, undefined, declared);
+    const verdict = proof
+      ? stageComputation(facade._stageContext, key, value, proof)
+      : facade._stageContext.setObject(path, key, value, shouldRedact, description, undefined, declared);
 
-    if (this._hasRecorders()) {
-      this._invokeHook('onWrite', {
-        ...stageEvent(this._stageName, this._stageContext),
+    if (facade._hasRecorders()) {
+      facade._invokeHook('onWrite', {
+        ...stageEvent(facade._stageName, facade._stageContext),
         key: eventKey,
         value: RedactionRule.apply(verdict, value),
         operation: 'set',

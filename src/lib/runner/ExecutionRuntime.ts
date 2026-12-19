@@ -28,6 +28,7 @@ import { supportsNativeSourceAddress } from '../capture/nativeSourceAddress.js';
 import type { EngineReadSources, NativeCaptureObservation, SourceLimitation } from '../capture/readSources.js';
 import { EngineReadSourceCapture, withReadSources } from '../capture/readSources.js';
 import { type CommitTap, createCommitTap } from '../memory/commitTap.js';
+import { hasComputations, withoutComputation } from '../memory/derivation.js';
 import type { StageSnapshot } from '../memory/frameTypes.js';
 import { childLogAddress } from '../memory/logAddress.js';
 import { mountSnapshotState } from '../memory/nativeMountPort.js';
@@ -91,6 +92,8 @@ export type RuntimeSnapshot = {
   readonly captureExtent?: NativeCaptureExtent;
   /** Opt-in ordered native occurrences. Unknown ownership has no record; never infer observed-empty. */
   readonly readSources?: EngineReadSources;
+  /** Adjacent, sealed native read-source segments on an opted-in computation resume. */
+  readonly derivationSources?: readonly EngineReadSources[];
   /**
    * The run's correlation (10.1) — `env.traceparent`, or `env.traceId` + `env.operationId`, resolved once per
    * leg; the same frozen object every event of the leg carries (`TraversalContext.correlation`, a scope event's
@@ -230,13 +233,26 @@ export class ExecutionRuntime {
     return capture;
   }
 
-  /** A reused log cannot be retrofitted or relabelled as the new leg's base. */
-  resumeReadSources(runId: string): void {
+  private declare incompatibleMirror?: boolean;
+
+  /** Keep the legacy ownership gap. A paired reader may separately use a
+   * continuation, but only if this log eventually commits a computation. */
+  resumeReadSources(runId: string, samePolicy = false): void {
     subflowCaptureFor(this.policy)?.reset(this);
     this.readSources?.retire();
-    this.readSources = this.policy.readSources
-      ? new EngineReadSourceCapture(runId, undefined, 'resumed-source-ownership', this.executionHistory.length)
-      : undefined;
+    // A later policy cannot redact a previous leg's already committed values.
+    if (!samePolicy || !this.policy.mirror) this.incompatibleMirror = true;
+    // The first computation can come after a pause. Preserve source identity
+    // only for runs opting into both read sources and per-write prefixes.
+    const resumed =
+      this.policy.readSources && samePolicy && this.policy.writeProvenance === 'reads-prefix'
+        ? this.readSources?.continueDerivations(runId, this.executionHistory.length)
+        : undefined;
+    this.readSources =
+      resumed ??
+      (this.policy.readSources
+        ? new EngineReadSourceCapture(runId, undefined, 'resumed-source-ownership', this.executionHistory.length)
+        : undefined);
     this.rootStageContext.readSources = this.readSources;
   }
 
@@ -431,6 +447,7 @@ export class ExecutionRuntime {
   usePolicy(policy: RunPolicy): void {
     if (policy.nestedReadTracking !== this.policy.nestedReadTracking)
       throw new TypeError('nestedReadTracking cannot change within a log; start a new executor');
+    if (!this.policy.mirror) this.incompatibleMirror = true;
     this.policy = policy;
     this.installPolicy(this.rootStageContext);
   }
@@ -552,6 +569,12 @@ export class ExecutionRuntime {
   getSnapshot(options?: { redact?: boolean; resumePrefix?: boolean }): Omit<RuntimeSnapshot, 'runId' | 'correlation'> {
     const snapshotRoot = this._snapshotRoot ?? this.rootStageContext;
     const useRedacted = options?.redact === true && this.redactedStore !== undefined;
+    const protect = options?.redact && hasComputations(this.executionHistory);
+    if (protect && (!useRedacted || this.incompatibleMirror))
+      throw new TypeError('Sharing a computation requires a redaction policy and active mirror.');
+    const log = this.executionHistory.recorded();
+    const levels =
+      options?.redact || !hasComputations(this.executionHistory) ? undefined : this.readSources?.derivationSegments();
     const base = this.getFoldBase();
     const retainedBase =
       useRedacted && this.policy.redaction ? this.policy.redaction.retainState(base, LOG_PLACEHOLDER) : base;
@@ -571,7 +594,8 @@ export class ExecutionRuntime {
       // (F3). The public snapshot serves them (`runner/snapshot.ts ·
       // servedSnapshot`, 9.44.2); this one is also the engine's own — a
       // subflow mount takes it once per mount — so the run path serves nothing.
-      commitLog: Object.freeze(this.executionHistory.recorded()) as CommitBundle[],
+      commitLog: Object.freeze(protect ? log.map(withoutComputation) : log) as CommitBundle[],
+      ...(levels && { derivationSources: levels }),
       ...(this.executionHistory.address === undefined ? {} : { logAddress: this.executionHistory.address }),
       commitValues: this.policy.commitValues,
       writeProvenance: this.policy.writeProvenance,

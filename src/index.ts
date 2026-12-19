@@ -96,6 +96,11 @@ export type {
 /** @category Decision Branching */
 export { decide, select } from './lib/decide/index.js';
 
+/** @category Decision Branching */
+export type { DerivedRule } from './lib/decide/derive/index.js';
+/** @category Decision Branching */
+export { derive, ref } from './lib/decide/derive/index.js';
+
 /**
  * `decideFromFacts` — `decide()`'s evaluation over a plain record of named facts, with no scope; its evidence keeps
  * names and operators only, never a value. `decisionRecord` projects any `DecisionEvidence` to
