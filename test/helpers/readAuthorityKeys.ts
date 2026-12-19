@@ -22,6 +22,8 @@ export function expectedReadAuthorityKeys(parent: ParentKeys) {
       'listMounts',
       'decideFromFacts',
       'decisionRecord',
+      'derive',
+      'ref',
       'fixedRecord',
     ].sort(),
   };

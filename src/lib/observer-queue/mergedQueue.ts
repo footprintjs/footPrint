@@ -72,22 +72,22 @@ export interface MergedQueueOptions {
 }
 
 export class MergedQueue {
-  private readonly ring: BoundedRing<CaptureEnvelope>;
-  private readonly overflow: OverflowPolicy;
-  private readonly defaultPolicy: CapturePolicy;
-  private readonly hooks?: CaptureHooks;
+  readonly #ring: BoundedRing<CaptureEnvelope>;
+  readonly #overflow: OverflowPolicy;
+  readonly #defaultPolicy: CapturePolicy;
+  readonly #hooks?: CaptureHooks;
   /** Arrival stamp — monotonic across ALL channels (see module header). */
-  private seq = 0;
+  #seq = 0;
 
   constructor(opts?: MergedQueueOptions) {
-    this.overflow = opts?.overflow ?? 'drop-oldest';
-    this.ring = new BoundedRing<CaptureEnvelope>({
+    this.#overflow = opts?.overflow ?? 'drop-oldest';
+    this.#ring = new BoundedRing<CaptureEnvelope>({
       capacity: opts?.maxQueue ?? DEFAULT_MAX_QUEUE,
-      policy: this.overflow,
+      policy: this.#overflow,
       sampleEvery: opts?.sampleEvery,
     });
-    this.defaultPolicy = opts?.capturePolicy ?? 'summary';
-    this.hooks = opts?.hooks;
+    this.#defaultPolicy = opts?.capturePolicy ?? 'summary';
+    this.#hooks = opts?.hooks;
   }
 
   /**
@@ -98,45 +98,45 @@ export class MergedQueue {
   enqueue(input: EnqueueInput, policy?: CapturePolicy): EnqueueResult {
     const envelope = capture(
       {
-        seq: this.seq,
+        seq: this.#seq,
         channel: input.channel,
         method: input.method,
         runtimeStageId: input.runtimeStageId,
         runId: input.runId,
         payload: input.payload,
       },
-      policy ?? this.defaultPolicy,
-      this.hooks,
+      policy ?? this.#defaultPolicy,
+      this.#hooks,
     );
-    this.seq += 1;
+    this.#seq += 1;
 
-    const pushed = this.ring.push(envelope);
+    const pushed = this.#ring.push(envelope);
     if (pushed.accepted) return { envelope, outcome: 'queued' };
-    return { envelope, outcome: this.overflow === 'block' ? 'inline' : 'dropped' };
+    return { envelope, outcome: this.#overflow === 'block' ? 'inline' : 'dropped' };
   }
 
   /** Pop the oldest staged envelope (total arrival order across channels). */
   shift(): CaptureEnvelope | undefined {
-    return this.ring.shift();
+    return this.#ring.shift();
   }
 
   /** Current backlog. */
   get depth(): number {
-    return this.ring.size;
+    return this.#ring.size;
   }
 
   /** Ring capacity (the `maxQueue` bound). */
   get capacity(): number {
-    return this.ring.capacity;
+    return this.#ring.capacity;
   }
 
   /** The next seq to be assigned == total events captured so far. */
   get nextSeq(): number {
-    return this.seq;
+    return this.#seq;
   }
 
   /** Lifetime loss/delivery accounting — delegated to the ring. */
   getCounters(): RingCounters {
-    return this.ring.getCounters();
+    return this.#ring.getCounters();
   }
 }

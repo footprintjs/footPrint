@@ -10,6 +10,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { disableDevMode, enableDevMode } from '../../../../src/index.js';
 import type {
   StructureEdgeAddedEvent,
   StructureRecorder,
@@ -17,7 +18,6 @@ import type {
 } from '../../../../src/lib/builder/structure/StructureRecorder.js';
 import { StructureRecorderDispatcher } from '../../../../src/lib/builder/structure/StructureRecorderDispatcher.js';
 import type { FlowChartSpec } from '../../../../src/lib/builder/types.js';
-import { disableDevMode, enableDevMode } from '../../../../src/lib/devMode.js';
 
 const sampleSpec: FlowChartSpec = { id: 'a', name: 'A', type: 'stage' };
 
@@ -39,6 +39,35 @@ const edgeEvt = (overrides?: Partial<StructureEdgeAddedEvent>): StructureEdgeAdd
 // ── 1. Unit ────────────────────────────────────────────────────────────────
 
 describe('StructureRecorderDispatcher — unit', () => {
+  it('reads a hook once and calls it on the recorder, even after a previous getter failed', () => {
+    const d = new StructureRecorderDispatcher();
+    const event = stageEvt();
+    const error = new Error('unavailable hook');
+    const seen: unknown[] = [];
+    let reads = 0;
+    d.attach({
+      id: 'first',
+      get onStageAdded(): never {
+        throw error;
+      },
+    });
+    const next: StructureRecorder = {
+      id: 'next',
+      get onStageAdded() {
+        reads++;
+        return function (this: StructureRecorder, received: StructureStageAddedEvent) {
+          seen.push(this, received);
+        };
+      },
+    };
+    d.attach(next);
+    d.fireStageAdded(event);
+    expect(reads).toBe(1);
+    expect(seen[0]).toBe(next);
+    expect(seen[1]).toBe(event);
+    expect(d.getErrors()).toEqual([expect.objectContaining({ recorderId: 'first', method: 'onStageAdded', error })]);
+  });
+
   it('attach adds a recorder; getRecorders reflects it', () => {
     const d = new StructureRecorderDispatcher();
     const rec: StructureRecorder = { id: 'r1' };

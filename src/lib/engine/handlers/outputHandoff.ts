@@ -25,15 +25,15 @@ function frozenAddress(address: LogAddress): LogAddress {
 
 /** One mount's bounded, value-free hand-back observation. Never shared between visits. */
 export class OutputHandoff {
-  private open = true;
-  private committing = false;
-  private readonly reads = new Set<string>();
-  private readonly staged = new Map<string, readonly string[]>();
-  private readonly limitations = new Set<Limitation>();
-  private items = 0;
-  private chars = 0;
-  private writeChars = 0;
-  private stopWrites?: () => void;
+  #open = true;
+  #committing = false;
+  readonly #reads = new Set<string>();
+  readonly #staged = new Map<string, readonly string[]>();
+  readonly #limitations = new Set<Limitation>();
+  #items = 0;
+  #chars = 0;
+  #writeChars = 0;
+  #stopWrites?: () => void;
 
   constructor(
     private readonly parent: LogAddress,
@@ -46,24 +46,24 @@ export class OutputHandoff {
   /** Observe ordinary root gets on the fallback state copy, never arbitrary returned values. */
   view(state: Record<string, unknown>, explicitOutput: boolean, noteEscape?: () => void): Record<string, unknown> {
     if (explicitOutput) {
-      this.limitations.add('explicit-output');
+      this.#limitations.add('explicit-output');
       if (state !== null && typeof state === 'object') noteEscape?.();
       return state;
     }
     const changed = new Set<string | symbol>();
     const mutation = (key: string | symbol, act: () => boolean): boolean => {
       const done = act();
-      if (done && this.open) {
+      if (done && this.#open) {
         changed.add(key);
-        this.limitations.add('output-mutated');
+        this.#limitations.add('output-mutated');
       }
       return done;
     };
     const view = new Proxy<Record<string, unknown>>(state, {
       get: (target, key, receiver) => {
         const value = Reflect.get(target, key, receiver);
-        if (this.open && Object.hasOwn(target, key) && !changed.has(key)) {
-          if (typeof key === 'string') this.read(key);
+        if (this.#open && Object.hasOwn(target, key) && !changed.has(key)) {
+          if (typeof key === 'string') this.#read(key);
           if (noteEscape && value !== null && typeof value === 'object') noteEscape();
         }
         return value;
@@ -71,7 +71,7 @@ export class OutputHandoff {
       ...(noteEscape && {
         getOwnPropertyDescriptor: (target: object, key: string | symbol) => {
           const descriptor = Object.getOwnPropertyDescriptor(target, key);
-          if (this.open && descriptor && !changed.has(key)) noteEscape();
+          if (this.#open && descriptor && !changed.has(key)) noteEscape();
           return descriptor;
         },
       }),
@@ -86,74 +86,74 @@ export class OutputHandoff {
   }
 
   watchWrites(context: StageContext): void {
-    this.stopWrites = context.observeStagedWrites(
+    this.#stopWrites = context.observeStagedWrites(
       (segments) => {
         const path = normaliseStateKey(segments);
-        if (!this.staged.has(path)) {
-          if (this.staged.size >= MAX_WRITES || this.writeChars + path.length > MAX_CHARS) {
-            this.limitations.add('budget-exhausted');
+        if (!this.#staged.has(path)) {
+          if (this.#staged.size >= MAX_WRITES || this.#writeChars + path.length > MAX_CHARS) {
+            this.#limitations.add('budget-exhausted');
             return;
           }
-          this.writeChars += path.length;
+          this.#writeChars += path.length;
         }
-        const prefix = [...this.reads];
-        const kept = this.spend(
+        const prefix = [...this.#reads];
+        const kept = this.#spend(
           prefix.reduce((n, key) => n + key.length, 0),
           prefix.length,
         )
           ? prefix
           : [];
-        this.staged.set(path, Object.freeze(kept));
+        this.#staged.set(path, Object.freeze(kept));
       },
       (phase) => {
-        if (phase === 'committing') this.committing = true;
+        if (phase === 'committing') this.#committing = true;
         else this.close();
       },
     );
   }
 
   readSettledSlot(key: string): void {
-    if (this.open) this.read(key);
+    if (this.#open) this.#read(key);
   }
 
-  private read(key: string): void {
-    if (this.committing) this.limitations.add('commit-time-read');
+  #read(key: string): void {
+    if (this.#committing) this.#limitations.add('commit-time-read');
     // With an active privacy rule the whole reference channel is withheld.
     // Do not run another policy matcher merely to decide provenance precision.
     if (this.rule && !this.rule.isInert()) {
-      this.limitations.add('privacy-active');
+      this.#limitations.add('privacy-active');
       return;
     }
-    if (!this.reads.has(key) && this.spend(key.length, 1)) this.reads.add(key);
+    if (!this.#reads.has(key) && this.#spend(key.length, 1)) this.#reads.add(key);
   }
 
-  private spend(chars: number, items: number): boolean {
-    if (this.items + items > MAX_ITEMS || this.chars + chars > MAX_CHARS) {
-      this.limitations.add('budget-exhausted');
+  #spend(chars: number, items: number): boolean {
+    if (this.#items + items > MAX_ITEMS || this.#chars + chars > MAX_CHARS) {
+      this.#limitations.add('budget-exhausted');
       return false;
     }
-    this.items += items;
-    this.chars += chars;
+    this.#items += items;
+    this.#chars += chars;
     return true;
   }
 
   /** Called immediately after the one merge-back commit, never after a failed commit. */
   finish(bundle: CommitBundle | undefined, commitIdx: number): Handoff | undefined {
     if (!bundle || bundle.runtimeStageId !== this.runtimeStageId || !bundle.trace.length) return undefined;
-    if (this.rule && !this.rule.isInert()) this.limitations.add('privacy-active');
-    const hidden = this.limitations.has('privacy-active');
+    if (this.rule && !this.rule.isInert()) this.#limitations.add('privacy-active');
+    const hidden = this.#limitations.has('privacy-active');
     const writes: Array<Handoff['writes'][number]> = [];
     const seen = new Set<string>();
     for (const row of bundle.trace) {
       if (seen.has(row.path)) continue;
       seen.add(row.path);
-      let prefix = this.staged.get(row.path);
+      let prefix = this.#staged.get(row.path);
       // Record admission may replace several nested writes with one root set.
       // Keep the actual admitted path and union only overlapping staged prefixes.
       if (prefix === undefined) {
         const parts = pathSegments(row.path);
         const related = new Set<string>();
-        for (const [path, reads] of this.staged) {
+        for (const [path, reads] of this.#staged) {
           const other = pathSegments(path);
           if (parts.slice(0, Math.min(parts.length, other.length)).every((p, i) => p === other[i]))
             for (const key of reads) related.add(key);
@@ -162,27 +162,27 @@ export class OutputHandoff {
         prefix = [...related];
       }
       if (writes.length >= MAX_WRITES) {
-        this.limitations.add('budget-exhausted');
+        this.#limitations.add('budget-exhausted');
         break;
       }
       writes.push(Object.freeze({ path: row.path, reads: Object.freeze(hidden ? [] : [...prefix]) }));
     }
-    if (writes.length === 0 && !this.limitations.size) return undefined;
+    if (writes.length === 0 && !this.#limitations.size) return undefined;
     return Object.freeze({
       version: 1,
       attribution: 'observed-read-prefix',
       parent: Object.freeze({ address: frozenAddress(this.parent), runtimeStageId: this.runtimeStageId, commitIdx }),
       child: Object.freeze({ address: frozenAddress(this.child), beforeCommitIdx: this.cutoff }),
       writes: Object.freeze(writes),
-      status: this.limitations.size === 0 ? 'captured' : 'partial',
-      limitations: Object.freeze([...this.limitations]),
+      status: this.#limitations.size === 0 ? 'captured' : 'partial',
+      limitations: Object.freeze([...this.#limitations]),
     });
   }
 
   close(): void {
-    this.open = false;
-    this.stopWrites?.();
-    this.stopWrites = undefined;
+    this.#open = false;
+    this.#stopWrites?.();
+    this.#stopWrites = undefined;
   }
 }
 

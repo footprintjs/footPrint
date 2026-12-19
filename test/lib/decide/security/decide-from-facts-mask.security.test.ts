@@ -150,11 +150,12 @@ describe('decideFromFacts — the default mask holds no value', () => {
 
   it('the twin: on the same core with every value kept, the same rules do show the marker', () => {
     const showing = CASES.filter(({ rules, facts }) => unmasked(rules, facts).includes(MARKER)).map((c) => c.name);
-    // Every case puts the value on a row when nothing masks it, but one: a filter that throws keeps no conditions
-    // at all, masked or not, and its error text (the list's size limit) names no value.
-    expect(showing).toEqual(
-      CASES.map((c) => c.name).filter((name) => name !== 'a filter that throws after reading it'),
-    );
+    // Malformed and throwing filters both discard all comparisons. Neither diagnostic names a value.
+    const refused = ['a filter that throws after reading it', 'an unknown operator'];
+    expect(showing).toEqual(CASES.map((c) => c.name).filter((name) => !refused.includes(name)));
+    for (const item of CASES.filter((c) => refused.includes(c.name))) {
+      expect(unmasked(item.rules, item.facts)).not.toContain(MARKER);
+    }
   });
 
   it('the rule still decides on the real value', () => {

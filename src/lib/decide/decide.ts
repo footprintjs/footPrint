@@ -136,6 +136,7 @@ function evaluateRule<S extends object>(
       );
       filterMatched = result.matched;
       filterConditions = result.conditions;
+      if (result.matchError) matchError = accessors.servedMatchError(result.matchError);
     } catch (e) {
       filterMatched = false;
       filterConditions = [];

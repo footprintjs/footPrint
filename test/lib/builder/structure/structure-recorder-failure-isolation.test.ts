@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { flowChart } from '../../../../src/index.js';
+import { disableDevMode, enableDevMode, flowChart } from '../../../../src/index.js';
 import type { StructureRecorder } from '../../../../src/lib/builder/structure/StructureRecorder.js';
 import { StructureRecorderDispatcher } from '../../../../src/lib/builder/structure/StructureRecorderDispatcher.js';
-import { disableDevMode, enableDevMode } from '../../../../src/lib/devMode.js';
 
 afterEach(() => disableDevMode());
 

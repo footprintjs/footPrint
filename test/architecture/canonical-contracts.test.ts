@@ -4,9 +4,9 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import { ResumeEntry } from '../../src/advanced';
+import { disableDevMode, enableDevMode, isDevMode } from '../../src/index';
 import { hasCircularReference } from '../../src/lib/capture/circular';
 import { summarizeValue } from '../../src/lib/capture/summarize';
-import { disableDevMode, enableDevMode, isDevMode } from '../../src/lib/devMode';
 
 const root = resolve(__dirname, '../..');
 const doors = ['index', 'advanced', 'recorders', 'trace', 'detach', 'zod', 'sinks', 'subflow-capture', 'explain'];

@@ -133,9 +133,8 @@ export interface FilterRuleEvidence {
   label?: string;
   conditions: FilterCondition[];
   /**
-   * Error message if the filter evaluator threw during evaluation.
-   * Present only when an exception occurred; `matched` is `false` in that case.
-   * Surfaces the error for debugging rather than swallowing it silently.
+   * Diagnostic when a filter throws or names an unknown operator. The rule does not match
+   * and keeps no comparison rows, even when an earlier condition was valid.
    *
    * Under a redaction policy this is the placeholder when the stage read a selected value, its
    * args hold a selected key, or the entry `errors.matchError` is selected by name

@@ -52,8 +52,50 @@ export class EngineReadSourceCapture {
   private readonly gaps = new Set<SourceLimitation>();
   private sealed?: EngineReadSources;
   private retired = false;
+  private declare previous?: readonly EngineReadSources[];
+
+  /** A sealed pause cut can continue only through the writer that owned the
+   * original heap and log. Never seed a new book from a reconstructed state.
+   * Preserve at most eight adjacent segments and never skip a failed one. */
+  continueDerivations(runId: string, from: number): EngineReadSourceCapture | undefined {
+    const cut = this.sealed;
+    const previous = this.previous ?? [];
+    if (
+      !this.book ||
+      !cut ||
+      cut.version !== 2 ||
+      cut.status !== 'captured' ||
+      cut.ownership.status !== 'captured' ||
+      cut.commits.to !== from ||
+      cut.commits.from !== this.from ||
+      cut.record?.segment !== previous.length + 1 ||
+      previous.length >= 7 ||
+      runId === cut.runId ||
+      previous.some((segment) => segment.runId === runId)
+    )
+      return;
+    const port = this.book as ReadSourceRecord & { continueSegment?(): ReadSourceRecord | undefined };
+    const next = port.continueSegment?.();
+    if (!next || next.log !== this.book.log) return;
+    const active = new EngineReadSourceCapture(runId, next, undefined, from);
+    active.previous = Object.freeze([...previous, cut]);
+    return active;
+  }
+
+  /** Ordinary read-source consumers only understand a single unbroken
+   * observation. Never pass them a suffix as a complete root book. */
+  derivationSegments(): readonly EngineReadSources[] | undefined {
+    return this.previous && this.sealed ? Object.freeze([...this.previous, this.sealed]) : undefined;
+  }
+
   get observing(): boolean {
     return this.book !== undefined;
+  }
+
+  /** Continuations are private to computation readers. Do not add read
+   * counters to an ordinary resumed stage with unknown legacy ownership. */
+  get servingCounts(): boolean {
+    return this.observing && !this.previous;
   }
 
   get active(): boolean {
@@ -81,13 +123,25 @@ export class EngineReadSourceCapture {
 
   seal(to: number): void {
     if (this.sealed) return;
-    this.sealed = this.snapshot(to);
+    this.sealed = this.observation(to);
     this.retire();
   }
 
   snapshot(to: number, redact = false): EngineReadSources {
     if (redact) return redactReadSources(this.snapshot(to));
-    if (this.sealed && !redact) return this.sealed;
+    if (this.previous)
+      return Object.freeze({
+        version: 1,
+        runId: this.runId,
+        persistence: 'memory-only',
+        commits: Object.freeze({ from: this.from, to }),
+        status: 'unknown',
+        limitations: Object.freeze(['resumed-source-ownership' as const]),
+      });
+    return this.sealed ?? this.observation(to);
+  }
+
+  private observation(to: number): EngineReadSources {
     const gaps = new Set(this.gaps);
     const record = this.book?.snapshot();
     const status = readSourceStatus(record, gaps.size);

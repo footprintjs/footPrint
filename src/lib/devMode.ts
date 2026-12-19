@@ -1,15 +1,17 @@
 /**
  * devMode — the library-wide developer-diagnostics flag.
  *
- * A leaf: this module imports nothing, so every layer may import it. It lives at the
+ * This module has no runtime dependencies. It lives at the
  * bottom of `src/lib/` (it used to sit in `scope/detectCircular.ts`) because memory/,
  * recorder/, decide/, engine/ and runner/ all gate their developer-only checks on it —
  * and a leaf inside a mid-layer module made each of them import upward, which closed the
  * one value-level module cycle (memory ⇄ scope ⇄ recorder). `footprintjs` re-exports
- * `enableDevMode` / `disableDevMode` / `isDevMode` from here (src/index.ts).
+ * `enableDevMode` / `disableDevMode` / `isDevMode` through src/index.ts.
  *
  * The circular-reference check that used to share this file is `capture/circular.ts`.
  */
+
+import type { MutationDiagnostics } from './capture/mutationDiagnostics.js';
 
 /**
  * Global dev-mode flag for the whole `footprintjs` library.
@@ -54,26 +56,17 @@
  * - Safe in production: when OFF, every gated check is a cheap `!flag`
  *   branch and adds negligible overhead.
  */
-let devModeEnabled = false;
+// Only the public opt-in references the diagnostic implementation. Bundlers
+// can omit the walkers and text when a consumer never imports enableDevMode.
+let active: MutationDiagnostics | undefined;
 
-/**
- * Enable dev-mode diagnostics across the whole library.
- *
- * When on, the library performs developer-only checks (circular references,
- * empty recorder detection, suspicious predicate shapes, etc.) and emits
- * `console.warn` messages to help you catch mistakes early.
- *
- * Call once at application startup. See the module header for the full
- * list of what dev-mode gates.
- *
- * @example
- * ```ts
- * import { enableDevMode } from 'footprintjs';
- * if (process.env.NODE_ENV !== 'production') enableDevMode();
- * ```
- */
-export function enableDevMode(): void {
-  devModeEnabled = true;
+export function mutationDiagnostics(): MutationDiagnostics | undefined {
+  return active;
+}
+
+// Keep this flag a runtime leaf even for unbundled trace readers.
+export function activateDiagnostics(create: () => MutationDiagnostics): void {
+  active ??= create();
 }
 
 /**
@@ -84,7 +77,7 @@ export function enableDevMode(): void {
  * documented way to turn the flag off if your code enabled it earlier.
  */
 export function disableDevMode(): void {
-  devModeEnabled = false;
+  active = undefined;
 }
 
 /**
@@ -95,5 +88,5 @@ export function disableDevMode(): void {
  * let the library gate its own diagnostics internally.
  */
 export function isDevMode(): boolean {
-  return devModeEnabled;
+  return active !== undefined;
 }

@@ -215,7 +215,10 @@ const chart = flowChart('A', (scope) => { scope.x = 1; }, 'a').build();
 new FlowChartExecutor(chart).run();
 `;
 
-async function bundledBytes(options: Parameters<typeof build>[0]): Promise<number> {
+// A parsed module can be tree-shaken. Only bytes that reach the consumer count.
+const OPT_IN = ['/lib/decide/derive/', '/lib/scope/derivation.js', '/lib/capture/mutationDiagnostics.js'];
+
+async function bundledBytes(options: Parameters<typeof build>[0], excluded: string[] = []): Promise<number> {
   const result = await build({
     bundle: true,
     format: 'esm',
@@ -226,7 +229,15 @@ async function bundledBytes(options: Parameters<typeof build>[0]): Promise<numbe
     external: EXTERNAL,
     logLevel: 'silent',
     ...options,
+    metafile: true,
   });
+  for (const output of Object.values(result.metafile.outputs)) {
+    for (const [file, { bytesInOutput }] of Object.entries(output.inputs)) {
+      if (excluded.some((part) => file.replaceAll('\\', '/').includes(part))) {
+        expect(bytesInOutput, `${file} leaked into ${options.entryPoints ?? 'minimal app'}`).toBe(0);
+      }
+    }
+  }
   return result.outputFiles![0].contents.length;
 }
 
@@ -241,7 +252,13 @@ describe('door sizes (built package)', () => {
     expect(bytes, `explain: ${bytes} bytes`).toBeLessThanOrEqual(15_100);
   });
   it.each(Object.keys(BUDGET_BYTES))('the %s door stays under its budget', async (door) => {
-    const bytes = await bundledBytes({ entryPoints: [`dist/esm/${door}.js`] });
+    const excluded =
+      door === 'zod'
+        ? [...OPT_IN, '/lib/memory/StageContext.js']
+        : door === 'advanced' || door === 'detach'
+        ? OPT_IN
+        : [];
+    const bytes = await bundledBytes({ entryPoints: [`dist/esm/${door}.js`] }, excluded);
     expect(bytes, `${door}: ${bytes} bytes`).toBeLessThanOrEqual(BUDGET_BYTES[door]);
     // A door that shrank by a fifth deserves a lower budget: fail loudly so the budget follows the code down.
     expect(bytes, `${door}: ${bytes} bytes is far below its budget; lower the budget`).toBeGreaterThan(
@@ -250,7 +267,10 @@ describe('door sizes (built package)', () => {
   });
 
   it('a minimal app (one chart, one run) stays under its budget', async () => {
-    const bytes = await bundledBytes({ stdin: { contents: MINIMAL_APP, resolveDir: process.cwd(), loader: 'js' } });
+    const bytes = await bundledBytes(
+      { stdin: { contents: MINIMAL_APP, resolveDir: process.cwd(), loader: 'js' } },
+      OPT_IN,
+    );
     expect(bytes, `minimal app: ${bytes} bytes`).toBeLessThanOrEqual(MINIMAL_APP_BUDGET_BYTES);
     expect(bytes, `minimal app: ${bytes} bytes is far below its budget; lower the budget`).toBeGreaterThan(
       MINIMAL_APP_BUDGET_BYTES * 0.8,

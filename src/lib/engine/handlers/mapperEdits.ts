@@ -46,8 +46,9 @@
  *   - a value that cannot be copied (it holds a function): there is nothing to hold it against;
  *   - a change made after the call ended, by code the mapper started (a timer, a promise).
  */
-import { isDevMode } from '../../devMode.js';
-import { firstDifferingPath, mapperMutationMessage } from '../../memory/borrowedMutation.js';
+import { deepEqual } from 'foottrace';
+
+import { mutationDiagnostics } from '../../devMode.js';
 import { isPlainObject } from './plainObject.js';
 
 /** Which of a mount's two mappers a view was opened for. */
@@ -72,7 +73,8 @@ export interface WatchedMount {
  * is taken and nothing is kept.
  */
 export function watchForEdits(mount: WatchedMount, mapper: MapperRole): MapperEditWatch | undefined {
-  if (!isDevMode()) return undefined;
+  const diagnostics = mutationDiagnostics();
+  if (!diagnostics) return undefined;
   // key -> the object the mapper was handed, and that object as it was at that moment.
   let handed: Map<string, { readonly value: object; readonly copy: unknown }> | undefined = new Map();
   return {
@@ -95,12 +97,14 @@ export function watchForEdits(mount: WatchedMount, mapper: MapperRole): MapperEd
       const rule = mount.getPolicy().redaction;
       const nameThePlace = rule === undefined || rule.isInert();
       for (const [key, { value, copy }] of judged) {
-        const path = firstDifferingPath(copy, value);
+        const path = diagnostics.firstDifferingPath(deepEqual, copy, value);
         if (path === undefined) continue;
         // The advice must say what handing THIS kind of value back does, by the merge-back's own test.
         const holds = Array.isArray(value) ? 'list' : isPlainObject(value) ? 'object' : 'other';
         // eslint-disable-next-line no-console
-        console.warn(mapperMutationMessage(mount.stageName, mapper, key, nameThePlace ? path : undefined, holds));
+        console.warn(
+          diagnostics.mapperMutationMessage(mount.stageName, mapper, key, nameThePlace ? path : undefined, holds),
+        );
       }
     },
   };

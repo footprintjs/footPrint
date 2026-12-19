@@ -12,7 +12,8 @@
  * - DiagnosticCollector for logs, errors, metrics
  */
 import type { CommitPhase, EmitSourcePosition, UntrackedSource } from 'foottrace';
-import { nativeGet } from 'foottrace/paths';
+import { deepEqual } from 'foottrace';
+import { nativeGet, pathSegments } from 'foottrace/paths';
 import type { EventLog, SharedMemory, WriteVerb } from 'foottrace/write';
 import { RecordFrame } from 'foottrace/write';
 
@@ -24,6 +25,7 @@ import type {
   DeclaredWriteObserver,
   LateWrite,
 } from '../attempt/types.js';
+import type { MutationDiagnostics } from '../capture/mutationDiagnostics.js';
 import { NativeClosureInvocations } from '../capture/nativeClosure/invocations.js';
 import type { NativeCapture } from '../capture/nativeCoverage.js';
 import type { NativeExtent } from '../capture/nativeExtent/collector.js';
@@ -31,7 +33,7 @@ import type { EngineReadSourceCapture } from '../capture/readSources.js';
 import { SourceReadCounter } from '../capture/sourceReadCounts.js';
 import { subflowCaptureFor } from '../capture/subflowCapability.js';
 import { summarizeReadValue, summarizeWriteValue } from '../capture/summarize.js';
-import { isDevMode } from '../devMode.js';
+import { isDevMode, mutationDiagnostics } from '../devMode.js';
 import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import {
   type SelectedNativeFailure,
@@ -39,8 +41,8 @@ import {
   NativeFailureState,
 } from '../errors/terminalFailure.js';
 import { StageAttention } from './attention.js';
-import { borrowedMutationMessage, committedMutationMessage, firstDifferingPath } from './borrowedMutation.js';
 import { MAX_CALL_RECORDS, MAX_LATE_WRITES } from './callLimits/index.js';
+import { type Computation, type OperandRead, requireDerivedFrame } from './derivation.js';
 import { type DiagnosticChannel, DiagnosticCollector } from './DiagnosticCollector.js';
 import type { CommitObserver, FlowControlType, FlowMessage, StageSnapshot } from './frameTypes.js';
 import { type KeptWrite, HiddenObjectTrail } from './hiddenObjectTrail.js';
@@ -72,9 +74,34 @@ export { MAX_CALL_RECORDS } from './callLimits/index.js';
 /** Internal access for the optional settlement owner. */
 export let mountRecordFor: (context: StageContext) => RecordFrame;
 
+/** The derivation port is module-private to the engine. No proof argument on public setters. */
+export let readOperand: (context: StageContext, key: string, receipt: OperandRead) => unknown;
+export let stageComputation: (
+  context: StageContext,
+  key: string,
+  value: unknown,
+  proof: Computation,
+) => RedactionVerdict;
+
 export class StageContext {
   static {
     mountRecordFor = (context) => context.record;
+    readOperand = (context, key, receipt) => context.retainedRead([], key, undefined, true, receipt);
+    stageComputation = (context, key, value, proof) => {
+      const verdict = context.stageWrite(
+        context.record.at([], key),
+        [],
+        key,
+        value,
+        undefined,
+        'set',
+        undefined,
+        proof,
+      );
+      context.pendingDerivation = true;
+      context.trackWrite([], key, value, verdict, 'set');
+      return verdict;
+    };
   }
 
   /** @internal Ownership of an escaping failure. Shared only by sequential frames, never serialized. */
@@ -239,6 +266,7 @@ export class StageContext {
    * has something to say about, so a run without a policy holds none.
    */
   private _trail?: HiddenObjectTrail;
+  private declare pendingDerivation?: boolean;
   /**
    * This frame's staged deletes of keys the redaction rule keeps hidden (`redaction.ts · markStagedWrite`),
    * each with the absolute path it deletes. A delete is only STAGED until the frame commits, so no mark
@@ -537,11 +565,12 @@ export class StageContext {
     explicit: boolean | undefined,
     verb: WriteVerb,
     declared?: readonly DeclaredWrite[],
+    proof?: Computation,
   ): RedactionVerdict {
     // From here on this frame's own writes decide what a read of this root returns (`keptReads.ts`).
     if (this.policy.readTracking !== 'off') this.keptReads.wrote(path[0] ?? key);
     const active = activeRule(this.policy.redaction);
-    if (active === undefined && !explicit) {
+    if (active === undefined && !explicit && !proof) {
       // The no-policy fast path, the same four steps with nothing to do: no rule with anything to say
       // and no flag is clear (step 1), nothing to inherit without a rule (step 2), no scrub (step 3),
       // and nothing to mark — a clear verdict marks nothing, and a delete unmarks only on the rule
@@ -552,7 +581,12 @@ export class StageContext {
       return CLEAR;
     }
     const asked = decideWrite(active, path, key, explicit);
-    const verdict = this.trail.stage(active, asked, nsPath, path, key, value, verb);
+    // Only a clear scalar set can carry proof. It cannot contain an object
+    // to inherit by identity. A writer refusal hides the scalar as well.
+    let verdict: RedactionVerdict;
+    if (proof && asked.kind === 'clear' && verb === 'set' && (value === null || typeof value === 'boolean')) {
+      verdict = requireDerivedFrame(this.record).writeDerived(nsPath, value, proof) ? CLEAR : { kind: 'whole', key };
+    } else verdict = this.trail.stage(active, asked, nsPath, path, key, value, verb);
     if (verdict.kind !== 'clear' && verb !== 'delete') this.capture?.explanation?.privacy(true);
     // Where this write lands: this run's state, and the address in front of the path. Read from the
     // absolute path, not from the frame: a root-level write (`setGlobal`) of a namespaced frame lands at
@@ -605,6 +639,21 @@ export class StageContext {
       if (verdict.kind !== 'clear') this.capture?.explanation?.privacy(true);
       markStagedWrite(active, active, verdict, [], root, 'set', placeOf(this.record.state, at.slice(0, -1)));
     }, this._pendingWrites?.values());
+  }
+
+  /** A later operand mark can hide the surviving output. The writer owns
+   * winner selection, including replacement and deletion. Give the kept
+   * stage writes and future reads the same verdict before commit. */
+  #followLateOperandMarks(): void {
+    this.pendingDerivation = undefined;
+    for (const absolute of requireDerivedFrame(this.record).hiddenDerivedOutputs()) {
+      const path = pathSegments(absolute);
+      const key = path[path.length - 1];
+      this.policy.redaction?.mark(key, placeOf(this.record.state, path.slice(0, -1)));
+      const kept = this._pendingWrites?.get(key);
+      if (kept) kept.verdict = { kind: 'whole', key };
+      this.capture?.explanation?.privacy(true);
+    }
   }
 
   /** @internal Adopt the intended parent's record namespace before staging merge-back. */
@@ -732,9 +781,15 @@ export class StageContext {
     return this.retainedRead(path, key, undefined, false);
   }
 
-  private retainedRead(path: string[], key: string | undefined, description: string | undefined, handsValue: boolean) {
+  private retainedRead(
+    path: string[],
+    key: string | undefined,
+    description: string | undefined,
+    handsValue: boolean,
+    receipt?: OperandRead,
+  ) {
     try {
-      return this.readRetainedValue(path, key, description, handsValue);
+      return this.readRetainedValue(path, key, description, handsValue, receipt);
     } catch (error) {
       this.capture?.limit('read-retention-failed');
       throw error;
@@ -746,21 +801,28 @@ export class StageContext {
     key: string | undefined,
     description: string | undefined,
     handsValue: boolean,
+    receipt?: OperandRead,
   ) {
     // The record serves values and opt-in canonical read paths; value retention remains independent.
     let verdict: RedactionVerdict = CLEAR;
     const value =
       this.policy.readSources && this.readSources
-        ? this.readWithNativeSource(path, key, () => {
-            verdict = this.judgeRead(path, key);
-            return verdict.kind === 'clear' ? 'visible' : 'redacted';
-          })
+        ? this.readWithNativeSource(
+            path,
+            key,
+            () => {
+              verdict = this.judgeRead(path, key);
+              return verdict.kind === 'clear' ? 'visible' : 'redacted';
+            },
+            receipt,
+          )
         : this.policy.nestedReadTracking
         ? this.record.readTracked(path, key)
         : this.record.read(path, key);
     // Default-off keeps read -> noteRead -> verdict. Canonical mode records during the native read;
     // noteRead is then inert. Source capture still judges privacy after reading, before retention.
     if (!this.policy.readSources || !this.readSources) verdict = this.noteAndJudgeRead(path, key);
+    if (receipt && verdict.kind !== 'clear') receipt.masked = true;
     return this.retainRead(path, key, value, verdict, description, handsValue);
   }
 
@@ -997,6 +1059,7 @@ export class StageContext {
     path: string[],
     key: string | undefined,
     privacy: () => 'visible' | 'redacted',
+    receipt?: OperandRead,
   ): unknown {
     const identity = this.#failureIdentity;
     const counts =
@@ -1028,6 +1091,7 @@ export class StageContext {
         );
         value = read.value;
         if (read.occurrence && this.readSources?.active) {
+          if (receipt) receipt.occurrence = read.occurrence;
           counts?.retain(read.occurrence.source.kind);
           this.readSources.ownership?.checkSelectedAddress(identity.runtimeStageId, read.occurrence.stateAddress);
         }
@@ -1148,7 +1212,8 @@ export class StageContext {
    * Costs nothing outside `enableDevMode()`.
    */
   private warnOnBorrowedMutation(): void {
-    if (!isDevMode() || this.policy.readTracking !== 'full' || this._committed) return;
+    const diagnostics = mutationDiagnostics();
+    if (!diagnostics || this.policy.readTracking !== 'full' || this._committed) return;
     const rule = activeRule(this.policy.redaction);
     for (const key of Object.keys(this._stageReads)) {
       const retained = this._stageReads[key];
@@ -1157,8 +1222,8 @@ export class StageContext {
       if (this._nestedReads?.has(key) || this._liveReads?.has(key)) continue;
       if (rule !== undefined && rule.verdictAt([], key).kind !== 'clear') continue;
       const namespaced = this.record.at([], key);
-      if (Object.prototype.hasOwnProperty.call(this._stageWrites, key) || this.record.wasStaged(namespaced)) {
-        this.warnOnCommittedMutation(key, namespaced, retained);
+      if (Object.hasOwn(this._stageWrites, key) || this.record.wasStaged(namespaced)) {
+        this.warnOnCommittedMutation(key, namespaced, retained, diagnostics);
         continue;
       }
 
@@ -1168,22 +1233,27 @@ export class StageContext {
       const current = this.record.peek(namespaced);
       if (current === undefined) continue;
 
-      const path = firstDifferingPath(retained, current);
+      const path = diagnostics.firstDifferingPath(deepEqual, retained, current);
       if (path === undefined) continue;
       // eslint-disable-next-line no-console
-      console.warn(borrowedMutationMessage(this.stageName, key, path));
+      console.warn(diagnostics.borrowedMutationMessage(this.stageName, key, path));
     }
   }
 
   /** The staged-key half of {@link warnOnBorrowedMutation}: did committed state itself move under a read? */
-  private warnOnCommittedMutation(key: string, namespaced: string[], retained: unknown): void {
+  private warnOnCommittedMutation(
+    key: string,
+    namespaced: string[],
+    retained: unknown,
+    diagnostics: MutationDiagnostics,
+  ): void {
     if (!this._viewReads?.has(key)) return;
     const committed = this.record.baseAt(namespaced);
     if (committed === undefined) return;
-    const path = firstDifferingPath(retained, committed);
+    const path = diagnostics.firstDifferingPath(deepEqual, retained, committed);
     if (path === undefined) return;
     // eslint-disable-next-line no-console
-    console.warn(committedMutationMessage(this.stageName, key, path));
+    console.warn(diagnostics.committedMutationMessage(this.stageName, key, path));
   }
 
   /**
@@ -1250,6 +1320,7 @@ export class StageContext {
     // A continuation only AFTER the execution's own bundle (see above).
     const continuation = this._committed ? phase : undefined;
     this.followLateEdits();
+    if (this.pendingDerivation) this.#followLateOperandMarks();
     this.materialiseWrites();
     this.warnOnBorrowedMutation();
     // The record's half (foottrace's `RecordFrame · commit`). No buffer
@@ -1357,6 +1428,7 @@ export class StageContext {
     // The staged deletes go with the rest: a delete that never landed ends no redaction mark.
     this._stagedDeletes = undefined;
     this._trail?.discard();
+    if (this.pendingDerivation) this.pendingDerivation = undefined;
     this._untrackedSources = undefined;
     this._pendingWrites = undefined;
     this._stageWrites = {};

@@ -96,6 +96,7 @@ const LAYERS = [
     name: 'the frame and run policy',
     files: [
       'src/lib/memory/StageContext.ts',
+      'src/lib/memory/derivation.ts',
       'src/lib/memory/stageSnapshot.ts',
       'src/lib/memory/stageCallLifetime.ts',
       'src/lib/memory/stageOutsideInputs.ts',

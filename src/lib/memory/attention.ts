@@ -53,34 +53,34 @@ type TerminalProof = Pick<AttemptRecord, 'next' | 'reason' | 'effect'> & { reado
 
 /** One execution's ownership, pending summary, marks and omission accounting stay in this helper. */
 export class StageAttention {
-  private marks?: Map<string, Attention>;
-  private omitted = false;
-  private retryPossible = false;
-  private summary?: AttemptSummary;
-  private terminal?: TerminalProof;
+  #marks?: Map<string, Attention>;
+  #omitted = false;
+  #retryPossible = false;
+  #summary?: AttemptSummary;
+  #terminal?: TerminalProof;
 
   constructor(private readonly onOmitted?: () => void) {}
 
   /** A new execution starts fresh; an attempt discard never calls this. No collection is reconstructed. */
   begin(): void {
-    this.marks = undefined;
-    this.omitted = false;
-    this.retryPossible = false;
-    this.summary = undefined;
-    this.terminal = undefined;
+    this.#marks = undefined;
+    this.#omitted = false;
+    this.#retryPossible = false;
+    this.#summary = undefined;
+    this.#terminal = undefined;
   }
 
   /** Called only after the frame retained this attempt. Raw error, target and decision payloads are never read. */
   recordAttempt(record: AttemptRecord, owner: string): void {
     const reference = attemptReference(record, owner);
     if (record.kind === 'stage' && record.series === owner) {
-      if (record.retryLoop === undefined && (record.of ?? 1) > 1) this.retryPossible = true;
+      if (record.retryLoop === undefined && (record.of ?? 1) > 1) this.#retryPossible = true;
       if (reference && record.next !== 'retry') {
-        this.terminal = { next: record.next, reason: record.reason, effect: record.effect, evidence: reference };
+        this.#terminal = { next: record.next, reason: record.reason, effect: record.effect, evidence: reference };
       }
     }
     // The runner calls recordSummary before its final attempt. Finish that pending projection now too.
-    this.projectSummary();
+    this.#projectSummary();
     const add = (kind: Attention['kind'], reason: Attention['reason']) => {
       if (reference) this.append({ kind, reason, evidence: [reference] });
       else this.missing();
@@ -101,33 +101,33 @@ export class StageAttention {
   }
 
   recordSummary(summary: AttemptSummary): void {
-    this.summary = summary;
-    this.projectSummary();
+    this.#summary = summary;
+    this.#projectSummary();
   }
 
   /** A summary-only cut wait has no phantom final attempt; use its actual retained summary. */
-  private projectSummary(): void {
-    const last = this.summary?.last;
+  #projectSummary(): void {
+    const last = this.#summary?.last;
     if (!last) return;
-    const terminal = this.terminal;
+    const terminal = this.#terminal;
     const matching = terminal?.next === last.next && terminal.reason === last.reason;
     const add = (kind: Attention['kind'], reason: Attention['reason'], proof?: string) => {
       const reference = proof ?? 'attemptSummary';
       const key = kind + ':' + reason;
-      const marks = this.marks;
+      const marks = this.#marks;
       const previous = marks?.get(key);
       if (proof && marks && previous?.evidence.includes('attemptSummary')) {
         marks.set(key, { ...previous, evidence: previous.evidence.filter((item) => item !== 'attemptSummary') });
       }
       this.append({ kind, reason, evidence: [reference] });
     };
-    if (this.summary?.effect === 'unknown')
+    if (this.#summary?.effect === 'unknown')
       add(
         'unknown-effect',
         'UNKNOWN_EFFECT_RECORDED',
         matching && terminal.effect === 'unknown' ? terminal.evidence : undefined,
       );
-    if (this.retryPossible && last.next === 'stop' && STOPPED_REASONS.has(last.reason))
+    if (this.#retryPossible && last.next === 'stop' && STOPPED_REASONS.has(last.reason))
       add('gave-up', 'RETRY_STOP_RECORDED', matching ? terminal.evidence : undefined);
   }
 
@@ -156,7 +156,7 @@ export class StageAttention {
   append(attention: Attention): void {
     if (attention.kind === 'not-collected') this.onOmitted?.();
     const key = attention.kind + ':' + attention.reason;
-    const previous = this.marks?.get(key);
+    const previous = this.#marks?.get(key);
     const references = [...(previous?.evidence ?? [])];
     for (const reference of attention.evidence) {
       if (!validReference(reference)) {
@@ -174,24 +174,25 @@ export class StageAttention {
       this.missing();
       return;
     }
-    if (!previous && (this.marks?.size ?? 0) >= MAX_MARKS - 1) {
+    if (!previous && (this.#marks?.size ?? 0) >= MAX_MARKS - 1) {
       this.missing();
       return;
     }
-    (this.marks ??= new Map()).set(key, { kind: attention.kind, reason: attention.reason, evidence: references });
+    (this.#marks ??= new Map()).set(key, { kind: attention.kind, reason: attention.reason, evidence: references });
   }
 
   missing(): void {
-    this.omitted = true;
+    this.#omitted = true;
     this.onOmitted?.();
   }
 
   /** Copy already collected bounded marks, never an attempt array, diagnostic bag or execution tree. */
   snapshot(): readonly Attention[] {
-    const result = [...(this.marks?.values() ?? [])].map((attention) =>
+    const result = [...(this.#marks?.values() ?? [])].map((attention) =>
       Object.freeze({ ...attention, evidence: Object.freeze([...attention.evidence]) }),
     );
-    if (this.omitted && !result.some((attention) => attention.kind === 'not-collected')) result.push(MISSING_ATTENTION);
+    if (this.#omitted && !result.some((attention) => attention.kind === 'not-collected'))
+      result.push(MISSING_ATTENTION);
     return Object.freeze(result);
   }
 }

@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { disableDevMode, enableDevMode } from '../../../src/lib/devMode.js';
+import { disableDevMode, enableDevMode } from '../../../src/index.js';
 import { BoundaryStateStore } from '../../../src/lib/recorder/BoundaryStateStore.js';
 
 interface State {

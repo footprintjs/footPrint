@@ -13,7 +13,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { disableDevMode, enableDevMode } from '../../../../src/lib/devMode.js';
+import { disableDevMode, enableDevMode } from '../../../../src/index.js';
 import { RedactionRule, SCOPE_PLACEHOLDER } from '../../../../src/lib/memory/redaction.js';
 
 const SEGMENT = 'customerOnboardingWorkflowStep'; // 30 characters: every key is far below the cap

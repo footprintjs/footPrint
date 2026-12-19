@@ -143,50 +143,50 @@ function isThenable(value: void | Promise<void>): value is Promise<void> {
 }
 
 export class DeferredDispatcher {
-  private readonly queue: MergedQueue;
-  private readonly driver: FlushDriver;
-  private readonly listeners = new Map<string, DeferredListener>();
-  private readonly listenerStats = new Map<string, MutableListenerStats>();
+  readonly #queue: MergedQueue;
+  readonly #driver: FlushDriver;
+  readonly #listeners = new Map<string, DeferredListener>();
+  readonly #listenerStats = new Map<string, MutableListenerStats>();
   /** Tracked async continuations — resolve `true` (ok) / `false` (failed). */
-  private readonly inflight = new Set<Promise<boolean>>();
-  private readonly onError?: DispatchErrorHandler;
-  private readonly now: () => number;
-  private inlineDeliveries = 0;
+  readonly #inflight = new Set<Promise<boolean>>();
+  readonly #onError?: DispatchErrorHandler;
+  readonly #now: () => number;
+  #inlineDeliveries = 0;
   #dispatching = 0;
 
   constructor(opts?: DeferredDispatcherOptions) {
-    this.onError = opts?.onError;
-    this.now = opts?.now ?? defaultNow;
-    this.queue = new MergedQueue({
+    this.#onError = opts?.onError;
+    this.#now = opts?.now ?? defaultNow;
+    this.#queue = new MergedQueue({
       maxQueue: opts?.maxQueue,
       overflow: opts?.overflow,
       sampleEvery: opts?.sampleEvery,
       capturePolicy: opts?.capturePolicy,
       hooks: opts?.hooks,
     });
-    this.driver = new FlushDriver({
-      depth: () => this.queue.depth,
-      processNext: () => this.deliverNext(),
+    this.#driver = new FlushDriver({
+      depth: () => this.#queue.depth,
+      processNext: () => this.#deliverNext(),
       flushBudgetMs: opts?.flushBudgetMs,
       now: opts?.now,
       schedule: opts?.schedule,
       onFlushStart: () => {
-        for (const stats of this.listenerStats.values()) stats.lastFlushMs = 0;
+        for (const stats of this.#listenerStats.values()) stats.lastFlushMs = 0;
       },
     });
   }
 
   /** Idempotent by id — same id replaces (stats continue), ids coexist. */
   addListener(id: string, listener: DeferredListener): void {
-    this.listeners.set(id, listener);
-    if (!this.listenerStats.has(id)) {
-      this.listenerStats.set(id, { events: 0, totalMs: 0, lastFlushMs: 0 });
+    this.#listeners.set(id, listener);
+    if (!this.#listenerStats.has(id)) {
+      this.#listenerStats.set(id, { events: 0, totalMs: 0, lastFlushMs: 0 });
     }
   }
 
   /** Stop delivering to `id`. Accumulated stats are kept for reports. */
   removeListener(id: string): void {
-    this.listeners.delete(id);
+    this.#listeners.delete(id);
   }
 
   /**
@@ -196,14 +196,14 @@ export class DeferredDispatcher {
    * enqueue is delivered synchronously inline (explicit consumer choice).
    */
   capture(input: EnqueueInput, policy?: CapturePolicy): void {
-    const result = this.queue.enqueue(input, policy);
+    const result = this.#queue.enqueue(input, policy);
     if (result.outcome === 'queued') {
-      this.driver.arm();
+      this.#driver.arm();
       return;
     }
     if (result.outcome === 'inline') {
-      this.inlineDeliveries += 1;
-      this.deliver(result.envelope);
+      this.#inlineDeliveries += 1;
+      this.#deliver(result.envelope);
     }
     // 'dropped': counted by the queue; loss surfaces in stats + seq gaps.
   }
@@ -214,7 +214,7 @@ export class DeferredDispatcher {
    * `drain()` for that.
    */
   flushNow(opts?: { maxRounds?: number }): FlushSyncResult {
-    return this.driver.flushSync(opts);
+    return this.#driver.flushSync(opts);
   }
 
   /**
@@ -238,11 +238,11 @@ export class DeferredDispatcher {
     // loop here lets later events overtake this one at the remaining listeners.
     while (!this.#dispatching) {
       this.flushNow();
-      if (!this.inflight.size) break;
+      if (!this.#inflight.size) break;
       const remainingMs = timeoutMs - (Date.now() - startedAt);
       if (remainingMs <= 0) break;
 
-      const batch = [...this.inflight];
+      const batch = [...this.#inflight];
       let cancelTimer: () => void = () => undefined;
       const timeoutPromise = new Promise<'__drain_timeout__'>((resolve) => {
         cancelTimer = setLongTimeout(() => resolve('__drain_timeout__'), remainingMs);
@@ -257,49 +257,49 @@ export class DeferredDispatcher {
       }
       // Continuations may have captured more events — flush and re-check.
     }
-    return { done, failed, pending: this.#dispatching + this.queue.depth + this.inflight.size };
+    return { done, failed, pending: this.#dispatching + this.#queue.depth + this.#inflight.size };
   }
 
   /** A4 — the stats object Block 9 consumes. Pure getter, fresh snapshot. */
   getStats(): DispatcherStats {
-    const counters = this.queue.getCounters();
-    const driverStats = this.driver.getStats();
+    const counters = this.#queue.getCounters();
+    const driverStats = this.#driver.getStats();
     const perListener: Record<string, ListenerStats> = {};
-    for (const [id, stats] of this.listenerStats) {
+    for (const [id, stats] of this.#listenerStats) {
       perListener[id] = { events: stats.events, totalMs: stats.totalMs, lastFlushMs: stats.lastFlushMs };
     }
     return {
-      depth: this.queue.depth,
+      depth: this.#queue.depth,
       drops: counters.drops,
       flushes: driverStats.flushes,
       budgetExhausted: driverStats.budgetExhausted,
       p95FlushMs: driverStats.p95FlushMs,
-      inlineDeliveries: this.inlineDeliveries,
-      inflight: this.inflight.size,
+      inlineDeliveries: this.#inlineDeliveries,
+      inflight: this.#inflight.size,
       perListener,
     };
   }
 
-  private deliverNext(): void {
-    const envelope = this.queue.shift();
+  #deliverNext(): void {
+    const envelope = this.#queue.shift();
     if (envelope === undefined) return;
-    this.deliver(envelope);
+    this.#deliver(envelope);
   }
 
   /** Invoke every listener with full error isolation + time accounting. */
-  private deliver(envelope: CaptureEnvelope): void {
+  #deliver(envelope: CaptureEnvelope): void {
     this.#dispatching++;
     try {
-      for (const [id, listener] of this.listeners) {
-        const stats = this.listenerStats.get(id) as MutableListenerStats;
-        const start = this.now();
+      for (const [id, listener] of this.#listeners) {
+        const stats = this.#listenerStats.get(id) as MutableListenerStats;
+        const start = this.#now();
         try {
           const result = listener(envelope);
-          if (isThenable(result)) this.track(result, id, envelope);
+          if (isThenable(result)) this.#track(result, id, envelope);
         } catch (error) {
-          this.safeOnError(error, { listenerId: id, envelope, phase: 'sync' });
+          this.#safeOnError(error, { listenerId: id, envelope, phase: 'sync' });
         } finally {
-          const elapsed = this.now() - start;
+          const elapsed = this.#now() - start;
           stats.events += 1;
           stats.totalMs += elapsed;
           stats.lastFlushMs += elapsed;
@@ -311,24 +311,24 @@ export class DeferredDispatcher {
   }
 
   /** Track an async continuation; route its rejection; never reject. */
-  private track(promise: Promise<void>, listenerId: string, envelope: CaptureEnvelope): void {
+  #track(promise: Promise<void>, listenerId: string, envelope: CaptureEnvelope): void {
     const tracked: Promise<boolean> = promise.then(
       () => true,
       (error) => {
-        this.safeOnError(error, { listenerId, envelope, phase: 'async' });
+        this.#safeOnError(error, { listenerId, envelope, phase: 'async' });
         return false;
       },
     );
-    this.inflight.add(tracked);
+    this.#inflight.add(tracked);
     // Self-cleanup — `tracked` never rejects, so this chain cannot float an
     // unhandled rejection.
-    tracked.then(() => this.inflight.delete(tracked));
+    tracked.then(() => this.#inflight.delete(tracked));
   }
 
   /** The error sink must never become an error source. */
-  private safeOnError(error: unknown, context: DispatchErrorContext): void {
+  #safeOnError(error: unknown, context: DispatchErrorContext): void {
     try {
-      this.onError?.(error, context);
+      this.#onError?.(error, context);
     } catch {
       // Swallow — isolation is absolute.
     }

@@ -96,6 +96,11 @@ export type {
 /** @category Decision Branching */
 export { decide, select } from './lib/decide/index.js';
 
+/** @category Decision Branching */
+export type { DerivedRule } from './lib/decide/derive/index.js';
+/** @category Decision Branching */
+export { derive, ref } from './lib/decide/derive/index.js';
+
 /**
  * `decideFromFacts` — `decide()`'s evaluation over a plain record of named facts, with no scope; its evidence keeps
  * names and operators only, never a value. `decisionRecord` projects any `DecisionEvidence` to
@@ -548,7 +553,8 @@ export { extractErrorInfo, formatErrorInfo } from './lib/engine/index.js';
  * Production leaves it OFF by default (zero overhead). See the JSDoc on
  * `enableDevMode` for the full list and usage example.
  */
-export { disableDevMode, enableDevMode, isDevMode } from './lib/devMode.js';
+export { enableDevMode } from './lib/capture/enableDevMode.js';
+export { disableDevMode, isDevMode } from './lib/devMode.js';
 
 // `defineScopeFromZod` and the other zod-based scope helpers moved to the opt-in
 // `footprintjs/zod` entry — keeping zod out of the core load path (it is an

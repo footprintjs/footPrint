@@ -7,8 +7,11 @@ function describeEdge(edge) {
   const classification = classifyEdge(edge);
   const description = { from, to, kind, attribution, evidence, classification };
   if (classification === 'compared') {
-    description.comparisons = edge.comparisons.map(({ op, ruleIndex, conditionIndex }) => ({
-      op, ruleIndex, conditionIndex,
+    description.comparisons = edge.comparisons.map(({ op, ruleIndex, conditionIndex, operand }) => ({
+      op,
+      ruleIndex,
+      conditionIndex,
+      ...(['left', 'right', 'both'].includes(operand) ? { operand } : {}),
     }));
   }
   return description;
@@ -51,17 +54,19 @@ export async function inspectSnapshotKey(snapshot, key, sourceLinks) {
   // An explicitly supplied inventory applies only to the local snapshot's root.
   // Child scopes still use the normal graph rules and need their own inventory and policy.
   const graph = createRecordGraph(
-    scopes.map((scope) => scope === root && sourceLinks !== undefined ? { ...scope, sourceLinks } : scope),
-    sourceLinks === undefined ? {} : {
-      sourceLinkPolicy: ({ address }) => address.logRunId === root.address.logRunId && address.drillPath.length === 0,
-    },
+    scopes.map((scope) => (scope === root && sourceLinks !== undefined ? { ...scope, sourceLinks } : scope)),
+    sourceLinks === undefined
+      ? {}
+      : {
+          sourceLinkPolicy: ({ address }) =>
+            address.logRunId === root.address.logRunId && address.drillPath.length === 0,
+        },
   );
   const nodeId = graph.nodeId(root.address, { runtimeStageId, commitIdx, key });
   const { backward } = await explain(graph, nodeId, { includeBackward: true, impact: { maxCalls: 1 } });
   const { nodes, edges, confidence, gaps, sourceLinks: links = [], sourceLinkGaps = [] } = backward;
   report.walk = { nodes, edges: edges.map(describeEdge), confidence, gaps };
-  report.sourceLinks = sourceLinks === undefined
-    ? { status: 'not-collected' }
-    : { status: 'queried', links, gaps: sourceLinkGaps };
+  report.sourceLinks =
+    sourceLinks === undefined ? { status: 'not-collected' } : { status: 'queried', links, gaps: sourceLinkGaps };
   return report;
 }

@@ -63,7 +63,10 @@ describe('Node support policy', () => {
     expect(install).toContain('"foottrace@$FOOTTRACE"');
     expect(cohort).toContain('result.version === process.env.FOOTTRACE');
     expect(cohort).toContain('test/lib/runner/native-mount-settlement.test.ts');
+    expect(cohort).toContain('test/lib/runner/derivation-capture.test.ts');
+    expect(cohort).toContain('test/lib/runner/derived-checkout.test.ts');
     expect(jobs.test).toContain('npm run test:native --prefix tools/why');
+    expect(jobs.test).toContain('run: bash scripts/test-computation-rc.sh');
     expect(literalVersions(jobs.test)).toEqual([]);
     expect(jobs.test).toMatch(/node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/);
   });

@@ -17,6 +17,7 @@ import { summarizeValue } from '../capture/summarize.js';
 import type { FilterCondition, WhereFilter } from '../decide/types.js';
 import { isDevMode } from '../devMode.js';
 import { type ServedThreshold, SCOPE_PLACEHOLDER, THRESHOLD_HOLE } from '../memory/redactionValues.js';
+import { referenceKey } from './reference.js';
 
 type OperatorFn = (actual: unknown, threshold: unknown) => boolean;
 
@@ -137,7 +138,25 @@ const OPERATOR_HANDLERS: Record<string, OperatorFn> = {
   },
 };
 
-const ORDERED_OPERATORS = new Set(['gt', 'gte', 'lt', 'lte']);
+const ORDERED_OPERATORS = ['gt', 'gte', 'lt', 'lte'] as const;
+export type OrderedOperator = (typeof ORDERED_OPERATORS)[number];
+
+export function orderedOperator(op: string): op is OrderedOperator {
+  return ORDERED_OPERATORS.includes(op as OrderedOperator);
+}
+
+/** The only comparison dispatch. An unknown operator cannot manufacture a false comparison. */
+function compare(op: string, actual: unknown, threshold: unknown): boolean | null {
+  return Object.hasOwn(OPERATOR_HANDLERS, op) ? OPERATOR_HANDLERS[op](actual, threshold) : null;
+}
+
+/**
+ * The one-condition form used by derive(). The facade resolves both operands before dispatch.
+ * A routing rule can simply fall through. A write must distinguish unknown from evaluated false.
+ */
+export function numericCondition(op: OrderedOperator, actual: unknown, threshold: unknown): boolean | null {
+  return Number.isFinite(actual) && Number.isFinite(threshold) ? compare(op, actual, threshold) : null;
+}
 
 /**
  * Dev mode: an ordered operator met two values that are both PRESENT and have no order between them (a string
@@ -145,7 +164,7 @@ const ORDERED_OPERATORS = new Set(['gt', 'gte', 'lt', 'lte']);
  * never values, and not even kinds when the run masks the key or the threshold (`masked`).
  */
 function warnIfNoOrder(op: string, key: string, actual: unknown, threshold: unknown, masked: boolean): void {
-  if (!ORDERED_OPERATORS.has(op) || actual === null || actual === undefined) return;
+  if (!orderedOperator(op) || actual === null || actual === undefined) return;
   if (threshold === null || threshold === undefined) return;
   const [a, t] = [ordered(actual), ordered(threshold)];
   if (a !== undefined && a.kind === t?.kind) return;
@@ -181,6 +200,10 @@ const DENIED_KEYS = new Set([
   '__lookupSetter__',
 ]);
 
+export function deniedFilterKey(key: string): boolean {
+  return DENIED_KEYS.has(key);
+}
+
 // -- Constants ---------------------------------------------------------------
 
 const MAX_IN_ARRAY_SIZE = 1000;
@@ -201,10 +224,10 @@ const MAX_VALUE_LEN = 80;
  * decision evidence. Want a catch-all? Use the explicit `defaultBranch`
  * argument of `decide()` instead of an empty `when`.
  *
- * ## Unknown operators → condition fails (+ dev-mode warning)
+ * ## Unknown operators → rule refused (+ dev-mode warning)
  *
  * An operator outside the supported set (`eq, ne, gt, gte, lt, lte, in,
- * notIn`) records a failed condition — the rule can never spuriously match
+ * notIn`) leaves no conditions and a fixed matchError. A rule cannot match
  * through a typo (`gte` misspelled `gle`). With dev mode enabled
  * (`enableDevMode()`), a console warning names the unknown operator and key.
  *
@@ -220,7 +243,7 @@ const MAX_VALUE_LEN = 80;
  * @param serveThreshold - What the row keeps of this threshold, the run's answer as data
  *   (`RedactionRule · serveThreshold`), asked once per condition AFTER that key's read, because that read can be the
  *   selected one, and after the rule ran on the real value. Default: the value itself, or a hole when its key is masked.
- * @returns { matched, conditions } — matched = all conditions passed
+ * @returns { matched, conditions } and a fixed matchError for an invalid operator
  */
 export function evaluateFilter<T extends object>(
   getValueFn: (key: string) => unknown,
@@ -228,13 +251,13 @@ export function evaluateFilter<T extends object>(
   filter: WhereFilter<T>,
   serveThreshold: (key: string, threshold: unknown) => ServedThreshold = (key, threshold) =>
     isRedactedFn(key) ? THRESHOLD_HOLE : { threshold },
-): { matched: boolean; conditions: FilterCondition[] } {
+): { matched: boolean; conditions: FilterCondition[]; matchError?: string } {
   const conditions: FilterCondition[] = [];
   let allMatched = true;
 
   for (const [key, ops] of Object.entries(filter)) {
     // Security: denied keys cause rule to fail (consistent with unknown operator behavior)
-    if (DENIED_KEYS.has(key)) {
+    if (deniedFilterKey(key)) {
       allMatched = false;
       continue;
     }
@@ -246,19 +269,22 @@ export function evaluateFilter<T extends object>(
 
     // Evaluate each operator in the FilterOps for this key
     for (const [op, threshold] of Object.entries(ops as Record<string, unknown>)) {
-      // An OWN entry only: a name such as `constructor` or `toString` must not reach Object.prototype's method.
-      const handler = Object.hasOwn(OPERATOR_HANDLERS, op) ? OPERATOR_HANDLERS[op] : undefined;
-      // Unknown operator: treat as failed condition so rule doesn't spuriously match
-      if (!handler && isDevMode()) {
-        // eslint-disable-next-line no-console
-        console.warn(
-          `[footprint] decide()/select() filter: unknown operator "${op}" on key "${key}" — ` +
-            `condition never matches (valid operators: ${Object.keys(OPERATOR_HANDLERS).join(', ')})`,
-        );
+      if (referenceKey(threshold) !== undefined) {
+        return { matched: false, conditions: [], matchError: 'ref() requires derive()' };
       }
-      const result = handler ? handler(actual, threshold) : false;
+      const result = compare(op, actual, threshold);
+      if (result === null) {
+        if (isDevMode()) {
+          // eslint-disable-next-line no-console
+          console.warn(
+            `[footprint] decide()/select() filter: unknown operator "${op}" on key "${key}" — ` +
+              `rule skipped (valid operators: ${Object.keys(OPERATOR_HANDLERS).join(', ')})`,
+          );
+        }
+        return { matched: false, conditions: [], matchError: 'unknown filter operator' };
+      }
       const served = serveThreshold(key, threshold);
-      if (handler && isDevMode()) {
+      if (isDevMode()) {
         warnIfNoOrder(op, key, actual, threshold, redacted || served.thresholdRedacted === true);
       }
       conditions.push({
