@@ -2,7 +2,7 @@
 
 The [example](08-recorded-computation.ts) checks for a computation-capable Foottrace peer. The default 3.5.0 writer predates this feature. A direct call on an unsupported writer refuses before reading the operands.
 
-To test both sides in a FootPrint checkout, run `bash scripts/test-computation-rc.sh`. This tests the committed revision with exactly Foottrace 4.0.0-rc.0 in an isolated directory. Your normal engine and Why installs stay on their existing versions.
+Run `bash scripts/test-computation-rc.sh` from a FootPrint checkout to test the committed revision. Only this isolated test accepts Foottrace 4.0.0-rc.0. The package still requires Foottrace 3.x and both normal installs stay unchanged.
 
 The checkout measures 805 ms. Its policy stage supplies 750 ms. The next stage compares those two recorded values once.
 

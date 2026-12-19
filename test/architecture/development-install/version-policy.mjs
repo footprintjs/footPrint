@@ -37,38 +37,23 @@ export function developmentInstallVersions(range, pinned) {
   return Object.freeze({ range, pinned, newer });
 }
 
-/** A caret range may also opt into one exact RC without admitting the rest of its major. */
+/** Required peers may be exact audit pins or caret alternatives; never broaden the actual requirement. */
 export function developmentPeerVersions(range, pinned) {
-  let exact = range;
   if (typeof range === 'string' && range.startsWith('^')) {
     const alternatives = range.split(' || ');
-    for (const [index, alternative] of alternatives.entries()) {
-      if (alternative.startsWith('^')) {
-        exactVersion(alternative.slice(1), 'caret floor');
-      } else {
-        const { prerelease, build } = exactVersion(alternative, 'exact RC');
-        if (
-          index !== alternatives.length - 1 ||
-          build.length ||
-          prerelease.length !== 2 ||
-          prerelease[0] !== 'rc' ||
-          typeof prerelease[1] !== 'number'
-        )
-          fail('only a final exact RC is allowed');
-      }
+    for (const alternative of alternatives) {
+      if (!alternative.startsWith('^')) fail('each alternative must be a full-version caret range');
+      exactVersion(alternative.slice(1), 'caret floor');
     }
     exactVersion(pinned, 'development pin');
     const compatible = alternatives.find((alternative) => semver.satisfies(pinned, alternative));
     if (!compatible) fail('development pin is outside its peer range');
-    if (compatible.startsWith('^')) {
-      const { newer } = developmentInstallVersions(compatible, pinned);
-      return Object.freeze({ range, pinned, newer, selected: newer });
-    }
-    exact = compatible;
+    const { newer } = developmentInstallVersions(compatible, pinned);
+    return Object.freeze({ range, pinned, newer, selected: newer });
   }
-  exactVersion(exact, 'exact peer');
+  exactVersion(range, 'exact peer');
   const installed = exactVersion(pinned, 'development pin');
-  if (exact !== pinned) fail('exact peer and development pin must match');
+  if (range !== pinned) fail('exact peer and development pin must match');
   const newer = semver.inc(pinned, installed.prerelease.length ? 'prerelease' : 'patch');
   exactVersion(newer, 'generated version');
   if (!semver.gt(newer, pinned)) fail('generated version must be strictly newer than the pin');

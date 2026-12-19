@@ -9,9 +9,13 @@ trap 'rm -rf "$trial"' EXIT
 git archive HEAD | tar -xf - -C "$trial"
 cd "$trial"
 
+# Extend the declared peer only in this copy. An RC in a shipped peer range
+# could be selected implicitly once npm's latest tag moves past the range.
+source_peer=$(node -p "require('./package.json').peerDependencies.foottrace")
 export FOOTTRACE_RC=4.0.0-rc.0
+export FOOTTRACE_PEER="$source_peer || $FOOTTRACE_RC"
 export FOOTTRACE_SRI='sha512-0mqSDYz5cyt1o8aV26sec2gNbV+AzIKhYsKjkqSYSoHFDyeS9OJ9JAjciEEwyt+GeudP+WVZQQ+HK43q9Z1V+A=='
-npm pkg set "devDependencies.foottrace=$FOOTTRACE_RC"
+npm pkg set "peerDependencies.foottrace=$FOOTTRACE_PEER" "devDependencies.foottrace=$FOOTTRACE_RC"
 npm --prefix tools/why pkg set "dependencies.foottrace=$FOOTTRACE_RC"
 flags=(--ignore-scripts --strict-peer-deps --no-audit --no-fund --registry=https://registry.npmjs.org)
 for root in . tools/why; do
@@ -25,6 +29,9 @@ import { readFileSync } from 'node:fs';
 const { FOOTTRACE_RC: version, FOOTTRACE_SRI: integrity } = process.env;
 for (const root of ['.', 'tools/why']) {
   const { packages } = JSON.parse(readFileSync(root + '/package-lock.json', 'utf8'));
+  const manifest = packages[''];
+  if (root === '.') assert.equal(manifest.peerDependencies.foottrace, process.env.FOOTTRACE_PEER);
+  assert.equal((root === '.' ? manifest.devDependencies : manifest.dependencies).foottrace, version);
   const reader = packages['node_modules/foottrace'];
   assert.equal(reader.version, version);
   assert.equal(reader.resolved, `https://registry.npmjs.org/foottrace/-/foottrace-${version}.tgz`);

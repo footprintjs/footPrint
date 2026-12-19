@@ -59,8 +59,8 @@ The [two-input example](../../examples/building-blocks/08-recorded-computation.m
 needs a computation-capable Foottrace in both the engine and this tool.
 The default 3.5.0 locks predate that capability. From the repository root,
 run `bash scripts/test-computation-rc.sh` to exercise the committed revision
-with exactly 4.0.0-rc.0 in both installs. The test uses a temporary copy
-and preserves both stable locks. With the paired packages,
+with exactly 4.0.0-rc.0 in both installs. Only the temporary test copy
+accepts this RC. Both stable locks stay unchanged. In that test,
 a `derived` edge leads from `timedOut` to its rule. Its `compared` edges
 identify the `left` and `right` writers. One writer can have `both` roles.
 The rule is a graph node and has no independent runtime step. A missing

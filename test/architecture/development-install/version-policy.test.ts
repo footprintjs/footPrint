@@ -10,25 +10,12 @@ describe('generated development-install version policy', () => {
     ['2.0.0', '2.0.0', '2.0.1', '2.0.0'],
     ['^2.0.0', '2.0.0', '2.0.1', '2.0.1'],
     ['^2.3.1 || ^3.1.0', '2.3.1', '2.3.2', '2.3.2'],
-    ['^3.1.0 || 4.0.0-rc.0', '3.5.0', '3.5.1', '3.5.1'],
-    ['^3.1.0 || 4.0.0-rc.0', '4.0.0-rc.0', '4.0.0-rc.1', '4.0.0-rc.0'],
   ])('plans peer %s at pin %s with newer %s and selected %s', (range, pinned, newer, selected) => {
     expect(developmentPeerVersions(range, pinned)).toEqual({ range, pinned, newer, selected });
   });
 
   it('refuses a development pin different from an exact peer', () => {
     expect(() => developmentPeerVersions('2.0.0-rc.1', '2.0.0-rc.2')).toThrow('must match');
-  });
-
-  it.each(['4.0.0', '4.0.0-beta.0', '4.0.0-rc.x', '4.0.0-rc.0+build', '4.0.0-rc.0 || 4.0.0-rc.1', '*'])(
-    'refuses an invalid opt-in arm %s even when the stable pin matches',
-    (arm) => {
-      expect(() => developmentPeerVersions(`^3.1.0 || ${arm}`, '3.5.0')).toThrow('Generated install fixture');
-    },
-  );
-
-  it.each(['4.0.0-rc.1', '4.0.0'])('keeps %s outside an exact RC opt-in', (pin) => {
-    expect(() => developmentPeerVersions('^3.1.0 || 4.0.0-rc.0', pin)).toThrow('outside its peer range');
   });
 
   it.each([
