@@ -19,7 +19,7 @@ npm test
 
 If you do not use nvm, install Node 24 LTS with your preferred version manager before running the npm commands. Selecting this project's Node version does not require changing your global default or other projects.
 
-Commit the root `package-lock.json` and use `npm ci`. The engine accepts Foottrace `^3.1.0 || 4.0.0-rc.0`. CI exercises 3.1.0, 3.3.1 and 3.5.0 alongside the reader locked in both the engine and Why. npm excludes the locks from the library tarball.
+Commit the root `package-lock.json` and use `npm ci`. The engine accepts Foottrace `^3.1.0 || ^4.0.0-rc.0`. CI exercises 3.1.0, 3.3.1 and 3.5.0 alongside the reader locked in both the engine and Why. npm excludes the locks from the library tarball.
 
 After `npm ci`, run `npm run build`, `npm ci --prefix tools/why --ignore-scripts --strict-peer-deps` and `FOOTPRINT_TEST_COMPUTATIONS=required npm run test:native --prefix tools/why`. Both Node jobs require a saved checkout to reopen with the exact same reader.
 
