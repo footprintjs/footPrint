@@ -59,6 +59,9 @@ describe.runIf(typeof (RecordFrame.prototype as { writeDerived?: unknown }).writ
         { key: 'wait', address: { drillPath: path }, commitIdx: 0 },
         { key: 'limit', address: { drillPath: path }, commitIdx: 1 },
       ]);
+      const shared = structuredClone(saved);
+      shared.capture.limitations.push('redacted-export');
+      expect(await parents(shared, 1, 2)).toEqual([]);
       const crossed = structuredClone(saved);
       crossed.commitLog[1].runtimeStageId = 'cross#1';
       expect(await parents(crossed, 1, 2)).toEqual([]);
@@ -102,6 +105,9 @@ describe.runIf(typeof (RecordFrame.prototype as { writeDerived?: unknown }).writ
         { key: 'wait', commitIdx: 0 },
         { key: 'limit', commitIdx: 3 },
       ]);
+      const shared = structuredClone(saved);
+      shared.capture.limitations.push('redacted-export');
+      expect(await parents(shared, 0, 4)).toEqual([]);
       for (const corrupt of [
         'from',
         'run',
