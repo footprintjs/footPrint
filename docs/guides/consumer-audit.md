@@ -140,6 +140,9 @@ The audit normally compares whole steps. Viz opts into individual Vitest results
 It keeps the default reporter and writes a separate, temporary JSON report for each run.
 When both commands fail, the audit matches failed assertions by relative file, suite path and test title.
 A candidate failure that passed in the published run triggers the normal fresh-workspace repeat of the whole command.
+When that repeat stays red, only a repeat of an original candidate-only assertion confirms a regression.
+If those assertions all pass and only published failures remain, they count as flaky.
+An unrelated new failure or incomplete retry evidence gives no verdict unless an original regression repeats.
 If all candidate failures also failed on the published leg, the result is `own failure`.
 Without a clear candidate-only failure, missing or ambiguous evidence for any candidate failure yields `no verdict`.
 The same repeat, range and timeout rules still apply. Other consumers need prompt fixes for any `own failure`

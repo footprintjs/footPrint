@@ -85,6 +85,26 @@ export function compare(candidate, published, fallback) {
   return verdicts.includes('no verdict') ? 'no verdict' : 'own failure';
 }
 
+/** A red command can contain a recovered candidate-only test and a still-red shared test. */
+export function retryStatus(first, baseline, retry) {
+  if (retry.ok) return 'green';
+  if (!first?.outcomes || !baseline?.outcomes) return 'red';
+  if (!retry.outcomes) return 'unknown';
+  let incomplete = comparison(first, [baseline]) !== 'BLOCKING' || first.outcomes.has(null);
+  for (const [key, status] of first.outcomes) {
+    if (status === 'ambiguous failure') incomplete = true;
+    if (status !== 'failed' || baseline.outcomes.get(key) === 'failed') continue;
+    if (baseline.outcomes.get(key) !== 'passed') {
+      incomplete = true;
+      continue;
+    }
+    const next = retry.outcomes.get(key);
+    if (next === 'failed') return 'red';
+    if (next !== 'passed') incomplete = true;
+  }
+  return !incomplete && comparison(retry, [baseline]) === 'own failure' ? 'recovered' : 'unknown';
+}
+
 /** Explain why a red command paired with a red command may still need a repeat. */
 export function noteComparisons({ candidate, published, notes }) {
   if (!published?.[0].ok) return;

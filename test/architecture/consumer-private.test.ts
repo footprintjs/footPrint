@@ -12,6 +12,7 @@ import {
   leg as checkLeg,
   prepareWorkspace,
   repeatKeys,
+  repeatNote,
 } from '../../scripts/audit-consumers.mjs';
 import { runCheck, vitestOutcomes } from '../../scripts/consumer-results.mjs';
 import { privateInstallProblem } from '../../scripts/consumer-workspace.mjs';
@@ -164,6 +165,34 @@ describe('test results on a red command', () => {
     expect(judgeOutOfRange(candidate, published, true, candidate)).toBe('needs migration');
     expect(judge(candidate, published, true, [candidate[0], { key: 'npm test', ok: true }])).toBe('flaky');
     expect(judge(candidate, candidate)).toBe('own failure');
+  });
+  it('confirms only the original candidate-only assertions on a red retry', () => {
+    const recovered = leg(
+      new Map([
+        ['shared', 'failed'],
+        ['candidate', 'passed'],
+      ]),
+    );
+    expect(judge(candidate, published, true, recovered)).toBe('flaky');
+    expect(judgeOutOfRange(candidate, published, true, recovered)).toBe('flaky');
+    expect(repeatNote(candidate, ['npm test'], recovered, published)).toContain('shared failures remain');
+    for (const outcomes of [
+      null,
+      new Map([['shared', 'failed']]),
+      new Map([['candidate', 'ambiguous failure']]),
+      new Map([
+        ['candidate', 'passed'],
+        ['new', 'failed'],
+      ]),
+      new Map([
+        ['candidate', 'pending'],
+        ['shared', 'failed'],
+      ]),
+    ]) {
+      expect(judge(candidate, published, true, leg(outcomes))).toBe('no verdict');
+      expect(judgeOutOfRange(candidate, published, true, leg(outcomes))).toBe('needs migration');
+    }
+    expect(judge(candidate, published, true, leg(new Map([['candidate', 'failed']])))).toBe('BLOCKING');
   });
   it('retains a clear candidate-only failure alongside an unknown comparison', () => {
     const partial = leg(
