@@ -94,17 +94,17 @@ function namedBy(verdict: RedactionVerdict): SelectedRule | undefined {
 }
 
 export class HiddenObjectTrail {
-  private selected?: SelectedObjects;
-  private written?: Map<string, WrittenKey>;
+  #selected?: SelectedObjects;
+  #written?: Map<string, WrittenKey>;
   /** The input that was last looked at for selected objects ({@link rememberInput}). */
-  private inputSeen?: unknown;
+  #inputSeen?: unknown;
 
   /** `record` is the frame's record; `rule` gives the redaction rule that is active when it is asked. */
   constructor(private readonly record: RecordFrame, private readonly rule: () => RedactionRule | undefined) {}
 
   /** The objects read under a hidden name so far. None: there is nothing to follow yet. */
   get objects(): SelectedObjects | undefined {
-    return this.selected;
+    return this.#selected;
   }
 
   /**
@@ -113,11 +113,11 @@ export class HiddenObjectTrail {
    */
   remember(value: unknown, rule: SelectedRule): void {
     if (value === null || typeof value !== 'object') return;
-    if (this.selected === undefined) {
-      this.selected = new SelectedObjects();
-      this.noteWhatWasWritten(this.selected);
+    if (this.#selected === undefined) {
+      this.#selected = new SelectedObjects();
+      this.#noteWhatWasWritten(this.#selected);
     }
-    this.selected.remember(value, rule);
+    this.#selected.remember(value, rule);
   }
 
   /**
@@ -131,8 +131,8 @@ export class HiddenObjectTrail {
    * `$getArgs()` does not fail.
    */
   rememberInput(input: unknown, source: unknown = input): void {
-    if (this.inputSeen === input) return;
-    this.inputSeen = input;
+    if (this.#inputSeen === input) return;
+    this.#inputSeen = input;
     const active = this.rule();
     if (active === undefined || input === null || typeof input !== 'object') return;
     const hidden = placesHiddenIn(active, source !== null && typeof source === 'object' ? source : input);
@@ -158,14 +158,14 @@ export class HiddenObjectTrail {
     value: unknown,
     verb: WriteVerb,
   ): RedactionVerdict {
-    const wrote = verb === 'delete' ? undefined : this.keyOf(nsPath, path, key);
-    const selected = this.selected;
+    const wrote = verb === 'delete' ? undefined : this.#keyOf(nsPath, path, key);
+    const selected = this.#selected;
     if (active === undefined || selected === undefined || wrote === undefined || asked.kind === 'whole') {
       this.record.write(nsPath, value, verb, scrubOf(asked));
       return asked;
     }
     const shown = (wrote.shown ??= new ShownObjects());
-    const base = this.heldNow(nsPath, value);
+    const base = this.#heldNow(nsPath, value);
     const how = { base, shown, patch: verb === 'merge', replaces: verb === 'set' && path.length === 0 };
     const verdict = inheritByIdentity(active, asked, selected, path, key, value, how);
     this.record.write(nsPath, value, verb, scrubOf(verdict));
@@ -184,9 +184,9 @@ export class HiddenObjectTrail {
     restaged: (root: string, at: string[], verdict: RedactionVerdict) => void,
     kept?: Iterable<KeptWrite>,
   ): void {
-    const written = this.written;
-    this.written = undefined;
-    const selected = this.selected;
+    const written = this.#written;
+    this.#written = undefined;
+    const selected = this.#selected;
     const active = this.rule();
     if (selected === undefined || active === undefined) return;
     for (const { root, at, shown } of written?.values() ?? []) {
@@ -198,11 +198,11 @@ export class HiddenObjectTrail {
       this.record.write(at, value, 'set', scrubOf(after));
       restaged(root, at, after);
     }
-    if (kept !== undefined) for (const one of kept) this.keep(active, selected, written, one);
+    if (kept !== undefined) for (const one of kept) this.#keep(active, selected, written, one);
   }
 
   /** Give one kept write the verdict it is retained under, as its value stands now (file header, why). */
-  private keep(
+  #keep(
     active: RedactionRule,
     selected: SelectedObjects,
     written: Map<string, WrittenKey> | undefined,
@@ -224,15 +224,15 @@ export class HiddenObjectTrail {
 
   /** A try was thrown away: what it wrote was never written. What it READ stays (`StageContext · discardStaged`, why). */
   discard(): void {
-    this.written = undefined;
+    this.#written = undefined;
   }
 
   /** The record of the top key a write at `nsPath` lands in. */
-  private keyOf(nsPath: string[], path: readonly string[], key: string): WrittenKey {
+  #keyOf(nsPath: string[], path: readonly string[], key: string): WrittenKey {
     const at = nsPath.slice(0, nsPath.length - path.length);
     const id = at.join(SEGMENT);
-    let wrote = this.written?.get(id);
-    if (wrote === undefined) (this.written ??= new Map()).set(id, (wrote = { root: path[0] ?? key, at }));
+    let wrote = this.#written?.get(id);
+    if (wrote === undefined) (this.#written ??= new Map()).set(id, (wrote = { root: path[0] ?? key, at }));
     return wrote;
   }
 
@@ -241,16 +241,16 @@ export class HiddenObjectTrail {
    * the same object there is not new, and is not searched again. With one exception: the SAME object
    * written back. A stage does that after changing it in place, so nothing of it can be passed over.
    */
-  private heldNow(at: string[], value: unknown): unknown {
+  #heldNow(at: string[], value: unknown): unknown {
     const now = this.record.peek(at);
     return now === value ? undefined : now;
   }
 
   /** The stage's first hidden read: note what each key written before it shows. Nothing is remembered yet, so nothing in them is hidden. */
-  private noteWhatWasWritten(selected: SelectedObjects): void {
+  #noteWhatWasWritten(selected: SelectedObjects): void {
     const active = this.rule();
-    if (active === undefined || this.written === undefined) return;
-    for (const wrote of this.written.values()) {
+    if (active === undefined || this.#written === undefined) return;
+    for (const wrote of this.#written.values()) {
       const named = namedBy(active.verdictAt([], wrote.root));
       selected.noteShown(this.record.peek(wrote.at), undefined, { named, shown: (wrote.shown ??= new ShownObjects()) });
     }

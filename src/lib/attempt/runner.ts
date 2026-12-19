@@ -341,12 +341,12 @@ class LiveAttempt {
   readonly capMs: number | undefined;
   /** The reason the attempt's OWN timer aborted with — set only if it fired. */
   timeoutReason: AttemptTimeoutError | undefined;
-  private readonly cancelTimer: (() => void) | undefined;
-  private readonly composed: { readonly signal: AbortSignal; dispose(): void };
-  private abandoned = false;
+  readonly #cancelTimer: (() => void) | undefined;
+  readonly #composed: { readonly signal: AbortSignal; dispose(): void };
+  #abandoned = false;
   /** The attempt is over, however it ended — an `observed` report after this is the owner's to refuse. */
-  private ended = false;
-  private readonly onAbort = () => this.abandon();
+  #ended = false;
+  readonly #onAbort = () => this.#abandon();
 
   constructor(
     private readonly options: AttemptRunOptions,
@@ -366,18 +366,18 @@ class LiveAttempt {
     const own = ownTimer ? new AbortController() : undefined;
     if (own) {
       const capMs = this.capMs as number;
-      this.cancelTimer = setLongTimeout(() => {
+      this.#cancelTimer = setLongTimeout(() => {
         // A time limit, branded like the run's deadline: a call made inside this attempt that it cuts timed out.
         this.timeoutReason = markTimeLimit(new AttemptTimeoutError(attempt, capMs));
         own.abort(this.timeoutReason);
       }, capMs);
     }
-    this.composed = anySignal([options.signal, own?.signal]);
+    this.#composed = anySignal([options.signal, own?.signal]);
     // Registered BEFORE the function runs, so the fence closes before any listener the function adds. A signal
     // ALREADY aborted (a decider entered after a cancel — no abort check precedes it) does not fence the attempt
     // before it runs: it runs as it did before the fence existed, and is fenced when it ends without an answer.
-    this.composed.signal.addEventListener('abort', this.onAbort, { once: true });
-    const signal = this.composed.signal;
+    this.#composed.signal.addEventListener('abort', this.#onAbort, { once: true });
+    const signal = this.#composed.signal;
     const capMs = this.capMs;
     this.context = Object.freeze({
       series: options.series,
@@ -393,7 +393,7 @@ class LiveAttempt {
         if (!options.observe) {
           throw new TypeError('observed(): report an outside attempt through `scope.$attempt().observed(...)`');
         }
-        options.observe(report, { attempt, ended: this.ended });
+        options.observe(report, { attempt, ended: this.#ended });
       },
     });
     if (capMs !== undefined) ATTEMPT_ENDS.set(this.context, startedAt + capMs);
@@ -402,7 +402,7 @@ class LiveAttempt {
   /** `value`, or the attempt signal's reason the moment it aborts first — the engine stops waiting at the cap. */
   race<T>(value: Promise<T> | T): Promise<T> | T {
     if (!(value instanceof Promise)) return value;
-    const signal = this.composed.signal;
+    const signal = this.#composed.signal;
     return new Promise<T>((resolve, reject) => {
       const onAbort = () => reject(signal.reason);
       value.then(
@@ -424,21 +424,21 @@ class LiveAttempt {
 
   /** The attempt is over: release the timer and the listeners; fence it if it ended without an answer. */
   end(outcome: AttemptOutcome): void {
-    this.ended = true;
-    this.cancelTimer?.();
-    this.composed.signal.removeEventListener('abort', this.onAbort);
-    this.composed.dispose();
-    if (outcome !== 'ok' && outcome !== 'paused') this.abandon();
+    this.#ended = true;
+    this.#cancelTimer?.();
+    this.#composed.signal.removeEventListener('abort', this.#onAbort);
+    this.#composed.dispose();
+    if (outcome !== 'ok' && outcome !== 'paused') this.#abandon();
   }
 
   /** Fence an attempt that started under an already-aborted signal, once its synchronous part has run. */
   abandonStarted(): void {
-    this.abandon();
+    this.#abandon();
   }
 
-  private abandon(): void {
-    if (this.abandoned) return;
-    this.abandoned = true;
+  #abandon(): void {
+    if (this.#abandoned) return;
+    this.#abandoned = true;
     this.options.onAbandon?.(this.attempt);
   }
 }
@@ -477,12 +477,12 @@ class AttemptInputReader {
   readonly failed: Failure | undefined;
   /** `true` once `retryOn` threw (its verdict is then `false`). */
   retryOnThrew = false;
-  private retryOnVerdict: boolean | undefined;
-  private wait: number | undefined;
-  private failureCategory: AttemptCategory | undefined;
-  private categoryRead = false;
+  #retryOnVerdict: boolean | undefined;
+  #wait: number | undefined;
+  #failureCategory: AttemptCategory | undefined;
+  #categoryRead = false;
 
-  private left: number | undefined;
+  #left: number | undefined;
 
   constructor(
     private readonly policy: RetryPolicy,
@@ -517,11 +517,11 @@ class AttemptInputReader {
       case 'timeLeftAfterWaitMs':
         // Without a deadline the time left is unbounded, before any wait and after it — so deciding needs no
         // wait, and `backoffMs` is asked after the discard, as in 9.15. Under one, the wait's length decides.
-        return this.unbounded() ? Infinity : this.timeLeft() - this.delayMs();
+        return this.#unbounded() ? Infinity : this.timeLeft() - this.delayMs();
       case 'delayMs':
         return this.delayMs();
       case 'retryOn':
-        return this.retryOn();
+        return this.#retryOn();
       case 'keyPresent':
         return this.options.effect?.idempotencyKey !== undefined;
       default:
@@ -531,16 +531,16 @@ class AttemptInputReader {
 
   /** The failure's category, read once — at the first rule that asks, or after the decision. */
   category(): AttemptCategory | undefined {
-    if (!this.categoryRead) {
-      this.categoryRead = true;
-      this.failureCategory = this.failed ? errorCategory(this.failed.error, this.outcome) : undefined;
+    if (!this.#categoryRead) {
+      this.#categoryRead = true;
+      this.#failureCategory = this.failed ? errorCategory(this.failed.error, this.outcome) : undefined;
     }
-    return this.failureCategory;
+    return this.#failureCategory;
   }
 
   /** The policy's wait after this attempt (`resolveBackoffMs`), asked once — capped at its `maxBackoffMs`. */
   delayMs(): number {
-    return (this.wait ??= cappedWaitMs(
+    return (this.#wait ??= cappedWaitMs(
       resolveBackoffMs(this.policy.backoffMs, this.attempt, this.failed?.error),
       this.policy.maxBackoffMs,
     ));
@@ -548,33 +548,33 @@ class AttemptInputReader {
 
   /** The wait, if the decision already asked for it (rule 6 under a deadline); never asks `backoffMs` itself. */
   delayIfAsked(): number | undefined {
-    return this.wait;
+    return this.#wait;
   }
 
   /** Milliseconds before the deadline at the decision, read once (`Infinity` without one). */
   timeLeft(): number {
-    if (this.unbounded()) return Infinity;
-    if (this.left === undefined) {
+    if (this.#unbounded()) return Infinity;
+    if (this.#left === undefined) {
       const clock = this.deadline === undefined ? Infinity : this.deadline - this.now();
       // A time limit already reached — the signal aborted at the deadline (or, for a call, at its attempt's cap) —
       // leaves no time, whatever the clock says: a host timer may fire a millisecond before the clock gets there.
-      this.left = timedOut(this.options.signal) ? Math.min(clock, 0) : clock;
+      this.#left = timedOut(this.options.signal) ? Math.min(clock, 0) : clock;
     }
-    return this.left;
+    return this.#left;
   }
 
   /** No deadline and no time limit reached: the time left is `Infinity`, and no wait need be asked for. */
-  private unbounded(): boolean {
+  #unbounded(): boolean {
     return this.deadline === undefined && !timedOut(this.options.signal);
   }
 
   /** The `retryOn` gate, asked once. A throwing predicate is "do not retry" — a broken one never loops. */
-  private retryOn(): boolean {
-    if (this.retryOnVerdict === undefined) this.retryOnVerdict = this.askRetryOn();
-    return this.retryOnVerdict;
+  #retryOn(): boolean {
+    if (this.#retryOnVerdict === undefined) this.#retryOnVerdict = this.#askRetryOn();
+    return this.#retryOnVerdict;
   }
 
-  private askRetryOn(): boolean {
+  #askRetryOn(): boolean {
     if (!this.policy.retryOn) return true;
     try {
       return this.policy.retryOn(this.failed?.error) === true;
@@ -641,14 +641,14 @@ function lastOf(record: AttemptRecord): AttemptSummary['last'] {
 
 /** Per-outcome counts of a series, for its summary. */
 class SeriesTally {
-  private readonly counts = { count: 0, ok: 0, failed: 0, timeout: 0, aborted: 0, paused: 0 };
+  readonly #counts = { count: 0, ok: 0, failed: 0, timeout: 0, aborted: 0, paused: 0 };
 
   add(record: AttemptRecord): void {
-    this.counts.count += 1;
-    this.counts[record.outcome] += 1;
+    this.#counts.count += 1;
+    this.#counts[record.outcome] += 1;
   }
 
   summary(last: AttemptSummary['last'], effect?: AttemptRecord['effect']): AttemptSummary {
-    return freezeDeep<AttemptSummary>({ ...this.counts, ...(effect !== undefined && { effect }), last });
+    return freezeDeep<AttemptSummary>({ ...this.#counts, ...(effect !== undefined && { effect }), last });
   }
 }

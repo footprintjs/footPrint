@@ -145,15 +145,15 @@ interface DeferredRegistration {
 }
 
 export class DeferredObserverTier {
-  private readonly dispatcher: DeferredDispatcher;
-  private readonly registrations = new Map<string, DeferredRegistration>();
-  private readonly appliedConfig: AppliedDispatcherConfig;
+  readonly #dispatcher: DeferredDispatcher;
+  readonly #registrations = new Map<string, DeferredRegistration>();
+  readonly #appliedConfig: AppliedDispatcherConfig;
   /** Dedup memory for the dev-warn seam (one warning per unique message). */
-  private readonly warnedMessages = new Set<string>();
-  private terminalStranded = 0;
+  readonly #warnedMessages = new Set<string>();
+  #terminalStranded = 0;
 
   constructor(options?: AttachRecorderOptions) {
-    this.appliedConfig = {
+    this.#appliedConfig = {
       // Attach-surface default is 'clone' (review CRITICAL-2): a recorder
       // ported with `{ delivery: 'deferred' }` keeps receiving the SAME
       // event shape as inline (e.key/e.value/e.runtimeStageId all intact).
@@ -165,17 +165,17 @@ export class DeferredObserverTier {
       sampleEvery: options?.sampleEvery,
       flushBudgetMs: options?.flushBudgetMs,
     };
-    this.dispatcher = new DeferredDispatcher({
-      ...this.appliedConfig,
-      capturePolicy: this.appliedConfig.capture,
+    this.#dispatcher = new DeferredDispatcher({
+      ...this.#appliedConfig,
+      capturePolicy: this.#appliedConfig.capture,
       // The dev-warn seam (RFC-001 §"Resolution: the dev-warn seam"): the
       // pure module invokes `warn` on every 'ref' capture and every 'clone'
       // degradation; the tier binds it to the central isDevMode() flag and
       // dedupes by message so a hot loop cannot spam the console.
-      hooks: { warn: (message) => this.devWarnDeduped(message) },
+      hooks: { warn: (message) => this.#devWarnDeduped(message) },
       // Listener failures (sync throws AND async rejections) route into the
       // existing recorder error channel — see routeListenerError.
-      onError: (error, ctx) => this.routeListenerError(error, ctx.listenerId, ctx.envelope, ctx.phase),
+      onError: (error, ctx) => this.#routeListenerError(error, ctx.listenerId, ctx.envelope, ctx.phase),
     });
   }
 
@@ -196,16 +196,16 @@ export class DeferredObserverTier {
     options?: AttachRecorderOptions,
     worker?: WorkerBinding,
   ): void {
-    const previous = this.registrations.get(recorder.id);
+    const previous = this.#registrations.get(recorder.id);
     if (previous && previous.worker !== worker) throw new TypeError('Use a unique worker recorder id');
-    worker?.validate(this.appliedConfig, options);
-    this.warnOnConfigConflict(recorder.id, options);
+    worker?.validate(this.#appliedConfig, options);
+    this.#warnOnConfigConflict(recorder.id, options);
     const channels = previous?.channels ?? new Set<CaptureChannel>();
     if (lists.scope) for (const c of SCOPE_LIST_CHANNELS) channels.add(c);
     if (lists.flow) for (const c of FLOW_LIST_CHANNELS) channels.add(c);
-    this.registrations.set(recorder.id, { recorder, channels, worker });
-    this.dispatcher.addListener(recorder.id, (envelope) => {
-      const registration = this.registrations.get(recorder.id);
+    this.#registrations.set(recorder.id, { recorder, channels, worker });
+    this.#dispatcher.addListener(recorder.id, (envelope) => {
+      const registration = this.#registrations.get(recorder.id);
       if (!registration || !registration.channels.has(envelope.channel)) return;
       if (worker) return worker.deliver(envelope);
       // SAME invoke helper as the inline tier (RFC-001 §9 mitigation) — a
@@ -220,34 +220,34 @@ export class DeferredObserverTier {
    * list). When no channels remain, the listener is fully removed.
    */
   removeFromLists(id: string, lists: { scope?: boolean; flow?: boolean }): void {
-    const registration = this.registrations.get(id);
+    const registration = this.#registrations.get(id);
     if (!registration) return;
     if (lists.scope) for (const c of SCOPE_LIST_CHANNELS) registration.channels.delete(c);
     if (lists.flow) for (const c of FLOW_LIST_CHANNELS) registration.channels.delete(c);
     if (registration.channels.size === 0) {
-      this.registrations.delete(id);
-      this.dispatcher.removeListener(id);
+      this.#registrations.delete(id);
+      this.#dispatcher.removeListener(id);
     }
   }
 
   /** True when `id` is registered for deferred delivery (any channel). */
   has(id: string): boolean {
-    return this.registrations.has(id);
+    return this.#registrations.has(id);
   }
 
   /** Deferred recorders whose reach includes the scope list (scope+emit). */
   scopeListRecorders(): ScopeRecorder[] {
-    return this.byChannel('scope') as ScopeRecorder[];
+    return this.#byChannel('scope') as ScopeRecorder[];
   }
 
   /** Deferred recorders whose reach includes the flow channel. */
   flowListRecorders(): FlowRecorder[] {
-    return this.byChannel('flow') as FlowRecorder[];
+    return this.#byChannel('flow') as FlowRecorder[];
   }
 
   /** Reset deferred recorders before a fresh run (same contract as inline). */
   clearRecorders(): void {
-    for (const { recorder } of this.registrations.values()) {
+    for (const { recorder } of this.#registrations.values()) {
       (recorder as { clear?: () => void }).clear?.();
     }
   }
@@ -278,8 +278,8 @@ export class DeferredObserverTier {
         // A worker subscribes only to flow errors. An unused scope diagnostic
         // must not take a queue slot away from a requested event.
         const candidates = method === 'onError' ? recorders.filter((r) => !workerBindings.has(r)) : recorders;
-        if (!this.anyImplements(candidates, method)) continue;
-        tap[method] = (event: unknown) => this.captureScopeEvent(channel, method, event);
+        if (!this.#anyImplements(candidates, method)) continue;
+        tap[method] = (event: unknown) => this.#captureScopeEvent(channel, method, event);
       }
     }
     return tap as unknown as ScopeRecorder;
@@ -295,8 +295,8 @@ export class DeferredObserverTier {
     if (recorders.length === 0) return undefined;
     const tap: Record<string, unknown> = { id: DEFERRED_FLOW_TAP_ID };
     for (const method of hooksOn('flow')) {
-      if (!this.anyImplements(recorders, method)) continue;
-      tap[method] = (event: unknown) => this.captureFlowEvent(method, event);
+      if (!this.#anyImplements(recorders, method)) continue;
+      tap[method] = (event: unknown) => this.#captureFlowEvent(method, event);
     }
     return tap as unknown as FlowRecorder;
   }
@@ -306,7 +306,7 @@ export class DeferredObserverTier {
    * sites (e.g. the synthetic `onResume` the executor fires on resume).
    */
   capture(channel: CaptureChannel, method: string, runtimeStageId: string, runId: string, payload: unknown): void {
-    this.dispatcher.capture({ channel, method, runtimeStageId, runId, payload });
+    this.#dispatcher.capture({ channel, method, runtimeStageId, runId, payload });
   }
 
   // ── Terminal flush + drain (Block 8) ─────────────────────────────────────
@@ -321,9 +321,9 @@ export class DeferredObserverTier {
    * `observerStats.terminalStranded` and dev-warned, never silent.
    */
   terminalFlush(): void {
-    const { remaining } = this.dispatcher.flushNow();
+    const { remaining } = this.#dispatcher.flushNow();
     if (remaining > 0) {
-      this.terminalStranded += remaining;
+      this.#terminalStranded += remaining;
       if (isDevMode()) {
         // eslint-disable-next-line no-console
         console.warn(
@@ -340,35 +340,35 @@ export class DeferredObserverTier {
    * deadline — the serverless / graceful-shutdown pattern (RFC-001 §11).
    */
   drain(opts?: { timeoutMs?: number }): Promise<ObserverDrainResult> {
-    return this.dispatcher.drain(opts);
+    return this.#dispatcher.drain(opts);
   }
 
   // ── Stats (Block 9) ──────────────────────────────────────────────────────
 
   /** The `snapshot.observerStats` payload — A4 stats + Block 8 stranding. */
   getStats(): ObserverStats {
-    return { ...this.dispatcher.getStats(), terminalStranded: this.terminalStranded };
+    return { ...this.#dispatcher.getStats(), terminalStranded: this.#terminalStranded };
   }
 
   // ── Internals ────────────────────────────────────────────────────────────
 
-  private byChannel(channel: CaptureChannel): Array<ScopeRecorder | FlowRecorder> {
+  #byChannel(channel: CaptureChannel): Array<ScopeRecorder | FlowRecorder> {
     const out: Array<ScopeRecorder | FlowRecorder> = [];
-    for (const { recorder, channels } of this.registrations.values()) {
+    for (const { recorder, channels } of this.#registrations.values()) {
       if (channels.has(channel)) out.push(recorder);
     }
     return out;
   }
 
   /** Normal property lookup — invocation parity with the inline tier. */
-  private anyImplements(recorders: Array<ScopeRecorder | FlowRecorder>, method: string): boolean {
+  #anyImplements(recorders: Array<ScopeRecorder | FlowRecorder>, method: string): boolean {
     return recorders.some((r) => typeof (r as unknown as Record<string, unknown>)[method] === 'function');
   }
 
   /** Scope/emit events carry their own ids (`runtimeStageId` + `pipelineId`). */
-  private captureScopeEvent(channel: CaptureChannel, method: string, event: unknown): void {
+  #captureScopeEvent(channel: CaptureChannel, method: string, event: unknown): void {
     const e = event as { runtimeStageId?: string; pipelineId?: string } | undefined;
-    this.dispatcher.capture({
+    this.#dispatcher.capture({
       channel,
       method,
       runtimeStageId: e?.runtimeStageId ?? '',
@@ -378,10 +378,10 @@ export class DeferredObserverTier {
   }
 
   /** Flow events carry ids on `traversalContext` (absent on a few events). */
-  private captureFlowEvent(method: string, event: unknown): void {
+  #captureFlowEvent(method: string, event: unknown): void {
     const ctx = (event as { traversalContext?: { runtimeStageId?: string; runId?: string } } | undefined)
       ?.traversalContext;
-    this.dispatcher.capture({
+    this.#dispatcher.capture({
       channel: 'flow',
       method,
       runtimeStageId: ctx?.runtimeStageId ?? '',
@@ -401,16 +401,11 @@ export class DeferredObserverTier {
    * The error sink must never become an error source: sink throws are
    * swallowed (isolation is absolute).
    */
-  private routeListenerError(
-    error: unknown,
-    listenerId: string,
-    envelope: CaptureEnvelope,
-    phase: 'sync' | 'async',
-  ): void {
+  #routeListenerError(error: unknown, listenerId: string, envelope: CaptureEnvelope, phase: 'sync' | 'async'): void {
     // Inline parity (9.39.0): the inline tier hands a recorder's throw to EVERY recorder on the
     // scope list — the thrower included, so a CompositeRecorder's other children hear it — and
     // drops a throw from `onError` itself. Same here, with the same event (`recorderFailureEvent`).
-    if (envelope.method !== 'onError') this.deliverListenerError(error, envelope);
+    if (envelope.method !== 'onError') this.#deliverListenerError(error, envelope);
     if (isDevMode()) {
       // eslint-disable-next-line no-console
       console.warn(
@@ -421,7 +416,7 @@ export class DeferredObserverTier {
   }
 
   /** Hand one listener failure to every scope observer as an `onError` — see {@link routeListenerError}. */
-  private deliverListenerError(error: unknown, envelope: CaptureEnvelope): void {
+  #deliverListenerError(error: unknown, envelope: CaptureEnvelope): void {
     const errorEvent = recorderFailureEvent(
       {
         stageName: '',
@@ -433,7 +428,7 @@ export class DeferredObserverTier {
       error,
       envelope.method,
     );
-    for (const [, { recorder, channels }] of this.registrations) {
+    for (const [, { recorder, channels }] of this.#registrations) {
       // Inline-tier parity (review CRITICAL-1): the synthesized event is
       // scope-typed, so it reaches ONLY recorders registered on the scope
       // lists — a flow-only recorder never receives scope-channel errors
@@ -448,14 +443,14 @@ export class DeferredObserverTier {
   }
 
   /** Dispatcher-level options are first-attach-wins; differing later values dev-warn. */
-  private warnOnConfigConflict(recorderId: string, options?: AttachRecorderOptions): void {
+  #warnOnConfigConflict(recorderId: string, options?: AttachRecorderOptions): void {
     if (!options) return;
     const conflicts: string[] = [];
-    for (const key of Object.keys(this.appliedConfig) as Array<keyof AppliedDispatcherConfig>) {
-      if (options[key] !== undefined && options[key] !== this.appliedConfig[key]) conflicts.push(key);
+    for (const key of Object.keys(this.#appliedConfig) as Array<keyof AppliedDispatcherConfig>) {
+      if (options[key] !== undefined && options[key] !== this.#appliedConfig[key]) conflicts.push(key);
     }
     if (conflicts.length > 0) {
-      this.devWarnDeduped(
+      this.#devWarnDeduped(
         `[footprintjs] attach '${recorderId}': the executor's deferred-observer queue was already ` +
           `configured by the first deferred attach — ignoring differing option(s): ${conflicts.join(', ')}. ` +
           'One executor has ONE merged queue; configure it on the first deferred attach.',
@@ -464,10 +459,10 @@ export class DeferredObserverTier {
   }
 
   /** `isDevMode()`-gated, deduplicated warner — the bound warn seam. */
-  private devWarnDeduped(message: string): void {
+  #devWarnDeduped(message: string): void {
     if (!isDevMode()) return;
-    if (this.warnedMessages.has(message)) return;
-    this.warnedMessages.add(message);
+    if (this.#warnedMessages.has(message)) return;
+    this.#warnedMessages.add(message);
     // eslint-disable-next-line no-console
     console.warn(message);
   }

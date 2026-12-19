@@ -98,33 +98,33 @@ const DEFAULT_MAX_SYNC_ROUNDS = 1_000;
 const defaultNow = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export class FlushDriver {
-  private readonly depth: () => number;
-  private readonly processNext: () => void;
-  private readonly flushBudgetMs: number;
-  private readonly now: () => number;
-  private readonly schedule: (cb: () => void) => void;
-  private readonly onFlushStart?: () => void;
-  private readonly onFlushEnd?: (outcome: FlushOutcome) => void;
+  readonly #depth: () => number;
+  readonly #processNext: () => void;
+  readonly #flushBudgetMs: number;
+  readonly #now: () => number;
+  readonly #schedule: (cb: () => void) => void;
+  readonly #onFlushStart?: () => void;
+  readonly #onFlushEnd?: (outcome: FlushOutcome) => void;
 
-  private armed = false;
-  private flushes = 0;
-  private budgetExhaustedCount = 0;
-  private lastFlushMs = 0;
-  private readonly samples: number[] = [];
-  private sampleWriteIdx = 0;
+  #armed = false;
+  #flushes = 0;
+  #budgetExhaustedCount = 0;
+  #lastFlushMs = 0;
+  readonly #samples: number[] = [];
+  #sampleWriteIdx = 0;
 
   constructor(opts: FlushDriverOptions) {
     const budget = opts.flushBudgetMs ?? 2;
     if (Number.isNaN(budget) || budget <= 0) {
       throw new RangeError(`flushBudgetMs must be > 0 (got ${budget}); use Infinity for full drains`);
     }
-    this.depth = opts.depth;
-    this.processNext = opts.processNext;
-    this.flushBudgetMs = budget;
-    this.now = opts.now ?? defaultNow;
-    this.schedule = opts.schedule ?? ((cb) => queueMicrotask(cb));
-    this.onFlushStart = opts.onFlushStart;
-    this.onFlushEnd = opts.onFlushEnd;
+    this.#depth = opts.depth;
+    this.#processNext = opts.processNext;
+    this.#flushBudgetMs = budget;
+    this.#now = opts.now ?? defaultNow;
+    this.#schedule = opts.schedule ?? ((cb) => queueMicrotask(cb));
+    this.#onFlushStart = opts.onFlushStart;
+    this.#onFlushEnd = opts.onFlushEnd;
   }
 
   /**
@@ -132,9 +132,9 @@ export class FlushDriver {
    * is pending, further arms are free no-ops (the armed-once invariant).
    */
   arm(): void {
-    if (this.armed) return;
-    this.armed = true;
-    this.schedule(() => this.flush());
+    if (this.#armed) return;
+    this.#armed = true;
+    this.#schedule(() => this.#flush());
   }
 
   /**
@@ -146,76 +146,76 @@ export class FlushDriver {
    */
   flushSync(opts?: { maxRounds?: number }): FlushSyncResult {
     const maxRounds = opts?.maxRounds ?? DEFAULT_MAX_SYNC_ROUNDS;
-    if (this.depth() === 0) return { drained: 0, remaining: 0 };
+    if (this.#depth() === 0) return { drained: 0, remaining: 0 };
 
-    this.onFlushStart?.();
-    const start = this.now();
+    this.#onFlushStart?.();
+    const start = this.#now();
     let drained = 0;
-    for (let round = 0; round < maxRounds && this.depth() > 0; round++) {
-      const snapshot = this.depth();
-      for (let i = 0; i < snapshot && this.depth() > 0; i++) {
-        this.processNext();
+    for (let round = 0; round < maxRounds && this.#depth() > 0; round++) {
+      const snapshot = this.#depth();
+      for (let i = 0; i < snapshot && this.#depth() > 0; i++) {
+        this.#processNext();
         drained += 1;
       }
     }
-    this.recordFlush(this.now() - start, false);
-    const remaining = this.depth();
-    this.onFlushEnd?.({ processed: drained, budgetExhausted: false, rearmed: false });
+    this.#recordFlush(this.#now() - start, false);
+    const remaining = this.#depth();
+    this.#onFlushEnd?.({ processed: drained, budgetExhausted: false, rearmed: false });
     return { drained, remaining };
   }
 
   getStats(): FlushDriverStats {
     return {
-      flushes: this.flushes,
-      budgetExhausted: this.budgetExhaustedCount,
-      lastFlushMs: this.lastFlushMs,
-      p95FlushMs: this.p95FlushMs(),
-      armed: this.armed,
+      flushes: this.#flushes,
+      budgetExhausted: this.#budgetExhaustedCount,
+      lastFlushMs: this.#lastFlushMs,
+      p95FlushMs: this.#p95FlushMs(),
+      armed: this.#armed,
     };
   }
 
   /** The microtask body — see the module-header semantics. */
-  private flush(): void {
-    this.armed = false;
-    const snapshot = this.depth();
+  #flush(): void {
+    this.#armed = false;
+    const snapshot = this.#depth();
     if (snapshot === 0) return; // raced with flushSync — zero-work wakeup
 
-    this.onFlushStart?.();
-    const start = this.now();
+    this.#onFlushStart?.();
+    const start = this.#now();
     let processed = 0;
     let exhausted = false;
-    while (processed < snapshot && this.depth() > 0) {
+    while (processed < snapshot && this.#depth() > 0) {
       // Budget check AFTER the first item — guaranteed progress per flush.
-      if (processed > 0 && this.now() - start >= this.flushBudgetMs) {
+      if (processed > 0 && this.#now() - start >= this.#flushBudgetMs) {
         exhausted = true;
         break;
       }
-      this.processNext();
+      this.#processNext();
       processed += 1;
     }
-    this.recordFlush(this.now() - start, exhausted);
+    this.#recordFlush(this.#now() - start, exhausted);
 
     // Backlog left (budget cut, or listeners enqueued past the snapshot):
     // hand it to the NEXT checkpoint — never starve, never spin.
-    const rearmed = this.depth() > 0;
+    const rearmed = this.#depth() > 0;
     if (rearmed) this.arm();
-    this.onFlushEnd?.({ processed, budgetExhausted: exhausted, rearmed });
+    this.#onFlushEnd?.({ processed, budgetExhausted: exhausted, rearmed });
   }
 
-  private recordFlush(elapsedMs: number, exhausted: boolean): void {
-    this.flushes += 1;
-    this.lastFlushMs = elapsedMs;
-    if (exhausted) this.budgetExhaustedCount += 1;
-    if (this.samples.length < FLUSH_SAMPLE_WINDOW) this.samples.push(elapsedMs);
+  #recordFlush(elapsedMs: number, exhausted: boolean): void {
+    this.#flushes += 1;
+    this.#lastFlushMs = elapsedMs;
+    if (exhausted) this.#budgetExhaustedCount += 1;
+    if (this.#samples.length < FLUSH_SAMPLE_WINDOW) this.#samples.push(elapsedMs);
     else {
-      this.samples[this.sampleWriteIdx] = elapsedMs;
-      this.sampleWriteIdx = (this.sampleWriteIdx + 1) % FLUSH_SAMPLE_WINDOW;
+      this.#samples[this.#sampleWriteIdx] = elapsedMs;
+      this.#sampleWriteIdx = (this.#sampleWriteIdx + 1) % FLUSH_SAMPLE_WINDOW;
     }
   }
 
-  private p95FlushMs(): number {
-    if (this.samples.length === 0) return 0;
-    const sorted = [...this.samples].sort((a, b) => a - b);
+  #p95FlushMs(): number {
+    if (this.#samples.length === 0) return 0;
+    const sorted = [...this.#samples].sort((a, b) => a - b);
     return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
   }
 }

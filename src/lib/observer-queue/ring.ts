@@ -82,18 +82,18 @@ const DEFAULT_SAMPLE_EVERY = 10;
 
 export class BoundedRing<T> {
   private readonly buffer: Array<T | undefined>;
-  private readonly policy: OverflowPolicy;
-  private readonly sampleEvery: number;
+  readonly #policy: OverflowPolicy;
+  readonly #sampleEvery: number;
   /** Index of the oldest queued item — the single v1 cursor (see header). */
-  private head = 0;
-  private count = 0;
+  #head = 0;
+  #count = 0;
   /** Arrivals seen while saturated in the current episode (`'sample'`). */
-  private saturatedArrivals = 0;
+  #saturatedArrivals = 0;
 
-  private pushes = 0;
-  private delivered = 0;
-  private drops = 0;
-  private rejections = 0;
+  #pushes = 0;
+  #delivered = 0;
+  #drops = 0;
+  #rejections = 0;
 
   constructor(opts: RingOptions) {
     if (!Number.isInteger(opts.capacity) || opts.capacity <= 0) {
@@ -104,12 +104,12 @@ export class BoundedRing<T> {
       throw new RangeError(`BoundedRing sampleEvery must be a positive integer (got ${opts.sampleEvery})`);
     }
     this.buffer = new Array<T | undefined>(opts.capacity);
-    this.policy = opts.policy;
-    this.sampleEvery = sampleEvery;
+    this.#policy = opts.policy;
+    this.#sampleEvery = sampleEvery;
   }
 
   get size(): number {
-    return this.count;
+    return this.#count;
   }
 
   get capacity(): number {
@@ -118,56 +118,56 @@ export class BoundedRing<T> {
 
   /** Lifetime counters — see {@link RingCounters}. */
   getCounters(): RingCounters {
-    return { pushes: this.pushes, delivered: this.delivered, drops: this.drops, rejections: this.rejections };
+    return { pushes: this.#pushes, delivered: this.#delivered, drops: this.#drops, rejections: this.#rejections };
   }
 
   /** Admit, evict-and-admit, refuse, or sample per policy — never throws. */
   push(item: T): RingPushResult<T> {
-    this.pushes += 1;
+    this.#pushes += 1;
 
-    if (this.count < this.buffer.length) {
-      this.saturatedArrivals = 0; // new saturation episode starts fresh
-      this.store(item);
+    if (this.#count < this.buffer.length) {
+      this.#saturatedArrivals = 0; // new saturation episode starts fresh
+      this.#store(item);
       return { accepted: true };
     }
 
-    if (this.policy === 'block') {
-      this.rejections += 1;
+    if (this.#policy === 'block') {
+      this.#rejections += 1;
       return { accepted: false };
     }
 
-    if (this.policy === 'sample') {
-      this.saturatedArrivals += 1;
-      if (this.saturatedArrivals % this.sampleEvery !== 0) {
-        this.drops += 1; // the incoming item is sampled out — lost
+    if (this.#policy === 'sample') {
+      this.#saturatedArrivals += 1;
+      if (this.#saturatedArrivals % this.#sampleEvery !== 0) {
+        this.#drops += 1; // the incoming item is sampled out — lost
         return { accepted: false };
       }
       // The 1-in-N admission falls through to evict-and-store.
     }
 
     // 'drop-oldest' (and the 'sample' admission): evict the oldest — lost.
-    const evicted = this.buffer[this.head] as T;
-    this.buffer[this.head] = undefined;
-    this.head = (this.head + 1) % this.buffer.length;
-    this.count -= 1;
-    this.drops += 1;
-    this.store(item);
+    const evicted = this.buffer[this.#head] as T;
+    this.buffer[this.#head] = undefined;
+    this.#head = (this.#head + 1) % this.buffer.length;
+    this.#count -= 1;
+    this.#drops += 1;
+    this.#store(item);
     return { accepted: true, evicted };
   }
 
   /** Pop the oldest queued item (FIFO). `undefined` when empty. */
   shift(): T | undefined {
-    if (this.count === 0) return undefined;
-    const item = this.buffer[this.head] as T;
-    this.buffer[this.head] = undefined; // release the reference for GC
-    this.head = (this.head + 1) % this.buffer.length;
-    this.count -= 1;
-    this.delivered += 1;
+    if (this.#count === 0) return undefined;
+    const item = this.buffer[this.#head] as T;
+    this.buffer[this.#head] = undefined; // release the reference for GC
+    this.#head = (this.#head + 1) % this.buffer.length;
+    this.#count -= 1;
+    this.#delivered += 1;
     return item;
   }
 
-  private store(item: T): void {
-    this.buffer[(this.head + this.count) % this.buffer.length] = item;
-    this.count += 1;
+  #store(item: T): void {
+    this.buffer[(this.#head + this.#count) % this.buffer.length] = item;
+    this.#count += 1;
   }
 }

@@ -163,71 +163,71 @@ export function resolveRecordSink(option: unknown): ResolvedRecordSink | undefin
 export class RunRecord {
   /** Hand this to every `EventLog` of the run. */
   readonly sink: RecordSink;
-  private entries = 0;
-  private failed = 0;
-  private lastError?: string;
-  private warned = false;
-  private rule?: RedactionRule;
+  #entries = 0;
+  #failed = 0;
+  #lastError?: string;
+  #warned = false;
+  #rule?: RedactionRule;
   /** Aborted at the first loss under `'fail'` — composed into the leg's signal; fresh per leg ({@link beginLeg}). */
-  private stopper?: AbortController;
-  private failure?: RecordSinkError;
-  private capturePending = 0;
-  private captureStatus?: CaptureHistoryStatus;
+  #stopper?: AbortController;
+  #failure?: RecordSinkError;
+  #capturePending = 0;
+  #captureStatus?: CaptureHistoryStatus;
   /** Opaque error identities only: no raw entry or adapter error is enumerable on the transport error. */
-  private readonly invocationFailures = new WeakMap<object, InvocationFailure>();
+  readonly #invocationFailures = new WeakMap<object, InvocationFailure>();
 
   constructor(private readonly resolved: ResolvedRecordSink, private readonly retain?: (entry: RecordEntry) => void) {
-    if (resolved.onFailure === 'fail') this.stopper = new AbortController();
+    if (resolved.onFailure === 'fail') this.#stopper = new AbortController();
     const adapter = resolved.adapter;
     const handed = (): void => {
-      this.entries += 1;
+      this.#entries += 1;
     };
     this.sink = {
       opened: (entry) => {
         handed();
-        const rule = this.rule;
+        const rule = this.#rule;
         const served = {
           ...entry,
           initialState: rule ? rule.retainState(entry.initialState, LOG_PLACEHOLDER) : entry.initialState,
           ...(entry.meta === undefined ? {} : { meta: this.serve(entry.meta) }),
         };
-        return this.invoke({ ...served, kind: 'opened' }, () => adapter.opened(served), rule);
+        return this.#invoke({ ...served, kind: 'opened' }, () => adapter.opened(served), rule);
       },
       commit: (entry) => {
         handed();
-        return this.invoke({ ...entry, kind: 'commit' }, () => adapter.commit(entry), this.rule);
+        return this.#invoke({ ...entry, kind: 'commit' }, () => adapter.commit(entry), this.#rule);
       },
       note: (entry) => {
         handed();
-        return this.invoke(
+        return this.#invoke(
           { address: entry.address, at: entry.at, kind: 'note', note: entry.kind, data: entry.data },
           () => adapter.note(entry),
-          this.rule,
+          this.#rule,
         );
       },
       closed: (entry) => {
         handed();
         const served = { ...entry, ...(entry.meta === undefined ? {} : { meta: this.serve(entry.meta) }) };
-        return this.invoke({ ...served, kind: 'closed' }, () => adapter.closed(served), this.rule);
+        return this.#invoke({ ...served, kind: 'closed' }, () => adapter.closed(served), this.#rule);
       },
       onFailure: (failure) => {
         const invocation =
           failure.error !== null && (typeof failure.error === 'object' || typeof failure.error === 'function')
-            ? this.invocationFailures.get(failure.error)
+            ? this.#invocationFailures.get(failure.error)
             : undefined;
         // Before admission (e.g. a meta-copy refusal), no dispatched served entry exists. Count the loss and
         // apply the failure mode, but never hand the adapter Foottrace's original, unserved entry.
-        if (invocation === undefined) this.lost(failure.error, undefined, this.errorView(failure.error, this.rule));
-        else this.lost(invocation.cause, invocation.entry, invocation.view);
+        if (invocation === undefined) this.#lost(failure.error, undefined, this.#errorView(failure.error, this.#rule));
+        else this.#lost(invocation.cause, invocation.entry, invocation.view);
       },
     };
   }
 
   /** Capture the served entry now; an asynchronous failure keeps this leg's rule, not a later resume's rule. */
-  private invoke(entry: RecordEntry, call: () => unknown, rule: RedactionRule | undefined): unknown {
+  #invoke(entry: RecordEntry, call: () => unknown, rule: RedactionRule | undefined): unknown {
     const failed = (cause: unknown): never => {
       const envelope = new Error('record sink: adapter invocation failed');
-      this.invocationFailures.set(envelope, { entry, cause, view: this.errorView(cause, rule) });
+      this.#invocationFailures.set(envelope, { entry, cause, view: this.#errorView(cause, rule) });
       throw envelope;
     };
     try {
@@ -237,14 +237,14 @@ export class RunRecord {
       // observes native promises through Promise.prototype.then and guards hostile thenables too.
       if (returned === null || (typeof returned !== 'object' && typeof returned !== 'function')) return returned;
       if (!this.resolved.capture) return settleOnce(returned, () => undefined, failed);
-      this.capturePending++;
+      this.#capturePending++;
       return settleOnce(
         returned,
         () => {
-          this.capturePending--;
+          this.#capturePending--;
         },
         (cause) => {
-          this.capturePending--;
+          this.#capturePending--;
           return failed(cause);
         },
       );
@@ -254,7 +254,7 @@ export class RunRecord {
   }
 
   /** A sink error is the diagnostic errors.recordSinkError; raw causes belong only to the caller's exception. */
-  private errorView(error: unknown, rule: RedactionRule | undefined): SinkErrorView {
+  #errorView(error: unknown, rule: RedactionRule | undefined): SinkErrorView {
     const text = thrownText(error);
     const retained = rule
       ? rule.retainStageError(error, text, rule.retainDiagnostic(['errors', 'recordSinkError'], text))
@@ -275,20 +275,20 @@ export class RunRecord {
    * and the dev-mode warning may fire again.
    */
   beginLeg(): void {
-    if (this.resolved.onFailure === 'fail') this.stopper = new AbortController();
-    this.failure = undefined;
-    this.warned = false;
-    this.captureStatus = undefined;
+    if (this.resolved.onFailure === 'fail') this.#stopper = new AbortController();
+    this.#failure = undefined;
+    this.#warned = false;
+    this.#captureStatus = undefined;
   }
 
   /** The leg's redaction rule — a resume builds a new one; the next `opened` / `closed` is served under it. */
   useRule(rule: RedactionRule | undefined): void {
-    this.rule = rule;
+    this.#rule = rule;
   }
 
   /** Aborts at the first loss under `onFailure: 'fail'`; absent otherwise. */
   get stopSignal(): AbortSignal | undefined {
-    return this.stopper?.signal;
+    return this.#stopper?.signal;
   }
 
   get flushMode(): RecordSinkFlushMode {
@@ -297,15 +297,15 @@ export class RunRecord {
 
   /** The loss that fails the run under `'fail'`; absent while nothing was lost (and always under `'report'`). */
   get fatal(): RecordSinkError | undefined {
-    return this.failure;
+    return this.#failure;
   }
 
   stats(): RecordSinkStats {
     return {
-      entries: this.entries,
-      failed: this.failed,
-      ...(this.lastError === undefined ? {} : { lastError: this.lastError }),
-      ...(this.captureStatus && { capture: this.captureStatus }),
+      entries: this.#entries,
+      failed: this.#failed,
+      ...(this.#lastError === undefined ? {} : { lastError: this.#lastError }),
+      ...(this.#captureStatus && { capture: this.#captureStatus }),
     };
   }
 
@@ -314,16 +314,16 @@ export class RunRecord {
   }
 
   get pendingCaptureDeliveries(): number {
-    return this.capturePending;
+    return this.#capturePending;
   }
 
   captureResult(result: CaptureHistoryStatus): void {
-    this.captureStatus = Object.freeze(result);
+    this.#captureStatus = Object.freeze(result);
   }
 
   /** Same served seed as opened; a history digest never sees a seeded policy secret. */
   captureInitialState(state: Record<string, unknown>): Record<string, unknown> {
-    return this.rule ? (this.rule.retainState(state, LOG_PLACEHOLDER) as Record<string, unknown>) : state;
+    return this.#rule ? (this.#rule.retainState(state, LOG_PLACEHOLDER) as Record<string, unknown>) : state;
   }
 
   /**
@@ -336,7 +336,7 @@ export class RunRecord {
    */
   async flush(timeoutMs?: number, pendingIsLoss = false): Promise<RecordFlushResult> {
     const adapter = this.resolved.adapter;
-    const rule = this.rule;
+    const rule = this.#rule;
     let settled: Promise<RecordFlushResult>;
     let givenUp = false; // a flush already counted as a loss at the deadline is not counted again when it rejects
     try {
@@ -346,12 +346,12 @@ export class RunRecord {
         flush.call(adapter),
         (): RecordFlushResult => ({ done: true, failed: false, pending: false }),
         (error): RecordFlushResult => {
-          if (!givenUp) this.lost(error, undefined, this.errorView(error, rule));
+          if (!givenUp) this.#lost(error, undefined, this.#errorView(error, rule));
           return { done: false, failed: true, pending: false };
         },
       );
     } catch (error) {
-      this.lost(error, undefined, this.errorView(error, rule));
+      this.#lost(error, undefined, this.#errorView(error, rule));
       return { done: false, failed: true, pending: false };
     }
     if (timeoutMs === undefined) return settled;
@@ -367,7 +367,7 @@ export class RunRecord {
       if (result.pending && pendingIsLoss) {
         givenUp = true;
         const error = new Error(`record sink: flush() did not settle within ${timeoutMs > 0 ? timeoutMs : 0}ms`);
-        this.lost(error, undefined, this.errorView(error, rule));
+        this.#lost(error, undefined, this.#errorView(error, rule));
       }
       return result;
     } finally {
@@ -377,33 +377,34 @@ export class RunRecord {
 
   /** The meta as served: a boundary record, scrubbed by key name at every depth (an inert rule copies nothing). */
   serve(meta: Meta): Meta {
-    return this.rule ? this.rule.retainBoundary(meta, LOG_PLACEHOLDER) : meta;
+    return this.#rule ? this.#rule.retainBoundary(meta, LOG_PLACEHOLDER) : meta;
   }
 
   /** One loss: counted, warned once per run, told with a safe dispatched entry when available, fatal under 'fail'. */
-  private lost(error: unknown, entry: RecordEntry | undefined, view: SinkErrorView): void {
-    this.failed += 1;
+  #lost(error: unknown, entry: RecordEntry | undefined, view: SinkErrorView): void {
+    this.#failed += 1;
     const text = view.text;
-    this.lastError = text;
-    if (isDevMode() && !this.warned) {
-      this.warned = true;
+    this.#lastError = text;
+    if (isDevMode() && !this.#warned) {
+      this.#warned = true;
       // eslint-disable-next-line no-console
       // Under 'fail' (a stopper) this loss stops the run below; under 'report' the run goes on.
-      const outcome = this.stopper !== undefined ? "The run stops (onFailure: 'fail')" : 'The run goes on';
+      const outcome = this.#stopper !== undefined ? "The run stops (onFailure: 'fail')" : 'The run goes on';
       console.warn(
         `[footprint] record sink: an entry was not stored (${text}). ${outcome}; ` +
           'getSnapshot().sink counts every loss.',
       );
     }
     // The failure mode first: nothing the adapter's own listener does can skip it.
-    if (this.stopper !== undefined && this.failure === undefined) {
-      this.failure = new RecordSinkError(`record sink: an entry was not stored — ${text}`, error);
+    if (this.#stopper !== undefined && this.#failure === undefined) {
+      this.#failure = new RecordSinkError(`record sink: an entry was not stored — ${text}`, error);
       if (view.masked) {
         // The caller keeps the real cause, but observers of this new wrapper must inherit its remembered mask.
-        view.rule?.retainStageError(this.failure, this.failure.message, SCOPE_PLACEHOLDER);
-        if (this.rule !== view.rule) this.rule?.retainStageError(this.failure, this.failure.message, SCOPE_PLACEHOLDER);
+        view.rule?.retainStageError(this.#failure, this.#failure.message, SCOPE_PLACEHOLDER);
+        if (this.#rule !== view.rule)
+          this.#rule?.retainStageError(this.#failure, this.#failure.message, SCOPE_PLACEHOLDER);
       }
-      this.stopper.abort(this.failure);
+      this.#stopper.abort(this.#failure);
     }
     if (entry !== undefined) tellAdapter(this.resolved.adapter, { entry, error: view.error });
   }

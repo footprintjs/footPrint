@@ -1654,8 +1654,8 @@ export class MapperTaint {
   readonly secretReads: unknown[] = [];
   /** The opted-in preparation remembers only accessors created by this mapper's owner. */
   declare observeView?: (view: object) => void;
-  private selectedRead = false;
-  private open = true;
+  #selectedRead = false;
+  #open = true;
 
   private constructor(private readonly rule: RedactionRule) {}
 
@@ -1672,7 +1672,7 @@ export class MapperTaint {
    */
   watch<T>(record: T): T {
     if (!isPlainRecord(record)) return record;
-    const view = this.viewOf(record, (key) => this.served(key, record[key]));
+    const view = this.#viewOf(record, (key) => this.#served(key, record[key]));
     this.records.set(view, record);
     return view as T;
   }
@@ -1685,7 +1685,7 @@ export class MapperTaint {
    */
   reads(record: object): (key: string, value: unknown) => unknown {
     this.records.set(record, record as Record<string, unknown>);
-    return (key, value) => this.served(key, value);
+    return (key, value) => this.#served(key, value);
   }
 
   /**
@@ -1694,17 +1694,17 @@ export class MapperTaint {
    * had to be swapped back for the record behind it.
    */
   inherit<T>(output: T, prepare?: PrepareMapperTaint): T {
-    this.open = false;
+    this.#open = false;
     if (prepare) output = prepare(output, this, stricter);
     if (output === null || typeof output !== 'object') return output;
     let out: Record<string, unknown> | undefined;
     for (const [target, value] of Object.entries(output)) {
-      const copied = this.copiedVerdict(target, value);
+      const copied = this.#copiedVerdict(target, value);
       if (copied === undefined) {
-        if (this.selectedRead || this.embedsSelected(value, new WeakSet())) this.rule.mark(target);
+        if (this.#selectedRead || this.#embedsSelected(value, new WeakSet())) this.rule.mark(target);
       } else if (copied.kind === 'whole') this.rule.mark(target);
       else if (copied.kind === 'fields') this.rule.inheritFields(target, copied.paths);
-      const raw = this.behind(value);
+      const raw = this.#behind(value);
       // An object passed on BY REFERENCE may carry what the mapper planted in it
       // (`Object.assign(p.request, { auth: p.token })`, `p.list.push(p.token)`):
       // each place it holds a selected value the mapper read is a field of the new key.
@@ -1721,8 +1721,8 @@ export class MapperTaint {
   }
 
   /** What one recorded read hands the mapper (see the class). */
-  private served(key: string, value: unknown): unknown {
-    if (!this.open) return value;
+  #served(key: string, value: unknown): unknown {
+    if (!this.#open) return value;
     const read = this.byName.get(key);
     if (read === undefined) this.byName.set(key, [value]);
     else read.push(value);
@@ -1732,18 +1732,18 @@ export class MapperTaint {
     if (value === undefined) return value;
     if (verdict.kind === 'fields') {
       if (value === null || typeof value !== 'object' || !RedactionRule.holdsPaths(value, verdict.paths)) {
-        return this.remember(value, verdict);
+        return this.#remember(value, verdict);
       }
-      if (isPlainRecord(value)) return this.fieldsView(value, verdict);
+      if (isPlainRecord(value)) return this.#fieldsView(value, verdict);
     }
     if (verdict.kind !== 'clear') {
-      this.selectedRead = true;
+      this.#selectedRead = true;
       if (verdict.kind === 'whole') this.secretReads.push(value);
     }
-    return this.remember(value, verdict);
+    return this.#remember(value, verdict);
   }
 
-  private remember(value: unknown, verdict: RedactionVerdict): unknown {
+  #remember(value: unknown, verdict: RedactionVerdict): unknown {
     if (value !== null && typeof value === 'object') {
       this.sources.set(value, stricter(this.sources.get(value), verdict));
     }
@@ -1751,12 +1751,12 @@ export class MapperTaint {
   }
 
   /** A `fields`-selected record: reading one of its selected fields (or a path's first segment) is a selected read. */
-  private fieldsView(record: Record<string, unknown>, verdict: RedactionVerdict & { kind: 'fields' }): object {
+  #fieldsView(record: Record<string, unknown>, verdict: RedactionVerdict & { kind: 'fields' }): object {
     const selected = new Set<string>();
     for (const path of verdict.paths) selected.add(path).add(path.split('.')[0]);
-    const view = this.viewOf(record, (key) => {
-      if (this.open && selected.has(key)) {
-        this.selectedRead = true;
+    const view = this.#viewOf(record, (key) => {
+      if (this.#open && selected.has(key)) {
+        this.#selectedRead = true;
         this.secretReads.push(record[key]);
       }
       return record[key];
@@ -1765,7 +1765,7 @@ export class MapperTaint {
     return view;
   }
 
-  private viewOf(record: Record<string, unknown>, read: (key: string) => unknown): Record<string, unknown> {
+  #viewOf(record: Record<string, unknown>, read: (key: string) => unknown): Record<string, unknown> {
     const view: Record<string, unknown> = {};
     for (const key of Object.keys(record)) {
       Object.defineProperty(view, key, {
@@ -1782,7 +1782,7 @@ export class MapperTaint {
   }
 
   /** The record behind a view the mapper returned; any other value as it is. */
-  private behind(value: unknown): unknown {
+  #behind(value: unknown): unknown {
     if (value === null || typeof value !== 'object') return value;
     return this.views.get(value)?.raw ?? this.records.get(value) ?? value;
   }
@@ -1791,12 +1791,12 @@ export class MapperTaint {
    * The verdict `target` inherits from `value` — `undefined` when it is
    * neither a value the mapper read nor one passed under its own name.
    */
-  private copiedVerdict(target: string, value: unknown): RedactionVerdict | undefined {
+  #copiedVerdict(target: string, value: unknown): RedactionVerdict | undefined {
     if (value !== null && typeof value === 'object') {
       const view = this.views.get(value);
       if (view) return view.verdict;
       const record = this.records.get(value);
-      if (record) return this.selectedFieldsOf(record);
+      if (record) return this.#selectedFieldsOf(record);
       const known = this.sources.get(value);
       if (known) return known;
     }
@@ -1805,7 +1805,7 @@ export class MapperTaint {
   }
 
   /** A whole record's selected keys, as fields of whatever key it is passed on under. */
-  private selectedFieldsOf(record: Record<string, unknown>): RedactionVerdict {
+  #selectedFieldsOf(record: Record<string, unknown>): RedactionVerdict {
     const paths: string[] = [];
     for (const key of Object.keys(record)) {
       const verdict = this.rule.verdictOfRead(key, record[key]);
@@ -1816,15 +1816,15 @@ export class MapperTaint {
   }
 
   /** Does a value the mapper BUILT embed, by reference, a selected record it read or was handed? */
-  private embedsSelected(value: unknown, seen: WeakSet<object>): boolean {
+  #embedsSelected(value: unknown, seen: WeakSet<object>): boolean {
     if (value === null || typeof value !== 'object' || seen.has(value)) return false;
     seen.add(value);
     if (this.views.has(value)) return true;
     const record = this.records.get(value);
-    if (record) return this.selectedFieldsOf(record).kind !== 'clear';
+    if (record) return this.#selectedFieldsOf(record).kind !== 'clear';
     const known = this.sources.get(value);
     if (known !== undefined && known.kind !== 'clear') return true;
-    for (const child of Object.values(value)) if (this.embedsSelected(child, seen)) return true;
+    for (const child of Object.values(value)) if (this.#embedsSelected(child, seen)) return true;
     return false;
   }
 }
