@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [15.2.0] - 2026-12-19
+
 ### Added
 
 - With Foottrace 4, `derive` and `ref` record an ordered numeric comparison in an ordinary stage. Unusable operands produce `null`. Why follows both saved input writers without exposing values. Existing Foottrace 3 readers remain supported for ordinary runs and refuse this helper before reading inputs.
