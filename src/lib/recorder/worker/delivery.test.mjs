@@ -93,6 +93,54 @@ describe('worker recorder delivery', () => {
     expect(() => new CompositeRecorder('bundle', [{ ...observer }])).toThrow(/workerRecorder/);
     observer.close();
   });
+  it('reads a computed child once and keeps the recorder it checked', () => {
+    const worker = create(channel().host);
+    const plain = { id: 'plain' };
+    let reads = 0;
+    const children = [plain];
+    Object.defineProperty(children, 0, { get: () => (++reads === 1 ? plain : worker) });
+    try {
+      const composite = new CompositeRecorder('bundle', children);
+      expect(composite.getChildren()[0]).toBe(plain);
+      expect(reads).toBe(1);
+    } finally {
+      worker.close();
+    }
+  });
+  it('rejects a worker supplied by the child iterator even when the indexed child is ordinary', () => {
+    const worker = create(channel().host);
+    const children = [{ id: 'plain' }];
+    children[Symbol.iterator] = () => [worker].values();
+    try {
+      expect(() => new CompositeRecorder('bundle', children)).toThrow(/workerRecorder/);
+    } finally {
+      worker.close();
+    }
+  });
+  it('protects composite membership while leaving the input array and child state mutable', async () => {
+    const worker = create(channel().host);
+    const child = {
+      id: 'counter',
+      count: 0,
+      onEmit() {
+        this.count++;
+      },
+    };
+    const input = [child];
+    const composite = new CompositeRecorder('bundle', input);
+    try {
+      input.pop();
+      expect(() => composite.getChildren().push(worker)).toThrow(TypeError);
+      expect(() => composite.getChildren().splice(0, 1, worker)).toThrow(TypeError);
+      expect(composite.getChildren()).toEqual([child]);
+      const executor = run();
+      executor.attachScopeRecorder(composite);
+      await executor.run();
+      expect(child.count).toBe(1);
+    } finally {
+      worker.close();
+    }
+  });
   it('requires the worker factory for worker delivery', () => {
     expect(() => run().attachFlowRecorder({ id: 'fake', onRunEnd: () => undefined }, { delivery: 'worker' })).toThrow(
       /workerRecorder/,

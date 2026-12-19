@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [15.2.1] - 2026-12-19
+
+### Fixed
+
+- `CompositeRecorder` checks and freezes its child list once. A computed entry or a change through `getChildren()` can no longer slip in a worker recorder that would silently miss events. The original array and child recorders remain mutable.
+
 ## [15.2.0] - 2026-12-19
 
 ### Added
