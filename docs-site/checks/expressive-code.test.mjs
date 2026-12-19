@@ -7,21 +7,41 @@ import test from 'node:test';
 import { ExpressiveCodeEngine, definePlugin } from '@expressive-code/core';
 import { ExpressiveCode } from 'expressive-code';
 import { toHtml } from 'hast-util-to-html';
+import { optimize } from 'svgo';
 
 const require = createRequire(import.meta.url);
 const requireCore = createRequire(resolve(dirname(require.resolve('@expressive-code/core')), '../package.json'));
 const requireNested = createRequire(requireCore.resolve('postcss-nested'));
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 
-test('the scoped compatibility override resolves the patched parser in the actual core dependency chain', () => {
+test('the docs application admits only the two scoped compatibility overrides', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
-  assert.deepEqual(manifest.overrides, { '@expressive-code/core@0.44.2': { 'postcss-nested': '7.0.2' } });
+  assert.deepEqual(manifest.overrides, {
+    '@expressive-code/core@0.44.2': { 'postcss-nested': '7.0.2' },
+    'svgo@4.1.0': { 'css-what': '8.1.0' },
+  });
+});
+
+test('the scoped compatibility override resolves the patched parser in the actual core dependency chain', () => {
   assert.equal(requireCore('./package.json').version, '0.44.2');
   assert.equal(requireNested('./package.json').version, '7.0.2');
   const parser = requireNested('postcss-selector-parser/package.json').version;
   assert.match(parser, /^7\.\d+\.\d+$/);
   const [, minor, patch] = parser.split('.').map(Number);
   assert.ok(minor > 1 || (minor === 1 && patch >= 6), `Vulnerable parser resolved: ${parser}`);
+});
+
+test('SVGO and css-select resolve the same parser and inline only matching SVG styles', () => {
+  const fromSvgo = createRequire(require.resolve('svgo'));
+  const fromSelect = createRequire(fromSvgo.resolve('css-select'));
+  assert.equal(fromSvgo('css-what/package.json').version, '8.1.0');
+  assert.equal(fromSelect.resolve('css-what'), fromSvgo.resolve('css-what'));
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><style>g > rect.hot{fill:red}</style>' +
+    '<g><rect class="hot" width="5" height="5"/><circle r="2"/></g></svg>';
+  const { data } = optimize(svg, { plugins: ['removeDeprecatedAttrs', 'inlineStyles'] });
+  assert.match(data, /<rect\b[^>]*style="fill:red"/);
+  assert.match(data, /<circle r="2"\/>/);
+  assert.doesNotMatch(data, /<style/);
 });
 
 const cssFixtures = [

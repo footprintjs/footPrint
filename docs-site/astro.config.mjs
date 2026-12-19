@@ -15,6 +15,16 @@ export default defineConfig({
   // Allow importing from ../examples/ for code examples in docs, and draw the
   // site's diagrams with this repository's footprintjs, not a published copy.
   vite: {
+    // Keep search and speculative navigation within the shared page budget.
+    // Retain Rolldown's output compression alongside Vite's Terser pass.
+    environments: {
+      client: {
+        build: {
+          minify: 'terser',
+          rolldownOptions: { output: { minify: true } },
+        },
+      },
+    },
     resolve: {
       alias: [
         { find: '@examples', replacement: new URL('../examples', import.meta.url).pathname },
