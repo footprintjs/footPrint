@@ -12,7 +12,7 @@
  *   1. clone its default branch (and any sibling checkout it needs), install it, run its `setup`;
  *   2. save exact candidate/registry replacements in the disposable manifest, then run its checks;
  *   3. if a step is red, run the same steps again on the PUBLISHED footprintjs:
- *        red on both               → the consumer's own failure: reported, not blocking;
+ *        same failure on both      → the consumer's own failure: reported, not blocking;
  *        red only on the candidate → the failure must repeat (step 4).
  *   4. run the whole candidate leg again in a FRESH workspace (`prepareWorkspace`): every checkout cloned
  *      again at the commit the first workspace audited, installed and set up again, the same candidate
@@ -71,6 +71,7 @@ import {
   uniqueDeclarations,
 } from './consumer-range.mjs';
 import { relabelCandidate } from './consumer-relabel.mjs';
+import { compare, comparison, noteComparisons, retryStatus, runCheck } from './consumer-results.mjs';
 import { narrowAudit } from './consumer-shards.mjs';
 import { importsIn, recordSymbolsAt } from './doors.mjs';
 export { aptFailure, aptInstall } from './audit-process.mjs';
@@ -172,7 +173,11 @@ export function leg(spec, dirs, pins, checks, notes, installedDirs, originalMani
     { key: 'install footprintjs', ...swap(dirs, spec, pins, notes, installedDirs, originalManifests, options) },
   ];
   for (const check of checks) {
-    steps.push(steps[0].ok ? { key: check, ...runCommand(check, dirs[0]) } : { key: check, ok: false, skipped: true });
+    steps.push(
+      steps[0].ok
+        ? { key: check, ...runCheck(check, dirs[0], options.vitestCheck, runCommand) }
+        : { key: check, ok: false, skipped: true },
+    );
   }
   return steps;
 }
@@ -191,25 +196,13 @@ export function declaredRange(dirs, pins, originalManifests, services = {}) {
     // The local files are read before the registry: a tree that cannot be read stops here, offline.
     const pinned = new Set(pins.map(pinName));
     const tree = dirs.flatMap((d, i) => treeDeclarations(io.installedTree(d), i === 0 ? pinned : new Set()));
+    // A private test host constrains the label, never the consumer's public opt-in.
+    if (io.privateInstall) tree.push(...treeDeclarations(io.installedTree(join(dirs[0], io.privateInstall.dir))));
     const fromNpm = pins.flatMap((pin) => pinDeclarations(pin, io.publishedPeers(pin)));
     return { declarations: uniqueDeclarations([...own, ...fromNpm, ...tree]) };
   } catch (error) {
     return { unread: `range: not read (${String(error?.message ?? error).slice(0, 200)}); judged inside its range` };
   }
-}
-
-/**
- * The first comparison: a step red on the candidate and green on the published footprintjs would
- * block. An entry with `fallback: false` (a migration branch, which cannot build on the published
- * footprintjs at all) has no published leg to compare with: any red step would block.
- */
-function compare(candidate, published, fallback) {
-  const red = candidate.filter((step) => !step.ok);
-  if (red.length === 0) return 'pass';
-  if (!fallback) return candidate[0].ok ? 'BLOCKING' : 'no verdict';
-  if (!published?.[0].ok) return 'no verdict';
-  const greenThere = new Set(published.filter((step) => step.ok).map((step) => step.key));
-  return red.some((step) => greenThere.has(step.key)) ? 'BLOCKING' : 'own failure';
 }
 
 /**
@@ -229,30 +222,31 @@ export function repeatKeys(candidate, published, fallback = true) {
   if (!candidate[0]?.ok || compare(candidate, published, fallback) !== 'BLOCKING') return [];
   const red = candidate.slice(1).filter((step) => !step.ok);
   if (!fallback) return red.map((step) => step.key);
-  const greenThere = new Set(published.filter((step) => step.ok).map((step) => step.key));
-  return red.filter((step) => greenThere.has(step.key)).map((step) => step.key);
+  return red.filter((step) => comparison(step, published) === 'BLOCKING').map((step) => step.key);
 }
 
 /**
  * What the second candidate run says about the repeated checks, from its steps (`repeat`, as `leg`
  * returns them; null or absent when it did not run). The second run is the whole candidate leg again,
  * in a fresh workspace (`audit`), so it must have exactly the first run's steps, in order:
- *   'red again'       a repeated check ran and is red;
- *   'green again'     the install and every check ran, every repeated check is green, and every
+ *   'red again'       a repeated failure was confirmed;
+ *   'green again'     the install and every check ran, all candidate-only failures cleared, and every
  *                     other check did what it did the first time;
  *   'not carried out' anything else: the install red, a check skipped, missing, extra, out of order or
  *                     without a true/false result, a hole in the list, another check that changed.
  * FAILS CLOSED: only 'green again' can make a consumer `flaky`. Every index is read (`Array.from` turns
  * a hole into `undefined`), because `every` and `some` skip holes.
  */
-export function repeatOutcome(candidate, keys, repeat) {
+export function repeatOutcome(candidate, keys, repeat, published) {
   if (!Array.isArray(repeat) || repeat.length !== candidate.length) return 'not carried out';
   const steps = Array.from(repeat);
   const ran = (step, i) =>
     step?.key === candidate[i].key && !step.skipped && typeof step.ok === 'boolean' && (i > 0 || step.ok);
   if (!steps.every(ran)) return 'not carried out';
   const checks = steps.slice(1);
-  if (checks.some((step) => keys.includes(step.key) && !step.ok)) return 'red again';
+  const result = repeatedChecks(keys, repeat, candidate, published);
+  if (result.red.length) return 'red again';
+  if (result.unknown.length) return 'not carried out';
   const same = checks.every((step, i) => keys.includes(step.key) || step.ok === candidate[i + 1].ok);
   return same ? 'green again' : 'not carried out';
 }
@@ -277,7 +271,7 @@ const AFTER_REPEAT = {
 export function judge(candidate, published, fallback = true, repeat = null) {
   const keys = repeatKeys(candidate, published, fallback);
   if (!keys.length) return compare(candidate, published, fallback);
-  return AFTER_REPEAT.mayBlock[repeatOutcome(candidate, keys, repeat)];
+  return AFTER_REPEAT.mayBlock[repeatOutcome(candidate, keys, repeat, published)];
 }
 
 /**
@@ -287,27 +281,32 @@ export function judge(candidate, published, fallback = true, repeat = null) {
  */
 export function judgeOutOfRange(candidate, published, fallback = true, repeat = null) {
   const keys = repeatKeys(candidate, published, fallback);
-  if (keys.length) return AFTER_REPEAT.reportsOnly[repeatOutcome(candidate, keys, repeat)];
+  if (keys.length) return AFTER_REPEAT.reportsOnly[repeatOutcome(candidate, keys, repeat, published)];
   const verdict = compare(candidate, published, fallback);
   return { pass: 'opt-in needed', BLOCKING: 'needs migration' }[verdict] ?? verdict;
 }
 
-/**
- * Which repeated checks were red on the second run and which were green: `{ red, green }`. Only for a
- * repeat whose outcome is 'red again' or 'green again'; the words of a report come from this.
- */
-export function repeatedChecks(keys, repeat) {
-  const red = keys.filter((key) => repeat.some((step) => step?.key === key && step.ok === false));
-  return { red, green: keys.filter((key) => !red.includes(key)) };
+/** Only attribute a red retry to failures that actually recurred. Keep raw command outcomes intact. */
+export function repeatedChecks(keys, repeat, candidate, published) {
+  const results = { red: [], green: [], recovered: [], unknown: [] };
+  for (const key of keys) {
+    const matches = (step) => step.key === key;
+    const status = retryStatus(candidate.find(matches), published?.find(matches), repeat.find(matches));
+    results[status].push(key);
+  }
+  return results;
 }
 
 /** The line a report carries for a second run that ran: what it found, keyed on its outcome. */
-export function repeatNote(candidate, keys, repeat) {
-  const outcome = repeatOutcome(candidate, keys, repeat);
+export function repeatNote(candidate, keys, repeat, published) {
+  const outcome = repeatOutcome(candidate, keys, repeat, published);
   if (outcome === 'not carried out')
     return 'second candidate run: not carried out (the candidate did not install again, or a check did not run as it did the first time), so the red checks were not confirmed';
-  const { red, green } = repeatedChecks(keys, repeat);
+  const { red, green, recovered } = repeatedChecks(keys, repeat, candidate, published);
   return [
+    recovered.length
+      ? `second candidate run: candidate-only tests passed, shared failures remain: ${recovered.join(', ')}`
+      : null,
     red.length ? `second candidate run: red again: ${red.join(', ')}` : null,
     green.length ? `${red.length ? 'green' : 'second candidate run: green'}: ${green.join(', ')}` : null,
   ]
@@ -352,7 +351,7 @@ const errorText = (error) => String(error?.message ?? error).slice(0, 200);
 export function planRange(dirs, pins, originalManifests, home, ctx, io, notes) {
   const strict = { candidate: ctx.candidate, published: `footprintjs@${ctx.published}`, judge };
   const base = ctx.baseVersion ?? ctx.candidateVersion;
-  const found = io.declaredRange(dirs, pins, originalManifests);
+  const found = io.declaredRange(dirs, pins, originalManifests, { privateInstall: io.privateInstall });
   let decision;
   try {
     if (found.unread) throw new Error(found.unread);
@@ -479,12 +478,19 @@ export function prepareWorkspace(entry, home, opts, io, notes, commits = null) {
     dirs: installedDirs.filter((d) => d === dir || existsSync(join(d, 'node_modules/footprintjs'))),
     installedDirs,
     originalManifests,
-    installOptions: { strategy, sourceOnly, runCommand: io.run },
+    installOptions: {
+      strategy,
+      sourceOnly,
+      runCommand: io.run,
+      privateInstall: entry.privateInstall,
+      vitestCheck: entry.vitestCheck,
+    },
   };
 }
 
 export function audit(entry, ws, ctx, opts, services = {}) {
   const io = {
+    privateInstall: entry.privateInstall,
     clone,
     run,
     read,
@@ -557,6 +563,7 @@ export function audit(entry, ws, ctx, opts, services = {}) {
       installOptions,
     );
   }
+  noteComparisons(result);
   // The second look, before a consumer may block (`repeatKeys`): the whole candidate leg again, in a
   // FRESH workspace. WHY FRESH: the published leg ran in between, in the first workspace, and a check
   // may trust what it left there. agent-playground's `tsc -b` keeps its build info beside its
@@ -586,7 +593,7 @@ export function audit(entry, ws, ctx, opts, services = {}) {
         again.originalManifests,
         again.installOptions,
       );
-      result.notes.add(repeatNote(result.candidate, keys, result.repeat));
+      result.notes.add(repeatNote(result.candidate, keys, result.repeat, result.published));
     }
   }
   result.verdict = tested.judge(result.candidate, result.published, fallback, result.repeat ?? null);
@@ -636,13 +643,16 @@ export function report(r, ctx) {
     );
   for (const line of [...r.notes, adv].filter(Boolean)) console.log(`  ${line}`);
 
-  const redOnly = r.candidate.filter((s, i) => !s.ok && r.published?.[i]?.ok).map((s) => s.key);
-  const redBoth = r.candidate.filter((s, i) => !s.ok && r.published?.[i] && !r.published[i].ok).map((s) => s.key);
+  const byVerdict = (verdict) =>
+    r.candidate.filter((s) => !s.ok && r.published && comparison(s, r.published) === verdict).map((s) => s.key);
+  const redOnly = byVerdict('BLOCKING');
+  const redBoth = byVerdict('own failure');
   const redHere = r.candidate.filter((s) => !s.ok).map((s) => s.key);
   // The second run, named beside the first wherever a verdict rests on both, in words keyed on what it
   // found: only the checks red again are called red again, and a run not carried out confirmed nothing.
-  const outcome = r.repeated ? repeatOutcome(r.candidate, r.repeated, r.repeat) : null;
-  const second = outcome && outcome !== 'not carried out' ? repeatedChecks(r.repeated, r.repeat) : null;
+  const outcome = r.repeated ? repeatOutcome(r.candidate, r.repeated, r.repeat, r.published) : null;
+  const second =
+    outcome && outcome !== 'not carried out' ? repeatedChecks(r.repeated, r.repeat, r.candidate, r.published) : null;
   const redAgain =
     outcome === 'red again'
       ? `; red again on a second run of the same candidate in a fresh workspace: ${second.red.join(', ')}` +
@@ -661,13 +671,16 @@ export function report(r, ctx) {
         : `red on the candidate (fallback: false — no published leg): ${redHere.join(', ')}`) +
       redAgain +
       installHint,
-    flaky:
-      `red once on the candidate${accepted ? `'s code as ${accepted}` : ''}, green on a second run of the same code: ` +
-      `${(r.repeated ?? []).join(
-        ', ',
-      )}${ownBeside}. Not blocking; a check that fails and passes on the same code hides real failures, so fix it in ${
-        r.entry.repo
-      }`,
+    flaky: second?.recovered.length
+      ? `Candidate-only tests passed on retry. Shared failures remain in ${second.recovered.join(', ')}.`
+      : `red once on the candidate${
+          accepted ? `'s code as ${accepted}` : ''
+        }, green on a second run of the same code: ` +
+        `${(r.repeated ?? []).join(
+          ', ',
+        )}${ownBeside}. Not blocking; a check that fails and passes on the same code hides real failures, so fix it in ${
+          r.entry.repo
+        }`,
     'own failure': r.range?.noAccepted
       ? `reports only, and no published footprintjs satisfies its declarations: ${r.notes.at(-1)}`
       : `red on the published footprintjs ${publishedVersion} too, so not blocking: ${redBoth.join(', ')}`,
