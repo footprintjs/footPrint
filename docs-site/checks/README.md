@@ -4,7 +4,7 @@ These checks compare two **real builds** of the site: the pull request's base
 and its candidate. Pages are free to change. A pull request can add, edit, move
 or delete a page, but it cannot break a link, damage the feed or grow the
 JavaScript and CSS. Both docs applications install their committed locks with
-`npm ci`, including the reviewed compatibility override below, without forcing
+`npm ci`, including the reviewed compatibility overrides below, without forcing
 peer dependencies. Build in `TZ=UTC`.
 
 ```sh
@@ -98,6 +98,13 @@ Two named exceptions, the first for every budget and the second for page budgets
 
 Any further exception needs a named, reviewed change here and a test that proves
 the rule around it still fails.
+
+## SVG selector compatibility
+
+SVGO 4.1.0 and its css-select dependency request css-what 7. The docs
+application pins 8.1.0 under SVGO only. The checks verify both resolutions
+and run the SVG optimizer on a child selector with an unmatched sibling.
+Revisit the pin when both callers accept the updated parser directly.
 
 ## Expressive Code dependency compatibility
 

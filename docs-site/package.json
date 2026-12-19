@@ -12,7 +12,7 @@
     "@astrojs/mdx": "^8.0.3",
     "@astrojs/rss": "^4.0.19",
     "@astrojs/starlight": "^0.42.5",
-    "astro": "^7.3.6",
+    "astro": "^7.4.7",
     "hast-util-from-html": "^2.0.3",
     "hast-util-to-html": "^9.0.5"
   },
@@ -22,6 +22,9 @@
   "overrides": {
     "@expressive-code/core@0.44.2": {
       "postcss-nested": "7.0.2"
+    },
+    "svgo@4.1.0": {
+      "css-what": "8.1.0"
     }
   }
 }
