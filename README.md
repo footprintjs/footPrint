@@ -44,10 +44,10 @@ FootPrint records tracked data activity and evaluated decision evidence as the f
 
 This example uses **synthetic image metadata** and performs no real export. The execution output below comes from a reviewed run.
 
-Use Node.js 22 or newer with the required Foottrace peer `^3.1.0`. This example pins Foottrace 3.3.1. If another package you install needs a newer Foottrace 3, install that version instead, so the whole application shares one copy.
+Use Node.js 22 or newer. The required Foottrace peer accepts `^3.1.0 || ^4.0.0`. Use Foottrace 4 to follow [recorded computations](examples/building-blocks/08-recorded-computation.md). Check that every runtime package shares one physical copy.
 
 ```bash
-npm install footprintjs foottrace@3.3.1
+npm install footprintjs foottrace@4.0.0
 npm ls foottrace --all
 ```
 

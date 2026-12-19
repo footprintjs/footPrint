@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [15.2.0] - 2026-12-19
+
 ### Added
 
-- The isolated Foottrace 4.0.0-rc.0 test uses `derive` and `ref` to record one ordered numeric comparison in an ordinary stage. Unusable operands produce `null`. Why follows the saved input writers without exposing values. The package still requires Foottrace `^3.1.0`. Its locked 3.5.0 writer refuses the helper before reading inputs.
+- With Foottrace 4, `derive` and `ref` record an ordered numeric comparison in an ordinary stage. Unusable operands produce `null`. Why follows both saved input writers without exposing values. Existing Foottrace 3 readers remain supported for ordinary runs and refuse this helper before reading inputs.
 - The checkout-only `why` command distinguishes recorded filter comparisons from plain reads when following a saved branch. It shows operators and rule positions while keeping the operands and results private.
 
 ### Fixed

@@ -57,10 +57,9 @@ cannot fill these gaps.
 
 The [two-input example](../../examples/building-blocks/08-recorded-computation.md)
 needs a computation-capable Foottrace in both the engine and this tool.
-The default 3.5.0 locks predate that capability. From the repository root,
-run `bash scripts/test-computation-rc.sh` to exercise the committed revision
-with exactly 4.0.0-rc.0 in both installs. Only the temporary test copy
-accepts this RC. Both stable locks stay unchanged. In that test,
+The engine and tool lock the same reader. After installing both and building
+the engine, run `FOOTPRINT_TEST_COMPUTATIONS=required npm run test:native --prefix tools/why`
+from the repository root. In the saved checkout,
 a `derived` edge leads from `timedOut` to its rule. Its `compared` edges
 identify the `left` and `right` writers. One writer can have `both` roles.
 The rule is a graph node and has no independent runtime step. A missing

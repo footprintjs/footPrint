@@ -14,6 +14,7 @@ import {
   onePhysicalReader,
   recordOutcome,
   source,
+  requireReaderFloor,
   strictLock,
 } from './identity.mjs';
 
@@ -29,11 +30,7 @@ assert.match(expectedReader ?? '', /^[a-f0-9]{40}$/);
 const readerWitness = source(readerSource, expectedReader);
 const { inspectArchive: inspectReader } = require(join(readerSource, 'scripts/release-archive.cjs'));
 const engineWitness = source(ownRoot);
-assert.equal(
-  engineWitness.manifest.peerDependencies.foottrace,
-  '^' + readerWitness.manifest.version,
-  'the paired reader must exercise the declared Foottrace floor',
-);
+requireReaderFloor(engineWitness.manifest.peerDependencies.foottrace, readerWitness.manifest.version);
 const runId = process.env.GITHUB_RUN_ID;
 const attempt = process.env.GITHUB_RUN_ATTEMPT;
 assert.match(runId ?? '', /^\d+$/);

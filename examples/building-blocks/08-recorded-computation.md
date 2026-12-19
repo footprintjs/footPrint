@@ -1,8 +1,8 @@
 # Why did checkout pause?
 
-The [example](08-recorded-computation.ts) checks for a computation-capable Foottrace peer. The default 3.5.0 writer predates this feature. A direct call on an unsupported writer refuses before reading the operands.
+The [example](08-recorded-computation.ts) checks for a computation-capable Foottrace peer. The example needs Foottrace 4 to record the comparison. A direct call on an unsupported writer refuses before reading the operands.
 
-Run `bash scripts/test-computation-rc.sh` from a FootPrint checkout to test the committed revision. Only this isolated test accepts Foottrace 4.0.0-rc.0. The package still requires Foottrace 3.x and both normal installs stay unchanged.
+Follow the [development setup](../../CONTRIBUTING.md) and run `FOOTPRINT_TEST_COMPUTATIONS=required npm run test:native --prefix tools/why` to check both writers after reopening the saved example.
 
 The checkout measures 805 ms. Its policy stage supplies 750 ms. The next stage compares those two recorded values once.
 

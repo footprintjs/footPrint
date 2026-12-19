@@ -1,6 +1,6 @@
 # Exact read sources: engine wiring (packet 3)
 
-Use the native writer from the engine's required Foottrace `^3.1.0` peer.
+Use the native writer from the engine's required Foottrace `^3.1.0 || ^4.0.0` peer.
 The original implementation of issue #113 used Foottrace 1.11.1, and engine 13
 used Foottrace 2. Keep one physical copy across the packages that share the log.
 

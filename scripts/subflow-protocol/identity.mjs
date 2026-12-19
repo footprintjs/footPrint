@@ -144,3 +144,17 @@ export function recordOutcome(operation, persist, secondary) {
   if (primary) throw primary.error;
   return result;
 }
+
+// This gate runs before npm install. Allow ordered full caret floors only.
+// The separately packed reader must still be the lowest declared version.
+export function requireReaderFloor(peer, version) {
+  const [first, ...next] = peer.split(' || ');
+  assert.equal(first, '^' + version, 'the paired reader must exercise the declared Foottrace floor');
+  let major = Number(version.split('.')[0]);
+  for (const floor of next) {
+    const match = /^\^([1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-rc\.(?:0|[1-9]\d*))?$/u.exec(floor);
+    const current = Number(match?.[1]);
+    assert(Number.isSafeInteger(current) && current > major, 'additional Foottrace floors must increase by major');
+    major = current;
+  }
+}

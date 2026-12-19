@@ -55,7 +55,7 @@ import {
   oracleDomain,
   staleReadsUnderHardWrite,
 } from '../../../helpers/readWitness.js';
-import { recordBufferConstructor } from '../../../helpers/recordWitness.js';
+import { disableFoldCheck, recordBufferConstructor } from '../../../helpers/recordWitness.js';
 import { type ReadWindow, takeReadWindows } from '../../engine/scenario/read-window-law.js';
 import { withoutSubflowLogAddresses } from '../../engine/scenario/source-position-byte-view.js';
 import { type ViewMark, withoutViewMarks } from '../../engine/scenario/view-mark-law.js';
@@ -1600,21 +1600,13 @@ export function witnessLegs(
  */
 
 /**
- * Cut the build's admission (`TransactionBuffer · admit`): the compact rows go
+ * Cut the build's fold check: the compact rows go
  * out unchecked — the accumulated merge delta replayed at every `merge` row of
  * a path (C1) and the other shapes the admission closed (C2 to C5): the lies
  * 9.29.0 told, in the bytes it wrote them.
  */
 export function cutAdmission(engine: Engine): () => void {
-  const proto = engine.TransactionBuffer.prototype;
-  const admit = proto.admit;
-  if (typeof admit !== 'function') {
-    throw new Error('TransactionBuffer · admit moved — move the witness tests’ cut with the admission');
-  }
-  proto.admit = (build: (lossy: undefined) => unknown) => build(undefined);
-  return () => {
-    proto.admit = admit;
-  };
+  return disableFoldCheck(engine.TransactionBuffer.prototype);
 }
 
 /** Rewrite every payload `engine`'s buffer commits (in place, before it leaves the buffer). */

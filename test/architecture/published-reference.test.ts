@@ -108,18 +108,28 @@ describe('the declaration fixture is prepared for every npm test runner', () => 
     expect(root.dependencies?.foottrace).toBeUndefined();
     expect(root.peerDependenciesMeta?.foottrace?.optional).not.toBe(true);
     const owner = root.peerDependencies.foottrace;
-    expect(owner).toBe('^3.1.0');
-    for (const version of ['2.3.1', '2.99.0', '3.0.0', '3.1.0-beta.1', '4.0.0'])
+    expect(owner).toBe('^3.1.0 || ^4.0.0');
+    for (const version of [
+      '2.3.1',
+      '2.99.0',
+      '3.0.0',
+      '3.1.0-beta.1',
+      '4.0.0-beta.1',
+      '4.0.0-rc.0',
+      '4.0.1-rc.0',
+      '5.0.0',
+    ])
       expect(semver.satisfies(version, owner)).toBe(false);
     expect(semver.satisfies('3.1.0', owner)).toBe(true);
-    expect(root.devDependencies.foottrace).toBe('^3.5.0');
+    expect(semver.satisfies('4.0.0', owner)).toBe(true);
+    expect(root.devDependencies.foottrace).toBe('^4.0.0');
     expect(semver.subset(root.devDependencies.foottrace, owner)).toBe(true);
   });
 
   it('locks the engine and its private why tool to the same supported reader', () => {
     const why = join(repo, 'tools/why');
     const tool = JSON.parse(readFileSync(join(why, 'package.json'), 'utf8'));
-    expect(tool.dependencies.foottrace).toBe('3.5.0');
+    expect(tool.dependencies.foottrace).toBe('4.0.0');
     const [engineReader, toolReader] = [repo, why].map((dir) => {
       const { packages } = JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8'));
       const reader = packages['node_modules/foottrace'];
