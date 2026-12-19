@@ -29,7 +29,7 @@ import {
 import { captureWitnessOf, rememberCaptureWitness, shareCaptureWitness } from '../../capture/explainWitness.js';
 import { redactReadSources } from '../../capture/readSources.js';
 import type { SubflowCapturePort } from '../../capture/subflowCapability.js';
-import { hasComputations, withoutComputation } from '../../memory/derivation.js';
+import { computationIn, withoutComputation } from '../../memory/derivation.js';
 import { observeRedactionDisclosure } from '../../memory/readAuthority/disclosure.js';
 import type { RedactionRule } from '../../memory/redaction.js';
 import type { IExecutionRuntime, SubflowResult } from '../types.js';
@@ -78,7 +78,7 @@ export function serveCompletedChild(
     rememberCaptureWitness(context, runtime.rootStageContext.capture, context.history.length);
     note = runtime.explainSnapshot?.(undefined, true);
   }
-  const computedHistory = hasComputations(runtime.executionHistory) ? (context.history as CommitBundle[]) : undefined;
+  const computedHistory = computationIn(runtime.executionHistory) ? (context.history as CommitBundle[]) : undefined;
   if (mirror || note || policy !== undefined || computedHistory)
     projections.set(result, { mirror, note, policy, capture, computedHistory });
   const state = mirror ?? context.globalContext;
@@ -135,7 +135,10 @@ export function servedSubflowResults(
           if (computedHistory)
             context.history = Object.freeze(computedHistory.map(withoutComputation)) as CommitBundle[];
           if (mirror) {
-            context.globalContext = mirror;
+            // A protected computation can leave the value unchanged and emit
+            // no mirror patch. Recheck the served state, preserving private history.
+            context.globalContext =
+              computedHistory && redaction ? redaction.retainState(mirror, LOG_PLACEHOLDER) : mirror;
             if (retainedHistory && redaction)
               context.initialState = redaction.retainState(context.initialState, LOG_PLACEHOLDER);
           }

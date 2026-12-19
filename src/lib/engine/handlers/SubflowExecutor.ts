@@ -17,6 +17,7 @@ import type { LogAddress } from 'foottrace';
 import { isCancelled } from '../../attempt/deadline.js';
 import type { ExplainCapture } from '../../capture/explainCoverage.js';
 import { subflowCaptureFor } from '../../capture/subflowCapability.js';
+import { protectMountedComputations } from '../../memory/derivation.js';
 import { childLogAddress } from '../../memory/logAddress.js';
 import { type SettledScopeMapping, nativeMountPort } from '../../memory/nativeMountPort.js';
 import { observeRedactionDisclosure } from '../../memory/readAuthority/disclosure.js';
@@ -245,7 +246,8 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       // parent log's address plus this mount's runtimeStageId — opened here, its seed and every commit as they land,
       // closed at the mount's exit (or its pause, or its failure). Without a sink: undefined, the plain log.
       const mountRuntimeStageId = parentTraversalContext?.runtimeStageId;
-      const parentLogAddress = this.deps.executionRuntime.executionHistory.address;
+      const parentLog = this.deps.executionRuntime.executionHistory;
+      const parentLogAddress = parentLog.address;
       // Identity follows the same native log address as storage, even for an in-memory child.
       // A missing native parent/mount identity cannot be replaced with a path/name guess.
       const sourceAddress =
@@ -392,6 +394,8 @@ export class SubflowExecutor<TOut = any, TScope = any> {
         subflowError = { error };
         const retained = recordBoundaryError(parentContext, error, 'subflowError', nestedRuntime);
         this.deps.logger.error(`Error in subflow (${subflowId}):`, { error: retained });
+      } finally {
+        protectMountedComputations(nestedRuntime.executionHistory, parentLog);
       }
 
       // The mount's own log ended — before the merge-back, which commits on the PARENT's log.

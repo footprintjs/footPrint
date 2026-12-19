@@ -28,7 +28,7 @@ import { supportsNativeSourceAddress } from '../capture/nativeSourceAddress.js';
 import type { EngineReadSources, NativeCaptureObservation, SourceLimitation } from '../capture/readSources.js';
 import { EngineReadSourceCapture, withReadSources } from '../capture/readSources.js';
 import { type CommitTap, createCommitTap } from '../memory/commitTap.js';
-import { hasComputations, withoutComputation } from '../memory/derivation.js';
+import { computationIn, withoutComputation } from '../memory/derivation.js';
 import type { StageSnapshot } from '../memory/frameTypes.js';
 import { childLogAddress } from '../memory/logAddress.js';
 import { mountSnapshotState } from '../memory/nativeMountPort.js';
@@ -568,20 +568,22 @@ export class ExecutionRuntime {
    */
   getSnapshot(options?: { redact?: boolean; resumePrefix?: boolean }): Omit<RuntimeSnapshot, 'runId' | 'correlation'> {
     const snapshotRoot = this._snapshotRoot ?? this.rootStageContext;
-    const useRedacted = options?.redact === true && this.redactedStore !== undefined;
-    const protect = options?.redact && hasComputations(this.executionHistory);
-    if (protect && (!useRedacted || this.incompatibleMirror))
+    const mirror = options?.redact === true ? this.redactedStore : undefined;
+    const computation = computationIn(this.executionHistory);
+    const protect = options?.redact && computation !== undefined;
+    if (protect && (!mirror || this.incompatibleMirror))
       throw new TypeError('Sharing a computation requires a redaction policy and active mirror.');
     const log = this.executionHistory.recorded();
-    const levels =
-      options?.redact || !hasComputations(this.executionHistory) ? undefined : this.readSources?.derivationSegments();
+    const levels = options?.redact || computation !== 'local' ? undefined : this.readSources?.derivationSegments();
     const base = this.getFoldBase();
     const retainedBase =
-      useRedacted && this.policy.redaction ? this.policy.redaction.retainState(base, LOG_PLACEHOLDER) : base;
+      mirror && this.policy.redaction ? this.policy.redaction.retainState(base, LOG_PLACEHOLDER) : base;
     const collections = subflowCaptureFor(this.policy)?.view(this, options?.redact === true);
+    const state = mirror ? mirror.getState() : mountSnapshotState(this.globalStore);
     return {
       ...(options?.resumePrefix === true && this.historyOmitted && { resumePrefixGap: 'resume-prefix-unavailable' }),
-      sharedState: useRedacted ? this.redactedStore!.getState() : mountSnapshotState(this.globalStore),
+      // A net-zero write can acquire a mark without emitting a mirror patch.
+      sharedState: protect && this.policy.redaction ? this.policy.redaction.retainState(state, LOG_PLACEHOLDER) : state,
       executionTree: snapshotRoot.getSnapshot(this.policy.redaction),
       // The original base is already frozen. Only a scrubbed copy needs to
       // enter the record's freeze/serve law; the raw fast path is unchanged.
@@ -594,7 +596,9 @@ export class ExecutionRuntime {
       // (F3). The public snapshot serves them (`runner/snapshot.ts ·
       // servedSnapshot`, 9.44.2); this one is also the engine's own — a
       // subflow mount takes it once per mount — so the run path serves nothing.
-      commitLog: Object.freeze(protect ? log.map(withoutComputation) : log) as CommitBundle[],
+      commitLog: Object.freeze(
+        protect && computation === 'local' ? log.map(withoutComputation) : log,
+      ) as CommitBundle[],
       ...(levels && { derivationSources: levels }),
       ...(this.executionHistory.address === undefined ? {} : { logAddress: this.executionHistory.address }),
       commitValues: this.policy.commitValues,

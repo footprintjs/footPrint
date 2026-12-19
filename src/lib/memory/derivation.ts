@@ -8,12 +8,20 @@ import type { ReadSourceOccurrence, RecordFrame } from 'foottrace/write';
 
 // Only native calls set this out-of-band marker. It carries neither a
 // reference to a frame nor a claim that an attempted write survived.
-let used: WeakSet<object> | undefined;
+type ComputationUse = 'local' | 'mounted';
+let used: WeakMap<object, ComputationUse> | undefined;
 export function noteComputation(frame: RecordFrame): void {
-  if (frame.log) (used ??= new WeakSet()).add(frame.log);
+  if (frame.log) (used ??= new WeakMap()).set(frame.log, 'local');
 }
-export function hasComputations(log: object): boolean {
-  return used?.has(log) ?? false;
+export function computationIn(log: object): ComputationUse | undefined {
+  return used?.get(log);
+}
+
+/** A mapper can copy a child result into a parent commit under any name.
+ * Carry the sharing restriction across each mount, even if a later policy
+ * withdraws the child. This grants the parent no local derivation sources. */
+export function protectMountedComputations(child: object, parent: object): void {
+  if (used?.has(child) && !used.has(parent)) used.set(parent, 'mounted');
 }
 
 export type NumericOrder = 'gt' | 'gte' | 'lt' | 'lte';
