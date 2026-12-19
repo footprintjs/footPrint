@@ -583,13 +583,13 @@ describe('audit override boundaries', () => {
     expect(auditManifestProblem(original, planned, ['footprintjs', 'peer-only', '@audit/undeclared'])).toBeNull();
   });
 
-  it('declares a packaged boundary for the engine playground and keeps Viz on the linked strategy', () => {
+  it('prepares scoped lock updates before installing the engine playground and Viz', () => {
     const { family } = readJSON(join(__dirname, '../../scripts/family.json'));
     const engineApp = family.find((entry: { package: string }) => entry.package === 'footprint-playground');
     expect(engineApp.installStrategy).toBe('packaged');
     expect(engineApp.checks).toContain('npm test');
     const viz = family.find((entry: { package: string }) => entry.package === 'vizfootprint');
-    expect(viz.installStrategy).toBeUndefined();
+    expect(viz.installStrategy).toBe('packaged');
     // vizfootprint takes the published footprint-storydeck (an npm alias), so it has no sibling checkout.
     expect(viz.siblings).toBeUndefined();
   });

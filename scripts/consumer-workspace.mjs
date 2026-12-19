@@ -1,9 +1,10 @@
 /** Source-only checkouts borrow the app's whole dependency tree, as its own CI does.
  * They are not package installations. Never hide an existing install or alias a single package.
  */
-import { lstatSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 function exists(path) {
   try {
@@ -79,4 +80,55 @@ export function connectSourceWorkspace(consumer, sourceOnly) {
     }
   }
   return null;
+}
+
+/**
+ * A separately locked demo links shared packages to the audited root. Check Node resolution from
+ * the host and its private packages. Running npm ls inside a file-linked host also traverses the
+ * linked libraries' development tools, which are not dependencies of the demo. The complete npm ls
+ * of the consumer itself still runs, as does its normal one-Foottrace check.
+ */
+export function privateInstallProblem(consumer, install, notes) {
+  if (!install) return null;
+  const dir = join(consumer, install.dir);
+  const read = (file) => JSON.parse(readFileSync(join(dir, file), 'utf8'));
+  try {
+    const manifest = read('package.json');
+    const lock = read('package-lock.json').packages;
+    const installed = read('node_modules/.package-lock.json').packages;
+    if (manifest.private !== true || !isDeepStrictEqual(lock[''].dependencies, manifest.dependencies))
+      return `${install.dir}: expected a private host with a matching dependency lock`;
+    // Entries outside node_modules describe the linked parent. Their metadata belongs to the
+    // candidate (or the published fallback), not the version that was linked at lock creation.
+    const local = (packages) => Object.keys(packages).filter((path) => path.startsWith('node_modules/'));
+    const roots = [dir];
+    for (const path of new Set([...local(lock), ...local(installed)])) {
+      // A platform-specific optional dependency may be in the lock without landing on this host.
+      if (!installed[path] && lock[path]?.optional) continue;
+      if (!isDeepStrictEqual(lock[path], installed[path]))
+        return `${install.dir}: ${path} differs from the private lock`;
+      if (installed[path].link) continue;
+      if (read(join(path, 'package.json')).version !== installed[path].version)
+        return `${install.dir}: wrong installed version of ${path}`;
+      roots.push(join(dir, path));
+    }
+    for (const name of ['footprintjs', 'foottrace']) {
+      const location = join('node_modules', name);
+      const owner = realpathSync(join(consumer, location));
+      if (realpathSync(join(dir, location)) !== owner)
+        return `${install.dir}: ${name} must link to the consumer's owner`;
+      const entry = (root) => realpathSync(createRequire(join(root, 'package.json')).resolve(name));
+      const expected = entry(consumer);
+      // Node may cache resolution across legs. Also inspect newly installed shadows directly.
+      for (const root of roots) {
+        const direct = join(root, location);
+        if ((exists(direct) && realpathSync(direct) !== owner) || entry(root) !== expected)
+          return `${install.dir}: a private package resolves a different ${name}`;
+      }
+    }
+    notes.add(`${install.dir}: private lock verified, footprintjs and foottrace resolve to the consumer's owners`);
+    return null;
+  } catch (error) {
+    return `${install.dir}: cannot verify private installation: ${error.message}`;
+  }
 }

@@ -8,7 +8,7 @@ import semver from 'semver';
 
 import { quote, read, run } from './audit-process.mjs';
 import { pinName, rangeOf } from './consumer-range.mjs';
-import { connectSourceWorkspace, sourceWorkspaceProblem } from './consumer-workspace.mjs';
+import { connectSourceWorkspace, privateInstallProblem, sourceWorkspaceProblem } from './consumer-workspace.mjs';
 import { inspectFoottraceWorkspace } from './foottrace-install.mjs';
 
 const CONCRETE_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies'];
@@ -199,6 +199,7 @@ export function swap(dirs, spec, pins, notes, installedDirs = dirs, originalMani
             'npm ci --strict-peer-deps --no-audit --no-fund',
           ]
         : [`npm install --no-save --no-audit --no-fund ${specs.map(quote).join(' ')}`];
+    if (dir === dirs[0] && options.privateInstall) commands.push(options.privateInstall.command);
     for (const command of commands) {
       const step = runCommand(command, dir);
       seconds += step.seconds;
@@ -213,7 +214,8 @@ export function swap(dirs, spec, pins, notes, installedDirs = dirs, originalMani
   }
   // A dependent installation must not replace an already-swapped sibling behind the audit.
   if (!verifyAuditSources(plans, notes)) return { ok: false, seconds };
-  const connected = connectSourceWorkspace(dirs[0], sourceOnly);
+  const connected =
+    connectSourceWorkspace(dirs[0], sourceOnly) ?? privateInstallProblem(dirs[0], options.privateInstall, notes);
   if (connected) {
     notes.add(connected);
     return { ok: false, seconds };
