@@ -24,4 +24,6 @@ it('keeps owner and facade keys stable and adds only the declared public exports
     mainExports: Object.keys(main).sort(),
   }).toEqual(expectedReadAuthorityKeys(parent));
   expect(typeof main.readKeysOf).toBe('function');
+  expect(typeof main.derive).toBe('function');
+  expect(typeof main.ref).toBe('function');
 });

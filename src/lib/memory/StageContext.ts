@@ -643,7 +643,7 @@ export class StageContext {
   /** A later operand mark can hide the surviving output. The writer owns
    * winner selection, including replacement and deletion. Give the kept
    * stage writes and future reads the same verdict before commit. */
-  private followLateOperandMarks(): void {
+  #followLateOperandMarks(): void {
     this.pendingDerivation = undefined;
     for (const absolute of requireDerivedFrame(this.record).hiddenDerivedOutputs()) {
       const path = pathSegments(absolute);
@@ -1313,7 +1313,7 @@ export class StageContext {
     // A continuation only AFTER the execution's own bundle (see above).
     const continuation = this._committed ? phase : undefined;
     this.followLateEdits();
-    if (this.pendingDerivation) this.followLateOperandMarks();
+    if (this.pendingDerivation) this.#followLateOperandMarks();
     this.materialiseWrites();
     this.warnOnBorrowedMutation();
     // The record's half (foottrace's `RecordFrame · commit`). No buffer
