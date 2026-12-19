@@ -35,21 +35,20 @@ import type {
   RunCorrelation,
 } from '../attempt/types.js';
 import type { FlowChart } from '../builder/types.js';
-import { hasCircularReference } from '../capture/circular.js';
 import {
   detachAndForget as detachAndForgetSpawn,
   detachAndJoinLater as detachAndJoinLaterSpawn,
   detachKey,
 } from '../detach/spawn.js';
 import type { DetachDriver, DetachHandle } from '../detach/types.js';
-import { isDevMode } from '../devMode.js';
+import { isDevMode, mutationDiagnostics } from '../devMode.js';
 import type { ExecutionEnv } from '../engine/types.js';
 import { deadFrameMessage, lateAttemptMessage } from '../memory/borrowedMutation.js';
 import type { Computation, OperandRead } from '../memory/derivation.js';
 import { type EvidenceRule, type StageSources, RedactionRule } from '../memory/redaction.js';
 import { CLEAR } from '../memory/redactionValues.js';
 import type { RunFrame } from '../memory/RunFrame.js';
-import { readOperand, stageComputation, StageContext } from '../memory/StageContext.js';
+import type { readOperand, stageComputation, StageContext } from '../memory/StageContext.js';
 import { attemptError, bindFacadeSources, boundSources } from '../memory/stageErrorRetention/index.js';
 import { serveOwnedError } from '../memory/stageErrorRetention/owned.js';
 import { noteNativeCallStarted } from '../memory/stageOutsideInputs.js';
@@ -67,16 +66,6 @@ import {
 } from './runtime.js';
 import type { CommitEvent, RedactionPolicy, RedactionReport, ScopeRecorder } from './types.js';
 
-function stageEvent(stageName: string, context: StageContext) {
-  return {
-    stageName,
-    stageId: context.stageId,
-    runtimeStageId: context.runtimeStageId,
-    pipelineId: context.runId,
-    timestamp: Date.now(),
-  };
-}
-
 interface DerivationPort {
   readonly context: StageContext;
   readonly rule: EvidenceRule;
@@ -85,20 +74,47 @@ interface DerivationPort {
 }
 
 /** Internal native port. A public caller cannot pass a proof to an ordinary setter. */
-export let derivationPort: (target: object) => DerivationPort | undefined;
+// The opt-in helper supplies its own context operations. A schema-only
+// consumer needs the facade, but must never pull in the runtime writer.
+export let derivationPort: (
+  target: object,
+  read: typeof readOperand,
+  write: typeof stageComputation,
+) => DerivationPort | undefined;
 
 export class ScopeFacade {
   static {
-    derivationPort = (target) => (target as ScopeFacade).#computation();
+    derivationPort = (target, read, write) => (target as ScopeFacade).#computation(read, write);
   }
 
-  #computation(): DerivationPort | undefined {
+  #computation(read: typeof readOperand, write: typeof stageComputation): DerivationPort | undefined {
     if (!hasNativeRunTarget(this, this._stageContext)) return undefined;
     return {
       context: this._stageContext,
       rule: this.rule.evidenceRule(() => this.stageSources()),
-      read: (key, receipt) => ScopeFacade.#readAt(this, [], key, receipt),
-      set: (key, value, hidden, proof) => ScopeFacade.#setAt(this, [], key, value, hidden, undefined, undefined, proof),
+      read: (key, receipt) => ScopeFacade.#readAt(this, [], key, () => read(this._stageContext, key, receipt)),
+      set: (key, value, hidden, proof) =>
+        ScopeFacade.#setAt(
+          this,
+          [],
+          key,
+          value,
+          hidden,
+          undefined,
+          undefined,
+          proof && (() => write(this._stageContext, key, value, proof)),
+        ),
+    };
+  }
+
+  static #stageEvent(facade: ScopeFacade) {
+    const { _stageName: stageName, _stageContext: context } = facade;
+    return {
+      stageName,
+      stageId: context.stageId,
+      runtimeStageId: context.runtimeStageId,
+      pipelineId: context.runId,
+      timestamp: Date.now(),
     };
   }
 
@@ -302,13 +318,13 @@ export class ScopeFacade {
 
   /** @internal */
   notifyStageStart(): void {
-    this._invokeHook('onStageStart', stageEvent(this._stageName, this._stageContext));
+    this._invokeHook('onStageStart', ScopeFacade.#stageEvent(this));
   }
 
   /** @internal */
   notifyStageEnd(duration?: number): void {
     this._invokeHook('onStageEnd', {
-      ...stageEvent(this._stageName, this._stageContext),
+      ...ScopeFacade.#stageEvent(this),
       duration,
     });
   }
@@ -316,7 +332,7 @@ export class ScopeFacade {
   /** @internal */
   notifyPause(pauseData?: unknown): void {
     this._invokeHook('onPause', {
-      ...stageEvent(this._stageName, this._stageContext),
+      ...ScopeFacade.#stageEvent(this),
       pauseData,
       channel: 'scope' as const,
     });
@@ -325,7 +341,7 @@ export class ScopeFacade {
   /** @internal */
   notifyResume(hasInput: boolean): void {
     this._invokeHook('onResume', {
-      ...stageEvent(this._stageName, this._stageContext),
+      ...ScopeFacade.#stageEvent(this),
       hasInput,
       channel: 'scope' as const,
     });
@@ -334,7 +350,7 @@ export class ScopeFacade {
   /** @internal */
   notifyCommit(mutations: CommitEvent['mutations']): void {
     this._invokeHook('onCommit', {
-      ...stageEvent(this._stageName, this._stageContext),
+      ...ScopeFacade.#stageEvent(this),
       mutations,
     });
   }
@@ -945,12 +961,9 @@ export class ScopeFacade {
     return ScopeFacade.#readAt(this, path, key);
   }
 
-  static #readAt(facade: ScopeFacade, path: string[], key?: string, receipt?: OperandRead) {
+  static #readAt(facade: ScopeFacade, path: string[], key?: string, read?: () => unknown) {
     facade.refuseIfAttemptEnded(key === undefined ? path.join('.') || '*' : [...path, key].join('.'));
-    const value =
-      receipt && key !== undefined
-        ? readOperand(facade._stageContext, key, receipt)
-        : facade._stageContext.getValue(path, key);
+    const value = read ? read() : facade._stageContext.getValue(path, key);
 
     // RFC-003 D2: remember tracked keys so later SILENT reads of the same
     // key count as shadowed (edge already captured) instead of untracked.
@@ -972,7 +985,7 @@ export class ScopeFacade {
       const eventKey = path.length === 0 ? key : (key === undefined ? path : [...path, key]).join('.');
 
       facade._invokeHook('onRead', {
-        ...stageEvent(facade._stageName, facade._stageContext),
+        ...ScopeFacade.#stageEvent(facade),
         key: eventKey,
         value: recorderValue,
         redacted: verdict.kind !== 'clear' || undefined,
@@ -1006,7 +1019,7 @@ export class ScopeFacade {
     shouldRedact?: boolean,
     description?: string,
     declared?: readonly DeclaredWrite[],
-    proof?: Computation,
+    write?: () => ReturnType<typeof stageComputation>,
   ) {
     const eventKey = path.length === 0 ? key : [...path, key].join('.');
     assertNotReadonly(facade._readOnlyValues, path[0] ?? key, 'write');
@@ -1016,31 +1029,32 @@ export class ScopeFacade {
     // Check AFTER assertNotReadonly — don't warn for writes that will be blocked.
     // Circular values work (terminal proxy handles them) but can produce
     // surprising behavior in narrative, JSON serialization, and snapshots.
-    if (isDevMode() && value !== null && typeof value === 'object') {
-      if (hasCircularReference(value)) {
-        // eslint-disable-next-line no-console
-        console.warn(
-          `[footprint] Circular reference detected in setValue('${eventKey}'). ` +
-            'Writes past the cycle depth will use terminal proxy tracking. ' +
-            'Consider flattening the data structure.',
-        );
-      }
-    }
+    mutationDiagnostics()?.warnCircular('setValue', eventKey, value);
 
     // The context is the ONE funnel: it decides the verdict (explicit flag,
     // policy key/pattern, per-run mark, or field-level scrub), stages the
     // write with the paths the log will scrub, and hands the verdict back so
     // recorders see the same decision the retained record holds.
-    const verdict = proof
-      ? stageComputation(facade._stageContext, key, value, proof)
+    const verdict = write
+      ? write()
       : facade._stageContext.setObject(path, key, value, shouldRedact, description, undefined, declared);
 
+    ScopeFacade.#notifyWrite(facade, eventKey, value, verdict, 'set');
+  }
+
+  static #notifyWrite(
+    facade: ScopeFacade,
+    key: string,
+    value: unknown,
+    verdict: ReturnType<typeof stageComputation>,
+    operation: 'set' | 'update',
+  ) {
     if (facade._hasRecorders()) {
       facade._invokeHook('onWrite', {
-        ...stageEvent(facade._stageName, facade._stageContext),
-        key: eventKey,
+        ...ScopeFacade.#stageEvent(facade),
+        key,
         value: RedactionRule.apply(verdict, value),
-        operation: 'set',
+        operation,
         redacted: verdict.kind !== 'clear' || undefined,
       });
     }
@@ -1057,27 +1071,11 @@ export class ScopeFacade {
     this.assertLive(eventKey);
 
     // Dev-mode: same circular check as setValue (merge targets can be circular too)
-    if (isDevMode() && value !== null && typeof value === 'object') {
-      if (hasCircularReference(value)) {
-        // eslint-disable-next-line no-console
-        console.warn(
-          `[footprint] Circular reference detected in updateValue('${eventKey}'). ` +
-            'Consider flattening the data structure.',
-        );
-      }
-    }
+    mutationDiagnostics()?.warnCircular('updateValue', eventKey, value);
 
     const verdict = this._stageContext.updateObject(path, key, value, description);
 
-    if (this._hasRecorders()) {
-      this._invokeHook('onWrite', {
-        ...stageEvent(this._stageName, this._stageContext),
-        key: eventKey,
-        value: RedactionRule.apply(verdict, value),
-        operation: 'update',
-        redacted: verdict.kind !== 'clear' || undefined,
-      });
-    }
+    ScopeFacade.#notifyWrite(this, eventKey, value, verdict, 'update');
   }
 
   deleteValue(key: string, description?: string) {
@@ -1090,7 +1088,7 @@ export class ScopeFacade {
 
     if (this._hasRecorders()) {
       this._invokeHook('onWrite', {
-        ...stageEvent(this._stageName, this._stageContext),
+        ...ScopeFacade.#stageEvent(this),
         key,
         value: undefined,
         operation: 'delete',

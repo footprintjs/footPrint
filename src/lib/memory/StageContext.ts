@@ -12,6 +12,7 @@
  * - DiagnosticCollector for logs, errors, metrics
  */
 import type { CommitPhase, EmitSourcePosition, UntrackedSource } from 'foottrace';
+import { deepEqual } from 'foottrace';
 import { nativeGet, pathSegments } from 'foottrace/paths';
 import type { EventLog, SharedMemory, WriteVerb } from 'foottrace/write';
 import { RecordFrame } from 'foottrace/write';
@@ -24,6 +25,7 @@ import type {
   DeclaredWriteObserver,
   LateWrite,
 } from '../attempt/types.js';
+import type { MutationDiagnostics } from '../capture/mutationDiagnostics.js';
 import { NativeClosureInvocations } from '../capture/nativeClosure/invocations.js';
 import type { NativeCapture } from '../capture/nativeCoverage.js';
 import type { NativeExtent } from '../capture/nativeExtent/collector.js';
@@ -31,7 +33,7 @@ import type { EngineReadSourceCapture } from '../capture/readSources.js';
 import { SourceReadCounter } from '../capture/sourceReadCounts.js';
 import { subflowCaptureFor } from '../capture/subflowCapability.js';
 import { summarizeReadValue, summarizeWriteValue } from '../capture/summarize.js';
-import { isDevMode } from '../devMode.js';
+import { isDevMode, mutationDiagnostics } from '../devMode.js';
 import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import {
   type SelectedNativeFailure,
@@ -39,7 +41,6 @@ import {
   NativeFailureState,
 } from '../errors/terminalFailure.js';
 import { StageAttention } from './attention.js';
-import { borrowedMutationMessage, committedMutationMessage, firstDifferingPath } from './borrowedMutation.js';
 import { MAX_CALL_RECORDS, MAX_LATE_WRITES } from './callLimits/index.js';
 import { type Computation, type OperandRead, requireDerivedFrame } from './derivation.js';
 import { type DiagnosticChannel, DiagnosticCollector } from './DiagnosticCollector.js';
@@ -1211,7 +1212,8 @@ export class StageContext {
    * Costs nothing outside `enableDevMode()`.
    */
   private warnOnBorrowedMutation(): void {
-    if (!isDevMode() || this.policy.readTracking !== 'full' || this._committed) return;
+    const diagnostics = mutationDiagnostics();
+    if (!diagnostics || this.policy.readTracking !== 'full' || this._committed) return;
     const rule = activeRule(this.policy.redaction);
     for (const key of Object.keys(this._stageReads)) {
       const retained = this._stageReads[key];
@@ -1220,8 +1222,8 @@ export class StageContext {
       if (this._nestedReads?.has(key) || this._liveReads?.has(key)) continue;
       if (rule !== undefined && rule.verdictAt([], key).kind !== 'clear') continue;
       const namespaced = this.record.at([], key);
-      if (Object.prototype.hasOwnProperty.call(this._stageWrites, key) || this.record.wasStaged(namespaced)) {
-        this.warnOnCommittedMutation(key, namespaced, retained);
+      if (Object.hasOwn(this._stageWrites, key) || this.record.wasStaged(namespaced)) {
+        this.warnOnCommittedMutation(key, namespaced, retained, diagnostics);
         continue;
       }
 
@@ -1231,22 +1233,27 @@ export class StageContext {
       const current = this.record.peek(namespaced);
       if (current === undefined) continue;
 
-      const path = firstDifferingPath(retained, current);
+      const path = diagnostics.firstDifferingPath(deepEqual, retained, current);
       if (path === undefined) continue;
       // eslint-disable-next-line no-console
-      console.warn(borrowedMutationMessage(this.stageName, key, path));
+      console.warn(diagnostics.borrowedMutationMessage(this.stageName, key, path));
     }
   }
 
   /** The staged-key half of {@link warnOnBorrowedMutation}: did committed state itself move under a read? */
-  private warnOnCommittedMutation(key: string, namespaced: string[], retained: unknown): void {
+  private warnOnCommittedMutation(
+    key: string,
+    namespaced: string[],
+    retained: unknown,
+    diagnostics: MutationDiagnostics,
+  ): void {
     if (!this._viewReads?.has(key)) return;
     const committed = this.record.baseAt(namespaced);
     if (committed === undefined) return;
-    const path = firstDifferingPath(retained, committed);
+    const path = diagnostics.firstDifferingPath(deepEqual, retained, committed);
     if (path === undefined) return;
     // eslint-disable-next-line no-console
-    console.warn(committedMutationMessage(this.stageName, key, path));
+    console.warn(diagnostics.committedMutationMessage(this.stageName, key, path));
   }
 
   /**

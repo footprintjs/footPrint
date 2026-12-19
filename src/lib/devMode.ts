@@ -1,7 +1,7 @@
 /**
  * devMode — the library-wide developer-diagnostics flag.
  *
- * A leaf: this module imports nothing, so every layer may import it. It lives at the
+ * Only dependency-free diagnostic helpers sit below this flag. It lives at the
  * bottom of `src/lib/` (it used to sit in `scope/detectCircular.ts`) because memory/,
  * recorder/, decide/, engine/ and runner/ all gate their developer-only checks on it —
  * and a leaf inside a mid-layer module made each of them import upward, which closed the
@@ -10,6 +10,8 @@
  *
  * The circular-reference check that used to share this file is `capture/circular.ts`.
  */
+
+import { type MutationDiagnostics, createMutationDiagnostics } from './capture/mutationDiagnostics.js';
 
 /**
  * Global dev-mode flag for the whole `footprintjs` library.
@@ -54,7 +56,13 @@
  * - Safe in production: when OFF, every gated check is a cheap `!flag`
  *   branch and adds negligible overhead.
  */
-let devModeEnabled = false;
+// Only the public opt-in references the diagnostic implementation. Bundlers
+// can omit the walkers and text when a consumer never imports enableDevMode.
+let active: MutationDiagnostics | undefined;
+
+export function mutationDiagnostics(): MutationDiagnostics | undefined {
+  return active;
+}
 
 /**
  * Enable dev-mode diagnostics across the whole library.
@@ -73,7 +81,7 @@ let devModeEnabled = false;
  * ```
  */
 export function enableDevMode(): void {
-  devModeEnabled = true;
+  active ??= createMutationDiagnostics();
 }
 
 /**
@@ -84,7 +92,7 @@ export function enableDevMode(): void {
  * documented way to turn the flag off if your code enabled it earlier.
  */
 export function disableDevMode(): void {
-  devModeEnabled = false;
+  active = undefined;
 }
 
 /**
@@ -95,5 +103,5 @@ export function disableDevMode(): void {
  * let the library gate its own diagnostics internally.
  */
 export function isDevMode(): boolean {
-  return devModeEnabled;
+  return active !== undefined;
 }

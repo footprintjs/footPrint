@@ -9,7 +9,7 @@ import {
   noteComputation,
   requireDerivedFrame,
 } from '../memory/derivation.js';
-import { mountRecordFor } from '../memory/StageContext.js';
+import { mountRecordFor, readOperand, stageComputation } from '../memory/StageContext.js';
 import { scopeRunFrame, scopeRuntimeFor } from './runtime.js';
 import { derivationPort } from './ScopeFacade.js';
 
@@ -43,7 +43,8 @@ export function applyDerivation(
 ): void {
   const target = scopeRuntimeFor(scope)?.target;
   const frame = target && scopeRunFrame(target);
-  const port = frame && !frame.retired && scopeRunFrame(scope) === frame && derivationPort(target);
+  const port =
+    frame && !frame.retired && scopeRunFrame(scope) === frame && derivationPort(target, readOperand, stageComputation);
   if (!port) throw new TypeError('derive() requires a live native stage scope.');
   const record = mountRecordFor(port.context);
   const writer = requireDerivedFrame(record);
