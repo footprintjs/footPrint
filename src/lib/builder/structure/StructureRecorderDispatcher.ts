@@ -65,41 +65,55 @@ export interface StructureBuildError {
 const STRUCTURE_BUILD_ERRORS_CAP = 100;
 
 export class StructureRecorderDispatcher {
-  private recorders: StructureRecorder[] = [];
-  private readonly errors: StructureBuildError[] = [];
-  private _truncated = false;
+  #recorders: StructureRecorder[] = [];
+  readonly #errors: StructureBuildError[] = [];
+  #_truncated = false;
 
   /** Attach a `StructureRecorder`. Multiple recorders with the same
    *  id are allowed; the convention is one id per logical concern. */
   attach(recorder: StructureRecorder): void {
-    this.recorders.push(recorder);
+    this.#recorders.push(recorder);
   }
 
   /** Detach every recorder with the given id. */
   detach(id: string): void {
-    this.recorders = this.recorders.filter((r) => r.id !== id);
+    this.#recorders = this.#recorders.filter((r) => r.id !== id);
   }
 
   /** Defensive copy of the attached recorders — used in tests + by
    *  tooling that wants to inspect what's registered. */
   getRecorders(): StructureRecorder[] {
-    return [...this.recorders];
+    return [...this.#recorders];
   }
 
   /** Find one recorder by id. */
   getRecorderById<T extends StructureRecorder = StructureRecorder>(id: string): T | undefined {
-    return this.recorders.find((r) => r.id === id) as T | undefined;
+    return this.#recorders.find((r) => r.id === id) as T | undefined;
   }
 
   /** Read accumulated errors from this build. Returns a defensive copy. */
   getErrors(): StructureBuildError[] {
-    return [...this.errors];
+    return [...this.#errors];
   }
 
   // ── fire* methods — called by the builder at each event moment ─────
 
+  #fire<K extends Exclude<keyof StructureRecorder, 'id'>>(
+    hook: K,
+    event: Parameters<NonNullable<StructureRecorder[K]>>[0],
+  ): void {
+    if (this.#recorders.length === 0) return;
+    for (const recorder of this.#recorders) {
+      try {
+        // Keep the original receiver, even for a getter-backed optional method.
+        (recorder[hook] as ((payload: typeof event) => void) | undefined)?.(event);
+      } catch (err) {
+        this.#recordError(recorder.id, hook, err);
+      }
+    }
+  }
+
   fireStageAdded(event: StructureStageAddedEvent): void {
-    if (this.recorders.length === 0) return;
     // NOTE: `event.spec` is NOT frozen here. `onStageAdded` fires
     // IMMEDIATELY when a spec node is added — the builder still needs
     // to mutate `spec.next` later (in the subsequent `addX` call).
@@ -107,69 +121,28 @@ export class StructureRecorderDispatcher {
     // `event.spec` is documented as undefined behavior — see the
     // StructureRecorder type's JSDoc + readonly markers on the
     // event payload interface.
-    for (const r of this.recorders) {
-      try {
-        r.onStageAdded?.(event);
-      } catch (err) {
-        this.recordError(r.id, 'onStageAdded', err);
-      }
-    }
+    this.#fire('onStageAdded', event);
   }
 
   fireStageTagged(event: StructureStageTaggedEvent): void {
-    if (this.recorders.length === 0) return;
-    for (const r of this.recorders) {
-      try {
-        r.onStageTagged?.(event);
-      } catch (err) {
-        this.recordError(r.id, 'onStageTagged', err);
-      }
-    }
+    this.#fire('onStageTagged', event);
   }
 
   fireEdgeAdded(event: StructureEdgeAddedEvent): void {
-    if (this.recorders.length === 0) return;
     // No spec on this event — pass through.
-    for (const r of this.recorders) {
-      try {
-        r.onEdgeAdded?.(event);
-      } catch (err) {
-        this.recordError(r.id, 'onEdgeAdded', err);
-      }
-    }
+    this.#fire('onEdgeAdded', event);
   }
 
   fireLoopEdgeAdded(event: StructureLoopEdgeAddedEvent): void {
-    if (this.recorders.length === 0) return;
-    for (const r of this.recorders) {
-      try {
-        r.onLoopEdgeAdded?.(event);
-      } catch (err) {
-        this.recordError(r.id, 'onLoopEdgeAdded', err);
-      }
-    }
+    this.#fire('onLoopEdgeAdded', event);
   }
 
   fireDeciderComplete(event: StructureDeciderCompleteEvent): void {
-    if (this.recorders.length === 0) return;
-    for (const r of this.recorders) {
-      try {
-        r.onDeciderComplete?.(event);
-      } catch (err) {
-        this.recordError(r.id, 'onDeciderComplete', err);
-      }
-    }
+    this.#fire('onDeciderComplete', event);
   }
 
   fireSubflowMounted(event: StructureSubflowMountedEvent): void {
-    if (this.recorders.length === 0) return;
-    for (const r of this.recorders) {
-      try {
-        r.onSubflowMounted?.(event);
-      } catch (err) {
-        this.recordError(r.id, 'onSubflowMounted', err);
-      }
-    }
+    this.#fire('onSubflowMounted', event);
   }
 
   /**
@@ -182,22 +155,22 @@ export class StructureRecorderDispatcher {
    * accumulates on `getErrors()` AND logs in dev mode.
    */
   recordErrorForReplay(recorderId: string, method: string, err: unknown): void {
-    this.recordError(recorderId, method, err);
+    this.#recordError(recorderId, method, err);
   }
 
   // ── Internals ───────────────────────────────────────────────────────
 
-  private recordError(recorderId: string, method: string, err: unknown): void {
+  #recordError(recorderId: string, method: string, err: unknown): void {
     const message = messageOf(err);
     // Soft cap to prevent unbounded growth + closure retention. Once
     // hit, push a single sentinel describing the truncation and drop
     // further records on the floor (still log in dev mode so the
     // consumer notices the spam at its source).
-    if (this.errors.length < STRUCTURE_BUILD_ERRORS_CAP) {
-      this.errors.push({ recorderId, method, message, error: err });
-    } else if (!this._truncated) {
-      this._truncated = true;
-      this.errors.push({
+    if (this.#errors.length < STRUCTURE_BUILD_ERRORS_CAP) {
+      this.#errors.push({ recorderId, method, message, error: err });
+    } else if (!this.#_truncated) {
+      this.#_truncated = true;
+      this.#errors.push({
         recorderId: '__truncated__',
         method: '__truncated__',
         message: `StructureRecorderDispatcher: error accumulator truncated at ${STRUCTURE_BUILD_ERRORS_CAP} entries; further errors suppressed.`,

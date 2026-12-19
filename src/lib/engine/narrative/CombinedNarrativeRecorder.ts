@@ -202,7 +202,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       loopIteration: visitCount > 1 ? visitCount - 1 : undefined,
       ...(this.consumeResumed(event.stageName) && { resumed: true }),
     };
-    const text = this.renderer?.renderStage?.(ctx) ?? this.defaultRenderStage(ctx);
+    const text = this.renderer?.renderStage?.(ctx) ?? defaultRenderStage(ctx);
 
     const sfId = event.traversalContext?.subflowId;
     this.store.push(
@@ -233,7 +233,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       description: event.description,
       ...(this.consumeResumed(event.decider) && { resumed: true }),
     };
-    const stageText = this.renderer?.renderStage?.(stageCtx) ?? this.defaultRenderStage(stageCtx);
+    const stageText = this.renderer?.renderStage?.(stageCtx) ?? defaultRenderStage(stageCtx);
 
     this.store.push(
       stageEntry('stage', stageText, 0, event.decider, stageId, runtimeStageId, {
@@ -264,7 +264,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
 
   onFork(event: FlowForkEvent): void {
     const ctx: ForkRenderContext = { children: event.children };
-    const text = this.renderer?.renderFork?.(ctx) ?? this.defaultRenderFork(ctx);
+    const text = this.renderer?.renderFork?.(ctx) ?? `[Parallel]: ${forkSentence(ctx)}`;
     this.store.push(controlEntry('fork', text, event));
   }
 
@@ -288,7 +288,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       description: event.description,
       mappedInput: event.mappedInput,
     };
-    const text = this.renderer?.renderSubflow?.(ctx) ?? this.defaultRenderSubflow(ctx);
+    const text = this.renderer?.renderSubflow?.(ctx) ?? defaultRenderSubflow(ctx);
     const rid = event.traversalContext?.runtimeStageId;
     const sid = event.traversalContext?.stageId;
     const sfId = event.traversalContext?.subflowId;
@@ -362,7 +362,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       direction: 'exit',
       outputState: event.outputState,
     };
-    const text = this.renderer?.renderSubflow?.(ctx) ?? this.defaultRenderSubflow(ctx);
+    const text = this.renderer?.renderSubflow?.(ctx) ?? defaultRenderSubflow(ctx);
     this.store.push(
       stageEntry('subflow', text, 0, event.name, sid, rid, {
         subflowId: sfId,
@@ -377,13 +377,13 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       iteration: event.iteration,
       description: event.description,
     };
-    const text = this.renderer?.renderLoop?.(ctx) ?? this.defaultRenderLoop(ctx);
+    const text = this.renderer?.renderLoop?.(ctx) ?? loopSentence(ctx);
     this.store.push(controlEntry('loop', text, event));
   }
 
   onBreak(event: FlowBreakEvent): void {
     const ctx: BreakRenderContext = { stageName: event.stageName };
-    const text = this.renderer?.renderBreak?.(ctx) ?? this.defaultRenderBreak(ctx);
+    const text = this.renderer?.renderBreak?.(ctx) ?? breakSentence(ctx);
     this.store.push(
       stageEntry(
         'break',
@@ -461,7 +461,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       message: event.message,
       validationIssues,
     };
-    const text = this.renderer?.renderError?.(ctx) ?? this.defaultRenderError(ctx);
+    const text = this.renderer?.renderError?.(ctx) ?? defaultRenderError(ctx);
     this.store.push(
       stageEntry(
         'error',
@@ -544,10 +544,6 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       rawValue: event.payload,
       emitEvent: event,
     });
-  }
-
-  private defaultRenderEmit(ctx: EmitRenderContext): string {
-    return `[emit] ${ctx.name}: ${ctx.payloadSummary}`;
   }
 
   // ── Output (narrative-specific) ───────────────────────────────────────
@@ -695,7 +691,10 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
           timestamp: e.timestamp,
           payloadSummary,
         };
-        const emitText = resolveText(this.renderer?.renderEmit?.(emitCtx), () => this.defaultRenderEmit(emitCtx));
+        const emitText = resolveText(
+          this.renderer?.renderEmit?.(emitCtx),
+          () => `[emit] ${emitCtx.name}: ${emitCtx.payloadSummary}`,
+        );
         if (emitText === null) continue;
         this.store.push(
           stageEntry('emit', emitText, 1, stageName, stageId, runtimeStageId, {
@@ -747,22 +746,6 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
 
   // ── Default renderers ─────────────────────────────────────────────────
 
-  private defaultRenderStage(ctx: StageRenderContext): string {
-    let inner: string;
-    if (ctx.resumed) {
-      inner = 'It continued from the pause.';
-    } else if (ctx.isFirst) {
-      inner = ctx.description ? `The process began: ${ctx.description}.` : `The process began with ${ctx.stageName}.`;
-    } else if (ctx.loopIteration && ctx.loopIteration > 0) {
-      inner = ctx.description
-        ? `Looped back: ${ctx.description} (pass ${ctx.loopIteration}).`
-        : `Looped back to ${ctx.stageName} (pass ${ctx.loopIteration}).`;
-    } else {
-      inner = nextStageSentence(ctx);
-    }
-    return `Stage ${ctx.stageNumber}: ${inner}`;
-  }
-
   private defaultRenderOp(ctx: OpRenderContext): string {
     const stepPrefix = this.includeStepNumbers ? `Step ${ctx.stepNumber}: ` : '';
     if (ctx.type === 'read') {
@@ -779,31 +762,6 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
         : `${stepPrefix}Update ${ctx.key}`;
     }
     return this.includeValues ? `${stepPrefix}Write ${ctx.key} = ${ctx.valueSummary}` : `${stepPrefix}Write ${ctx.key}`;
-  }
-
-  private defaultRenderFork(ctx: ForkRenderContext): string {
-    return `[Parallel]: ${forkSentence(ctx)}`;
-  }
-
-  private defaultRenderSubflow(ctx: SubflowRenderContext): string {
-    if (ctx.direction === 'exit') {
-      return `Exiting the ${ctx.name} subflow.`;
-    }
-    return ctx.description ? `Entering ${ctx.name}: ${ctx.description}.` : `Entering the ${ctx.name} subflow.`;
-  }
-
-  private defaultRenderLoop(ctx: LoopRenderContext): string {
-    return loopSentence(ctx);
-  }
-
-  private defaultRenderBreak(ctx: BreakRenderContext): string {
-    return breakSentence(ctx);
-  }
-
-  private defaultRenderError(ctx: ErrorRenderContext): string {
-    let text = errorSentence(ctx);
-    if (ctx.validationIssues) text += validationSentence(ctx.validationIssues);
-    return `[Error]: ${text}`;
   }
 }
 
@@ -849,4 +807,33 @@ function pauseResumeEntry(
     event.traversalContext?.runtimeStageId,
     { subflowId: event.traversalContext?.subflowId },
   );
+}
+
+function defaultRenderStage(ctx: StageRenderContext): string {
+  let inner: string;
+  if (ctx.resumed) {
+    inner = 'It continued from the pause.';
+  } else if (ctx.isFirst) {
+    inner = ctx.description ? `The process began: ${ctx.description}.` : `The process began with ${ctx.stageName}.`;
+  } else if (ctx.loopIteration && ctx.loopIteration > 0) {
+    inner = ctx.description
+      ? `Looped back: ${ctx.description} (pass ${ctx.loopIteration}).`
+      : `Looped back to ${ctx.stageName} (pass ${ctx.loopIteration}).`;
+  } else {
+    inner = nextStageSentence(ctx);
+  }
+  return `Stage ${ctx.stageNumber}: ${inner}`;
+}
+
+function defaultRenderSubflow(ctx: SubflowRenderContext): string {
+  if (ctx.direction === 'exit') {
+    return `Exiting the ${ctx.name} subflow.`;
+  }
+  return ctx.description ? `Entering ${ctx.name}: ${ctx.description}.` : `Entering the ${ctx.name} subflow.`;
+}
+
+function defaultRenderError(ctx: ErrorRenderContext): string {
+  let text = errorSentence(ctx);
+  if (ctx.validationIssues) text += validationSentence(ctx.validationIssues);
+  return `[Error]: ${text}`;
 }

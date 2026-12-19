@@ -60,6 +60,29 @@ const fail = (msg: string): never => {
 type StageDeclarationOptions = Pick<FlowChartOptions, 'retry' | 'touches' | 'tags' | 'outsideInputs'>;
 type BranchStageOptions = Readonly<StageDeclarationOptions>;
 
+/** Apply in declaration order. A rejected policy must not even read the later options. */
+function applyStageDeclarations(
+  node: StageNode,
+  spec: SerializedPipelineStructure,
+  options: BranchStageOptions | undefined,
+  where: string,
+): void {
+  applyRetryPolicy(node, spec, options?.retry, where);
+  applyTouches(node, spec, options?.touches, where);
+  applyNamedDeclarations(node, spec, options, where);
+}
+
+/** Mounts carry the names too, but have no stage function to retry. */
+function applyNamedDeclarations(
+  node: StageNode,
+  spec: SerializedPipelineStructure,
+  options: Pick<BranchStageOptions, 'tags' | 'outsideInputs'> | undefined,
+  where: string,
+): void {
+  applyTags(node, spec, options?.tags, where);
+  applyOutsideInputs(node, spec, options?.outsideInputs, where);
+}
+
 /**
  * The builder's ONE id refusal (F7, R5): every id door calls it once, before
  * the id lands anywhere. The rule lives beside the grammar —
@@ -189,10 +212,7 @@ class BranchCursor<TOut, TScope> {
 
     const spec: SerializedPipelineStructure = { name: name ?? id, id, type: 'stage' };
     if (description) spec.description = description;
-    applyRetryPolicy(node, spec, options?.retry, `addFunctionBranch('${id}')`);
-    applyTouches(node, spec, options?.touches, `addFunctionBranch('${id}')`);
-    applyTags(node, spec, options?.tags, `addFunctionBranch('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `addFunctionBranch('${id}')`);
+    applyStageDeclarations(node, spec, options, `addFunctionBranch('${id}')`);
 
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id, description });
@@ -221,10 +241,7 @@ class BranchCursor<TOut, TScope> {
 
     const spec: SerializedPipelineStructure = { name: name ?? id, id, type: 'stage', isPausable: true };
     if (description) spec.description = description;
-    applyRetryPolicy(node, spec, options?.retry, `addPausableFunctionBranch('${id}')`);
-    applyTouches(node, spec, options?.touches, `addPausableFunctionBranch('${id}')`);
-    applyTags(node, spec, options?.tags, `addPausableFunctionBranch('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `addPausableFunctionBranch('${id}')`);
+    applyStageDeclarations(node, spec, options, `addPausableFunctionBranch('${id}')`);
 
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id, description });
@@ -264,8 +281,7 @@ class BranchCursor<TOut, TScope> {
     // Carried on the spec so the edge-firing chokepoint can read it.
     if (options?.convergeAt) spec.convergeAt = options.convergeAt;
 
-    applyTags(node, spec, options?.tags, `addSubFlowChartBranch('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `addSubFlowChartBranch('${id}')`);
+    applyNamedDeclarations(node, spec, options, `addSubFlowChartBranch('${id}')`);
 
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id });
@@ -291,8 +307,7 @@ class BranchCursor<TOut, TScope> {
     // internals will be shaped at resolution time.
     const spec = subflowMountSpec(id, subflowName, { isLazy: true });
 
-    applyTags(node, spec, options?.tags, `addLazySubFlowChartBranch('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `addLazySubFlowChartBranch('${id}')`);
+    applyNamedDeclarations(node, spec, options, `addLazySubFlowChartBranch('${id}')`);
 
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id });
@@ -1006,10 +1021,19 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
   // ── Description helpers ──
 
-  /** One numbered step line; the step number is keyed by the stage's id (what `loopTo` names). */
-  private _appendDescriptionLine(id: string, name: string, description?: string): void {
+  /** Reserve the step before a sub-builder can add branches. A loop names it by stage id. */
+  private _reserveStep(id: string): void {
     this._stepCounter++;
     this._stageStepMap.set(id, this._stepCounter);
+  }
+
+  private _appendLazySubflowDescription(id: string, name: string): void {
+    this._reserveStep(id);
+    this._descriptionParts.push(`${this._stepCounter}. [Lazy Sub-Execution: ${name}]`);
+  }
+
+  private _appendDescriptionLine(id: string, name: string, description?: string): void {
+    this._reserveStep(id);
     const line = description ? `${this._stepCounter}. ${name} — ${description}` : `${this._stepCounter}. ${name}`;
     this._descriptionParts.push(line);
     if (description) {
@@ -1018,8 +1042,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   }
 
   private _appendSubflowDescription(id: string, name: string, subflow: FlowChart<any, any>): void {
-    this._stepCounter++;
-    this._stageStepMap.set(id, this._stepCounter);
+    this._reserveStep(id);
     if (subflow.description) {
       const lines = subflow.description.split('\n');
       const stepsIdx = lines.findIndex((l) => l.startsWith('Steps:'));
@@ -1083,7 +1106,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     description?: string,
     options?: StageDeclarationOptions,
   ): this {
-    this._refuseIfSealed(`start('${id}')`);
+    const operation = `start('${id}')`;
+    this._refuseIfSealed(operation);
     admitId('stage id', id, 'stage');
     if (this._root) fail('root already defined; create a new builder');
 
@@ -1105,20 +1129,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     const spec: SerializedPipelineStructure = { name, id, type: 'stage' };
     if (isPausable) spec.isPausable = true;
     if (description) spec.description = description;
-    applyRetryPolicy(node, spec, options?.retry, `start('${id}')`);
-    applyTouches(node, spec, options?.touches, `start('${id}')`);
-    applyTags(node, spec, options?.tags, `start('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `start('${id}')`);
+    applyStageDeclarations(node, spec, options, operation);
 
-    this._root = node;
-    this._rootSpec = spec;
-    this._cursor = node;
-    this._advanceCursorSpec(spec);
-    this._knownStageIds.add(id);
-
-    // L7.3 — Seed node fires `onStageAdded` (no edge — no predecessor).
-    // `isPausable` is read directly from the spec by `_fireStageAdded`.
-    this._fireStageAdded(spec);
+    this._installRoot(node, spec, id);
 
     this._appendDescriptionLine(id, name, description);
     return this;
@@ -1143,7 +1156,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     description?: string,
     options?: StageDeclarationOptions & { failFast?: boolean },
   ): SelectorFnList<TOut, TScope> {
-    this._refuseIfSealed(`startSelector('${id}')`);
+    const operation = `startSelector('${id}')`;
+    this._refuseIfSealed(operation);
     admitId('stage id', id, 'stage');
     if (this._root) fail('root already defined; create a new builder');
 
@@ -1157,23 +1171,11 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const spec: SerializedPipelineStructure = { name, id, type: 'stage', hasSelector: true };
     if (description) spec.description = description;
-    applyRetryPolicy(node, spec, options?.retry, `startSelector('${id}')`);
-    applyTouches(node, spec, options?.touches, `startSelector('${id}')`);
-    applyTags(node, spec, options?.tags, `startSelector('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `startSelector('${id}')`);
+    applyStageDeclarations(node, spec, options, operation);
 
-    this._root = node;
-    this._rootSpec = spec;
-    this._cursor = node;
-    this._advanceCursorSpec(spec);
-    this._knownStageIds.add(id);
+    this._installRoot(node, spec, id);
 
-    // Root selector node fires onStageAdded with NO predecessor edge (it's
-    // the root). Branches + onDeciderComplete come from the SelectorFnList.
-    this._fireStageAdded(spec);
-
-    this._stepCounter++;
-    this._stageStepMap.set(id, this._stepCounter);
+    this._reserveStep(id);
 
     return new SelectorFnList<TOut, TScope>(
       this,
@@ -1190,11 +1192,6 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     admitId('stage id', id, 'stage');
     const cur = this._needContinuationCursor(`addFunction('${id}')`);
     const curSpec = this._needCursorSpec();
-    // Capture the parent SPEC reference (not just id) BEFORE the
-    // cursor advances — we need its `children` + `type` to decide
-    // whether the `next` edge is a fork convergence (N edges from
-    // each branch child) vs a plain linear chain (1 edge from parent).
-    const parentSpec = curSpec;
 
     const node: StageNode<TOut, TScope> = { name, id, fn };
     if (description) node.description = description;
@@ -1203,17 +1200,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     const spec: SerializedPipelineStructure = { name, id, type: 'stage' };
     if (description) spec.description = description;
 
-    cur.next = node;
-    curSpec.next = spec;
-    this._cursor = node;
-    this._advanceCursorSpec(spec);
-    this._knownStageIds.add(id);
-
-    // L7.3 — Linear node: announce the node first, then the edge
-    // from the prior cursor. Order matters: endpoints announced
-    // before any edge referencing them (StructureRecorder contract).
-    this._fireStageAdded(spec);
-    this._fireNextEdgeFromParent(parentSpec, id);
+    this._appendNext(cur, curSpec, node, spec, id);
 
     this._appendDescriptionLine(id, name, description);
     return this;
@@ -1250,7 +1237,6 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     admitId('stage id', id, 'stage');
     const cur = this._needContinuationCursor(`addStreamingFunction('${id}')`);
     const curSpec = this._needCursorSpec();
-    const parentSpec = curSpec;
 
     const node: StageNode<TOut, TScope> = {
       name,
@@ -1271,15 +1257,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     };
     if (description) spec.description = description;
 
-    cur.next = node;
-    curSpec.next = spec;
-    this._cursor = node;
-    this._advanceCursorSpec(spec);
-    this._knownStageIds.add(id);
-
-    // L7.3 — Streaming stage: same shape as linear addFunction.
-    this._fireStageAdded(spec);
-    this._fireNextEdgeFromParent(parentSpec, id);
+    this._appendNext(cur, curSpec, node, spec, id);
 
     this._appendDescriptionLine(id, name, description);
     return this;
@@ -1310,7 +1288,6 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     admitId('stage id', id, 'stage');
     const cur = this._needContinuationCursor(`addPausableFunction('${id}')`);
     const curSpec = this._needCursorSpec();
-    const parentSpec = curSpec;
 
     const node: StageNode<TOut, TScope> = {
       name,
@@ -1330,17 +1307,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     };
     if (description) spec.description = description;
 
-    cur.next = node;
-    curSpec.next = spec;
-    this._cursor = node;
-    this._advanceCursorSpec(spec);
-    this._knownStageIds.add(id);
-
-    // L7.3 — Pausable stage: `_fireStageAdded` reads `isPausable`
-    // directly from `spec.isPausable` (set above), so visualisers
-    // see it on the event payload without a separate threading arg.
-    this._fireStageAdded(spec);
-    this._fireNextEdgeFromParent(parentSpec, id);
+    this._appendNext(cur, curSpec, node, spec, id);
 
     this._appendDescriptionLine(id, name, description);
     return this;
@@ -1492,9 +1459,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     options?: StageDeclarationOptions,
   ): DeciderList<TOut, TScope> {
     admitId('stage id', id, 'stage');
-    const cur = this._needContinuationCursor(`addDeciderFunction('${id}')`);
+    const operation = `addDeciderFunction('${id}')`;
+    const cur = this._needContinuationCursor(operation);
     const curSpec = this._needCursorSpec();
-    const parentSpec = curSpec;
 
     // No dispatcher guard on `cur`: after `.end()` the cursor IS the closed
     // decider/selector, and this decider is a NEW node at its `next` (a chain
@@ -1505,25 +1472,11 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const spec: SerializedPipelineStructure = { name, id, type: 'stage', hasDecider: true };
     if (description) spec.description = description;
-    applyRetryPolicy(node, spec, options?.retry, `addDeciderFunction('${id}')`);
-    applyTouches(node, spec, options?.touches, `addDeciderFunction('${id}')`);
-    applyTags(node, spec, options?.tags, `addDeciderFunction('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `addDeciderFunction('${id}')`);
+    applyStageDeclarations(node, spec, options, operation);
 
-    cur.next = node;
-    curSpec.next = spec;
-    this._cursor = node;
-    this._advanceCursorSpec(spec);
-    this._knownStageIds.add(id);
+    this._appendNext(cur, curSpec, node, spec, id);
 
-    // L7.3 — Decider node is reached via a `next` edge from the prior
-    // cursor. Branches themselves fire via `addFunctionBranch` etc.
-    // `onDeciderComplete` fires from sub-builder `.end()`.
-    this._fireStageAdded(spec);
-    this._fireNextEdgeFromParent(parentSpec, id);
-
-    this._stepCounter++;
-    this._stageStepMap.set(id, this._stepCounter);
+    this._reserveStep(id);
 
     return new DeciderList<TOut, TScope>(
       this,
@@ -1547,9 +1500,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     options?: StageDeclarationOptions & { failFast?: boolean },
   ): SelectorFnList<TOut, TScope> {
     admitId('stage id', id, 'stage');
-    const cur = this._needContinuationCursor(`addSelectorFunction('${id}')`);
+    const operation = `addSelectorFunction('${id}')`;
+    const cur = this._needContinuationCursor(operation);
     const curSpec = this._needCursorSpec();
-    const parentSpec = curSpec;
 
     // No dispatcher guard on `cur` — see `addDeciderFunction`.
     const node: StageNode<TOut, TScope> = { name, id, fn };
@@ -1565,24 +1518,11 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const spec: SerializedPipelineStructure = { name, id, type: 'stage', hasSelector: true };
     if (description) spec.description = description;
-    applyRetryPolicy(node, spec, options?.retry, `addSelectorFunction('${id}')`);
-    applyTouches(node, spec, options?.touches, `addSelectorFunction('${id}')`);
-    applyTags(node, spec, options?.tags, `addSelectorFunction('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `addSelectorFunction('${id}')`);
+    applyStageDeclarations(node, spec, options, operation);
 
-    cur.next = node;
-    curSpec.next = spec;
-    this._cursor = node;
-    this._advanceCursorSpec(spec);
-    this._knownStageIds.add(id);
+    this._appendNext(cur, curSpec, node, spec, id);
 
-    // L7.3 — Selector node: same as decider. Branches + complete event
-    // come from the SelectorFnList sub-builder.
-    this._fireStageAdded(spec);
-    this._fireNextEdgeFromParent(parentSpec, id);
-
-    this._stepCounter++;
-    this._stageStepMap.set(id, this._stepCounter);
+    this._reserveStep(id);
 
     return new SelectorFnList<TOut, TScope>(
       this,
@@ -1624,18 +1564,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
         isParallelChild: true,
         parallelGroupId: forkId,
       };
-      applyRetryPolicy(node, spec, retry, `addListOfFunction child '${id}'`);
-      applyTouches(node, spec, touches, `addListOfFunction child '${id}'`);
-      applyTags(node, spec, tags, `addListOfFunction child '${id}'`);
-      applyOutsideInputs(node, spec, outsideInputs, `addListOfFunction child '${id}'`);
+      applyStageDeclarations(node, spec, { retry, touches, tags, outsideInputs }, `addListOfFunction child '${id}'`);
 
-      cur.children = cur.children || [];
-      cur.children.push(node);
-      curSpec.children = curSpec.children || [];
-      curSpec.children.push(spec);
-      this._forkChildIds.add(id);
-      // L7.3 — fire structure events for the child + the fork edge.
-      this._fireStageAdded(spec);
+      this._appendForkChild(cur, curSpec, node, spec, id);
       this._fireEdgeAdded(curSpec.id, spec.id, 'fork-branch');
     }
 
@@ -1696,9 +1627,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     config: ParallelForEachConfig<TItem, TScope>,
     description?: string,
   ): this {
-    const cur = this._needContinuationCursor(`addParallelForEach('${id}')`);
+    const operation = `addParallelForEach('${id}')`;
+    const cur = this._needContinuationCursor(operation);
     const curSpec = this._needCursorSpec();
-    const parentSpec = curSpec;
 
     // The generated branch segments embed this id verbatim
     // (`<id>~<index>`), so a marker inside it would make the segment
@@ -1706,14 +1637,14 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     // back-compat cost — kills the ambiguity class outright and keeps
     // `parseBranchSegment` a split at the last marker instead of a heuristic.
     admitId('parallelForEach stage id', id, 'segment');
-    this._claimFreshId(id, `addParallelForEach('${id}')`);
+    this._claimFreshId(id, operation);
     if (!config || typeof config.items !== 'function' || typeof config.branch !== 'function') {
-      fail(`addParallelForEach('${id}') requires items(scope) and branch(item, index) functions.`);
+      fail(`${operation} requires items(scope) and branch(item, index) functions.`);
     }
     // REQUIRED, both of them — see docs/design/execution-control.md (D2).
     if (typeof config.maxBranches !== 'number' || !Number.isInteger(config.maxBranches) || config.maxBranches < 1) {
       fail(
-        `addParallelForEach('${id}') requires maxBranches — a positive integer ceiling on how many ` +
+        `${operation} requires maxBranches — a positive integer ceiling on how many ` +
           'branches one execution may start. There is deliberately no default: an unbounded fan-out ' +
           'driven by runtime data (model output, an upstream API) is a resource attack. Pick the ' +
           'largest number this flow can afford. See docs/design/execution-control.md.',
@@ -1721,7 +1652,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     }
     if (typeof config.into !== 'string' || config.into === '') {
       fail(
-        `addParallelForEach('${id}') requires into — the state key its ordered results array is ` +
+        `${operation} requires into — the state key its ordered results array is ` +
           'written to. There is deliberately no default derived from the stage id: a derived key ' +
           'could silently overwrite state the chart already owns. See docs/design/execution-control.md.',
       );
@@ -1743,14 +1674,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     const spec: SerializedPipelineStructure = { name, id, type: 'fork', isDynamicParallel: true };
     if (description) spec.description = description;
 
-    cur.next = node;
-    curSpec.next = spec;
-    this._cursor = node;
-    this._advanceCursorSpec(spec);
-    this._knownStageIds.add(id);
-
-    this._fireStageAdded(spec);
-    this._fireNextEdgeFromParent(parentSpec, id);
+    this._appendNext(cur, curSpec, node, spec, id);
 
     this._appendDescriptionLine(id, name, description ?? `Runs one branch per item into '${config.into}'`);
     return this;
@@ -1760,7 +1684,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
   addSubFlowChart(id: string, subflow: FlowChart<any, any>, mountName?: string, options?: SubflowMountOptions): this {
     stageCompilerFor(this);
-    const { cur, curSpec } = this._needForkParent(`addSubFlowChart('${id}')`);
+    const operation = `addSubFlowChart('${id}')`;
+    const { cur, curSpec } = this._needForkParent(operation);
 
     if (cur.children?.some((c) => c.id === id)) {
       fail(`duplicate child id '${id}' under '${cur.name}'`);
@@ -1769,7 +1694,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const subflowName = mountName || id;
     const forkId = cur.id;
-    this._mountSubflow(id, `addSubFlowChart('${id}')`, subflow, () => {
+    this._mountSubflow(id, operation, subflow, () => {
       const node = subflowMountNode<TOut, TScope>(id, subflowName, options);
 
       const spec = subflowMountSpec(id, subflowName, {
@@ -1780,19 +1705,10 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
       // The mount's ONLY tag site: the cursor stays on the parent (see
       // `_cursorTail`), so `.tag()` after this call refuses.
-      applyTags(node, spec, options?.tags, `addSubFlowChart('${id}')`);
-      applyOutsideInputs(node, spec, options?.outsideInputs, `addSubFlowChart('${id}')`);
+      applyNamedDeclarations(node, spec, options, operation);
 
       curSpec.type = 'fork';
-      cur.children = cur.children || [];
-      cur.children.push(node);
-      curSpec.children = curSpec.children || [];
-      curSpec.children.push(spec);
-      this._forkChildIds.add(id);
-      // L7.3 — Subflow mount: stage event + fork edge + mount lifecycle
-      // event. Mount-only semantics: parent recorders do NOT replay the
-      // subflow's own internal structure events.
-      this._fireStageAdded(spec);
+      this._appendForkChild(cur, curSpec, node, spec, id);
       this._fireEdgeAdded(curSpec.id, id, 'fork-branch');
       this._fireSubflowMounted(id, subflowName, id, false, subflow.buildTimeStructure);
     });
@@ -1808,13 +1724,14 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     mountName?: string,
     options?: SubflowMountOptions,
   ): this {
-    const { cur, curSpec } = this._needForkParent(`addLazySubFlowChart('${id}')`);
+    const operation = `addLazySubFlowChart('${id}')`;
+    const { cur, curSpec } = this._needForkParent(operation);
 
     if (cur.children?.some((c) => c.id === id)) {
       fail(`duplicate child id '${id}' under '${cur.name}'`);
     }
     assertSubflowIdAllowed(id);
-    this._claimFreshId(id, `addLazySubFlowChart('${id}')`);
+    this._claimFreshId(id, operation);
 
     const subflowName = mountName || id;
     const forkId = cur.id;
@@ -1829,23 +1746,14 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
       isLazy: true,
     });
 
-    applyTags(node, spec, options?.tags, `addLazySubFlowChart('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `addLazySubFlowChart('${id}')`);
+    applyNamedDeclarations(node, spec, options, operation);
 
     curSpec.type = 'fork';
-    cur.children = cur.children || [];
-    cur.children.push(node);
-    curSpec.children = curSpec.children || [];
-    curSpec.children.push(spec);
-    this._forkChildIds.add(id);
-    // L7.3 — Lazy subflow parallel mount.
-    this._fireStageAdded(spec);
+    this._appendForkChild(cur, curSpec, node, spec, id);
     this._fireEdgeAdded(curSpec.id, id, 'fork-branch');
     this._fireSubflowMounted(id, subflowName, id, true);
 
-    this._stepCounter++;
-    this._stageStepMap.set(id, this._stepCounter);
-    this._descriptionParts.push(`${this._stepCounter}. [Lazy Sub-Execution: ${subflowName}]`);
+    this._appendLazySubflowDescription(id, subflowName);
 
     this._cursorTail = `the lazy subflow mount '${subflowName}'`;
     return this;
@@ -1857,14 +1765,15 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     mountName?: string,
     options?: SubflowMountOptions,
   ): this {
-    const cur = this._needContinuationCursor(`addLazySubFlowChartNext('${id}')`);
+    const operation = `addLazySubFlowChartNext('${id}')`;
+    const cur = this._needContinuationCursor(operation);
     const curSpec = this._needCursorSpec();
 
     if (cur.next) {
       fail(`cannot add subflow as next when next is already defined at '${cur.name}'`);
     }
     assertSubflowIdAllowed(id);
-    this._claimFreshId(id, `addLazySubFlowChartNext('${id}')`);
+    this._claimFreshId(id, operation);
 
     const subflowName = mountName || id;
 
@@ -1874,24 +1783,12 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     // resolution time.
     const spec = subflowMountSpec(id, subflowName, { isLazy: true });
 
-    applyTags(node, spec, options?.tags, `addLazySubFlowChartNext('${id}')`);
-    applyOutsideInputs(node, spec, options?.outsideInputs, `addLazySubFlowChartNext('${id}')`);
+    applyNamedDeclarations(node, spec, options, operation);
 
-    const parentSpec = curSpec;
-    cur.next = node;
-    curSpec.next = spec;
-    this._cursor = node;
-    this._advanceCursorSpec(spec);
-    // A loop target like the eager mount: a loop back re-enters it (resolved once per run).
-    this._knownStageIds.add(id);
-    // L7.3 — Lazy linear-mount subflow.
-    this._fireStageAdded(spec);
-    this._fireNextEdgeFromParent(parentSpec, id);
+    this._appendNext(cur, curSpec, node, spec, id);
     this._fireSubflowMounted(id, subflowName, id, true);
 
-    this._stepCounter++;
-    this._stageStepMap.set(id, this._stepCounter);
-    this._descriptionParts.push(`${this._stepCounter}. [Lazy Sub-Execution: ${subflowName}]`);
+    this._appendLazySubflowDescription(id, subflowName);
 
     return this;
   }
@@ -1920,17 +1817,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
       // A linear mount moves the cursor, so `.tag()` after it also works —
       // `applyTags` refuses a second declaration if both sites are used.
-      applyTags(node, attachedSpec, options?.tags, operation);
-      applyOutsideInputs(node, attachedSpec, options?.outsideInputs, operation);
+      applyNamedDeclarations(node, attachedSpec, options, operation);
 
-      cur.next = node;
-      curSpec.next = attachedSpec;
-      this._cursor = node;
-      this._advanceCursorSpec(attachedSpec);
-      this._knownStageIds.add(id);
-      // L7.3 — Linear-mount subflow.
-      this._fireStageAdded(attachedSpec);
-      this._fireNextEdgeFromParent(curSpec, id);
+      this._appendNext(cur, curSpec, node, attachedSpec, id);
       this._fireSubflowMounted(id, subflowName, id, false, subflow.buildTimeStructure);
     });
     this._appendSubflowDescription(id, subflowName, subflow);
@@ -2363,6 +2252,59 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   }
 
   // ── Internals (exposed for helper classes) ──
+
+  /** A seed announces its stage (including any pausable flag), with no incoming edge. */
+  private _installRoot(node: StageNode<TOut, TScope>, spec: SerializedPipelineStructure, id: string): void {
+    this._root = node;
+    this._rootSpec = spec;
+    this._cursor = node;
+    this._advanceCursorSpec(spec);
+    this._knownStageIds.add(id);
+    this._fireStageAdded(spec);
+  }
+
+  /**
+   * Link both graphs before announcing the new stage, then emit its incoming
+   * edges. Retain the parent spec across the cursor change: a fork, decider or
+   * selector can converge from several children. Linear mounts, including lazy
+   * ones, are loop targets just like functions. A dispatcher's branches and
+   * completion are announced separately by its sub-builder.
+   */
+  private _appendNext(
+    parent: StageNode<TOut, TScope>,
+    parentSpec: SerializedPipelineStructure,
+    node: StageNode<TOut, TScope>,
+    spec: SerializedPipelineStructure,
+    id: string,
+  ): void {
+    parent.next = node;
+    parentSpec.next = spec;
+    this._cursor = node;
+    this._advanceCursorSpec(spec);
+    this._knownStageIds.add(id);
+    this._fireStageAdded(spec);
+    this._fireNextEdgeFromParent(parentSpec, id);
+  }
+
+  /**
+   * A parallel child leaves both cursors on the fork. The caller announces
+   * the fork edge next, then the mount event for a subflow. The parent never
+   * replays a mounted chart's own structure events.
+   */
+  private _appendForkChild(
+    parent: StageNode<TOut, TScope>,
+    parentSpec: SerializedPipelineStructure,
+    node: StageNode<TOut, TScope>,
+    spec: SerializedPipelineStructure,
+    id: string,
+  ): void {
+    parent.children = parent.children || [];
+    parent.children.push(node);
+    parentSpec.children = parentSpec.children || [];
+    parentSpec.children.push(spec);
+    this._forkChildIds.add(id);
+    this._fireStageAdded(spec);
+  }
 
   private _needCursor(): StageNode<TOut, TScope> {
     this._refuseIfSealed();
