@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { flags, load, run, save } from './io.mjs';
 import { reader } from './profiles.mjs';
 
@@ -81,7 +81,7 @@ export function install(dir, repo, manifest, inputs) {
     const key = id === 'storydeck' && repo === 'vizfootprint' ? 'storydeck' : spec.name;
     const deps = staged.dependencies?.[key] ? 'dependencies' : 'devDependencies';
     staged[deps] ??= {};
-    staged[deps][key] = 'file:' + relative(dir, spec.file);
+    staged[deps][key] = 'file:' + spec.file;
     expected[key] = spec;
   }
   const root = join(dir, 'package.json');

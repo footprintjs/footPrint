@@ -6,7 +6,7 @@ export const reader = {
 };
 
 export const sources = {
-  footPrint: 'c78e6b884631b3dde96ccf78f9f184ba3732f51d',
+  footPrint: '45c895c269ad596ca31c511c80961206b3c2d803',
   agentfootprint: '79dd71aecc007b178854bc45c5a078fb9cb46bd3',
   'explainable-ui': '2c0c95a409ec8d23de502d2fcb1c8f9826f4698d',
   'footprint-story': 'f6b65882fd57827d38f2a5678af9233923d58762',

@@ -9,8 +9,8 @@ export function verifyEngine(dir) {
   const file = join(dir, 'package.json');
   const manifest = load(file);
   assert.equal(manifest.name, 'footprintjs');
-  assert.equal(manifest.devDependencies.foottrace, reader.version);
-  assert(manifest.peerDependencies.foottrace.split(' || ').includes(reader.version));
+  assert.equal(manifest.devDependencies.foottrace, '^' + reader.version);
+  assert(manifest.peerDependencies.foottrace.split(' || ').includes('^' + reader.version));
   verifyLock(load(join(dir, 'package-lock.json')).packages, { foottrace: { ...reader, name: 'foottrace' } });
   run(dir, ['npm', 'ci', ...flags]);
   verifyOwners([file]);
