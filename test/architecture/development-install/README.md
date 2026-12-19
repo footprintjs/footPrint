@@ -13,6 +13,7 @@ its actual generated loopback registry, normal npm install/ci/pack/consumer
 checks, one-copy assertions, finite request/process bounds and cleanup. Its
 versions are synthetic test data, never claims of public registry availability.
 
-This separates source policy from fixture generation. Both a stable contributor
-pin and the reviewed RC pin exercise the same locked-root/newer-consumer law;
-no RC number, wildcard, skip or includePrerelease bypass is built in.
+For the required peer, a list of caret ranges can end with a single exact RC.
+The fixture keeps the normal patch increment for a stable contributor pin.
+If the pin matches only the exact RC, a consumer must select that RC and
+reject its successor. The contributor range itself still requires one caret.

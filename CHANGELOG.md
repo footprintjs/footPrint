@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `derive` and `ref` record one ordered numeric comparison in an ordinary stage with a computation-capable Foottrace peer. Unusable operands produce `null`. Why follows the saved input writers without exposing values. Existing peers refuse the new helper before reading inputs.
+- `derive` and `ref` record one ordered numeric comparison in an ordinary stage with an explicit Foottrace 4.0.0-rc.0 opt-in. Unusable operands produce `null`. With that same RC, Why follows the saved input writers without exposing values. Both default locks remain on 3.5.0, whose writer refuses the helper before reading inputs.
 - The checkout-only `why` command distinguishes recorded filter comparisons from plain reads when following a saved branch. It shows operators and rule positions while keeping the operands and results private.
 
 ### Fixed

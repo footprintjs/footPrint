@@ -226,6 +226,9 @@ async function computed(wait, limit) {
 }
 
 test('a saved numeric rule reaches both input writes, or refuses an older peer', async (context) => {
+  if (process.env.FOOTPRINT_TEST_COMPUTATIONS === 'required') {
+    assert.equal(typeof RecordFrame.prototype.writeDerived, 'function');
+  }
   if (typeof RecordFrame.prototype.writeDerived !== 'function') {
     await assert.rejects(computed(805, 750), /foottrace/);
     return;

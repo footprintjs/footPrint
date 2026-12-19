@@ -56,6 +56,8 @@ jobs:
       # attw exits non-zero on a types masquerade / internal resolution error.
       - run: npx publint
       - run: npx @arethetypeswrong/cli --pack
+      - name: Verify the exact Foottrace RC with a saved checkout and both reader installs
+        run: bash scripts/test-computation-rc.sh
 
   skipped-writer-cohort:
     name: skipped writer cohort (Foottrace ${{ matrix.foottrace }})
@@ -87,6 +89,8 @@ jobs:
         run: |
           npx --no-install vitest run --maxWorkers=2 \
             test/fixtures/record-bytes/explain-off-byte-law.test.ts \
+            test/lib/runner/derivation-capture.test.ts \
+            test/lib/runner/derived-checkout.test.ts \
             test/lib/runner/native-mount-settlement.test.ts \
             test/lib/runner/capture-input-admission.test.ts \
             test/lib/runner/explain-witness.test.ts \
