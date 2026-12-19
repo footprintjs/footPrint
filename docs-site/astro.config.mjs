@@ -21,7 +21,6 @@ export default defineConfig({
       client: {
         build: {
           minify: 'terser',
-          terserOptions: { ecma: 2022, compress: { passes: 3 } },
           rolldownOptions: { output: { minify: true } },
         },
       },
