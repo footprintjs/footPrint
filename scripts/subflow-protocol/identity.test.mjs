@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { createRequire } from 'node:module';
 import {
+  requireReaderFloor,
   digest,
   bytes,
   installedPackage,
@@ -250,4 +251,24 @@ test('physical reader census also rejects actual CJS file fallback shadows', () 
       assert.equal(createRequire(join(importer, 'read.cjs'))('foottrace'), 'shadow');
       assert.throws(() => onePhysicalReader(root, join(modules, 'foottrace')));
     });
+});
+
+test('the paired reader must still be the exact oldest floor across supported majors', () => {
+  const check = (peer) => requireReaderFloor(peer, '3.1.0');
+  check('^3.1.0');
+  check('^3.1.0 || ^4.0.0-rc.0');
+  check('^3.1.0 || ^4.0.0');
+  for (const range of [
+    '^3.0.0 || ^4.0.0',
+    '^3.10.0',
+    '^3.1.0 || ^2.0.0',
+    '^3.1.0 || ^3.0.0',
+    '^3.1.0 || *',
+    '^3.1.0 || 4.x',
+    '^3.1.0 || ^4.0.0 || ^4.1.0',
+    '^4.0.0 || ^3.1.0',
+    '^3.1.0 || ^4.0.0 ||',
+  ]) {
+    assert.throws(() => check(range), /Foottrace/);
+  }
 });
