@@ -1,6 +1,6 @@
 # Saved external-call evidence
 
-Foottrace supplies the record writer and per-write call-answer sources described below. Use one physical copy of the required `^3.1.0` peer across runtime packages. Verify the installation with the published package when checking consumer compatibility.
+Foottrace supplies the record writer and per-write call-answer sources described below. Use one physical copy of the required `^3.1.0 || ^4.0.0` peer across runtime packages. Verify the installation with the published package when checking consumer compatibility.
 
 This feature shipped in footprintjs 11.0.0 with Foottrace 1.11.1. Engine 13 used Foottrace 2. See [how to interpret older recordings](#interpret-effects-and-old-recordings-honestly) when migrating.
 
