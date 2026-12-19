@@ -156,6 +156,31 @@ describe('retry — build-time validation', () => {
     );
   });
 
+  it('stops at a rejected retry before reading any later stage declarations', () => {
+    const reads: string[] = [];
+    const options = {
+      get retry() {
+        reads.push('retry');
+        return { attempts: 0 };
+      },
+      get touches(): never {
+        throw new Error('should not inspect effects');
+      },
+      get tags(): never {
+        throw new Error('should not inspect tags');
+      },
+      get outsideInputs(): never {
+        throw new Error('should not inspect outside inputs');
+      },
+    };
+    const chart = flowChart<State>('Seed', noop, 'seed');
+    expect(() => chart.addDeciderFunction('Route', noop, 'route', undefined, options)).toThrow(
+      /attempts must be a whole number/,
+    );
+    expect(reads).toEqual(['retry']);
+    expect(chart.build().root.next).toBeUndefined();
+  });
+
   it('validates policies declared through an options bag too', () => {
     expect(() => flowChart<State>('Seed', noop, 'seed', { retry: { attempts: 0 } })).toThrow(
       /attempts must be a whole number/,
