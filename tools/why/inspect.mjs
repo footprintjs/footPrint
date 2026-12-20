@@ -1,6 +1,7 @@
 import { commitValueAtWithBasis, findLastWriterWithBasis, findUnchangedWrites } from 'foottrace';
 import * as cause from 'foottrace/cause';
 import { classifyEdge, createRecordGraph, explain, recordScopesFromSnapshot } from 'foottrace/cause';
+import { describeDecision } from './decision.mjs';
 
 // This is the last assignment at a particular point, separate from the
 // earlier commit that supplied the actual value. Never spread raw evidence.
@@ -37,8 +38,13 @@ function describeEdge(edge, evaluations) {
 }
 
 /** Explain the final recorded value of one key in a saved FootPrint root snapshot. */
-export async function inspectSnapshotKey(snapshot, key, sourceLinks) {
-  const { scopes, gaps: projectionGaps } = recordScopesFromSnapshot(snapshot);
+export async function inspectSnapshotKey(snapshot, key, sourceLinks, decisionPolicy) {
+  const optedIn = decisionPolicy !== undefined;
+  const {
+    scopes,
+    gaps: projectionGaps,
+    decisionMatch,
+  } = recordScopesFromSnapshot(snapshot, optedIn ? { decisionPolicy } : undefined);
   const root = scopes.find((scope) => scope.address.drillPath.length === 0);
   const report = {
     key,
@@ -47,6 +53,7 @@ export async function inspectSnapshotKey(snapshot, key, sourceLinks) {
     unchangedWrites: null,
     walk: null,
     sourceLinks: { status: 'not-queried' },
+    ...(optedIn && { decisionMatch: { status: 'unknown' } }),
   };
   if (!root) return report;
 
@@ -88,6 +95,7 @@ export async function inspectSnapshotKey(snapshot, key, sourceLinks) {
   );
   const nodeId = graph.nodeId(root.address, { runtimeStageId, commitIdx, key });
   const { backward } = await explain(graph, nodeId, { includeBackward: true, impact: { maxCalls: 1 } });
+  if (optedIn) report.decisionMatch = describeDecision(decisionMatch, decisionPolicy, root, graph, nodeId, backward);
   const { nodes, edges, confidence, gaps, sourceLinks: links = [], sourceLinkGaps = [] } = backward;
   report.walk = {
     ...(evaluations && { basis: 'state-changes' }),
