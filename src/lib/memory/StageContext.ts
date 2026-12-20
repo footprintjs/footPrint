@@ -63,7 +63,7 @@ import { type RedactionVerdict, CLEAR } from './redactionValues.js';
 import { activeRule, retainedForm } from './retainedValue/index.js';
 import { refuseMountRetarget, RUN_NAMESPACE, runAddress } from './runAddress.js';
 import type { RunPolicy } from './runPolicy.js';
-import { DEFAULT_RUN_POLICY, withRedaction } from './runPolicy.js';
+import { DEFAULT_RUN_POLICY, installedPolicy, withRedaction } from './runPolicy.js';
 import { callEndSignal, endCallsFor } from './stageCallLifetime.js';
 import { clearOutsideInputs, outsideInputStamp, recordNativeCallTarget } from './stageOutsideInputs.js';
 import { type StageSnapshotInputs, buildStageSnapshot, buildStageSnapshotTree } from './stageSnapshot.js';
@@ -421,7 +421,7 @@ export class StageContext {
    * frame after commit under the run's dials too.
    */
   usePolicy(policy: RunPolicy): void {
-    this.adoptPolicy(policy);
+    this.adoptPolicy(installedPolicy(policy));
   }
 
   /** The run's policy this frame retains, encodes and scrubs under. */

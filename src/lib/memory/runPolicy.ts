@@ -34,7 +34,7 @@ import { type ReadSourceLimits, type WriteProvenanceMode, RecordFrame } from 'fo
 
 import { inheritSubflowCapture } from '../capture/subflowCapability.js';
 import type { ReadTrackingMode, WriteTrackingMode } from './frameTypes.js';
-import { mintPolicy } from './readAuthority.js';
+import { isMintedPolicy, mintPolicy } from './readAuthority.js';
 import type { RedactionRule } from './redaction.js';
 
 /**
@@ -192,9 +192,16 @@ export const DEFAULT_RUN_POLICY: RunPolicy = mintPolicy(Object.freeze({ ...DIAL_
 
 /** Build a run's policy: absent dials take their default; the result is frozen. */
 export function runPolicy(dials: RunDials = {}, redaction?: RedactionRule, mirror = false): RunPolicy {
-  const resolved: Record<string, unknown> = { ...DIAL_DEFAULTS, ...pickDials(dials), mirror };
-  if (redaction) resolved.redaction = redaction;
-  return mintPolicy(Object.freeze(resolved)) as unknown as RunPolicy;
+  return mintPolicy(resolvePolicy(dials, { redaction, mirror }));
+}
+
+/** Native policies are frozen. Snapshot only known fields of a structural input without granting it native authority. */
+export function installedPolicy(policy: RunPolicy): RunPolicy {
+  return isMintedPolicy(policy) ? policy : resolvePolicy(policy, policy);
+}
+
+function resolvePolicy(dials: RunDials, { redaction, mirror }: Pick<RunPolicy, 'redaction' | 'mirror'>): RunPolicy {
+  return Object.freeze({ ...DIAL_DEFAULTS, ...pickDials(dials, false), mirror, ...(redaction && { redaction }) });
 }
 
 /** Capture options must be own data, including when the object inherits unrelated defaults. */
@@ -205,7 +212,10 @@ function dataOption(options: object, name: string) {
 }
 
 export function captureFlag(options: object, name: string): boolean | undefined {
-  const value = dataOption(options, name);
+  return booleanSetting(name, dataOption(options, name));
+}
+
+export function booleanSetting(name: string, value: unknown): boolean | undefined {
   if (value !== undefined && typeof value !== 'boolean') throw new TypeError(name + ' must be a boolean');
   return value;
 }
@@ -241,14 +251,14 @@ function readSourceOption(options: RunDials): RunDials['readSources'] {
 }
 
 /** Apply the same admission to advanced policies and executor options before the writer sees either. */
-export function pickDials(source: RunDials): RunDials {
+export function pickDials(source: RunDials, executor = true): RunDials {
   const evaluations = captureFlag(source, 'captureEvaluations');
   // Only the values admitted in this pass can satisfy the prerequisites below.
   const dials: Record<string, unknown> = Object.create(null);
   for (const name of DIAL_NAMES) {
     let value: unknown;
     if (name === 'captureEvaluations') value = evaluations;
-    else if (name === 'readSources') value = readSourceOption(source);
+    else if (name === 'readSources' && (executor || evaluations)) value = readSourceOption(source);
     else if (evaluations && name === 'writeProvenance') value = dataOption(source, name);
     else value = source[name];
     if (value !== undefined) dials[name] = value;

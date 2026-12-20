@@ -2,5 +2,5 @@
 export { observeContext } from './readAuthority/context.js';
 export { registerOwner } from './readAuthority/identity.js';
 export { createContextAuthority, createRuleAuthority } from './readAuthority/owners.js';
-export { mintPolicy } from './readAuthority/policy.js';
+export { isMintedPolicy, mintPolicy } from './readAuthority/policy.js';
 export { observeRule } from './readAuthority/rule.js';

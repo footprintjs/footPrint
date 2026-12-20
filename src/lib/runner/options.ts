@@ -22,7 +22,7 @@ import type { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
 import type { ScopeFactory, StreamHandlers } from '../engine/types.js';
 import { nativeMountPort } from '../memory/nativeMountPort.js';
 import type { RunDials } from '../memory/runPolicy.js';
-import { captureFlag, pickDials } from '../memory/runPolicy.js';
+import { booleanSetting, captureFlag, pickDials } from '../memory/runPolicy.js';
 import type { RedactionMarks } from '../pause/types.js';
 import type { ScopeProtectionMode } from '../scope/protection/types.js';
 import { ScopeFacade } from '../scope/ScopeFacade.js';
@@ -152,6 +152,11 @@ export interface PreparedStoredControl<TOut, TScope> {
   attach(runtime: ExecutionRuntime): void;
 }
 
+function requireCoverage(feature: string, coverage: boolean | undefined, needsExtent = false) {
+  if (coverage !== true)
+    throw new TypeError(feature + ' requires captureCoverage: true' + (needsExtent ? ' and captureExtent: true' : ''));
+}
+
 /**
  * Resolve either constructor form. The 2-param form is the options form with
  * only `scopeFactory`; the scope factory falls back to the chart's, then to a
@@ -166,21 +171,16 @@ export function resolveExecutorArgs<TOut, TScope>(
   const opts: FlowChartExecutorOptions<TScope> =
     typeof factoryOrOptions === 'function' ? { scopeFactory: factoryOrOptions } : factoryOrOptions ?? {};
   const explainCapture = explainOptionsFor(opts);
-  if (explainCapture && opts.captureCoverage !== true)
-    throw new TypeError('explain(true) requires captureCoverage: true');
+  // Validate every prerequisite against the same setting that reaches the run.
+  const coverage = booleanSetting('captureCoverage', opts.captureCoverage);
+  if (explainCapture) requireCoverage('explain(true)', coverage);
   const extent = captureFlag(opts, 'captureExtent');
-  if (extent === true && opts.captureCoverage !== true)
-    throw new TypeError('captureExtent requires captureCoverage: true');
+  if (extent) requireCoverage('captureExtent', coverage);
   const closure = captureFlag(opts, 'captureClosure');
-  if (closure === true && (extent !== true || opts.captureCoverage !== true))
-    throw new TypeError('captureClosure requires captureCoverage: true and captureExtent: true');
+  if (closure) requireCoverage('captureClosure', extent && coverage, true);
   const dials = pickDials(opts);
-  if (opts.captureCoverage !== undefined && typeof opts.captureCoverage !== 'boolean') {
-    throw new TypeError('captureCoverage must be a boolean');
-  }
   const sink = opts.sink !== undefined ? resolveRecordSink(opts.sink) : undefined;
-  if (sink?.capture && opts.captureCoverage !== true)
-    throw new TypeError('sink.capture requires captureCoverage: true');
+  if (sink?.capture) requireCoverage('sink.capture', coverage);
   return {
     flowChart,
     scopeFactory: opts.scopeFactory ?? flowChart.scopeFactory ?? (defaultScopeFactory as ScopeFactory<TScope>),
@@ -192,10 +192,10 @@ export function resolveExecutorArgs<TOut, TScope>(
     scopeProtectionMode: opts.scopeProtectionMode,
     dials,
     ...(subflowCapture && { subflowCapture }),
-    ...(opts.captureCoverage === true && { captureCoverage: true }),
+    ...(coverage && { captureCoverage: true }),
     ...(explainCapture && { explainCapture }),
-    ...(extent === true && { captureExtent: true }),
-    ...(closure === true && { captureClosure: true }),
+    ...(extent && { captureExtent: true }),
+    ...(closure && { captureClosure: true }),
     ...(sink && { sink }),
   };
 }

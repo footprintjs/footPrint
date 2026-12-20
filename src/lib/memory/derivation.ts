@@ -70,19 +70,26 @@ export function hasEvaluations(history: readonly unknown[]): boolean {
   return history.some((bundle) => bundle != null && Object.hasOwn(bundle, 'unchangedSets'));
 }
 
+function hasDerivation(row: object): boolean {
+  return Object.hasOwn(row, 'derivation');
+}
+
+/** Strip optional fields on the private copy, including fields unknown to older peer declarations. */
+function withoutField<T extends object>(value: T, key: string): T {
+  const copy = { ...value };
+  Reflect.deleteProperty(copy, key);
+  return copy;
+}
+
 /** A redacted source book cannot be rejoined through either kind of set, even in an empty patch. */
 export function withoutComputation(bundle: CommitBundle): CommitBundle {
-  const derived = bundle.trace.some((row) => Object.hasOwn(row, 'derivation'));
+  const derived = bundle.trace.some(hasDerivation);
   if (!derived && !Object.hasOwn(bundle, 'unchangedSets')) return bundle;
-  const served = { ...bundle };
-  Reflect.deleteProperty(served, 'unchangedSets');
+  const served = withoutField(bundle, 'unchangedSets');
   if (derived) {
-    served.trace = bundle.trace.map((row) => {
-      if (!Object.hasOwn(row, 'derivation')) return row;
-      const rest = { ...row };
-      Reflect.deleteProperty(rest, 'derivation');
-      return Object.freeze(rest);
-    });
+    served.trace = bundle.trace.map((row) =>
+      hasDerivation(row) ? Object.freeze(withoutField(row, 'derivation')) : row,
+    );
     Object.freeze(served.trace);
   }
   return Object.freeze(served);

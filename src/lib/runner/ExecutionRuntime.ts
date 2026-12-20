@@ -34,7 +34,7 @@ import { childLogAddress } from '../memory/logAddress.js';
 import { mountSnapshotState } from '../memory/nativeMountPort.js';
 import type { RunFrame } from '../memory/RunFrame.js';
 import type { RunPolicy } from '../memory/runPolicy.js';
-import { DEFAULT_RUN_POLICY } from '../memory/runPolicy.js';
+import { DEFAULT_RUN_POLICY, installedPolicy } from '../memory/runPolicy.js';
 import { StageContext } from '../memory/StageContext.js';
 import type { ObserverStats } from './DeferredObserverTier.js';
 import { hasSourceSinkBase, openLog, sourceSink } from './openRuntimeLog.js';
@@ -347,6 +347,7 @@ export class ExecutionRuntime {
       readonly explain?: ExplainCapture;
     },
   ) {
+    policy = installedPolicy(policy);
     this.historyOmitted = source?.historyOmitted === true;
     this._initialState = initialState;
     this._defaultValues = defaultValues;
@@ -445,6 +446,7 @@ export class ExecutionRuntime {
    * descendant takes the reference from there.
    */
   usePolicy(policy: RunPolicy): void {
+    policy = installedPolicy(policy);
     if (policy.nestedReadTracking !== this.policy.nestedReadTracking)
       throw new TypeError('nestedReadTracking cannot change within a log; start a new executor');
     if (!this.policy.mirror) this.incompatibleMirror = true;

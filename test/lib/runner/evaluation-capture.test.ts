@@ -1,7 +1,7 @@
-import { memorySink, RecordFrame } from 'foottrace/write';
+import { memorySink, RecordFrame, SharedMemory } from 'foottrace/write';
 import { describe, expect, it } from 'vitest';
 
-import { ExecutionRuntime, runPolicy } from '../../../src/advanced.js';
+import { DEFAULT_RUN_POLICY, ExecutionRuntime, runPolicy, StageContext } from '../../../src/advanced.js';
 import { explain } from '../../../src/explain.js';
 import { derive, flowChart, FlowChartExecutor, ref } from '../../../src/index.js';
 import {
@@ -22,6 +22,80 @@ interface State {
 const provenance = { readSources: true, writeProvenance: 'reads-prefix' } as const;
 const enabled = { ...provenance, captureEvaluations: true };
 const supported = Object.getOwnPropertyDescriptor(RecordFrame, 'supportsEvaluations')?.value === true;
+
+describe('direct advanced policies', () => {
+  it('preserves legacy advanced readSources lookup when capture is off but keeps executor options strict', () => {
+    const sources = { limits: { maxOccurrences: 2 } };
+    expect(runPolicy(Object.create({ readSources: sources })).readSources).toBe(sources);
+    let calls = 0;
+    const advanced = {
+      get readSources() {
+        calls++;
+        return sources;
+      },
+      captureEvaluations: false,
+    };
+    expect(runPolicy(advanced).readSources).toBe(sources);
+    expect(() => new FlowChartExecutor(ordinary, advanced)).toThrow(/readSources must be plain data/);
+    expect(calls).toBe(1);
+  });
+
+  it.each(['constructor', 'runtime', 'root', 'bare'])(
+    'refuses an invalid %s install without changing state',
+    (door) => {
+      const initial = runPolicy({ ...provenance, commitValues: 'delta' });
+      const runtime = new ExecutionRuntime('Root', 'root', undefined, { flag: true }, initial, undefined, {
+        runId: 'run',
+      });
+      const frame =
+        door === 'bare' ? new StageContext('run', 'Bare', 'bare', new SharedMemory()) : runtime.rootStageContext;
+      const previous = frame.getPolicy();
+      const install = (policy: typeof DEFAULT_RUN_POLICY) => {
+        if (door === 'constructor') return new ExecutionRuntime('Root', 'root', undefined, undefined, policy);
+        if (door === 'runtime') return runtime.usePolicy(policy);
+        frame.usePolicy(policy);
+      };
+      const candidate = { ...DEFAULT_RUN_POLICY, ...enabled };
+      expect(() => install({ ...candidate, readSources: false })).toThrow(/captureEvaluations/);
+      expect(() => install({ ...candidate, writeProvenance: 'off' })).toThrow(/captureEvaluations/);
+      if (!supported) expect(() => install(candidate)).toThrow(/foottrace/);
+      let calls = 0;
+      const accessor = Object.defineProperty(candidate, 'captureEvaluations', {
+        get() {
+          calls++;
+          return true;
+        },
+      });
+      expect(() => install(accessor)).toThrow(/plain data/);
+      expect(calls).toBe(0);
+      expect(frame.getPolicy()).toBe(previous);
+      runtime.rootStageContext.setObject([], 'flag', true);
+      runtime.rootStageContext.commit();
+      expect(runtime.getSnapshot().commitValues).toBe('delta');
+      expect(runtime.getSnapshot().commitLog[0]).not.toHaveProperty('unchangedSets');
+    },
+  );
+
+  it.runIf(supported)(
+    'takes a bounded stable copy of direct opt-in settings before passing them to later frames',
+    () => {
+      const policy = { ...DEFAULT_RUN_POLICY, ...enabled };
+      const input = new Proxy(policy, {
+        ownKeys() {
+          throw new Error('must not enumerate policy');
+        },
+      });
+      const runtime = new ExecutionRuntime('Root', 'root', undefined, { flag: true }, input, undefined, {
+        runId: 'run',
+      });
+      policy.captureEvaluations = false;
+      const stage = runtime.newRoot('Next', 'next');
+      stage.setObject([], 'flag', true);
+      stage.commit();
+      expect(runtime.getSnapshot().commitLog[0]).toHaveProperty('unchangedSets', [{ path: 'flag', readKeys: [] }]);
+    },
+  );
+});
 
 function checks(lateMark = false) {
   return flowChart<State>(
