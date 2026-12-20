@@ -28,7 +28,7 @@ import { supportsNativeSourceAddress } from '../capture/nativeSourceAddress.js';
 import type { EngineReadSources, NativeCaptureObservation, SourceLimitation } from '../capture/readSources.js';
 import { EngineReadSourceCapture, withReadSources } from '../capture/readSources.js';
 import { type CommitTap, createCommitTap } from '../memory/commitTap.js';
-import { computationIn, withoutComputation } from '../memory/derivation.js';
+import { computationIn, missingComputationMirror, withoutComputation } from '../memory/derivation.js';
 import type { StageSnapshot } from '../memory/frameTypes.js';
 import { childLogAddress } from '../memory/logAddress.js';
 import { mountSnapshotState } from '../memory/nativeMountPort.js';
@@ -568,17 +568,18 @@ export class ExecutionRuntime {
    */
   getSnapshot(options?: { redact?: boolean; resumePrefix?: boolean }): Omit<RuntimeSnapshot, 'runId' | 'correlation'> {
     const snapshotRoot = this._snapshotRoot ?? this.rootStageContext;
-    const mirror = options?.redact === true ? this.redactedStore : undefined;
+    const redact = options?.redact;
+    const mirror = redact === true ? this.redactedStore : undefined;
     const computation = computationIn(this.executionHistory);
-    const protect = options?.redact && computation !== undefined;
-    if (protect && (!mirror || this.incompatibleMirror))
-      throw new TypeError('Sharing a computation requires a redaction policy and active mirror.');
+    const protect = redact && computation !== undefined;
+    if (protect && (!mirror || this.incompatibleMirror)) missingComputationMirror();
     const log = this.executionHistory.recorded();
-    const levels = options?.redact || computation !== 'local' ? undefined : this.readSources?.derivationSegments();
+    const hideProof = redact && (computation === 'local' || this.policy.captureEvaluations);
+    const levels = redact || computation !== 'local' ? undefined : this.readSources?.derivationSegments();
     const base = this.getFoldBase();
     const retainedBase =
       mirror && this.policy.redaction ? this.policy.redaction.retainState(base, LOG_PLACEHOLDER) : base;
-    const collections = subflowCaptureFor(this.policy)?.view(this, options?.redact === true);
+    const collections = subflowCaptureFor(this.policy)?.view(this, redact === true);
     const state = mirror ? mirror.getState() : mountSnapshotState(this.globalStore);
     return {
       ...(options?.resumePrefix === true && this.historyOmitted && { resumePrefixGap: 'resume-prefix-unavailable' }),
@@ -588,17 +589,10 @@ export class ExecutionRuntime {
       // The original base is already frozen. Only a scrubbed copy needs to
       // enter the record's freeze/serve law; the raw fast path is unchanged.
       initialState: retainedBase === base ? base : freezeRecord(retainedBase),
-      // DETACHED: the engine keeps its live EventLog; the snapshot gets a
-      // frozen array of its own (`recorded()` builds a new one). Serving the
-      // internal array aliased it, so a snapshot taken mid-run kept growing
-      // under its holder and a consumer could splice the engine's own history.
-      // The bundles in it are the log's own, frozen at `EventLog · record`
-      // (F3). The public snapshot serves them (`runner/snapshot.ts ·
-      // servedSnapshot`, 9.44.2); this one is also the engine's own — a
-      // subflow mount takes it once per mount — so the run path serves nothing.
-      commitLog: Object.freeze(
-        protect && computation === 'local' ? log.map(withoutComputation) : log,
-      ) as CommitBundle[],
+      // recorded() detaches the array so a held snapshot cannot grow with the
+      // run or splice live history. EventLog freezes each bundle at record.
+      // Only the public view serves copies of open records (runner/snapshot.ts).
+      commitLog: Object.freeze(hideProof ? log.map(withoutComputation) : log) as CommitBundle[],
       ...(levels && { derivationSources: levels }),
       ...(this.executionHistory.address === undefined ? {} : { logAddress: this.executionHistory.address }),
       commitValues: this.policy.commitValues,
@@ -607,7 +601,7 @@ export class ExecutionRuntime {
       ...(collections && { fanoutCollections: collections }),
       ...(this.policy.nestedReadTracking && { nestedReadTracking: true as const }),
       ...(this.readSources && {
-        readSources: this.readSources.snapshot(this.executionHistory.length, options?.redact === true),
+        readSources: this.readSources.snapshot(this.executionHistory.length, redact === true),
       }),
     };
   }

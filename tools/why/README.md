@@ -84,3 +84,31 @@ and its installed engine.
 Run the command tests with `npm test --prefix tools/why`. To verify the command
 against native saved snapshots, build FootPrint with `npm run build` and run
 `npm run test:native --prefix tools/why` from the checkout.
+
+### Why did the retry reach the same answer?
+
+A checkout can pause because all the payment slots are busy. A later check can also say “pause” because the service took too long. The first check changed the stored flag. The second check evaluated a different rule.
+
+Use a Foottrace writer and reader that support evaluation capture. Enable all three options when creating the executor.
+
+```js
+const run = new FlowChartExecutor(chart, {
+  captureEvaluations: true,
+  readSources: true,
+  writeProvenance: 'reads-prefix',
+});
+```
+
+Ask Why about the final `wait` flag or about the `status` selected by the next decision. Attach the control dependency recorder for the decision path.
+
+| JSON field | Question it answers |
+| --- | --- |
+| `writer` and `walk` | Which commit changed the value, and what evidence led to that change? |
+| `latestEvaluation` | What did the last assignment to the requested key compute? |
+| `walk.edges[].evaluationBeforeRead` | Which calculation preceded this specific recorded stage read? |
+
+An evaluation with `stateEffect: "unchanged"` identifies the later check and its winning attempt. Follow each input's `nodeId` to the stored version of that input. A base input has no writer. A constant threshold has no input edge of its own. A key already present at startup can have an evaluation even when `writer` and `walk` are null.
+
+An ordinary equal write can leave an `unchangedWrites` entry without a recorded rule. Missing coverage or conflicting evidence leaves an unknown evaluation. Older snapshots and redacted exports without this channel omit the new fields. In either case the earlier change path cannot answer why a retry made its decision. Only the final assignment for a given key in a committed stage is covered. A discarded attempt or intermediate assignment cannot supply a winning comparison.
+
+Keep private snapshots and sink records protected. They can retain comparison details that the CLI omits. The CLI reports keys, identifiers, operators and read positions without operand values or results.

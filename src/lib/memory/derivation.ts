@@ -61,16 +61,24 @@ export function requireDerivedFrame(frame: RecordFrame): DerivedFrame {
   return port as RecordFrame & DerivedFrame;
 }
 
-/** A redacted source book cannot be rejoined via handles retained in an immutable commit. */
+export function missingComputationMirror(): never {
+  throw new TypeError('Sharing a computation requires a redaction policy and active mirror.');
+}
+
+/** A redacted source book cannot be rejoined through either kind of set, even in an empty patch. */
 export function withoutComputation(bundle: CommitBundle): CommitBundle {
-  if (!bundle.trace.some((row) => Object.hasOwn(row, 'derivation'))) return bundle;
-  const trace = Object.freeze(
-    bundle.trace.map((row) => {
+  const derived = bundle.trace.some((row) => Object.hasOwn(row, 'derivation'));
+  if (!derived && !Object.hasOwn(bundle, 'unchangedSets')) return bundle;
+  const served = { ...bundle };
+  Reflect.deleteProperty(served, 'unchangedSets');
+  if (derived) {
+    served.trace = bundle.trace.map((row) => {
       if (!Object.hasOwn(row, 'derivation')) return row;
       const rest = { ...row };
       Reflect.deleteProperty(rest, 'derivation');
       return Object.freeze(rest);
-    }),
-  );
-  return Object.freeze({ ...bundle, trace }) as CommitBundle;
+    });
+    Object.freeze(served.trace);
+  }
+  return Object.freeze(served);
 }

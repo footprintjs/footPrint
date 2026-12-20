@@ -62,6 +62,14 @@ export interface RunDials {
   /** Native, bounded scalar read-source occurrences (#113). Default false; memory-only in packet 3. */
   readSources?: boolean | { readonly limits: Partial<ReadSourceLimits> };
   /**
+   * Keep evidence of final sets whose values did not change, including the
+   * operands of eligible derive() calls. Default false. Requires readSources,
+   * writeProvenance: 'reads-prefix' and a foottrace writer with evaluation support.
+   * Private commit bundles carry unchangedSets separately from replay patches.
+   * A null collection means coverage was unavailable. Redacted snapshots omit it.
+   */
+  captureEvaluations?: boolean;
+  /**
    * Policy for `StageSnapshot.stageReads` (#14). Default `'full'` — a
    * tracked read keeps a `structuredClone` of the value in the stage's read
    * view (what lens/agentfootprint snapshots show). The clone is taken once
@@ -169,6 +177,7 @@ export const DIAL_DEFAULTS: Readonly<Required<RunDials>> = Object.freeze({
   captureOutputHandoff: false,
   nestedReadTracking: false,
   readSources: false,
+  captureEvaluations: false,
   readTracking: 'full',
   writeTracking: 'full',
   commitValues: 'full',

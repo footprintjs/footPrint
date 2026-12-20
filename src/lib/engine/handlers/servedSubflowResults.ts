@@ -29,13 +29,14 @@ import {
 import { captureWitnessOf, rememberCaptureWitness, shareCaptureWitness } from '../../capture/explainWitness.js';
 import { redactReadSources } from '../../capture/readSources.js';
 import type { SubflowCapturePort } from '../../capture/subflowCapability.js';
-import { computationIn, withoutComputation } from '../../memory/derivation.js';
+import { computationIn, missingComputationMirror, withoutComputation } from '../../memory/derivation.js';
 import { observeRedactionDisclosure } from '../../memory/readAuthority/disclosure.js';
 import type { RedactionRule } from '../../memory/redaction.js';
 import type { IExecutionRuntime, SubflowResult } from '../types.js';
 
 interface ChildProjection {
-  computedHistory?: CommitBundle[];
+  privateHistory?: CommitBundle[];
+  computed: boolean;
   mirror?: Record<string, unknown>;
   note?: ExplainCaptureNote;
   policy?: string;
@@ -78,9 +79,15 @@ export function serveCompletedChild(
     rememberCaptureWitness(context, runtime.rootStageContext.capture, context.history.length);
     note = runtime.explainSnapshot?.(undefined, true);
   }
-  const computedHistory = computationIn(runtime.executionHistory) ? (context.history as CommitBundle[]) : undefined;
-  if (mirror || note || policy !== undefined || computedHistory)
-    projections.set(result, { mirror, note, policy, capture, computedHistory });
+  // Even a plain equal assignment leaves a private row when evaluation capture
+  // is enabled. Only actual computations require a protected state mirror.
+  const computed = computationIn(runtime.executionHistory) !== undefined;
+  const privateHistory =
+    computed || runtime.rootStageContext.getPolicy().captureEvaluations
+      ? (context.history as CommitBundle[])
+      : undefined;
+  if (mirror || note || policy !== undefined || privateHistory)
+    projections.set(result, { mirror, note, policy, capture, computed, privateHistory });
   const state = mirror ?? context.globalContext;
   return rule?.retainBoundary(state, mirror && LOG_PLACEHOLDER) ?? state;
 }
@@ -126,19 +133,17 @@ export function servedSubflowResults(
           identity && !hidesExplainIdentity(redaction, identity.runId, identity.logAddress)
             ? projection?.note
             : undefined;
-        const computedHistory = projection?.computedHistory;
-        if (computedHistory && !mirror && retainedHistory !== 'plain')
-          throw new TypeError('Sharing a computation requires a redaction policy and active mirror.');
-        if (mirror || sources || handoff || originalNote || computedHistory) {
+        const privateHistory = projection?.privateHistory;
+        const computed = projection?.computed;
+        if (computed && !mirror && retainedHistory !== 'plain') missingComputationMirror();
+        if (mirror || sources || handoff || originalNote || privateHistory) {
           const context = { ...retained.treeContext };
           const projection = { ...retained, treeContext: context };
-          if (computedHistory)
-            context.history = Object.freeze(computedHistory.map(withoutComputation)) as CommitBundle[];
+          if (privateHistory) context.history = Object.freeze(privateHistory.map(withoutComputation)) as CommitBundle[];
           if (mirror) {
             // A protected computation can leave the value unchanged and emit
             // no mirror patch. Recheck the served state, preserving private history.
-            context.globalContext =
-              computedHistory && redaction ? redaction.retainState(mirror, LOG_PLACEHOLDER) : mirror;
+            context.globalContext = computed && redaction ? redaction.retainState(mirror, LOG_PLACEHOLDER) : mirror;
             if (retainedHistory && redaction)
               context.initialState = redaction.retainState(context.initialState, LOG_PLACEHOLDER);
           }
