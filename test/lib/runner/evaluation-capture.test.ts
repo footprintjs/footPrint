@@ -327,6 +327,19 @@ describe.runIf(supported)('evaluation evidence beside net changes', () => {
       const shared = JSON.stringify(run.getSnapshot({ redact: true }));
       expect(shared).not.toContain('"unchangedSets"');
       expect(shared).not.toContain('"derivation"');
+      let redactions = 0;
+      let resumes = 0;
+      const guarded = run.getSnapshot({
+        get redact() {
+          return ++redactions === 1;
+        },
+        get resumePrefix() {
+          return ++resumes === 1;
+        },
+      });
+      expect(guarded.capture).toBeDefined();
+      expect(JSON.stringify(guarded)).toBe(shared);
+      expect([redactions, resumes]).toEqual([1, 1]);
       expect(JSON.stringify(run.getSnapshot())).toBe(JSON.stringify(raw));
     }
   });
