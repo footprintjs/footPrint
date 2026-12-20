@@ -123,10 +123,14 @@ the numerical calculation. A match cannot establish an external outcome.
 Why omits the policy, labels, operand values, thresholds and condition results.
 
 Missing or inconsistent evidence, the default branch, a different run, or
-a key whose walk lacks the decision gives `{"status":"unknown"}`. The locked
-Foottrace 4.1.0 reader also gives `unknown`. With a reader that supports
-decision matching, require both rule orders in the native tests by running
-`FOOTPRINT_TEST_DECISION_MATCH=required npm run test:native --prefix tools/why`.
+a key whose walk lacks the decision gives `{"status":"unknown"}`. The same
+action can be entered by a matching rule or by default after both checks
+failed. Counting checks cannot distinguish those cases. Keep the result
+with the original run and its authorized policy.
+
+The checkout pins Foottrace 4.2.0 for this feature. Older readers return
+`unknown` for the selection. The [native checks](../../CONTRIBUTING.md)
+require both rule orders and a fallback that enters the same branch.
 
 ### Why did the retry reach the same answer?
 

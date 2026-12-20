@@ -177,12 +177,13 @@ for (const redact of [false, true]) {
   });
 }
 
-async function computed(wait, limit, trueRuleIndex = 0) {
+async function computed(wait, limit, trueRuleIndex = 0, { fallback = 'investigate', repeatFirst = false } = {}) {
   const rules = [
     { when: { timedOut: { eq: true } }, then: 'late', label: 'private-late-rule' },
     { when: { timedOut: { eq: false } }, then: 'within', label: 'private-within-rule' },
   ];
   if (trueRuleIndex === 1) rules.reverse();
+  if (repeatFirst) rules[1].when = rules[0].when;
   const chart = flowChart(
     'Wait',
     (s) => {
@@ -204,7 +205,7 @@ async function computed(wait, limit, trueRuleIndex = 0) {
       },
       'check',
     )
-    .addDeciderFunction('Route', (s) => decide(s, rules, 'investigate'), 'route')
+    .addDeciderFunction('Route', (s) => decide(s, rules, fallback), 'route')
     .addFunctionBranch('late', 'Pause', (s) => {
       s.status = 'private-paused';
     })
@@ -214,7 +215,7 @@ async function computed(wait, limit, trueRuleIndex = 0) {
     .addFunctionBranch('investigate', 'Investigate', (s) => {
       s.status = 'private-unknown';
     })
-    .setDefault('investigate')
+    .setDefault(fallback)
     .end()
     .build();
   const run = new FlowChartExecutor(chart, {
@@ -273,6 +274,32 @@ for (const trueRuleIndex of [0, 1]) {
     }
   });
 }
+
+test('the same branch and two checks do not prove a second-rule match', async (context) => {
+  const required = process.env.FOOTPRINT_TEST_DECISION_MATCH === 'required';
+  if (!required && typeof RecordFrame.prototype.writeDerived !== 'function') return;
+  // At the limit the flag is false. Repeating the true condition makes both tests
+  // miss, yet the default enters exactly the same branch as the valid second rule.
+  const walks = [];
+  for (const repeatFirst of [false, true]) {
+    const snapshot = await computed(750, 750, 0, { fallback: 'within', repeatFirst });
+    const policy = checkoutPolicy(snapshot, 0);
+    const { report } = await reopen(context, snapshot, 'status', policy);
+    assert.equal(report.writer.runtimeStageId, 'within#4');
+    const { decisionMatch, ...ordinary } = report;
+    walks.push(JSON.stringify(ordinary).replaceAll(snapshot.runId, 'RUN'));
+    if (
+      repeatFirst ||
+      (!required && !Object.hasOwn(recordScopesFromSnapshot(snapshot, { decisionPolicy: policy }), 'decisionMatch'))
+    ) {
+      assert.deepEqual(decisionMatch, { status: 'unknown' });
+    } else {
+      assert.equal(decisionMatch.status, 'matched');
+      assert.equal(decisionMatch.ruleIndex, 1);
+    }
+  }
+  assert.equal(walks[0], walks[1]);
+});
 
 test('Why withholds a decision for a crossed plan, unrelated key, or default branch', async (context) => {
   if (typeof RecordFrame.prototype.writeDerived !== 'function') return;

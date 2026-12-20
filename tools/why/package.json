@@ -10,6 +10,6 @@
     "node": ">=22"
   },
   "dependencies": {
-    "foottrace": "4.1.0"
+    "foottrace": "4.2.0"
   }
 }
