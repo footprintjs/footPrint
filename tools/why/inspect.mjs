@@ -1,8 +1,24 @@
 import { commitValueAtWithBasis, findLastWriterWithBasis, findUnchangedWrites } from 'foottrace';
+import * as cause from 'foottrace/cause';
 import { classifyEdge, createRecordGraph, explain, recordScopesFromSnapshot } from 'foottrace/cause';
 
+// This is the last assignment at a particular point, separate from the
+// earlier commit that supplied the actual value. Never spread raw evidence.
+function describeEvaluation(evaluation) {
+  if (evaluation?.status !== 'evaluated') return { status: 'unknown', reason: evaluation?.reason ?? 'unsupported' };
+  const { stateEffect, key, op, commitIdx, runtimeStageId, attemptId } = evaluation;
+  const inputs = evaluation.inputs.map(({ operand, key, segment, ordinal, nodeId }) => ({
+    operand,
+    key,
+    segment,
+    ordinal,
+    ...(nodeId && { nodeId }),
+  }));
+  return { status: 'evaluated', stateEffect, key, op, commitIdx, runtimeStageId, attemptId, inputs };
+}
+
 // Keep this command value-free even if the reader adds fields to a comparison.
-function describeEdge(edge) {
+function describeEdge(edge, evaluations) {
   const { from, to, kind, attribution, evidence } = edge;
   const classification = classifyEdge(edge);
   const description = { from, to, kind, attribution, evidence, classification };
@@ -13,6 +29,9 @@ function describeEdge(edge) {
       conditionIndex,
       ...(['left', 'right', 'both'].includes(operand) ? { operand } : {}),
     }));
+  }
+  if (evaluations && attribution === 'recorded-read' && !edge.comparisons?.some((c) => c.operand)) {
+    description.evaluationBeforeRead = describeEvaluation(evaluations.beforeRead(from, to, evidence));
   }
   return description;
 }
@@ -45,6 +64,11 @@ export async function inspectSnapshotKey(snapshot, key, sourceLinks) {
     },
     key,
   );
+  let evaluations;
+  if (root.commitLog.some((bundle) => Object.hasOwn(bundle, 'unchangedSets'))) {
+    evaluations = cause.recordEvaluations?.(root) ?? { latest: () => undefined, beforeRead: () => undefined };
+    report.latestEvaluation = describeEvaluation(evaluations.latest(key));
+  }
   if (!writer) return report;
 
   const commitIdx = root.commitLog.indexOf(writer);
@@ -65,7 +89,13 @@ export async function inspectSnapshotKey(snapshot, key, sourceLinks) {
   const nodeId = graph.nodeId(root.address, { runtimeStageId, commitIdx, key });
   const { backward } = await explain(graph, nodeId, { includeBackward: true, impact: { maxCalls: 1 } });
   const { nodes, edges, confidence, gaps, sourceLinks: links = [], sourceLinkGaps = [] } = backward;
-  report.walk = { nodes, edges: edges.map(describeEdge), confidence, gaps };
+  report.walk = {
+    ...(evaluations && { basis: 'state-changes' }),
+    nodes,
+    edges: edges.map((edge) => describeEdge(edge, evaluations)),
+    confidence,
+    gaps,
+  };
   report.sourceLinks =
     sourceLinks === undefined ? { status: 'not-collected' } : { status: 'queried', links, gaps: sourceLinkGaps };
   return report;

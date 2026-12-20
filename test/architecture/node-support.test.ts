@@ -54,7 +54,7 @@ describe('Node support policy', () => {
     expect(literalVersions(jobs.lint)).toEqual([24]);
     expect(literalVersions(jobs['skipped-writer-cohort'])).toEqual([24]);
     const cohort = jobs['skipped-writer-cohort'];
-    expect(cohort).toContain("foottrace: ['3.1.0', '3.3.1', '3.5.0']");
+    expect(cohort).toContain("foottrace: ['3.1.0', '3.3.1', '3.5.0', '4.0.0']");
     const install = cohort
       .split('- name: Use the exact alternative peer')[1]
       .split('- name: Verify the installed Foottrace')[0];
@@ -65,8 +65,11 @@ describe('Node support policy', () => {
     expect(cohort).toContain('test/lib/runner/native-mount-settlement.test.ts');
     expect(cohort).toContain('test/lib/runner/derivation-capture.test.ts');
     expect(cohort).toContain('test/lib/runner/derived-checkout.test.ts');
+    expect(cohort).toContain('test/lib/runner/evaluation-capture.test.ts');
     expect(jobs.test).toContain('npm run test:native --prefix tools/why');
-    expect(jobs.test).toContain('FOOTPRINT_TEST_COMPUTATIONS=required npm run test:native --prefix tools/why');
+    expect(jobs.test).toContain(
+      'FOOTPRINT_TEST_EVALUATIONS=required FOOTPRINT_TEST_COMPUTATIONS=required npm run test:native --prefix tools/why',
+    );
     expect(literalVersions(jobs.test)).toEqual([]);
     expect(jobs.test).toMatch(/node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/);
   });

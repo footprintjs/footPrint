@@ -7,7 +7,7 @@
  */
 
 import type { Meta } from 'foottrace';
-import type { ReadSourceLimits, RecordEntry } from 'foottrace/write';
+import type { RecordEntry } from 'foottrace/write';
 
 import type { RunCorrelation } from '../attempt/types.js';
 import type { FlowChart } from '../builder/types.js';
@@ -22,7 +22,7 @@ import type { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
 import type { ScopeFactory, StreamHandlers } from '../engine/types.js';
 import { nativeMountPort } from '../memory/nativeMountPort.js';
 import type { RunDials } from '../memory/runPolicy.js';
-import { pickDials } from '../memory/runPolicy.js';
+import { booleanSetting, captureFlag, pickDials } from '../memory/runPolicy.js';
 import type { RedactionMarks } from '../pause/types.js';
 import type { ScopeProtectionMode } from '../scope/protection/types.js';
 import { ScopeFacade } from '../scope/ScopeFacade.js';
@@ -152,6 +152,11 @@ export interface PreparedStoredControl<TOut, TScope> {
   attach(runtime: ExecutionRuntime): void;
 }
 
+function requireCoverage(feature: string, coverage: boolean | undefined, needsExtent = false) {
+  if (coverage !== true)
+    throw new TypeError(feature + ' requires captureCoverage: true' + (needsExtent ? ' and captureExtent: true' : ''));
+}
+
 /**
  * Resolve either constructor form. The 2-param form is the options form with
  * only `scopeFactory`; the scope factory falls back to the chart's, then to a
@@ -166,62 +171,16 @@ export function resolveExecutorArgs<TOut, TScope>(
   const opts: FlowChartExecutorOptions<TScope> =
     typeof factoryOrOptions === 'function' ? { scopeFactory: factoryOrOptions } : factoryOrOptions ?? {};
   const explainCapture = explainOptionsFor(opts);
-  if (explainCapture && opts.captureCoverage !== true)
-    throw new TypeError('explain(true) requires captureCoverage: true');
-  const extentSlot = Object.getOwnPropertyDescriptor(opts, 'captureExtent');
-  if (extentSlot && !Object.hasOwn(extentSlot, 'value')) throw new TypeError('captureExtent must be plain data');
-  const extent = extentSlot?.value;
-  if (extent !== undefined && typeof extent !== 'boolean') throw new TypeError('captureExtent must be a boolean');
-  if (extent === true && opts.captureCoverage !== true)
-    throw new TypeError('captureExtent requires captureCoverage: true');
-  const closureSlot = Object.getOwnPropertyDescriptor(opts, 'captureClosure');
-  if (closureSlot && !Object.hasOwn(closureSlot, 'value')) throw new TypeError('captureClosure must be plain data');
-  const closure = closureSlot?.value;
-  if (closure !== undefined && typeof closure !== 'boolean') throw new TypeError('captureClosure must be a boolean');
-  if (closure === true && (extent !== true || opts.captureCoverage !== true))
-    throw new TypeError('captureClosure requires captureCoverage: true and captureExtent: true');
-  const slot = Object.getOwnPropertyDescriptor(opts, 'readSources');
-  if (slot && !Object.hasOwn(slot, 'value')) throw new TypeError('readSources must be plain data');
-  const source = slot?.value;
-  const dialInput = Object.create(opts);
-  Object.defineProperty(dialInput, 'readSources', { value: source });
-  const dials = pickDials(dialInput);
-  if (source !== undefined && typeof source !== 'boolean') {
-    const limits =
-      source && typeof source === 'object' && !Array.isArray(source)
-        ? Object.getOwnPropertyDescriptor(source, 'limits')
-        : undefined;
-    if (
-      !limits ||
-      !Object.hasOwn(limits, 'value') ||
-      !limits.value ||
-      typeof limits.value !== 'object' ||
-      Array.isArray(limits.value)
-    )
-      throw new TypeError('readSources must be a boolean or an object with limits');
-    // Capture a plain immutable settings snapshot; no app getter runs and later edits cannot resize a run.
-    const copied: Record<string, number> = Object.create(null);
-    const fields: readonly (keyof ReadSourceLimits)[] = [
-      'maxOccurrences',
-      'maxPerExecution',
-      'maxBytes',
-      'maxOrigins',
-      'maxStaging',
-    ];
-    for (const key of fields) {
-      const limit = Object.getOwnPropertyDescriptor(limits.value, key);
-      if (!limit) continue;
-      if (!Object.hasOwn(limit, 'value')) throw new TypeError('readSources limits must be plain values');
-      copied[key] = limit.value;
-    }
-    dials.readSources = Object.freeze({ limits: Object.freeze(copied) });
-  }
-  if (opts.captureCoverage !== undefined && typeof opts.captureCoverage !== 'boolean') {
-    throw new TypeError('captureCoverage must be a boolean');
-  }
+  // Validate every prerequisite against the same setting that reaches the run.
+  const coverage = booleanSetting('captureCoverage', opts.captureCoverage);
+  if (explainCapture) requireCoverage('explain(true)', coverage);
+  const extent = captureFlag(opts, 'captureExtent');
+  if (extent) requireCoverage('captureExtent', coverage);
+  const closure = captureFlag(opts, 'captureClosure');
+  if (closure) requireCoverage('captureClosure', extent && coverage, true);
+  const dials = pickDials(opts);
   const sink = opts.sink !== undefined ? resolveRecordSink(opts.sink) : undefined;
-  if (sink?.capture && opts.captureCoverage !== true)
-    throw new TypeError('sink.capture requires captureCoverage: true');
+  if (sink?.capture) requireCoverage('sink.capture', coverage);
   return {
     flowChart,
     scopeFactory: opts.scopeFactory ?? flowChart.scopeFactory ?? (defaultScopeFactory as ScopeFactory<TScope>),
@@ -233,10 +192,10 @@ export function resolveExecutorArgs<TOut, TScope>(
     scopeProtectionMode: opts.scopeProtectionMode,
     dials,
     ...(subflowCapture && { subflowCapture }),
-    ...(opts.captureCoverage === true && { captureCoverage: true }),
+    ...(coverage && { captureCoverage: true }),
     ...(explainCapture && { explainCapture }),
-    ...(extent === true && { captureExtent: true }),
-    ...(closure === true && { captureClosure: true }),
+    ...(extent && { captureExtent: true }),
+    ...(closure && { captureClosure: true }),
     ...(sink && { sink }),
   };
 }

@@ -267,3 +267,118 @@ test('a saved numeric rule reaches both input writes, or refuses an older peer',
     assert.ok(!missing.report.walk.edges.some((e) => e.classification === 'derived'));
   }
 });
+
+for (const commitValues of ['full', 'delta']) {
+  test(
+    'a second ' + commitValues + ' evaluation explains the retry without replacing the state writer',
+    async (context) => {
+      const enabled = {
+        captureEvaluations: true,
+        readSources: true,
+        writeProvenance: 'reads-prefix',
+        commitValues,
+        captureCoverage: true,
+      };
+      let attempts = 0;
+      const chart = flowChart(
+        'Measure',
+        (s) => {
+          s.busy = 3;
+          s.slots = 2;
+        },
+        'measure',
+      )
+        .addFunction('Capacity', (s) => derive(s, 'wait', { busy: { gt: ref('slots') } }), 'capacity')
+        .addFunction(
+          'Payment',
+          (s) => {
+            s.latency = 805;
+          },
+          'payment',
+        )
+        .addFunction(
+          'Deadline',
+          (s) => {
+            s.deadline = 750;
+          },
+          'deadline',
+        )
+        .addFunction(
+          'Retry',
+          (s) => {
+            derive(s, 'wait', { latency: { gte: ref('deadline') } });
+            if (++attempts === 1) throw new Error('transient failure');
+          },
+          'retry',
+        )
+        .retry({ attempts: 2 })
+        .addDeciderFunction(
+          'Route',
+          (s) => decide(s, [{ when: { wait: { eq: true } }, then: 'pause' }], 'finish'),
+          'route',
+        )
+        .addFunctionBranch('pause', 'Pause', (s) => {
+          s.status = 'private-wait';
+        })
+        .addFunctionBranch('finish', 'Finish', (s) => {
+          s.status = 'private-finish';
+        })
+        .setDefault('finish')
+        .end()
+        .build();
+      if (process.env.FOOTPRINT_TEST_EVALUATIONS === 'required') assert.equal(RecordFrame.supportsEvaluations, true);
+      if (RecordFrame.supportsEvaluations !== true) {
+        assert.throws(() => new FlowChartExecutor(chart, enabled), /foottrace/);
+        return;
+      }
+      const run = new FlowChartExecutor(chart, enabled);
+      run.attachCombinedRecorder(controlDepRecorder());
+      await run.run();
+      const { snapshot, report } = await reopen(context, run.getSnapshot(), 'status');
+      const route = report.walk.edges.find((e) => e.comparisons?.some((c) => c.op === 'eq'));
+      assert.match(route.to, /capacity#/);
+      assert.equal(route.evaluationBeforeRead?.stateEffect, 'unchanged');
+      assert.equal(attempts, 2);
+      assert.equal(route.evaluationBeforeRead.commitIdx, 4);
+      assert.match(route.evaluationBeforeRead.attemptId, /^retry#\d+@2$/);
+      for (const { ordinal, key } of route.evaluationBeforeRead.inputs) {
+        const read = snapshot.readSources.record.occurrences.find((r) => r.ordinal === ordinal);
+        assert.equal(read.attemptId, route.evaluationBeforeRead.attemptId);
+        assert.equal(read.key, key);
+        assert.equal(read.disposition, 'released');
+      }
+      assert.equal(route.evaluationBeforeRead.op, 'gte');
+      assert.deepEqual(
+        route.evaluationBeforeRead.inputs.map((x) => x.key),
+        ['latency', 'deadline'],
+      );
+      assert.match(route.evaluationBeforeRead.inputs[0].nodeId, /payment#/);
+      assert.match(route.evaluationBeforeRead.inputs[1].nodeId, /deadline#/);
+      assert.deepEqual(snapshot.commitLog[4].trace, []);
+      const direct = (await reopen(context, snapshot, 'wait')).report;
+      assert.equal(direct.writer.commitIdx, 1);
+      assert.deepEqual(direct.latestEvaluation, route.evaluationBeforeRead);
+
+      for (const damage of ['missing', 'withheld', 'wrong-read', 'unknown', 'ordinary', 'oversized']) {
+        const copy = structuredClone(snapshot);
+        const retry = copy.commitLog[4];
+        if (damage === 'missing') delete retry.unchangedSets;
+        if (damage === 'withheld') retry.unchangedSets = null;
+        if (damage === 'oversized') retry.unchangedSets = Array(100_001).fill(0);
+        if (damage === 'wrong-read') retry.unchangedSets[0].derivation.left.ordinal = 1;
+        if (damage === 'unknown') retry.unchangedSets[0].result = null;
+        if (damage === 'ordinary') retry.unchangedSets = [{ path: 'wait', readKeys: [] }];
+        const { report: bad } = await reopen(context, copy, 'wait');
+        assert.equal(bad.latestEvaluation.status, 'unknown', damage);
+        assert.equal(bad.writer.commitIdx, 1);
+        const routeReport = (await reopen(context, copy, 'status')).report;
+        const edge = routeReport.walk.edges.find((e) => e.comparisons?.some((c) => c.op === 'eq'));
+        assert.equal(edge.evaluationBeforeRead.status, 'unknown', damage);
+      }
+      for (const entry of snapshot.commitLog) delete entry.unchangedSets;
+      const older = (await reopen(context, snapshot, 'status')).report;
+      assert.ok(!Object.hasOwn(older, 'latestEvaluation'));
+      assert.ok(older.walk.edges.every((edge) => !Object.hasOwn(edge, 'evaluationBeforeRead')));
+    },
+  );
+}

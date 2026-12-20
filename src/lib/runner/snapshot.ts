@@ -35,7 +35,10 @@ export function servedSnapshot(
   sink?: RecordSinkStats,
   captureOnly = false,
 ): RuntimeSnapshot {
-  let snapshot = servedLog(traverser.getSnapshot(options) as RuntimeSnapshot);
+  // Read caller-owned options once so the root, mounted histories and capture share one visibility decision.
+  const redact = options?.redact === true;
+  const resumePrefix = options?.resumePrefix === true;
+  let snapshot = servedLog(traverser.getSnapshot({ redact, resumePrefix }) as RuntimeSnapshot);
   if (!captureOnly && isDevMode()) {
     // Dev-mode mutation guard: freeze a CLONE, never the live engine
     // state — `snapshot.sharedState` IS SharedMemory's current generation,
@@ -49,7 +52,7 @@ export function servedSnapshot(
     snapshot.sharedState = deepFreeze(structuredClone(snapshot.sharedState));
   }
   const runtime = traverser.getRuntime() as import('./ExecutionRuntime.js').ExecutionRuntime;
-  if (!captureOnly) snapshotChildResults(snapshot, traverser, options?.redact === true);
+  if (!captureOnly) snapshotChildResults(snapshot, traverser, redact);
 
   let recorderSnapshots: RecorderSnapshot[];
   const acknowledged: RecorderCaptureAcknowledgement[] = [];
@@ -96,8 +99,8 @@ export function servedSnapshot(
     if (runtime.rootStageContext.getPolicy().redaction?.isInert() === false) runtime.capture.limit('redaction-active');
     const explain = runtime.capture.explanation !== undefined && !captureOnly;
     const capture = explain
-      ? runtime.explainSnapshot(control, options?.redact === true)
-      : runtime.captureSnapshot(snapshot.commitLog.length, control, options?.redact === true);
+      ? runtime.explainSnapshot(control, redact)
+      : runtime.captureSnapshot(snapshot.commitLog.length, control, redact);
     snapshot = {
       ...snapshot,
       ...((!explain || capture) && { capture }),

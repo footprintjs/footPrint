@@ -19,9 +19,9 @@ npm test
 
 If you do not use nvm, install Node 24 LTS with your preferred version manager before running the npm commands. Selecting this project's Node version does not require changing your global default or other projects.
 
-Commit the root `package-lock.json` and use `npm ci`. The engine accepts Foottrace `^3.1.0 || ^4.0.0`. CI exercises 3.1.0, 3.3.1 and 3.5.0 alongside the reader locked in both the engine and Why. npm excludes the locks from the library tarball.
+Commit the root `package-lock.json` and use `npm ci`. The engine accepts Foottrace `^3.1.0 || ^4.0.0`. CI exercises 3.1.0, 3.3.1, 3.5.0 and 4.0.0 alongside the reader locked in both the engine and Why. npm excludes the locks from the library tarball.
 
-After `npm ci`, run `npm run build`, `npm ci --prefix tools/why --ignore-scripts --strict-peer-deps` and `FOOTPRINT_TEST_COMPUTATIONS=required npm run test:native --prefix tools/why`. Both Node jobs require a saved checkout to reopen with the exact same reader.
+After `npm ci`, run `npm run build`, `npm ci --prefix tools/why --ignore-scripts --strict-peer-deps` and `FOOTPRINT_TEST_EVALUATIONS=required FOOTPRINT_TEST_COMPUTATIONS=required npm run test:native --prefix tools/why`. Both Node jobs require a saved checkout to reopen with the exact same reader.
 
 For a deliberate compatible Foottrace update, run `npm update foottrace --package-lock-only --ignore-scripts`, review the resolved version and integrity in the lock, then run `npm ci` and the required checks on Node 22 and 24. Keep the required peer and development ranges aligned and intentional. Update the exact dependency in `tools/why` and its lock alongside the development lock. Both installations must resolve the same registry archive and SHA-512 integrity. An exact candidate pin must be updated in both fields; it does not admit a newer candidate implicitly. When the Foottrace export surface changes, review `test/architecture/absence-codes.test.ts` (its classification of Foottrace's exports) in the same PR as the lock/version change. Generate replacement locks from a dependency-free directory using npm 11; generating from an existing platform-specific `node_modules` can omit other platforms' optional native bindings (npm #4828). Verify the Linux and macOS bindings and CI before accepting a lock update. The docs-site application maintains its own separate lock.
 

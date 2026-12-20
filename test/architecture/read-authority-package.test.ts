@@ -141,8 +141,15 @@ console.log('packed-${format}: private owners/current policy/public keys/callbac
       console.info(`packed-${format}: 16 cold original authority cases PASS`);
     }
     const consumer = `import {StageContext,RedactionRule} from 'footprintjs/advanced';
+import type {RunPolicy} from 'footprintjs/advanced';
 import {SharedMemory} from 'foottrace/write';
 const frame=new StageContext('run','stage','stage',new SharedMemory());
+// A complete 15.2.1 policy remains assignable without the new optional capture flag.
+const legacy: RunPolicy = {
+  captureOutputHandoff: false, nestedReadTracking: false, readSources: false, mirror: false,
+  readTracking: 'full', writeTracking: 'full', commitValues: 'full', writeProvenance: 'off'
+};
+frame.usePolicy(legacy);
 frame.useRedactionRule(new RedactionRule());
 const policy=frame.getPolicy(); void policy;
 // @ts-expect-error private owner observation is absent from the public door
