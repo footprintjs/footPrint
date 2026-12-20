@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The checkout-only `why` command can identify which public Boolean rule selected a branch with `--decision-policy`. A rule position can reveal the result to someone who knows the order. Omit the option for private decisions. Missing or inconsistent evidence and default branches return `unknown`.
+
 ## [15.3.0] - 2026-12-20
 
 ### Added

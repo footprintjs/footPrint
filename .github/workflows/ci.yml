@@ -41,7 +41,7 @@ jobs:
         run: |
           npm ci --prefix tools/why --ignore-scripts --strict-peer-deps
           npm test --prefix tools/why
-          FOOTPRINT_TEST_EVALUATIONS=required FOOTPRINT_TEST_COMPUTATIONS=required npm run test:native --prefix tools/why
+          FOOTPRINT_TEST_EVALUATIONS=required FOOTPRINT_TEST_COMPUTATIONS=required FOOTPRINT_TEST_DECISION_MATCH=required npm run test:native --prefix tools/why
       # Examples are integration tests; doc code snippets must reference the real API.
       - run: npm run test:examples
       # Every example runs, in its own step: its child processes must not starve the timed tests above.

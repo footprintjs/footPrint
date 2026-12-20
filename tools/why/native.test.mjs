@@ -14,14 +14,23 @@ import { controlDepRecorder } from '../../dist/esm/trace.js';
 const command = fileURLToPath(new URL('why.mjs', import.meta.url));
 const value = 'private-recorded-answer';
 
-async function reopen(context, snapshot, key) {
+async function reopen(context, snapshot, key, decisionPolicy) {
   const directory = await mkdtemp(join(tmpdir(), 'footprint-why-native-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
   const location = join(directory, 'snapshot.json');
   await writeFile(location, JSON.stringify(snapshot));
-  const outcome = spawnSync(process.execPath, [command, location, key], { encoding: 'utf8' });
+  const args = [command, location, key];
+  if (decisionPolicy !== undefined) {
+    const policy = join(directory, 'decision-policy.json');
+    await writeFile(policy, JSON.stringify(decisionPolicy));
+    args.push('--decision-policy', policy);
+  }
+  const outcome = spawnSync(process.execPath, args, { encoding: 'utf8' });
   assert.equal(outcome.status, 0, outcome.stderr);
-  assert.doesNotMatch(outcome.stdout, /private-|\b(?:805|750)\b|actualSummary|threshold|ruleLabel|"result"/);
+  assert.doesNotMatch(
+    outcome.stdout,
+    /private-|\b(?:805|750)\b|actualSummary|threshold|ruleLabel|"result"|decisionPolicy|trueRuleIndex/,
+  );
   return { snapshot: JSON.parse(await readFile(location, 'utf8')), report: JSON.parse(outcome.stdout) };
 }
 
@@ -168,7 +177,13 @@ for (const redact of [false, true]) {
   });
 }
 
-async function computed(wait, limit) {
+async function computed(wait, limit, trueRuleIndex = 0, { fallback = 'investigate', repeatFirst = false } = {}) {
+  const rules = [
+    { when: { timedOut: { eq: true } }, then: 'late', label: 'private-late-rule' },
+    { when: { timedOut: { eq: false } }, then: 'within', label: 'private-within-rule' },
+  ];
+  if (trueRuleIndex === 1) rules.reverse();
+  if (repeatFirst) rules[1].when = rules[0].when;
   const chart = flowChart(
     'Wait',
     (s) => {
@@ -190,19 +205,7 @@ async function computed(wait, limit) {
       },
       'check',
     )
-    .addDeciderFunction(
-      'Route',
-      (s) =>
-        decide(
-          s,
-          [
-            { when: { timedOut: { eq: true } }, then: 'late' },
-            { when: { timedOut: { eq: false } }, then: 'within' },
-          ],
-          'investigate',
-        ),
-      'route',
-    )
+    .addDeciderFunction('Route', (s) => decide(s, rules, fallback), 'route')
     .addFunctionBranch('late', 'Pause', (s) => {
       s.status = 'private-paused';
     })
@@ -212,7 +215,7 @@ async function computed(wait, limit) {
     .addFunctionBranch('investigate', 'Investigate', (s) => {
       s.status = 'private-unknown';
     })
-    .setDefault('investigate')
+    .setDefault(fallback)
     .end()
     .build();
   const run = new FlowChartExecutor(chart, {
@@ -224,6 +227,111 @@ async function computed(wait, limit) {
   await run.run();
   return run.getSnapshot();
 }
+
+function checkoutPolicy(snapshot, trueRuleIndex) {
+  return {
+    logRunId: snapshot.logAddress.logRunId,
+    runtimeStageId: snapshot.commitLog[3].runtimeStageId,
+    key: 'timedOut',
+    trueRuleIndex,
+  };
+}
+
+for (const trueRuleIndex of [0, 1]) {
+  test(`Why needs a separate policy to identify a checkout rule (true at ${trueRuleIndex})`, async (context) => {
+    const required = process.env.FOOTPRINT_TEST_DECISION_MATCH === 'required';
+    if (!required && typeof RecordFrame.prototype.writeDerived !== 'function') return;
+    for (const [wait, branch, ruleIndex] of [
+      [805, 'late', trueRuleIndex],
+      [750, 'within', 1 - trueRuleIndex],
+    ]) {
+      const saved = await reopen(context, await computed(wait, 750, trueRuleIndex), 'status');
+      const { snapshot, report } = saved;
+      assert.equal(snapshot.commitLog[4].stageId, branch);
+      assert.ok(!Object.hasOwn(report, 'decisionMatch'));
+      const decisionPolicy = checkoutPolicy(snapshot, trueRuleIndex);
+      const approved = await reopen(context, snapshot, 'status', decisionPolicy);
+      const { decisionMatch, ...ordinary } = approved.report;
+      assert.deepEqual(ordinary, report);
+      assert.ok(ordinary.walk.edges.some((edge) => edge.classification === 'derived'));
+      const projection = recordScopesFromSnapshot(snapshot, { decisionPolicy });
+      if (!required && !Object.hasOwn(projection, 'decisionMatch')) {
+        assert.deepEqual(decisionMatch, { status: 'unknown' });
+        continue;
+      }
+      assert.deepEqual(decisionMatch, {
+        status: 'matched',
+        deciderId: snapshot.commitLog[3].runtimeStageId,
+        deciderCommitIdx: 3,
+        entryId: snapshot.commitLog[4].runtimeStageId,
+        entryCommitIdx: 4,
+        sourceId: snapshot.commitLog[2].runtimeStageId,
+        sourceCommitIdx: 2,
+        key: 'timedOut',
+        ruleIndex,
+        conditionIndex: 0,
+      });
+    }
+  });
+}
+
+test('the same branch and two checks do not prove a second-rule match', async (context) => {
+  const required = process.env.FOOTPRINT_TEST_DECISION_MATCH === 'required';
+  if (!required && typeof RecordFrame.prototype.writeDerived !== 'function') return;
+  // At the limit the flag is false. Repeating the true condition makes both tests
+  // miss, yet the default enters exactly the same branch as the valid second rule.
+  const walks = [];
+  for (const repeatFirst of [false, true]) {
+    const snapshot = await computed(750, 750, 0, { fallback: 'within', repeatFirst });
+    const policy = checkoutPolicy(snapshot, 0);
+    const { report } = await reopen(context, snapshot, 'status', policy);
+    assert.equal(report.writer.runtimeStageId, 'within#4');
+    const { decisionMatch, ...ordinary } = report;
+    walks.push(JSON.stringify(ordinary).replaceAll(snapshot.runId, 'RUN'));
+    if (
+      repeatFirst ||
+      (!required && !Object.hasOwn(recordScopesFromSnapshot(snapshot, { decisionPolicy: policy }), 'decisionMatch'))
+    ) {
+      assert.deepEqual(decisionMatch, { status: 'unknown' });
+    } else {
+      assert.equal(decisionMatch.status, 'matched');
+      assert.equal(decisionMatch.ruleIndex, 1);
+    }
+  }
+  assert.equal(walks[0], walks[1]);
+});
+
+test('Why withholds a decision for a crossed plan, unrelated key, or default branch', async (context) => {
+  if (typeof RecordFrame.prototype.writeDerived !== 'function') return;
+  const snapshot = await computed(750, 750, 1);
+  const policy = checkoutPolicy(snapshot, 1);
+  for (const [key, supplied] of [
+    ['status', { ...policy, trueRuleIndex: 0 }],
+    ['status', { ...policy, logRunId: 'private-other-run' }],
+    ['status', { ...policy, runtimeStageId: snapshot.commitLog[2].runtimeStageId }],
+    ['status', { ...policy, key: 'queuedMs' }],
+    ['timedOut', policy],
+    ['unwritten', policy],
+  ]) {
+    const { report } = await reopen(context, snapshot, key, supplied);
+    assert.deepEqual(report.decisionMatch, { status: 'unknown' });
+  }
+  const missing = await computed(805, undefined);
+  const { report } = await reopen(context, missing, 'status', checkoutPolicy(missing, 0));
+  assert.deepEqual(report.decisionMatch, { status: 'unknown' });
+
+  // Editing only the numeric writer leaves the recorded computation inconsistent.
+  const edited = structuredClone(snapshot);
+  edited.commitLog[0].overwrite.queuedMs = 805;
+  const stale = await reopen(context, edited, 'status', policy);
+  assert.deepEqual(stale.report.decisionMatch, { status: 'unknown' });
+  // The calculation remains recorded. Only its unchanged right operand can still be traced.
+  assert.ok(stale.report.walk.gaps.some(({ code }) => code === 'unavailable'));
+  assert.deepEqual(
+    stale.report.walk.edges.flatMap((edge) => (edge.comparisons ?? []).flatMap((c) => c.operand ?? [])),
+    ['right'],
+  );
+});
 
 test('a saved numeric rule reaches both input writes, or refuses an older peer', async (context) => {
   if (process.env.FOOTPRINT_TEST_COMPUTATIONS === 'required') {

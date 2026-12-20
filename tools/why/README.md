@@ -85,6 +85,53 @@ Run the command tests with `npm test --prefix tools/why`. To verify the command
 against native saved snapshots, build FootPrint with `npm run build` and run
 `npm run test:native --prefix tools/why` from the checkout.
 
+### Which Boolean rule selected the branch?
+
+Use `--decision-policy` only when the rule order is public and you have
+permission to disclose the matching condition. The index can reveal the
+Boolean value to anyone who knows that order. Without this flag Why omits
+`decisionMatch`, even if the snapshot contains a policy.
+
+For the [two-input checkout](../../examples/building-blocks/08-recorded-computation.md),
+the decider tests `timedOut` for equality with `true` first and `false` second.
+Supply a separate JSON file for this run and this execution. Use the root
+`logAddress.logRunId` and the decider's `runtimeStageId` from the saved run.
+Take the zero-based `trueRuleIndex` from the approved chart. Use `1` when the
+false rule comes first. Only the evaluated conditions can be checked against
+the policy. A first-rule match leaves the other rule unobserved.
+
+```json
+{
+  "logRunId": "example-run",
+  "runtimeStageId": "route#3",
+  "key": "timedOut",
+  "trueRuleIndex": 0
+}
+```
+
+```sh
+npm run --silent why -- checkout.json status --decision-policy policy.json
+```
+
+Ask about the branch output (`status`). The policy names the **input**
+(`timedOut`). A `matched` result gives the rule and condition indices and
+the runtime IDs and commit indices of the direct branch entry, decider and
+input writer. The backward walk must connect all three through recorded
+control and a recorded read of that comparison. This identifies the Boolean
+condition that matched. Check the separate `derived` and `compared` edges for
+the numerical calculation. A match cannot establish an external outcome.
+Why omits the policy, labels, operand values, thresholds and condition results.
+
+Missing or inconsistent evidence, the default branch, a different run, or
+a key whose walk lacks the decision gives `{"status":"unknown"}`. The same
+action can be entered by a matching rule or by default after both checks
+failed. Counting checks cannot distinguish those cases. Keep the result
+with the original run and its authorized policy.
+
+The checkout pins Foottrace 4.2.0 for this feature. Older readers return
+`unknown` for the selection. The [native checks](../../CONTRIBUTING.md)
+require both rule orders and a fallback that enters the same branch.
+
 ### Why did the retry reach the same answer?
 
 A checkout can pause because all the payment slots are busy. A later check can also say “pause” because the service took too long. The first check changed the stored flag. The second check evaluated a different rule.

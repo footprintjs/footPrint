@@ -68,7 +68,7 @@ describe('Node support policy', () => {
     expect(cohort).toContain('test/lib/runner/evaluation-capture.test.ts');
     expect(jobs.test).toContain('npm run test:native --prefix tools/why');
     expect(jobs.test).toContain(
-      'FOOTPRINT_TEST_EVALUATIONS=required FOOTPRINT_TEST_COMPUTATIONS=required npm run test:native --prefix tools/why',
+      'FOOTPRINT_TEST_EVALUATIONS=required FOOTPRINT_TEST_COMPUTATIONS=required FOOTPRINT_TEST_DECISION_MATCH=required npm run test:native --prefix tools/why',
     );
     expect(literalVersions(jobs.test)).toEqual([]);
     expect(jobs.test).toMatch(/node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/);

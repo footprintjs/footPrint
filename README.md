@@ -44,10 +44,10 @@ FootPrint records tracked data activity and evaluated decision evidence as the f
 
 This example uses **synthetic image metadata** and performs no real export. The execution output below comes from a reviewed run.
 
-Use Node.js 22 or newer. The required Foottrace peer accepts `^3.1.0 || ^4.0.0`. Use Foottrace 4 to follow [recorded computations](examples/building-blocks/08-recorded-computation.md). To [explain a retry that returned the same result](tools/why/README.md#why-did-the-retry-reach-the-same-answer), enable `captureEvaluations` with Foottrace 4.1 or later in the 4.x series. Check that every runtime package shares one physical copy.
+Use Node.js 22 or newer. The required Foottrace peer accepts `^3.1.0 || ^4.0.0`. Use Foottrace 4 to follow [recorded computations](examples/building-blocks/08-recorded-computation.md). To [explain a retry that returned the same result](tools/why/README.md#why-did-the-retry-reach-the-same-answer), enable `captureEvaluations` with Foottrace 4.1 or later in the 4.x series. The checkout's [Why command](tools/why/README.md#which-boolean-rule-selected-the-branch) uses Foottrace 4.2 to distinguish a public Boolean match from a fallback. Check that every runtime package shares one physical copy.
 
 ```bash
-npm install footprintjs foottrace@4.1.0
+npm install footprintjs foottrace@4.2.0
 npm ls foottrace --all
 ```
 
