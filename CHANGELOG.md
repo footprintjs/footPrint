@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [15.3.0] - 2026-12-20
+
 ### Added
 
 - Opt in to `captureEvaluations` with read sources and read prefixes on a supporting Foottrace peer. Why can show which comparison ran again even when the value stayed the same. State replay and the original change path keep their existing meaning.
