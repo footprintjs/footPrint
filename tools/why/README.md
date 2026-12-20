@@ -89,7 +89,7 @@ against native saved snapshots, build FootPrint with `npm run build` and run
 
 A checkout can pause because all the payment slots are busy. A later check can also say “pause” because the service took too long. The first check changed the stored flag. The second check evaluated a different rule.
 
-Use a Foottrace writer and reader that support evaluation capture. Enable all three options when creating the executor.
+Use Foottrace 4.1 or later in the 4.x series for both the writer and the reader. Earlier supported peers still handle ordinary runs. They reject the new option before the run starts. Enable all three options when creating the executor.
 
 ```js
 const run = new FlowChartExecutor(chart, {

@@ -359,11 +359,12 @@ for (const commitValues of ['full', 'delta']) {
       assert.equal(direct.writer.commitIdx, 1);
       assert.deepEqual(direct.latestEvaluation, route.evaluationBeforeRead);
 
-      for (const damage of ['missing', 'withheld', 'wrong-read', 'unknown', 'ordinary']) {
+      for (const damage of ['missing', 'withheld', 'wrong-read', 'unknown', 'ordinary', 'oversized']) {
         const copy = structuredClone(snapshot);
         const retry = copy.commitLog[4];
         if (damage === 'missing') delete retry.unchangedSets;
         if (damage === 'withheld') retry.unchangedSets = null;
+        if (damage === 'oversized') retry.unchangedSets = Array(100_001).fill(0);
         if (damage === 'wrong-read') retry.unchangedSets[0].derivation.left.ordinal = 1;
         if (damage === 'unknown') retry.unchangedSets[0].result = null;
         if (damage === 'ordinary') retry.unchangedSets = [{ path: 'wait', readKeys: [] }];

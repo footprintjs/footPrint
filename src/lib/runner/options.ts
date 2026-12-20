@@ -7,7 +7,7 @@
  */
 
 import type { Meta } from 'foottrace';
-import { type ReadSourceLimits, type RecordEntry, RecordFrame } from 'foottrace/write';
+import type { RecordEntry } from 'foottrace/write';
 
 import type { RunCorrelation } from '../attempt/types.js';
 import type { FlowChart } from '../builder/types.js';
@@ -22,7 +22,7 @@ import type { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
 import type { ScopeFactory, StreamHandlers } from '../engine/types.js';
 import { nativeMountPort } from '../memory/nativeMountPort.js';
 import type { RunDials } from '../memory/runPolicy.js';
-import { pickDials } from '../memory/runPolicy.js';
+import { captureFlag, pickDials } from '../memory/runPolicy.js';
 import type { RedactionMarks } from '../pause/types.js';
 import type { ScopeProtectionMode } from '../scope/protection/types.js';
 import { ScopeFacade } from '../scope/ScopeFacade.js';
@@ -152,19 +152,6 @@ export interface PreparedStoredControl<TOut, TScope> {
   attach(runtime: ExecutionRuntime): void;
 }
 
-/** Capture options must be own data, including when the object inherits unrelated defaults. */
-function dataOption(options: object, name: string) {
-  const field = Object.getOwnPropertyDescriptor(options, name);
-  if (field && !Object.hasOwn(field, 'value')) throw new TypeError(name + ' must be plain data');
-  return field?.value;
-}
-
-function captureFlag(options: object, name: string): boolean | undefined {
-  const value = dataOption(options, name);
-  if (value !== undefined && typeof value !== 'boolean') throw new TypeError(name + ' must be a boolean');
-  return value;
-}
-
 /**
  * Resolve either constructor form. The 2-param form is the options form with
  * only `scopeFactory`; the scope factory falls back to the chart's, then to a
@@ -187,46 +174,7 @@ export function resolveExecutorArgs<TOut, TScope>(
   const closure = captureFlag(opts, 'captureClosure');
   if (closure === true && (extent !== true || opts.captureCoverage !== true))
     throw new TypeError('captureClosure requires captureCoverage: true and captureExtent: true');
-  const source = dataOption(opts, 'readSources');
-  const evaluations = captureFlag(opts, 'captureEvaluations');
-  const dialInput = Object.create(opts, { readSources: { value: source }, captureEvaluations: { value: evaluations } });
-  const dials = pickDials(dialInput);
-  if (source !== undefined && typeof source !== 'boolean') {
-    const limits =
-      source && typeof source === 'object' && !Array.isArray(source)
-        ? Object.getOwnPropertyDescriptor(source, 'limits')
-        : undefined;
-    if (
-      !limits ||
-      !Object.hasOwn(limits, 'value') ||
-      !limits.value ||
-      typeof limits.value !== 'object' ||
-      Array.isArray(limits.value)
-    )
-      throw new TypeError('readSources must be a boolean or an object with limits');
-    // Capture a plain immutable settings snapshot; no app getter runs and later edits cannot resize a run.
-    const copied: Record<string, number> = Object.create(null);
-    const fields: readonly (keyof ReadSourceLimits)[] = [
-      'maxOccurrences',
-      'maxPerExecution',
-      'maxBytes',
-      'maxOrigins',
-      'maxStaging',
-    ];
-    for (const key of fields) {
-      const limit = Object.getOwnPropertyDescriptor(limits.value, key);
-      if (!limit) continue;
-      if (!Object.hasOwn(limit, 'value')) throw new TypeError('readSources limits must be plain values');
-      copied[key] = limit.value;
-    }
-    dials.readSources = Object.freeze({ limits: Object.freeze(copied) });
-  }
-  if (evaluations) {
-    if (!dials.readSources || dials.writeProvenance !== 'reads-prefix')
-      throw new TypeError("captureEvaluations requires readSources and writeProvenance: 'reads-prefix'");
-    if (dataOption(RecordFrame, 'supportsEvaluations') !== true)
-      throw new TypeError('captureEvaluations requires a foottrace writer with evaluation support');
-  }
+  const dials = pickDials(opts);
   if (opts.captureCoverage !== undefined && typeof opts.captureCoverage !== 'boolean') {
     throw new TypeError('captureCoverage must be a boolean');
   }

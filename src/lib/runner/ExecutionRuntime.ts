@@ -28,7 +28,7 @@ import { supportsNativeSourceAddress } from '../capture/nativeSourceAddress.js';
 import type { EngineReadSources, NativeCaptureObservation, SourceLimitation } from '../capture/readSources.js';
 import { EngineReadSourceCapture, withReadSources } from '../capture/readSources.js';
 import { type CommitTap, createCommitTap } from '../memory/commitTap.js';
-import { computationIn, missingComputationMirror, withoutComputation } from '../memory/derivation.js';
+import { computationIn, hasEvaluations, missingComputationMirror, withoutComputation } from '../memory/derivation.js';
 import type { StageSnapshot } from '../memory/frameTypes.js';
 import { childLogAddress } from '../memory/logAddress.js';
 import { mountSnapshotState } from '../memory/nativeMountPort.js';
@@ -574,7 +574,7 @@ export class ExecutionRuntime {
     const protect = redact && computation !== undefined;
     if (protect && (!mirror || this.incompatibleMirror)) missingComputationMirror();
     const log = this.executionHistory.recorded();
-    const hideProof = redact && (computation === 'local' || this.policy.captureEvaluations);
+    const hideProof = redact && (computation === 'local' || hasEvaluations(log));
     const levels = redact || computation !== 'local' ? undefined : this.readSources?.derivationSegments();
     const base = this.getFoldBase();
     const retainedBase =

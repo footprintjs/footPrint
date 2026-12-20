@@ -1,8 +1,14 @@
 import { memorySink, RecordFrame } from 'foottrace/write';
 import { describe, expect, it } from 'vitest';
 
+import { ExecutionRuntime, runPolicy } from '../../../src/advanced.js';
 import { explain } from '../../../src/explain.js';
 import { derive, flowChart, FlowChartExecutor, ref } from '../../../src/index.js';
+import {
+  createChildTreeContext,
+  serveCompletedChild,
+  servedSubflowResults,
+} from '../../../src/lib/engine/handlers/servedSubflowResults.js';
 
 interface State {
   start: number;
@@ -95,10 +101,81 @@ describe('evaluation capture admission', () => {
   it.runIf(!supported)('refuses only the new option on a peer without the writer', () => {
     expect(() => new FlowChartExecutor(ordinary, provenance)).not.toThrow();
     expect(() => new FlowChartExecutor(ordinary, enabled)).toThrow(/foottrace/);
+    expect(runPolicy(provenance).captureEvaluations).toBe(false);
+    expect(() => runPolicy(enabled)).toThrow(/foottrace/);
+  });
+
+  it('admits only explicit evaluation settings through the advanced policy factory', () => {
+    const inherited = Object.assign(Object.create({ captureEvaluations: true }), provenance);
+    expect(runPolicy(inherited).captureEvaluations).toBe(false);
+    expect(runPolicy({ ...enabled, captureEvaluations: false }).captureEvaluations).toBe(false);
+    expect(() => runPolicy({ ...enabled, captureEvaluations: 1 as never })).toThrow(/boolean/);
+    expect(() => runPolicy({ captureEvaluations: true, readSources: true })).toThrow(/requires readSources/);
+    expect(() => runPolicy({ captureEvaluations: true, writeProvenance: 'reads-prefix' })).toThrow(
+      /requires readSources/,
+    );
+    expect(() => runPolicy(Object.assign(Object.create(provenance), { captureEvaluations: true }))).toThrow(
+      /requires readSources/,
+    );
+    let calls = 0;
+    for (const name of ['captureEvaluations', 'readSources', 'writeProvenance'] as const) {
+      const accessor = Object.defineProperty({ ...enabled }, name, {
+        get() {
+          calls++;
+          return enabled[name];
+        },
+      });
+      expect(() => runPolicy(accessor)).toThrow(/plain data/);
+    }
+    expect(calls).toBe(0);
   });
 });
 
 describe.runIf(supported)('evaluation evidence beside net changes', () => {
+  it.each(['runtime', 'stage'])('keeps prior equal sets private after a %s policy switch', (target) => {
+    const on = runPolicy(enabled);
+    const off = runPolicy(provenance);
+    const runtime = new ExecutionRuntime(
+      'Root',
+      'root',
+      undefined,
+      { flag: true },
+      target === 'runtime' ? on : off,
+      undefined,
+      { runId: 'run' },
+    );
+    const stage = runtime.rootStageContext;
+    if (target === 'stage') stage.usePolicy(on);
+    stage.setObject([], 'flag', true);
+    stage.commit();
+    if (target === 'runtime') runtime.usePolicy(off);
+    else stage.usePolicy(off);
+
+    const privateRow = [{ path: 'flag', readKeys: [] }];
+    const raw = runtime.getSnapshot();
+    expect(raw.commitLog[0]).toHaveProperty('unchangedSets', privateRow);
+    expect(runtime.getSnapshot({ redact: true }).commitLog[0]).not.toHaveProperty('unchangedSets');
+    const child = {
+      subflowId: 'child',
+      subflowName: 'Child',
+      parentStageId: 'parent',
+      treeContext: createChildTreeContext(raw, undefined),
+    };
+    serveCompletedChild(child, runtime, undefined, undefined, undefined);
+    const aliases = new Map([
+      ['child', child],
+      ['child#1', child],
+    ]);
+    const shared = servedSubflowResults(aliases, true);
+    const plain = servedSubflowResults(aliases, false);
+    expect(shared.child).toBe(shared['child#1']);
+    for (const key of aliases.keys()) {
+      expect(shared[key].treeContext.history[0]).not.toHaveProperty('unchangedSets');
+      expect(plain[key].treeContext.history[0]).toHaveProperty('unchangedSets', privateRow);
+    }
+    expect(runtime.getSnapshot().commitLog[0]).toHaveProperty('unchangedSets', privateRow);
+  });
+
   it.each(['full', 'delta'] as const)('records the new inputs once without a second %s patch', async (commitValues) => {
     const run = new FlowChartExecutor(checks(), { ...enabled, commitValues });
     await run.run();

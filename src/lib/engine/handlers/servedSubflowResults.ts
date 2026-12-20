@@ -29,7 +29,12 @@ import {
 import { captureWitnessOf, rememberCaptureWitness, shareCaptureWitness } from '../../capture/explainWitness.js';
 import { redactReadSources } from '../../capture/readSources.js';
 import type { SubflowCapturePort } from '../../capture/subflowCapability.js';
-import { computationIn, missingComputationMirror, withoutComputation } from '../../memory/derivation.js';
+import {
+  computationIn,
+  hasEvaluations,
+  missingComputationMirror,
+  withoutComputation,
+} from '../../memory/derivation.js';
 import { observeRedactionDisclosure } from '../../memory/readAuthority/disclosure.js';
 import type { RedactionRule } from '../../memory/redaction.js';
 import type { IExecutionRuntime, SubflowResult } from '../types.js';
@@ -82,10 +87,7 @@ export function serveCompletedChild(
   // Even a plain equal assignment leaves a private row when evaluation capture
   // is enabled. Only actual computations require a protected state mirror.
   const computed = computationIn(runtime.executionHistory) !== undefined;
-  const privateHistory =
-    computed || runtime.rootStageContext.getPolicy().captureEvaluations
-      ? (context.history as CommitBundle[])
-      : undefined;
+  const privateHistory = computed || hasEvaluations(context.history) ? (context.history as CommitBundle[]) : undefined;
   if (mirror || note || policy !== undefined || privateHistory)
     projections.set(result, { mirror, note, policy, capture, computed, privateHistory });
   const state = mirror ?? context.globalContext;

@@ -30,7 +30,7 @@
  */
 
 import type { CommitValuesMode } from 'foottrace';
-import type { ReadSourceLimits, WriteProvenanceMode } from 'foottrace/write';
+import { type ReadSourceLimits, type WriteProvenanceMode, RecordFrame } from 'foottrace/write';
 
 import { inheritSubflowCapture } from '../capture/subflowCapability.js';
 import type { ReadTrackingMode, WriteTrackingMode } from './frameTypes.js';
@@ -164,8 +164,9 @@ export interface RunDials {
   writeProvenance?: WriteProvenanceMode;
 }
 
-/** The run's policy: every dial resolved, plus the redaction rule and the mirror flag. Frozen. */
-export interface RunPolicy extends Readonly<Required<RunDials>> {
+/** The factory resolves every dial. Existing advanced callers may supply a policy without evaluation capture. */
+export interface RunPolicy extends Readonly<Required<Omit<RunDials, 'captureEvaluations'>>> {
+  readonly captureEvaluations?: boolean;
   /** The run's redaction rule — the ONE owner of the verdict (`redaction.ts`). Absent on bare frames. */
   readonly redaction?: RedactionRule;
   /** Keep a redacted mirror of the heap (a run with a redaction policy). Each runtime owns its own store. */
@@ -196,10 +197,68 @@ export function runPolicy(dials: RunDials = {}, redaction?: RedactionRule, mirro
   return mintPolicy(Object.freeze(resolved)) as unknown as RunPolicy;
 }
 
-/** The dials set on `source` (an options object, say) — and nothing else from it. */
+/** Capture options must be own data, including when the object inherits unrelated defaults. */
+function dataOption(options: object, name: string) {
+  const field = Object.getOwnPropertyDescriptor(options, name);
+  if (field && !Object.hasOwn(field, 'value')) throw new TypeError(name + ' must be plain data');
+  return field?.value;
+}
+
+export function captureFlag(options: object, name: string): boolean | undefined {
+  const value = dataOption(options, name);
+  if (value !== undefined && typeof value !== 'boolean') throw new TypeError(name + ' must be a boolean');
+  return value;
+}
+
+function settingsObject(value: unknown): value is object {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readSourceOption(options: RunDials): RunDials['readSources'] {
+  const source = dataOption(options, 'readSources');
+  if (source !== undefined && typeof source !== 'boolean') {
+    const limits = settingsObject(source) ? Object.getOwnPropertyDescriptor(source, 'limits') : undefined;
+    if (!limits || !Object.hasOwn(limits, 'value') || !settingsObject(limits.value))
+      throw new TypeError('readSources must be a boolean or an object with limits');
+    // Capture a plain immutable settings snapshot; no app getter runs and later edits cannot resize a run.
+    const copied: Record<string, number> = Object.create(null);
+    const fields: readonly (keyof ReadSourceLimits)[] = [
+      'maxOccurrences',
+      'maxPerExecution',
+      'maxBytes',
+      'maxOrigins',
+      'maxStaging',
+    ];
+    for (const key of fields) {
+      const limit = Object.getOwnPropertyDescriptor(limits.value, key);
+      if (!limit) continue;
+      if (!Object.hasOwn(limit, 'value')) throw new TypeError('readSources limits must be plain values');
+      copied[key] = limit.value;
+    }
+    return Object.freeze({ limits: Object.freeze(copied) });
+  }
+  return source;
+}
+
+/** Apply the same admission to advanced policies and executor options before the writer sees either. */
 export function pickDials(source: RunDials): RunDials {
-  const dials: Record<string, unknown> = {};
-  for (const name of DIAL_NAMES) if (source[name] !== undefined) dials[name] = source[name];
+  const evaluations = captureFlag(source, 'captureEvaluations');
+  // Only the values admitted in this pass can satisfy the prerequisites below.
+  const dials: Record<string, unknown> = Object.create(null);
+  for (const name of DIAL_NAMES) {
+    let value: unknown;
+    if (name === 'captureEvaluations') value = evaluations;
+    else if (name === 'readSources') value = readSourceOption(source);
+    else if (evaluations && name === 'writeProvenance') value = dataOption(source, name);
+    else value = source[name];
+    if (value !== undefined) dials[name] = value;
+  }
+  if (evaluations) {
+    if (!dials.readSources || dials.writeProvenance !== 'reads-prefix')
+      throw new TypeError("captureEvaluations requires readSources and writeProvenance: 'reads-prefix'");
+    if (dataOption(RecordFrame, 'supportsEvaluations') !== true)
+      throw new TypeError('captureEvaluations requires a foottrace writer with evaluation support');
+  }
   return dials as RunDials;
 }
 
