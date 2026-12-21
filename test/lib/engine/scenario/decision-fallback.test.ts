@@ -409,6 +409,23 @@ describe('the dev-mode warning', () => {
     expect(warnings(warn)).toHaveLength(2);
   });
 
+  it('is said for each of two deciders that share a name', async () => {
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let chart = flowChart<Loose>('Seed', () => undefined, 'seed');
+    // Two stage ids that differ only after a `~`, which only a fan-out's own path parts give a meaning.
+    for (const id of ['route~1', 'route~2']) {
+      chart = chart
+        .addDeciderFunction('Route', ((scope: Loose) => decide(scope, [], 'agian')) as never, id)
+        .addFunctionBranch(`${id}-yes`, 'Yes', () => undefined)
+        .setDefault(`${id}-yes`)
+        .end() as typeof chart;
+    }
+    await new FlowChartExecutor(chart.build()).run();
+
+    expect(warnings(warn)).toHaveLength(2);
+  });
+
   it('is silent for a plain function, and outside dev mode', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await tell(loanChart((scope) => decide(scope, [goodCredit('aprove')], 'reject')));
