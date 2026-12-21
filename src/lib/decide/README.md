@@ -91,6 +91,17 @@ evidence.default; // 'protected'
 
 Example: [examples/build-time-features/decide-select/05-default-label.ts](../../../examples/build-time-features/decide-select/05-default-label.ts)
 
+### An id that names no branch
+
+A `then` or a default that names none of the decider's branches still runs the branch given to `setDefault()`. The rule did not choose that branch, and nothing says it did:
+
+- `onDecision` carries `fellBack: true` and `returned`, the id that names nothing. `evidence.chosen` is that same id; `chosen` is the branch that ran.
+- The narrative reads `… and chose "aprove", which names no branch, so the chart's default path ran: Reject loan.`
+- `controlDepRecorder()` keeps no `ruleLabel` for it, and the control edge reads `[control: default path: returned "aprove", which names no branch]`.
+- Dev mode (`enableDevMode()`) warns with the id and the branches that exist, once per run for a decider and an id, also in a loop, a mounted chart or a fan-out.
+
+`returned` is always text, and it follows the break-reason privacy rule in [the scope guide](../../../docs/guides/scope.md): `[REDACTED]` when the stage read a selected value, in the event, the sentence, the control edge, the execution tree and the warning. A plain function that relies on `setDefault()` for unmatched values gets the same, without the warning. `select()` throws on an unknown id.
+
 ## Without a stage: `decideFromFacts` and the decision record
 
 `decide()` needs a stage's scope. A choice made elsewhere (an adapter picks a strategy, a configuration names one) uses the same law through `decideFromFacts(rules, facts, defaultBranch)`: the same rule shapes over a plain record of FLAT fact names, first match wins, the same `DecisionEvidence` shape, built by the same row assembler.
@@ -242,7 +253,7 @@ Evidence is served where it is built, so there is one form everywhere and no sec
 | `conditions[].actualSummary` | `verdictAt`, not the marked set; `redacted: true` when masked | the same |
 | `matchError` | `RedactionRule · retainStageText`, at `errors.matchError` | the same, and the dev-mode warning. The narrative prints only a count |
 | a function rule's `matched` | The row assembler (`filter/firstMatch.ts · functionRow`): the truthiness of what the rule returned, never the return itself, so `(s) => s.token` leaves no value | the same |
-| `label`, `defaultLabel` | Nothing: author text. Do not build one from a selected value | the same |
+| `label`, `defaultLabel`, and the ids in `chosen`, `default` and `rules[].branch` | Nothing: author text. Do not build one from a selected value | the same |
 
 A `$break(reason)` follows the same law at `logs.breakReason`, served once in `engine/handlers/breakFlag.ts`. It reaches only `onBreak`, the parent's propagated event included.
 

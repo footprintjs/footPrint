@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { flowChart, FlowChartExecutor, select } from '../../index.js';
+import { decide, flowChart, FlowChartExecutor, select } from '../../index.js';
 import { compareDelivery } from '../../testing.js';
 import { chart } from '../scenario/fixture.mjs';
 import { eventLog, OBSERVER_ID } from './events.ts';
@@ -41,6 +41,24 @@ it('does not infer a rule from a plain branch choice', async () => {
     ),
   );
   expect(inline.events.find((e) => e.hook === 'decision')).toMatchObject({ rule: 'unknown' });
+});
+
+it.each([
+  ['a matched rule', [{ when: () => true, then: 'aa' }]],
+  ['the default of decide()', []],
+])('credits no rule when the id of %s names no branch', async (_name, rules) => {
+  const { inline, deferred } = await compareDelivery(
+    fixture(() =>
+      flowChart('Seed', () => {}, 'seed')
+        .addDeciderFunction('Route', (scope) => decide(scope, rules, 'bb'), 'route')
+        .addFunctionBranch('a', 'A', () => {})
+        .setDefault('a')
+        .end()
+        .build(),
+    ),
+  );
+  for (const { events } of [inline, deferred])
+    expect(events.find((e) => e.hook === 'decision')).toMatchObject({ chosen: 'A', rule: 'none' });
 });
 
 it.each([0, 1, 2])('preserves native selection evidence for %i matches', async (count) => {

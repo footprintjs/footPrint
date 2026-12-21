@@ -107,7 +107,7 @@ Classify ──> Route
               └─ physical ─> ShipPackage
 ```
 
-The decider function's return value picks the branch. `setDefault()` specifies which branch runs if the return value doesn't match any branch ID.
+The decider function's return value picks the branch. `setDefault()` specifies which branch runs if the return value doesn't match any branch ID. The narrative and `onDecision` then say so: `fellBack: true`, with the returned value as `returned`.
 
 ---
 

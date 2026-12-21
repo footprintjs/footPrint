@@ -16,6 +16,7 @@ import type { StructuredErrorInfo } from '../../errors/errorInfo.js';
 import type { TerminalFailureContext } from '../../errors/terminalFailure.js';
 import type { RunFrame } from '../../memory/RunFrame.js';
 import { componentRecorders, hasComponentRecorders } from '../../recorder/ComponentRunControl.js';
+import type { DecisionFallback } from '../../recorder/decisionFallback.js';
 import { type FlowHookName, type HookPayload, fire, warnInDevMode } from '../../recorder/hooks.js';
 import type { NarrativeFlowRecorder } from './NarrativeFlowRecorder.js';
 import type {
@@ -107,6 +108,7 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     deciderDescription?: string,
     traversalContext?: TraversalContext,
     evidence?: DecisionEvidence,
+    fallback?: DecisionFallback,
   ): void {
     if (!this.#hasRecorders()) return;
     const event = {
@@ -116,6 +118,7 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
       description: deciderDescription,
       traversalContext,
       evidence,
+      ...fallback,
     };
     this.#dispatch('onDecision', event);
   }

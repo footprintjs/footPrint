@@ -174,8 +174,8 @@ function evaluateRule<S extends object>(
  * **Under a redaction policy** the evidence is served where it is built, so one form reaches every
  * observer and the returned result: a threshold is a detached copy read once, or a hole
  * (`thresholdRedacted`), and `matchError` may be masked. The rules still evaluate on the real values. A
- * rule's `label` and the default's label are author text and are served as written: do not build one
- * from a selected value.
+ * rule's `label`, its `then`, the default's id and the default's label are author text and the evidence keeps
+ * them as written: do not build one from a selected value.
  *
  * **Empty-filter behavior (anti-vacuous-truth):** a filter rule whose `when` is
  * `{}` (no evaluable conditions) NEVER matches. This deliberately inverts the

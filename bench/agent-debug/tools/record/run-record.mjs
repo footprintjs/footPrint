@@ -129,7 +129,8 @@ export function describeDecision(event, controlRecord) {
   const outcome = matched
     ? `chose ${evidence.chosen} by rule "${matched.label ?? matched.ruleIndex}"`
     : `no rule matched, so the default ${evidence.chosen}${controlRecord?.defaultLabel ? ` (${decisionLabel(controlRecord)})` : evidence.defaultLabel ? ` (default: "${evidence.defaultLabel}")` : ''}`;
-  return `${outcome}; rules weighed: ${rules.join('; ')}`;
+  const ran = event.fellBack ? `, which names no branch, so the chart's default ran: ${event.chosen}` : '';
+  return `${outcome}${ran}; rules weighed: ${rules.join('; ')}`;
 }
 
 /**

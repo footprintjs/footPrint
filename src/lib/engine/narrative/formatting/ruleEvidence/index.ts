@@ -2,7 +2,7 @@ import { summarizeValue, SUMMARY_PREVIEW_LENGTH } from '../../../../capture/summ
 import type { FilterCondition } from '../../../../decide/types.js';
 import { SCOPE_PLACEHOLDER } from '../../../../memory/redactionValues.js';
 import type { DecisionRenderContext, SelectedRenderContext } from '../../narrativeTypes.js';
-import { decisionSentence } from '../sentences.js';
+import { decisionSentence, outcomeClause } from '../sentences.js';
 
 /** A condition's threshold as a sentence prints it: a value is quoted, a masked threshold is bare, so a hole never reads as a value. */
 function thresholdText(
@@ -33,18 +33,17 @@ export function defaultRenderDecision(ctx: DecisionRenderContext): string {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const evidence = ctx.evidence as any;
     const matchedRule = evidence.rules?.find((r: any) => r.matched);
+    const outcome = outcomeClause('chose', ctx);
     if (matchedRule) {
       const label = matchedRule.label ? ` "${matchedRule.label}"` : '';
       if (matchedRule.type === 'filter') {
         const parts = matchedRule.conditions.map(
           (c: any) => `${c.key} ${c.actualSummary} ${c.op} ${thresholdText(c)} ${c.result ? '\u2713' : '\u2717'}`,
         );
-        conditionText = `It evaluated Rule ${matchedRule.ruleIndex}${label}: ${parts.join(
-          ', ',
-        )}, and chose ${branchName}.`;
+        conditionText = `It evaluated Rule ${matchedRule.ruleIndex}${label}: ${parts.join(', ')}, ${outcome}.`;
       } else {
         const parts = matchedRule.inputs.map((i: any) => `${i.key}=${i.valueSummary}`);
-        conditionText = `It examined${label}: ${parts.join(', ')}, and chose ${branchName}.`;
+        conditionText = `It examined${label}: ${parts.join(', ')}, ${outcome}.`;
       }
     } else {
       const erroredCount = evidence.rules?.filter((r: any) => r.matchError !== undefined).length ?? 0;
@@ -54,7 +53,9 @@ export function defaultRenderDecision(ctx: DecisionRenderContext): string {
       // carries that meaning — print it, exactly as a matched rule's label is
       // printed. Absent, the sentence is unchanged from before this field.
       const defaultLabel = evidence.defaultLabel ? ` "${evidence.defaultLabel}"` : '';
-      conditionText = `No rules matched${errorNote}, fell back to default${defaultLabel}: ${branchName}.`;
+      conditionText = ctx.fellBack
+        ? `No rules matched${errorNote}, ${outcomeClause(`its default${defaultLabel} is`, ctx)}.`
+        : `No rules matched${errorNote}, fell back to default${defaultLabel}: ${branchName}.`;
     }
   } else {
     conditionText = decisionSentence(ctx);

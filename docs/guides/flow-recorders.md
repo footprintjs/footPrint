@@ -173,7 +173,7 @@ toSnapshot() {
 |---|---|---|
 | `FlowStageEvent` | A stage executed (any kind) | `stageName`, `description?`, `stageType` |
 | `FlowNextEvent` | Linear next transition | `from`, `to`, `description?` |
-| `FlowDecisionEvent` | Decider picks a branch | `decider`, `chosen`, `rationale?`, `description?`, `evidence?` |
+| `FlowDecisionEvent` | Decider picks a branch | `decider`, `chosen`, `rationale?`, `description?`, `evidence?`; `fellBack?` and `returned?` when the returned id named no branch and `setDefault()` ran |
 | `FlowForkEvent` | Children dispatched in parallel | `parent`, `children[]` |
 | `FlowSelectedEvent` | Selector filters children | `parent`, `selected[]`, `total`, `evidence?` |
 | `FlowSubflowEvent` | Entering/exiting a subflow | `name`, `subflowId?`, `description?`, `mappedInput?`, `outputState?` |
@@ -510,6 +510,11 @@ library now surfaces both:
    dev-mode console warning; read the field). A consumer —
    human or LLM — debugging from a slice must be TOLD when the slice is
    incomplete; never present a partial slice as the whole story.
+
+3. **A default that no rule chose.** When a decider returns an id that names
+   no branch, the `setDefault()` branch runs. Its control edge reads
+   `[control: default path: returned "aprove", which names no branch]`, never
+   the label of the rule that returned the id.
 
 Edge weights are consumer-injected via `causalChain(..., { weigh })` — the
 engine never computes them (plug in embedding similarity, influence scores,

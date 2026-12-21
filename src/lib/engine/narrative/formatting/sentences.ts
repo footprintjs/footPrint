@@ -1,5 +1,6 @@
 /** Shared English sentence bodies, with no event capture or recorder state. */
 import type { AttemptRecord } from '../../../attempt/types.js';
+import { unknownBranchText } from '../../../recorder/decisionFallback.js';
 import type { ValidationIssue } from '../../../schema/errors.js';
 import type {
   BreakRenderContext,
@@ -15,9 +16,20 @@ export function nextStageSentence(ctx: Pick<StageRenderContext, 'stageName' | 'd
   return ctx.description ? `Next step: ${ctx.description}.` : `Next, it moved on to ${ctx.stageName}.`;
 }
 
+/** How a decision ends: the branch it chose, or the id that named no branch and the default that ran instead. */
+export function outcomeClause(verb: string, ctx: Omit<DecisionRenderContext, 'decider'>): string {
+  return ctx.fellBack
+    ? `and ${verb} ${unknownBranchText(ctx)}, so the chart's default path ran: ${ctx.chosen}`
+    : `and chose ${ctx.chosen}`;
+}
+
 /** Evidence takes precedence at the Combined recorder; this is only its fallback. */
-export function decisionSentence(ctx: Pick<DecisionRenderContext, 'chosen' | 'description' | 'rationale'>): string {
+export function decisionSentence(ctx: Omit<DecisionRenderContext, 'decider' | 'evidence'>): string {
   const branchName = ctx.chosen;
+  if (ctx.fellBack) {
+    const subject = ctx.description ? `It ${ctx.description}` : 'A decision was made';
+    return `${subject}${ctx.rationale ? `: ${ctx.rationale},` : ''} ${outcomeClause('returned', ctx)}.`;
+  }
   if (ctx.description && ctx.rationale) {
     return `It ${ctx.description}: ${ctx.rationale}, so it chose ${branchName}.`;
   }

@@ -5,7 +5,8 @@ import { ScenarioUnavailableError } from '../policy.js';
 export type DeliveryEvent = { runtimeStageId: string } & (
   | { hook: 'stage'; name: string; kind: FlowStageEvent['stageType'] }
   | { hook: 'loop'; target: string; iteration: number }
-  | { hook: 'decision'; chosen: string; rule: number | 'default' | 'unknown' }
+  /** `'none'`: `decide()` gave an id that names no branch, so the chart's default ran and no rule chose it. */
+  | { hook: 'decision'; chosen: string; rule: number | 'default' | 'none' | 'unknown' }
   | { hook: 'selection'; selected: readonly string[]; rules: readonly number[] | 'unknown' }
 );
 
@@ -38,12 +39,12 @@ export function eventLog(limit: number) {
       })),
     onLoop: ({ traversalContext, target, iteration }) =>
       record(traversalContext, (runtimeStageId) => ({ hook: 'loop', runtimeStageId, target, iteration })),
-    onDecision: ({ traversalContext, chosen, evidence }) =>
+    onDecision: ({ traversalContext, chosen, evidence, fellBack }) =>
       record(traversalContext, (runtimeStageId) => ({
         hook: 'decision',
         runtimeStageId,
         chosen,
-        rule: evidence ? decisionRecord(evidence).rule ?? 'default' : 'unknown',
+        rule: !evidence ? 'unknown' : fellBack ? 'none' : decisionRecord(evidence).rule ?? 'default',
       })),
     onSelected: ({ traversalContext, selected, evidence }) =>
       record(traversalContext, (runtimeStageId) => ({

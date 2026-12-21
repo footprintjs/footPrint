@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The checkout-only `why` command can identify which public Boolean rule selected a branch with `--decision-policy`. A rule position can reveal the result to someone who knows the order. Omit the option for private decisions. Missing or inconsistent evidence and default branches return `unknown`.
+- `onDecision`, the `renderDecision` context and `controlDepRecorder()` decisions carry `fellBack: true` and `returned` when a decider returned an id that names no branch and the `setDefault()` branch ran. Both are absent otherwise. `returned` is cut to 80 characters and follows the break-reason privacy rule: it is `[REDACTED]` when the stage read a selected value or its args hold one, and `logs.returnedBranch` selects it by name.
+- Dev mode warns once per run when a `decide()` rule or default names no branch.
+- `compareDelivery` (`footprintjs/testing`) reports `rule: 'none'` for such a decision. It used to report the matched rule or `'default'`. An exhaustive switch over that field needs the new case.
+
+### Fixed
+
+- A decision that fell back to `setDefault()` no longer credits the matched rule with the branch that ran. A rule with `then: 'aprove'` used to read `It evaluated Rule 0 "Good credit": … and chose Reject loan.`, with `[control: Good credit]` on the walk back. Both now name the id that matched no branch and say the chart's default path ran. Such a decision keeps no `ruleLabel` or `defaultLabel` in `controlDepRecorder()`. The label of its control edge is then `default path: returned "aprove", which names no branch`, not a rule label. Routing is unchanged.
+- The execution tree's messages about a returned id that names no branch follow the same privacy rule. They kept the raw value under a redaction policy.
 
 ## [15.3.0] - 2026-12-20
 
