@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A decision that fell back to `setDefault()` no longer credits the matched rule with the branch that ran. A rule with `then: 'aprove'` used to read `It evaluated Rule 0 "Good credit": … and chose Reject loan.`, with `[control: Good credit]` on the walk back. Both now name the id that matched no branch and say the chart's default path ran. Such a decision keeps no `ruleLabel` or `defaultLabel` in `controlDepRecorder()`. The label of its control edge is then `default path: returned "aprove", which names no branch`, not a rule label. Routing is unchanged.
 - The execution tree's messages about a returned id that names no branch follow the same privacy rule. They kept the raw value under a redaction policy.
 
+### Changed
+
+- The published JavaScript no longer carries inline source maps. The download goes from 4.97 MB to 1.44 MB and the installed package from 18.74 MB to 7.25 MB, with the same files. A stack trace or a debugger now shows the JavaScript in `dist/`, which keeps its comments and names.
+
 ## [15.3.0] - 2026-12-20
 
 ### Added
