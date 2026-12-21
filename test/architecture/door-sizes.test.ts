@@ -198,12 +198,12 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // Against bac1dbd9 with locked esbuild 0.28.2 and Node 24.21.0: index 438,783 → 440,181, advanced 253,140 → 254,412,
 // detach 336,977 → 338,460, recorders 53,019 → 53,471, trace 45,867 → 46,185. The first two had 117 and 460 bytes of
 // room, so only those two ceilings move, to the next 100 bytes.
-// A stage that asks twice gets each answer back by its question (`pause/answers.ts`, 977 bytes; the rest is the
-// checkpoint field, its check and the dev-mode warning). Against e630b22e with the same tools: index 440,181 → 442,080,
-// advanced 254,412 → 254,903, detach 338,460 → 340,388. Only the first two pass their ceilings, so only those move.
+// A stage that asks twice gets each answer back by its question (`pause/answers.ts`, about half of it; the rest is the
+// checkpoint field, its check and the dev-mode warning). Against e630b22e with the same tools: index 440,181 → 441,938,
+// advanced 254,412 → 254,673, detach 338,460 → 340,251. Only the first two pass their ceilings, so only those move.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 442_100,
-  advanced: 255_000,
+  index: 442_000,
+  advanced: 254_700,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.

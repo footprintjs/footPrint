@@ -30,6 +30,7 @@ import { resumeTraversalContext } from '../engine/traversalContext.js';
 import type { StageFunction, StageNode } from '../engine/types.js';
 import { copyRunComponentRoot } from '../memory/RunComponent.js';
 import type { RunFrame } from '../memory/RunFrame.js';
+import { keptAnswer } from '../pause/answers.js';
 import { provideInterruptAnswer } from '../pause/interrupt.js';
 import { decodeCheckpoint } from '../pause/record.js';
 import type { FlowchartCheckpoint } from '../pause/types.js';
@@ -321,6 +322,7 @@ function resumeHalfOf<TOut, TScope>(
     const answers = {
       ...structuredClone({ asked, earlier }),
       answer: resumeInput,
+      kept: keptAnswer(resumeInput),
       onOtherQuestion: () => warnOtherQuestion(pausedNode.id),
     };
     return (scope, breakFn, streamCallback) => {
@@ -334,13 +336,13 @@ function resumeHalfOf<TOut, TScope>(
   };
 }
 
-/** Someone answered one question and another took the answer: the text changed, or the stage took another path. */
+/** The answer went to a question nothing links it to: the text changed, it has no JSON text, or the path was another. */
 function warnOtherQuestion(stageId: string): void {
   if (!isDevMode()) return;
   // eslint-disable-next-line no-console
   console.warn(
-    `[footprint] stage '${stageId}' was resumed, and the first question it reached is not the one that was asked. ` +
-      'It got the answer anyway. Ask the same question on every run of the stage, or give the question an `id`.',
+    `[footprint] stage '${stageId}' was resumed, and the question it reached could not be matched to the one that ` +
+      'was asked. It got the answer anyway. Ask the same question on every run of the stage, or give it an `id`.',
   );
 }
 

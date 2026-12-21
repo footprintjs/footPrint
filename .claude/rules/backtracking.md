@@ -66,10 +66,13 @@ non-void → StageRunner throws PauseSignal → resume runs the node's `resumeFn
 StageRunner converts to `new PauseSignal(payload, node.id, 'interrupt')` — the
 ONE conversion point every stage function passes through (linear, decider,
 selector, fork child, subflow body). The checkpoint shape is unchanged apart
-from an optional `pausedBy:'interrupt'`; `resume()` reads it to pick the
+from an optional `pausedBy:'interrupt'` and, once a stage asks a second
+question, its earlier answers (`answeredQuestions`); `resume()` reads
+`pausedBy` to pick the
 re-entry, and the interrupt re-entry RE-RUNS THE STAGE'S OWN FUNCTION FROM ITS
-TOP (stages are atomic), depositing the resume input in a WeakMap keyed by the
-scope object so the `interrupt()` call that threw returns it. Consequences:
+TOP (stages are atomic), depositing the answers in a WeakMap keyed by the
+scope object: each `interrupt()` call gets the answer to its own question,
+matched by payload or `id`, never by position (`pause/answers.ts`). Consequences:
 the pre-interrupt half runs twice (keep it idempotent — no rollback exists),
 `onStageEnd` does NOT fire (the fn threw — the error path's shape), and an
 interrupt inside a GENERATED `parallelForEach` branch pauses but cannot resume
@@ -91,7 +94,7 @@ Before 9.28.0 the traversal was rooted at the stand-in and the leaf root was swa
 | pause throw | pre-pause writes committed (M1); pauseData on signal | — | — |
 | fan-out settles | every paused child: the first raised, the rest queued on it as `pendingPauses` (their own captures + questions) | — | — |
 | bubble-up | per-subflow sharedState captures + subflowPath (+ the queue's paths) + invoker stamps | — | nested runtimes (GC'd) |
-| checkpoint | one deep-cloned detached FlowchartCheckpoint (format 2: `sharedState`, `subflowStates` on the path, `executionCount`/`visitCounts`, `pendingPauses`, `redactionMarks`, `pauseData`) | — | no execution tree, no subflowResults (`buildPauseCheckpoint`); recorder state NEVER captured |
+| checkpoint | one deep-cloned detached FlowchartCheckpoint (format 2: `sharedState`, `subflowStates` on the path, `executionCount`/`visitCounts`, `pendingPauses`, `redactionMarks`, `pauseData`, `answeredQuestions`) | — | no execution tree, no subflowResults (`buildPauseCheckpoint`); recorder state NEVER captured |
 | resume() plan | — | the stand-in + `ResumeEntry.plan` (start + one hop per subflow on the path, each with its dispatcher continuation; waiting siblings queued at their fan-out) — refused before anything runs when a mount is unreachable or ambiguous, or a pending record is not a sibling | captures for subflows OFF the path (never handed out) |
 | resume() run | fresh runId | sharedState → runtime; each path subflow's FIRST entry seeds from its capture (the inputMapper runs for the args only) and starts at the next mount / the stand-in — or, missing its capture, at its root with its inputMapper; `executionCount`/`visitCounts` re-seed the shared counter + per-stage visit map (by mutation — traverser holds them by ref) so runtimeStageIds stay unique + loopIteration monotonic on cross-executor resume | the hops, as each is taken (one-shot); cross-executor narrative/recorders start empty |
 | sibling raise | the next sibling's pause re-raised as recorded, the rest behind it; the levels above capture themselves afresh | — | — |
@@ -103,7 +106,7 @@ Breaks when (pinned in test/lib/pause/resume-known-limitations.test.ts): a pause
 pause:  stage returns data → throw PauseSignal(data, stageId)
         fan-out: first paused child raised; others → first.addPendingPause(...)
         each subflow boundary: signal.capture(sfId, nestedState); path.unshift(sfId) (queue too)
-        executor: checkpoint = structuredClone({state, cursor, sfStates, counters, pendingPauses?, redactionMarks?, pauseData})
+        executor: checkpoint = structuredClone({state, cursor, sfStates, counters, pendingPauses?, redactionMarks?, pauseData, answeredQuestions?})
 resume: node    = findNodeInGraph(cp.pausedStageId, cp.subflowPath)
         standIn = {...node, fn: resumeHalf} − resumeFn/isPausable (− retry/streaming unless interrupt)
         entry   = ResumeEntry.plan(chart, cp.subflowPath, cp.subflowStates, standIn, cp.pendingPauses)

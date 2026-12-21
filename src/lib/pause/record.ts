@@ -141,7 +141,6 @@ export function decodePauseRecord(raw: unknown, at = ''): PendingPause {
       pausedExecution: { runId: raw.pausedExecution.runId, runtimeStageId: raw.pausedExecution.runtimeStageId },
     }),
     ...(raw.idempotencyKey !== undefined && { idempotencyKey: raw.idempotencyKey as string }),
-    ...(answered !== undefined && { answeredQuestions: answered as PendingPause['answeredQuestions'] }),
   };
 }
 

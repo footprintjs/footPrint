@@ -378,15 +378,26 @@ const name = interrupt<string>(scope, { reason: 'Name?' });
 const city = interrupt<string>(scope, { reason: 'City?' }); // `name` keeps its own answer
 ```
 
-The engine tells the questions apart by their payload. Give a question an `id`
-when two have the same text, or when the text changes from run to run (a time,
-a model's wording): `interrupt(scope, { id: 'city', reason })`. A question with
-an `id` takes only an answer given for that `id`. For an approval, put what is
-approved in it (`refund-4200`), so a changed amount is asked again. A question
-whose text changed and has no `id` still gets the new answer, and dev mode warns.
+Every call returns the answer to its own question, on every run. To ask again
+after an answer you refuse, assign what the second call returns:
 
-Its size is the state's, never the run's length (format 2, the lean
-checkpoint). Format 1 also carried the execution tree and the finished
+```typescript
+let amount = interrupt<number>(scope, { reason: 'Amount?' });
+while (amount > 100) amount = interrupt<number>(scope, { reason: 'Over the limit of 100. Amount?' });
+```
+
+The engine tells the questions apart by the JSON text of their payload. Give a
+question an `id` when two have the same text, or when the text changes from run
+to run (a time, a model's wording): `interrupt(scope, { id: 'city', reason })`.
+Keep the `id` the same on every run of the stage: a random one is asked for
+ever. A question with an `id` takes only an answer given for that `id`. For an
+approval, put what is approved in it (`refund-4200`), so a changed amount is
+asked again. A question whose text changed and has no `id` still gets the new
+answer, and dev mode warns.
+
+The checkpoint's size is the state's, never the run's length (format 2, the lean
+checkpoint). The earlier answers of a stage that asks more than once are in it
+in full, and must be JSON-safe like the state. Format 1 also carried the execution tree and the finished
 subflows' results — the run's record, which no resume read: after 60 agent
 turns whose resumable state (root plus captures) is 0.13 MB the checkpoint
 was 19.3 MB, and is now 0.13 MB (`npx tsx bench/checkpoint-size.ts`). That

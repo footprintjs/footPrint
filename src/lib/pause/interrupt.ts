@@ -40,9 +40,18 @@
  * each question gets its own checkpoint and its own resume. When the stage
  * runs again, a question it was already answered gets the same answer back,
  * and the new answer goes to the question that was waiting (the rules are in
- * `answers.ts`). Questions are told apart by their payload, so give two
+ * `answers.ts`). So use what EACH call returns. To ask again after an answer
+ * you refuse, assign the second call's result as well:
+ *
+ * ```ts
+ * let amount = interrupt<number>(scope, { reason: 'Amount?' });
+ * while (amount > 100) amount = interrupt<number>(scope, { reason: 'Over the limit of 100. Amount?' });
+ * ```
+ *
+ * Questions are told apart by the JSON text of their payload, so give two
  * questions in one stage different payloads, and keep each one the same on
- * every run. A question whose text repeats or changes needs an `id`.
+ * every run. A question whose text repeats or changes, or that has no JSON text
+ * (a BigInt, a cycle), needs an `id`.
  *
  * **`onStageEnd` does not fire for an interrupted stage.** The stage function
  * did not return — it threw, exactly like the error path, which also skips
@@ -75,6 +84,8 @@ export interface InterruptPayload {
    * changes from run to run (a time, a model's wording). A question with an
    * `id` takes only an answer given for that `id`, whatever its text says then:
    * put what is being approved in it (`refund-4200`) when that must not change.
+   * It must be the same on every run of the stage: a random one is a new
+   * question each time, and is asked for ever.
    */
   id?: string;
 }

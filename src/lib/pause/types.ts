@@ -13,7 +13,9 @@
  *     each subflow's on the pause path
  *   - executionCount + visitCounts: the counters the resumed run continues
  *   - pendingPauses, redactionMarks: waiting siblings, redaction names
- *   - pauseData, pausedExecution, invokerStageId, pausedAt: the record
+ *   - pauseData, answeredQuestions: the question, and what the paused stage was
+ *     told before it (an `interrupt()` stage matches each answer to its question)
+ *   - pausedExecution, invokerStageId, pausedAt: the record
  *
  * Resume rebuilds the flowchart, restores scope, navigates to the paused stage,
  * injects resumeInput, and continues traversal.
@@ -137,7 +139,10 @@ export class PauseSignal extends Error {
   /** The paused execution's idempotency key (P3) — a touching stage's, stamped once at the stage boundary. */
   private _idempotencyKey?: string;
 
-  /** What the paused stage was already told (`FlowchartCheckpoint.answeredQuestions`). Set once, at the stage boundary. */
+  /**
+   * What the paused stage was already told (`FlowchartCheckpoint.answeredQuestions`). Set once, at the stage boundary.
+   * Only a stage a resume just ran has any, and that one is always asked first: a waiting sibling carries none.
+   */
   answeredQuestions: readonly AnsweredQuestion[] = [];
 
   constructor(data: unknown, stageId: string, pausedBy?: 'interrupt') {
@@ -224,7 +229,6 @@ export class PauseSignal extends Error {
       ...(pause.pausedExecution &&
         typeof pause.pausedExecution.runtimeStageId === 'string' && { pausedExecution: { ...pause.pausedExecution } }),
       ...(pause.idempotencyKey !== undefined && { idempotencyKey: pause.idempotencyKey }),
-      ...(pause.answeredQuestions?.length && { answeredQuestions: pause.answeredQuestions }),
     });
   }
 
@@ -251,7 +255,6 @@ export class PauseSignal extends Error {
       ...(this.pausedBy && { pausedBy: this.pausedBy }),
       ...(this._pausedExecution && { pausedExecution: { ...this._pausedExecution } }),
       ...(this._idempotencyKey !== undefined && { idempotencyKey: this._idempotencyKey }),
-      ...(this.answeredQuestions.length && { answeredQuestions: this.answeredQuestions }),
     };
   }
 
@@ -334,8 +337,6 @@ export interface PendingPause {
   readonly pausedExecution?: PausedExecution;
   /** The idempotency key the sibling's execution ran under (as `idempotencyKey`, 10.1). */
   readonly idempotencyKey?: string;
-  /** What the sibling's stage was already told (as `answeredQuestions`). */
-  readonly answeredQuestions?: readonly AnsweredQuestion[];
 }
 
 /**
@@ -451,10 +452,12 @@ export interface FlowchartCheckpoint {
   readonly pausedBy?: 'interrupt';
 
   /**
-   * The questions the paused stage was already answered, in the order it asked
-   * them. Present only when one stage calls `interrupt()` more than once: the
-   * resume runs the stage from its top, and each of these questions gets its
-   * own answer back instead of the new one. Real values, like `sharedState`.
+   * The answers the paused stage used on the way to this question, in the
+   * order it asked. Present only when one stage calls `interrupt()` more than
+   * once: the resume runs the stage from its top, and each of these questions
+   * gets its own answer back instead of the new one. Real values in full, like
+   * `sharedState`: they count towards the checkpoint's size, and must be
+   * JSON-safe to store it as JSON.
    */
   readonly answeredQuestions?: readonly AnsweredQuestion[];
 

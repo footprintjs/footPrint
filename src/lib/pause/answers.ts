@@ -31,59 +31,68 @@ export interface AnsweredQuestion {
 
 /** What a resume brings to the stage it runs again. */
 export interface ResumeAnswer {
-  /** The new answer: what `resume()` was given. */
+  /** The new answer: what `resume()` was given, handed to the stage as it is. */
   readonly answer: unknown;
+  /**
+   * The new answer as the next checkpoint holds it: a copy taken before the stage ran, so an edit the stage makes (in
+   * this attempt or an earlier one) is not recorded as what was said. Absent when the answer cannot be copied (a
+   * function, a live handle): no checkpoint could carry it, so its question is asked again.
+   */
+  readonly kept?: { readonly answer: unknown };
   /** The question it answers: the checkpoint's `pauseData`. */
   readonly asked: unknown;
   /** The questions this stage was answered before that one. */
   readonly earlier?: readonly AnsweredQuestion[];
-  /** Told when the new answer goes to a question that is not the one it was given for. */
+  /** Told when the new answer goes to a question that cannot be matched to the one it was given for. */
   readonly onOtherQuestion?: () => void;
 }
 
 /** The answers one pass of one stage may take. Built per pass: a retried attempt starts again. */
 export class StageAnswers {
-  private readonly waiting: AnsweredQuestion[];
+  private readonly asked: string | undefined;
+  private readonly waiting: { readonly name: string | undefined; readonly past: AnsweredQuestion }[];
   private readonly given: AnsweredQuestion[] = [];
   private used = false;
 
   constructor(private readonly resume: ResumeAnswer) {
-    this.waiting = [...(resume.earlier ?? [])];
+    this.asked = nameOf(resume.asked);
+    this.waiting = (resume.earlier ?? []).map((past) => ({ name: nameOf(past.question), past }));
   }
 
   /** The answer for `question`, or `undefined` when the stage must pause and ask. */
   take(question: unknown): { readonly answer: unknown } | undefined {
     if (this.used) return undefined;
-    const asked = nameOf(this.resume.asked);
     const name = nameOf(question);
-    const isAsked = name !== undefined && name === asked;
-    const at = isAsked || name === undefined ? -1 : this.waiting.findIndex((past) => nameOf(past.question) === name);
+    const isAsked = name !== undefined && name === this.asked;
+    const at = isAsked || name === undefined ? -1 : this.waiting.findIndex((earlier) => earlier.name === name);
     if (at >= 0) {
-      const [past] = this.waiting.splice(at, 1);
+      const [{ past }] = this.waiting.splice(at, 1);
       this.given.push(past);
       // A copy: the stage may edit what it is handed, and the record is handed out again on the next pass.
       return { answer: structuredClone(past.answer) };
     }
     this.used = true;
-    const isOther = !isAsked && (isId(asked) || isId(name));
-    if (isAsked || isOther) this.keep();
+    const isOther = !isAsked && (isId(this.asked) || isId(name));
+    if ((isAsked || isOther) && this.resume.kept) {
+      this.given.push({ question: this.resume.asked, answer: this.resume.kept.answer });
+    }
     if (isOther) return undefined;
-    if (!isAsked && name !== undefined && asked !== undefined) this.resume.onOtherQuestion?.();
+    if (!isAsked) this.resume.onOtherQuestion?.();
     return { answer: this.resume.answer };
   }
 
-  /** What this pass was told, in the order it asked. It rides the checkpoint of the next question. */
+  /** What this pass was told before it paused, in the order it asked. It rides the checkpoint of the next question. */
   get answered(): readonly AnsweredQuestion[] {
     return this.given;
   }
+}
 
-  /** Copied before the stage gets the original. One that cannot be copied is not kept: its question is asked again. */
-  private keep(): void {
-    try {
-      this.given.push({ question: this.resume.asked, answer: structuredClone(this.resume.answer) });
-    } catch {
-      // Not data (a function, a live handle), so no checkpoint could carry it.
-    }
+/** The copy a checkpoint may hold of what `resume()` was given, or nothing when it cannot be copied. */
+export function keptAnswer(answer: unknown): ResumeAnswer['kept'] {
+  try {
+    return { answer: structuredClone(answer) };
+  } catch {
+    return undefined;
   }
 }
 
@@ -91,7 +100,7 @@ export class StageAnswers {
  * What makes two questions the same one: the `id` when the payload has one,
  * else its JSON text with sorted keys. A stored checkpoint may come back with
  * its keys in another order and its dates as text. `undefined` when the payload
- * has no JSON text, and such a question matches nothing.
+ * has no JSON text (a BigInt, a cycle), and such a question matches nothing.
  */
 function nameOf(question: unknown): string | undefined {
   try {

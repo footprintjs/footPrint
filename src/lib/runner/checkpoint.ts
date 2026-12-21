@@ -10,15 +10,17 @@
  * own record, nothing else:
  *
  *   read by resume  the cursor (`pausedStageId`, `subflowPath`, `pausedBy`),
- *                   what the paused stage was already told (`answeredQuestions`),
+ *                   the question (`pauseData`, for an `interrupt()`) and what the
+ *                   paused stage was told before it (`answeredQuestions`),
  *                   the state (`sharedState`, and `subflowStates` — one capture
  *                   per subflow ON the pause path), the counters
  *                   (`executionCount`, `visitCounts` — one entry per stage id),
  *                   the waiting siblings (`pendingPauses`), the redaction names
  *                   (`redactionMarks`), the link (`pausedExecution`);
- *   the record      `pauseData` (the question), `invokerStageId`, `pausedAt`.
+ *   the record      `invokerStageId`, `pausedAt`.
  *
- * So its size is the state's and the chart's, never the run's length. Format 1
+ * So its size is the state's and the chart's (and the earlier answers' of a
+ * stage that asks more than once), never the run's length. Format 1
  * also carried the whole execution tree and the finished subflows' results —
  * the run's served record, which no resume read and which grew with every
  * finished iteration (`bench/checkpoint-size.ts`: 19.3 MB after 60 agent
@@ -31,7 +33,7 @@
  * NAMES only.
  *
  * The JSON-safe contract governs what CONSUMERS put into a checkpoint
- * (`pauseData`, shared state). A value `structuredClone` refuses can only come
+ * (`pauseData`, answers, shared state). A value `structuredClone` refuses can only come
  * from them — shared state is cloned at every commit, so a function never
  * reaches it, and no diagnostic bag is carried — so a failed clone becomes a
  * DESCRIPTIVE contract error naming the field (`describeCheckpointCloneFailure`)

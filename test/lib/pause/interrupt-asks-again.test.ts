@@ -133,6 +133,24 @@ describe('a stage that asks two questions', () => {
     expect(again.getSnapshot().sharedState).toEqual({ a: ['x', 'edited'], b: 'beta', c: 'other' });
   });
 
+  it('an edit made by an attempt that failed is not recorded as the answer', async () => {
+    let failures = 0;
+    const chart = flowChart<S>(
+      'Ask',
+      (s) => {
+        const list = interrupt<string[]>(s, { reason: 'A' });
+        list.push('edited');
+        if ((failures += 1) === 1) throw new Error('once');
+        s.b = interrupt(s, { reason: 'B' });
+      },
+      'ask',
+      { retry: { attempts: 2, backoffMs: 0 } } as never,
+    ).build();
+    const run = await answerAll(chart, [['given'], 'beta'], live);
+    expect(failures).toBeGreaterThan(1);
+    expect(run.checkpoints[1].answeredQuestions).toEqual([{ question: { reason: 'A' }, answer: ['given'] }]);
+  });
+
   it('editing the checkpoint after resume() was called does not reach the run', async () => {
     const chart = stage(async (s) => {
       await Promise.resolve();
@@ -313,6 +331,35 @@ describe('what worked through 15.3.0 still does', () => {
   });
 });
 
+describe('a stage that refuses an answer and asks again', () => {
+  // Through 15.3.0 the first call returned the newest answer, so a stage could ignore the second call's result.
+  it('the first call keeps returning the refused answer', async () => {
+    const chart = stage((s) => {
+      const amount = interrupt<number>(s, { reason: 'Amount?' });
+      if (amount > 100) interrupt(s, { reason: 'Over the limit of 100. Amount?' });
+      s.amount = amount;
+    });
+    expect((await answerAll(chart, [5000, 80])).state).toEqual({ amount: 5000 });
+  });
+
+  it.each([
+    ['the same text each time', () => 'Over the limit of 100. Amount?'],
+    ['a text that names the refused answer', (amount: number) => `${amount} is over the limit of 100. Amount?`],
+  ])('using what each call returns ends with the accepted answer: %s', async (_case, reason) => {
+    const chart = stage((s) => {
+      let amount = interrupt<number>(s, { reason: 'Amount?' });
+      while (amount > 100) amount = interrupt<number>(s, { reason: reason(amount) });
+      s.amount = amount;
+    });
+    for (const answers of [[80], [5000, 80], [5000, 5000, 300, 80], [500, 400, 500, 400, 80]]) {
+      const run = await answerAll(chart, answers);
+      expect(run.asked).toHaveLength(answers.length);
+      expect(run.paused).toBe(false);
+      expect(run.state).toEqual({ amount: 80 });
+    }
+  });
+});
+
 describe('a question whose text repeats or changes', () => {
   it('an id tells two questions with the same text apart', async () => {
     const chart = stage((s) => {
@@ -364,6 +411,52 @@ describe('a question whose text repeats or changes', () => {
     const done = await answerAll(chart, ['alpha', 'beta', 'extra']);
     expect(done.asked).toEqual(['A', 'B']);
     expect(done.state).toEqual({ a: 'alpha', b: 'beta' });
+  });
+
+  it('an earlier answer is given once per pass: asking the same id again is a new question', async () => {
+    let run = 0;
+    const chart = stage((s) => {
+      run += 1;
+      s.a = interrupt(s, { id: 'a', reason: 'A' });
+      if (run === 3) s.again = interrupt(s, { id: 'a', reason: 'A' });
+      s.b = interrupt(s, { id: 'b', reason: 'B' });
+    });
+    const done = await answerAll(chart, ['one', 'two']);
+    expect(done.asked).toEqual(['A', 'B']);
+    expect(done.paused).toBe(true);
+    expect(done.state).toEqual({ a: 'one' });
+  });
+
+  it.each([
+    ['a BigInt', (n: number) => ({ reason: 'Sure?', expects: BigInt(n) })],
+    [
+      'a cycle',
+      () => {
+        const loop: Record<string, unknown> = {};
+        loop.self = loop;
+        return { reason: 'Sure?', expects: loop };
+      },
+    ],
+  ])('a payload with no JSON text (%s) is never taken for another one, and dev mode says so', async (_case, ask) => {
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const chart = stage((s) => {
+      s.a = interrupt(s, ask(1));
+      s.b = interrupt(s, ask(2));
+    });
+    const run = await answerAll(chart, ['alpha', 'beta'], live);
+    expect(run.checkpoints[1]).not.toHaveProperty('answeredQuestions');
+    expect(run.paused).toBe(true);
+    const warnings = warn.mock.calls.filter(([text]) => String(text).includes('could not be matched'));
+    expect(warnings).toHaveLength(2);
+
+    warn.mockClear();
+    const named = stage((s) => {
+      s.a = interrupt(s, { ...ask(1), id: 'a' });
+      s.b = interrupt(s, { ...ask(2), id: 'b' });
+    });
+    expect((await answerAll(named, ['alpha', 'beta'], live)).state).toEqual({ a: 'alpha', b: 'beta' });
+    expect(warn.mock.calls.filter(([text]) => String(text).includes('could not be matched'))).toEqual([]);
   });
 
   it('an answer another question took is not handed out a second time', async () => {
