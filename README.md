@@ -160,7 +160,7 @@ FootPrint works in ordinary applications that have **no LLM at runtime**. Your c
 The development loop is straightforward:
 
 1. **Build** the workflow as named stages with tracked state and explicit decisions.
-2. **Run** the application with the required recorders enabled.
+2. **Run** the application with the required recorders enabled. During development, also call `enableDevMode()`: it warns about mistakes that raise no error.
 3. **Inspect** a wrong outcome: follow its recorded producer, relevant reads, and governing decisions.
 4. **Repair and verify** with a regression test and a fresh run.
 
