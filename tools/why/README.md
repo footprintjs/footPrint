@@ -36,11 +36,12 @@ answer: last written by approve#3 (commit 3)
     <- seed#0 rate (read)
 confidence: incomplete
 gaps: not-collected ×7, conservative ×3
-Short form. Without --text: commit evidence and the place of each gap.
+Short form. The JSON (without --text) holds more, such as the evidence for each connection.
 ```
 
-It prints the first 100 connections and counts the rest. Everything it says is
-in the JSON, and it holds no state values either.
+It prints the first 100 connections and the first 10 same-value writes, and
+counts the rest. Everything it says is in the JSON, and it holds no state values
+either.
 
 ### Follow a checkout decision
 

@@ -16,7 +16,7 @@ const report = (edges, more = {}) => ({
   walk: { nodes: [node('approve#3', 3, 'answer')], edges, confidence: 'proven', gaps: [] },
   ...more,
 });
-const LAST = 'Short form. Without --text: commit evidence and the place of each gap.';
+const LAST = 'Short form. The JSON (without --text) holds more, such as the evidence for each connection.';
 
 test('groups the connections under the step that has them, in the order of the walk', () => {
   const answer = node('approve#3', 3, 'answer');
@@ -53,7 +53,11 @@ test('says what is missing, with a count for each code', () => {
       valueBasis: ['truncated-after'],
       unchangedWrites: { writes: [{ runtimeStageId: 'again#4' }], gaps },
       walk: { nodes: [], edges: [], confidence: 'incomplete', gaps },
-      sourceLinks: { status: 'queried', links: [{}], gaps: [{ code: 'unresolved' }] },
+      sourceLinks: {
+        status: 'queried',
+        links: [{ standing: 'declared' }, { standing: 'witnessed' }, { standing: 'declared' }],
+        gaps: [{ code: 'unresolved' }],
+      },
       decisionMatch: { status: 'unknown' },
     }),
   );
@@ -63,13 +67,38 @@ test('says what is missing, with a count for each code', () => {
     'about the value: truncated-after',
     'assigned the same value: again#4',
     'gaps in same-value writes: not-collected ×2, conservative',
-    '  no recorded connection behind it',
+    '  the walk holds no connection',
     'confidence: incomplete',
     'gaps: not-collected ×2, conservative',
-    'source links: 1, gaps: unresolved',
+    'source links: 3, 2 of them only declared, gaps: unresolved',
     'decision: unknown',
   ])
     assert.ok(text.split('\n').includes(line), `${line}\n---\n${text}`);
+});
+
+test('does not say that nothing was recorded when the walk stopped at a limit', () => {
+  const text = reportText(
+    report([], { walk: { nodes: [], edges: [], confidence: 'incomplete', gaps: [{ code: 'node-limit' }] } }),
+  );
+  assert.match(text, /\n {2}the walk holds no connection\nconfidence: incomplete\ngaps: node-limit\n/);
+  assert.doesNotMatch(text, /recorded connection/);
+});
+
+test('counts the source links it was asked for', () => {
+  const line = (links) => reportText(report([], { sourceLinks: { status: 'queried', links, gaps: [] } }));
+  assert.match(line([]), /\nsource links: 0\n/);
+  assert.match(line([{ standing: 'witnessed' }]), /\nsource links: 1\n/);
+});
+
+test('names the side of a comparison', () => {
+  const compared = {
+    comparisons: [
+      { op: 'gt', operand: 'left' },
+      { op: 'gt', operand: 'both' },
+    ],
+  };
+  const text = reportText(report([edge(node('a#1', 1, 'x'), node('b#0', 0, 'y'), 'compared', compared)]));
+  assert.match(text, /\(compared gt, left; gt, both\)/);
 });
 
 test('an unreadable root is unknown, and a key nothing wrote is not', () => {
@@ -97,7 +126,7 @@ test('names a matched rule and the last assignment before a read', () => {
   assert.match(text, /\ndecision: rule 1 of route#2 matched\n/);
 });
 
-test('two different steps never read the same', () => {
+test('two steps of one record that differ only in their commit do not read the same', () => {
   const text = reportText(
     report([
       edge(node('mount#1', 2, 'total'), node('mount#1', 1, 'total')),
@@ -127,9 +156,23 @@ test('a key cannot add a line, and a nested path is readable', () => {
   assert.equal(walked.split('\n').filter((line) => line.startsWith('confidence:')).length, 1);
 });
 
+test('a key cannot change the order of a line', () => {
+  const text = reportText(report([], { key: 'a\u202eb\u{e0001}c' }));
+  assert.match(text, /^a\\u202eb\\udb40\\udc01c: last written/);
+});
+
 test('a long walk is cut and the rest is counted', () => {
   const edges = Array.from({ length: 130 }, (_, i) => edge(node(`s#${i + 1}`, i + 1, 'x'), node(`s#${i}`, i, 'x')));
   const text = reportText(report(edges));
   assert.equal(text.split('\n').filter((line) => line.includes('<-')).length, 100);
   assert.match(text, /\n {2}30 more connections not shown\n/);
+});
+
+test('a long list of same-value writes is cut and the rest is counted', () => {
+  const writes = (count) => Array.from({ length: count }, (_, i) => ({ runtimeStageId: `again#${i}` }));
+  const line = (count) =>
+    reportText(report([], { unchangedWrites: { writes: writes(count), gaps: [] } })).split('\n')[1];
+  assert.equal(line(2), 'assigned the same value: again#0, again#1');
+  assert.match(line(10), /again#9$/);
+  assert.match(line(300), /again#9 and 290 more$/);
 });

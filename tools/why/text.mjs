@@ -2,17 +2,27 @@
  * `why --text`: the report of `inspect.mjs` in a few lines, for a person or a model with little room.
  *
  * It reads only the report, so it can say nothing the JSON does not, and like the JSON it holds no state value.
- * What it leaves out (commit evidence, the place of each gap) it says it leaves out.
+ * It leaves things out, and its last line says that the JSON holds more.
  */
 
-/** Connections printed. A long loop can have thousands; the rest are counted. */
+/** Connections, and steps in one list, printed. A long loop can have thousands; the rest are counted. */
 const MAX_CONNECTIONS = 100;
+const MAX_LISTED = 10;
 
-/** One line stays one line: a key or an id is any string, so a control character is spelled out. */
+/** One line stays one line, in the order it was written: a key or an id is any string, so a control or format
+ * character is spelled out. */
 function shown(text) {
   return String(text)
     .replaceAll('\u001f', ' › ')
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) =>
+      Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join(''),
+    );
+}
+
+/** `again#4, again#6 and 290 more` */
+function listed(items) {
+  const rest = items.length - MAX_LISTED;
+  return items.slice(0, MAX_LISTED).map(shown).join(', ') + (rest > 0 ? ` and ${rest} more` : '');
 }
 
 const PREFIX = 'record:';
@@ -67,6 +77,12 @@ function countedCodes(gaps) {
   return [...counts].map(([code, count]) => (count > 1 ? `${shown(code)} ×${count}` : shown(code))).join(', ');
 }
 
+/** `2, 1 of them only declared`: a link the run did not witness is a claim. */
+function countedLinks(links) {
+  const declared = links.filter(({ standing }) => standing === 'declared').length;
+  return declared > 0 ? `${links.length}, ${declared} of them only declared` : `${links.length}`;
+}
+
 function walkLines({ nodes, edges, confidence, gaps }) {
   const names = namesOf([...new Set([...nodes, ...edges.flatMap(({ from, to }) => [from, to])])]);
   const lines = [];
@@ -76,7 +92,8 @@ function walkLines({ nodes, edges, confidence, gaps }) {
     from = edge.from;
     lines.push(`    <- ${names.get(edge.to)} (${relation(edge)})`);
   }
-  if (edges.length === 0) lines.push('  no recorded connection behind it');
+  // Not "nothing was recorded": a walk stopped at a limit has no connection either, and a gap below says why.
+  if (edges.length === 0) lines.push('  the walk holds no connection');
   if (edges.length > MAX_CONNECTIONS) lines.push(`  ${edges.length - MAX_CONNECTIONS} more connections not shown`);
   lines.push(`confidence: ${confidence}`);
   if (gaps.length > 0) lines.push(`gaps: ${countedCodes(gaps)}`);
@@ -95,13 +112,13 @@ export function reportText(report) {
   if (report.writerBasis?.length > 0) lines.push(`about the writer: ${report.writerBasis.map(shown).join(', ')}`);
   if (report.valueBasis?.length > 0) lines.push(`about the value: ${report.valueBasis.map(shown).join(', ')}`);
   if (unchangedWrites?.writes.length > 0)
-    lines.push(`assigned the same value: ${unchangedWrites.writes.map((w) => shown(w.runtimeStageId)).join(', ')}`);
+    lines.push(`assigned the same value: ${listed(unchangedWrites.writes.map((w) => w.runtimeStageId))}`);
   if (unchangedWrites?.gaps.length > 0) lines.push(`gaps in same-value writes: ${countedCodes(unchangedWrites.gaps)}`);
   if (latestEvaluation) lines.push(evaluationText(latestEvaluation));
   if (walk) lines.push(...walkLines(walk));
   if (sourceLinks.status === 'queried') {
     const gaps = sourceLinks.gaps.length > 0 ? `, gaps: ${countedCodes(sourceLinks.gaps)}` : '';
-    lines.push(`source links: ${sourceLinks.links.length}${gaps}`);
+    lines.push(`source links: ${countedLinks(sourceLinks.links)}${gaps}`);
   }
   if (decisionMatch)
     lines.push(
@@ -109,6 +126,6 @@ export function reportText(report) {
         ? `decision: rule ${decisionMatch.ruleIndex} of ${shown(decisionMatch.deciderId)} matched`
         : 'decision: unknown',
     );
-  lines.push('Short form. Without --text: commit evidence and the place of each gap.');
+  lines.push('Short form. The JSON (without --text) holds more, such as the evidence for each connection.');
   return lines.join('\n');
 }
