@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A decision that fell back to `setDefault()` no longer credits the matched rule with the branch that ran. A rule with `then: 'aprove'` used to read `It evaluated Rule 0 "Good credit": … and chose Reject loan.`, with `[control: Good credit]` on the walk back. Both now name the id that matched no branch and say the chart's default path ran. Such a decision keeps no `ruleLabel` or `defaultLabel` in `controlDepRecorder()`. The label of its control edge is then `default path: returned "aprove", which names no branch`, not a rule label. Routing is unchanged.
 - The execution tree's messages about a returned id that names no branch follow the same privacy rule. They kept the raw value under a redaction policy.
+- The comment on `arrayMerge` said that every list inside a returned object is appended. Only a list that is a direct field of the object is. A deeper list is replaced, as the subflow guide says. The behavior did not change, and tests now hold it at each depth.
 
 ## [15.3.0] - 2026-12-20
 
