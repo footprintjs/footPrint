@@ -47,7 +47,7 @@ export function warnUnknownBranch(
   const branches = children.map((child) => child.branchId ?? child.id).filter((id) => id !== 'default');
   // eslint-disable-next-line no-console
   console.warn(
-    `[footprint] Decider '${node.name}': decide() chose ${unknownBranchText(fallback)} ` +
+    `[footprint] Decider '${node.name}' (${decider.join('/')}): decide() chose ${unknownBranchText(fallback)} ` +
       `(branches: ${branches.join(', ')}). The chart's default ran instead: ${chosenName}. ` +
       'Correct the id in the rule or the default, or add the branch.',
   );

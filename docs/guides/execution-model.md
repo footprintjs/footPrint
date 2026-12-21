@@ -365,7 +365,7 @@ message per turn and saves the snapshot with `stringifySnapshot`:
 | --- | --- | --- | --- |
 | `push`, default options | 7.79 MB | 30.80 MB | 122.48 MB |
 | `scope.$update('messages', [m])`, default options | 2.82 MB | 10.72 MB | 41.72 MB |
-| Either one, the three options below | 0.25 MB | 0.49 MB | 0.98 MB |
+| The larger of the two, with the three options below | 0.25 MB | 0.49 MB | 0.98 MB |
 
 ```typescript
 const executor = new FlowChartExecutor(chart, {
@@ -376,9 +376,10 @@ const executor = new FlowChartExecutor(chart, {
 ```
 
 Use these three options for a long loop. The commit log then stores what each stage changed, and `commitValueAt` from
-`foottrace` still gives the full list at any step. A stage's own `stageReads` and `stageWrites` hold a type, a size and a
-preview in place of the value, and so do the mutations handed to `ScopeRecorder.onCommit`. `$update` alone is not
-enough: it records only the new message, but the read still keeps a copy of the list.
+`foottrace` still gives the full list at any step. A stage's own `stageReads` and `stageWrites` hold a type and a size in
+place of a list (a text or a number also keeps a short preview), and so do the mutations handed to
+`ScopeRecorder.onCommit`. `$update` alone is not enough: it records only the new message, but the read still keeps a copy
+of the list.
 
 
 **Per-call limits:** `maxDepth` and `maxIterations` are options of the CALL —

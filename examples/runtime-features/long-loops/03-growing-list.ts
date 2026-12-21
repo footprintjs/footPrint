@@ -9,8 +9,8 @@
  *   - `scope.$update('messages', [m])` records only the new message, but the
  *     read still keeps a copy of the list.
  *   - Three options keep both small: the log stores what changed, and a stage's
- *     own reads and writes are kept as type, size and preview. The full value at
- *     any step is still there: `commitValueAt` folds the log.
+ *     own reads and writes of the list are kept as a type and a size. The full
+ *     value at any step is still there: `commitValueAt` folds the log.
  *
  * Pipeline: Seed → Turn (reads the list, adds one 2 KB message, loop)
  *
