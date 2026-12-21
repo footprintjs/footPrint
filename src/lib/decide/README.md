@@ -91,6 +91,17 @@ evidence.default; // 'protected'
 
 Example: [examples/build-time-features/decide-select/05-default-label.ts](../../../examples/build-time-features/decide-select/05-default-label.ts)
 
+### An id that names no branch
+
+A `then` or a default that names none of the decider's branches still runs the branch given to `setDefault()`. The rule did not choose that branch, and nothing says it did:
+
+- `onDecision` carries `fellBack: true` and `returned`, the id that names nothing. `evidence.chosen` is that same id; `chosen` is the branch that ran.
+- The narrative reads `… and chose "aprove", which names no branch, so the chart's default path ran: Reject loan.`
+- `controlDepRecorder()` keeps no `ruleLabel` for it, and the control edge reads `[control: default path: returned "aprove", which names no branch]`.
+- Dev mode (`enableDevMode()`) warns once per run with the id and the branches that exist.
+
+A plain function that relies on `setDefault()` for unmatched values gets the same event and sentence, without the warning. In a run with a redaction policy its value is left out, because no name in the policy can select it. `select()` throws on an unknown id.
+
 ## Without a stage: `decideFromFacts` and the decision record
 
 `decide()` needs a stage's scope. A choice made elsewhere (an adapter picks a strategy, a configuration names one) uses the same law through `decideFromFacts(rules, facts, defaultBranch)`: the same rule shapes over a plain record of FLAT fact names, first match wins, the same `DecisionEvidence` shape, built by the same row assembler.

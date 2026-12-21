@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The checkout-only `why` command can identify which public Boolean rule selected a branch with `--decision-policy`. A rule position can reveal the result to someone who knows the order. Omit the option for private decisions. Missing or inconsistent evidence and default branches return `unknown`.
+- `onDecision`, the `renderDecision` context and `controlDepRecorder()` decisions carry `fellBack: true` and `returned` when a decider returned an id that names no branch and the `setDefault()` branch ran. Both are absent otherwise. A plain function's value is left out in a run with a redaction policy.
+- Dev mode warns once per run when a `decide()` rule or default names no branch.
+
+### Fixed
+
+- A decision that fell back to `setDefault()` no longer credits the matched rule with the branch that ran. A rule with `then: 'aprove'` used to read `It evaluated Rule 0 "Good credit": … and chose Reject loan.`, with `[control: Good credit]` on the walk back. Both now name the id that matched no branch and say the chart's default path ran. Such a decision keeps no `ruleLabel` or `defaultLabel` in `controlDepRecorder()`. Routing is unchanged.
 
 ## [15.3.0] - 2026-12-20
 

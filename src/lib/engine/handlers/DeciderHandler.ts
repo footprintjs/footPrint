@@ -25,6 +25,7 @@ import type { StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps, StageFunction } from '../types.js';
 import { commitStage, commitStageWrites } from './commitStage.js';
+import { decisionFallback, warnUnknownBranch } from './decisionFallback.js';
 import { servedPause } from './servedPause.js';
 import { captureStageFailure, loggableStageError, recordStageError } from './stageError.js';
 import type { ExecuteNodeFn, RunStageFn } from './types.js';
@@ -41,6 +42,9 @@ export type DeciderDispatch<TOut = any, TScope = any> =
   | { kind: 'dispatch'; chosen: StageNode<TOut, TScope>; branchContext: StageContext };
 
 export class DeciderHandler<TOut = any, TScope = any> {
+  /** Decider and id already warned about: a loop says it once per run. */
+  private readonly warnedBranches = new Set<string>();
+
   constructor(private readonly deps: HandlerDeps<TOut, TScope>) {}
 
   /**
@@ -161,6 +165,8 @@ export class DeciderHandler<TOut = any, TScope = any> {
 
     const chosenName = chosen.name;
     const wasDefault = selected === undefined;
+    const fallback = wasDefault ? decisionFallback(context, branchId, decisionEvidence !== undefined) : undefined;
+    if (fallback && decisionEvidence) warnUnknownBranch(this.warnedBranches, node, children, branchId, chosenName);
     storedControlFor(context)?.decision(context, children, chosenName, wasDefault, decisionEvidence !== undefined);
     const rationale = context.debug?.logContext?.deciderRationale as string | undefined;
     let branchReason: string;
@@ -183,6 +189,7 @@ export class DeciderHandler<TOut = any, TScope = any> {
       node.description,
       traversalContext,
       decisionEvidence,
+      ...(fallback ? [fallback] : []),
     );
     // Proposal #003: fire onStageExecuted AFTER the specialized event
     // so consumers tracking "did this stage run" work uniformly.

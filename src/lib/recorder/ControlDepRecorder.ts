@@ -86,9 +86,13 @@ import type {
   FlowStageEvent,
 } from '../engine/narrative/types.js';
 import { isRetryEvidence } from './attemptSeries.js';
+import { type DecisionFallback, unknownBranchText } from './decisionFallback.js';
 
-/** One recorded decision/selection event (RFC-003 D5). */
-export interface ControlDecisionRecord {
+/**
+ * One recorded decision/selection event (RFC-003 D5). With `fellBack`, no rule chose the branch that ran:
+ * `ruleLabel` and `defaultLabel` are absent, and `evidence.chosen` is the id that names no branch.
+ */
+export interface ControlDecisionRecord extends Partial<DecisionFallback> {
   /**
    * `'attempt-stop'` for a stage's own retry-or-stop decision that STOPPED its series (10.1) — then
    * `deciderRuntimeStageId` is the stage's execution, `chosen` is `'stop'`, `evidence` the attempt's decision and
@@ -187,14 +191,16 @@ export class ControlDepRecorder implements FlowRecorder {
     this.resetIfNewRun(ctx.runId);
 
     const deciderId = ctx.runtimeStageId;
-    const ruleLabel = matchedRuleLabel(event.evidence);
-    const defaultLabel = fellBackLabel(event.evidence);
+    const ruleLabel = event.fellBack ? undefined : matchedRuleLabel(event.evidence);
+    const defaultLabel = event.fellBack ? undefined : fellBackLabel(event.evidence);
     this.decisions.set(deciderId, {
       deciderRuntimeStageId: deciderId,
       chosen: event.chosen,
       ...(event.evidence && { evidence: event.evidence }),
       ...(ruleLabel !== undefined && { ruleLabel }),
       ...(defaultLabel !== undefined && { defaultLabel }),
+      ...(event.fellBack && { fellBack: true as const }),
+      ...(event.returned !== undefined && { returned: event.returned }),
     });
     this.pending.push({ deciderId, remaining: 1 });
   }
@@ -287,10 +293,8 @@ export class ControlDepRecorder implements FlowRecorder {
       const deciderId = this.branchEntryToDecision.get(cur);
       if (deciderId !== undefined) {
         const record = this.decisions.get(deciderId);
-        return {
-          deciderId,
-          ...(record?.ruleLabel !== undefined && { label: record.ruleLabel }),
-        };
+        const label = record?.fellBack ? `default path: returned ${unknownBranchText(record)}` : record?.ruleLabel;
+        return { deciderId, ...(label !== undefined && { label }) };
       }
       if (cur !== runtimeStageId) passed.add(stageIdOf(cur));
       cur = this.loops.exitTo(cur, passed) ?? this.parentOf.get(cur);

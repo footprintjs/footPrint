@@ -7,6 +7,7 @@
  */
 
 import type { AttemptRecord } from '../../attempt/types.js';
+import type { DecisionFallback } from '../../recorder/decisionFallback.js';
 
 // ---------------------------------------------------------------------------
 // Types (kept — used by CombinedNarrativeRecorder, FlowChartExecutor, etc.)
@@ -94,8 +95,8 @@ export interface OpRenderContext {
   stepNumber: number;
 }
 
-/** Context passed to renderDecision. */
-export interface DecisionRenderContext {
+/** Context passed to renderDecision. `fellBack` and `returned` are present only when the chart's default branch ran. */
+export interface DecisionRenderContext extends Partial<DecisionFallback> {
   decider: string;
   chosen: string;
   description?: string;

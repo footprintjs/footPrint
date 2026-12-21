@@ -10,6 +10,8 @@ import type { AttemptRecord, RunCorrelation } from '../../attempt/types.js';
 import type { DecisionEvidence, SelectionEvidence } from '../../decide/types.js';
 import type { StructuredErrorInfo } from '../../errors/errorInfo.js';
 import type { TerminalFailureContext } from '../../errors/terminalFailure.js';
+import type { DecisionFallback } from '../../recorder/decisionFallback.js';
+import type { FlowDecisionEvent } from './decisionEvent.js';
 
 /**
  * The kind of stage that completed. Lets consumers route uniform
@@ -48,6 +50,7 @@ export interface IControlFlowNarrative {
     deciderDescription?: string,
     traversalContext?: TraversalContext,
     evidence?: DecisionEvidence,
+    fallback?: DecisionFallback,
   ): void;
 
   /** Called when a fork executes all children in parallel. */
@@ -341,16 +344,7 @@ export interface FlowNextEvent {
   traversalContext?: TraversalContext;
 }
 
-/** Event passed to FlowRecorder.onDecision. */
-export interface FlowDecisionEvent {
-  decider: string;
-  chosen: string;
-  rationale?: string;
-  description?: string;
-  traversalContext?: TraversalContext;
-  /** Structured decision evidence from decide() helper. */
-  evidence?: DecisionEvidence;
-}
+export type { FlowDecisionEvent } from './decisionEvent.js';
 
 /** Event passed to FlowRecorder.onFork. */
 export interface FlowForkEvent {
