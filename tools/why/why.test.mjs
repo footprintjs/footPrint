@@ -211,6 +211,14 @@ test('the command reads saved JSON, accepts a bound inventory, and rejects malfo
   assert.equal(completed.status, 0, completed.stderr);
   assert.deepEqual(JSON.parse(completed.stdout), await inspectSnapshotKey(snapshot, 'answer', sourceLinks));
 
+  const short = run('--text');
+  assert.equal(short.status, 0, short.stderr);
+  assert.match(short.stdout, /^answer: last written by answer \(commit 1\)\nassigned the same value: reassert\n/);
+  assert.match(short.stdout, /\n {4}<- prepare prepared \(read\)\n/);
+  assert.match(short.stdout, /\nsource links: 1/);
+  assert.doesNotMatch(short.stdout, /input-only-value|output-only-value/);
+  assert.ok(short.stdout.length * 5 < completed.stdout.length);
+
   const policyPath = join(directory, 'decision-policy.json');
   await writeFile(policyPath, JSON.stringify({ logRunId: 'private-other-run' }));
   const optedIn = run('--decision-policy', policyPath);
