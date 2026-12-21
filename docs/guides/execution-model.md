@@ -354,6 +354,32 @@ value) and the per-stage `stageReads`/`stageWrites` snapshot clones
 (`readTracking` (#14) gates the read half; `writeTracking` (#13c-A) the write
 half; `commitValues: 'delta'` (#13c-B) shrinks the commit log's payloads).
 
+### A list that grows every turn
+
+An agent conversation reads the whole list each turn, to send it to a model, and adds a message. By default the run keeps
+a copy of what each turn read and wrote, so the saved record grows with the square of the turns. The
+[growing-list example](../../examples/runtime-features/long-loops/03-growing-list.ts) reads the list, adds one 2 KB
+message per turn and saves the snapshot with `stringifySnapshot`:
+
+| How the list grows | 50 turns | 100 turns | 200 turns |
+| --- | --- | --- | --- |
+| `push`, default options | 7.79 MB | 30.80 MB | 122.48 MB |
+| `scope.$update('messages', [m])`, default options | 2.82 MB | 10.72 MB | 41.72 MB |
+| Either one, the three options below | 0.25 MB | 0.49 MB | 0.98 MB |
+
+```typescript
+const executor = new FlowChartExecutor(chart, {
+  commitValues: 'delta',
+  readTracking: 'summary',
+  writeTracking: 'summary',
+});
+```
+
+Use these three options for a long loop. The commit log then stores what each stage changed, and `commitValueAt` from
+`foottrace` still gives the full list at any step. A stage's own `stageReads` and `stageWrites` hold a type, a size and a
+preview in place of the value, and so do the mutations handed to `ScopeRecorder.onCommit`. `$update` alone is not
+enough: it records only the new message, but the read still keeps a copy of the list.
+
 
 **Per-call limits:** `maxDepth` and `maxIterations` are options of the CALL —
 `resume()` does not inherit the values passed to `run()`; supply them again

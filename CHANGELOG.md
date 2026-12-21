@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `onDecision`, the `renderDecision` context and `controlDepRecorder()` decisions carry `fellBack: true` and `returned` when a decider returned an id that names no branch and the `setDefault()` branch ran. Both are absent otherwise. `returned` is cut to 80 characters and follows the break-reason privacy rule: it is `[REDACTED]` when the stage read a selected value or its args hold one, and `logs.returnedBranch` selects it by name.
 - Dev mode warns once per run when a `decide()` rule or default names no branch.
 - `compareDelivery` (`footprintjs/testing`) reports `rule: 'none'` for such a decision. It used to report the matched rule or `'default'`. An exhaustive switch over that field needs the new case.
+- The execution-model guide and a runnable example show how to record a list that grows every turn. A conversation of 200 turns that reads the list and adds one 2 KB message each turn saves 122.48 MB with `push` and the default options, and 0.98 MB with three existing options.
 
 ### Fixed
 
