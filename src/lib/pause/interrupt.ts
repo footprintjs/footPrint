@@ -36,10 +36,13 @@
  * so a write made before the interrupt is committed, and re-writing the same
  * value on resume is a no-op the net-change filter drops.
  *
- * **One answer per call.** The answer is consumed by the FIRST `interrupt()`
- * the re-entered stage reaches. A stage that interrupts twice pauses twice —
- * each question gets its own checkpoint and its own resume, which is what
- * "one question, one answer" has to mean.
+ * **One answer per question.** A stage that interrupts twice pauses twice:
+ * each question gets its own checkpoint and its own resume. When the stage
+ * runs again, a question it was already answered gets the same answer back,
+ * and the new answer goes to the question that was waiting (the rules are in
+ * `answers.ts`). Questions are told apart by their payload, so give two
+ * questions in one stage different payloads, and keep each one the same on
+ * every run. A question whose text repeats or changes needs an `id`.
  *
  * **`onStageEnd` does not fire for an interrupted stage.** The stage function
  * did not return — it threw, exactly like the error path, which also skips
@@ -53,6 +56,8 @@
  * them — that is what lets the resumed stage see its own earlier work.
  */
 
+import { type AnsweredQuestion, type ResumeAnswer, StageAnswers } from './answers.js';
+
 /** What an `interrupt()` asks for. Rides the checkpoint as `pauseData`. */
 export interface InterruptPayload {
   /** Why execution stopped — the question, in the consumer's own words. */
@@ -63,6 +68,15 @@ export interface InterruptPayload {
    * verbatim to the checkpoint so a UI can render the right form.
    */
   expects?: unknown;
+  /**
+   * Optional name for the question. A stage that asks more than one question
+   * runs again from its top for each answer, and tells its questions apart by
+   * their payload. Name them when two have the same text, or when the text
+   * changes from run to run (a time, a model's wording). A question with an
+   * `id` takes only an answer given for that `id`, whatever its text says then:
+   * put what is being approved in it (`refund-4200`) when that must not change.
+   */
+  id?: string;
 }
 
 /**
@@ -75,13 +89,16 @@ export interface InterruptPayload {
  * a silent continue.
  */
 export class InterruptSignal extends Error {
-  /** The `{ reason, expects? }` bag handed to `interrupt()`. */
+  /** The `{ reason, expects?, id? }` bag handed to `interrupt()`. */
   readonly payload: InterruptPayload;
+  /** What this stage was already told, when it asks again after a resume. */
+  readonly answeredQuestions: readonly AnsweredQuestion[];
 
-  constructor(payload: InterruptPayload) {
+  constructor(payload: InterruptPayload, answeredQuestions: readonly AnsweredQuestion[] = []) {
     super('Execution interrupted');
     this.name = 'InterruptSignal';
     this.payload = payload;
+    this.answeredQuestions = answeredQuestions;
     // Control flow, not a real error — the stack has no diagnostic value.
     this.stack = '';
   }
@@ -105,25 +122,25 @@ export function isInterruptSignal(error: unknown): error is InterruptSignal {
 }
 
 /**
- * Pending resume answers, keyed by the SCOPE OBJECT the stage was handed.
+ * The answers a resumed stage may take, keyed by the SCOPE OBJECT it was handed.
  *
  * A WeakMap keyed by scope identity is what makes this safe under parallel
  * fan-out: every stage gets its own scope instance from the ScopeFactory, so
  * two branches resuming at once cannot read each other's answer — which a
  * module-level "current answer" slot could not promise across an `await`.
- * Entries are one-shot (deleted on read) and the WeakMap holds no scope alive.
+ * The new answer is one-shot (`StageAnswers`) and the WeakMap holds no scope alive.
  */
-const pendingAnswers = new WeakMap<object, { answer: unknown }>();
+const stageAnswers = new WeakMap<object, StageAnswers>();
 
 /**
- * Deposit the resume input for the stage about to re-run with `scope`.
+ * Deposit the answers for the stage about to re-run with `scope`.
  *
  * Called by `FlowChartExecutor.resume()` when it re-enters an interrupted
  * stage from its top. Internal — consumers reach this through `resume()`.
  */
-export function provideInterruptAnswer(scope: unknown, answer: unknown): void {
+export function provideInterruptAnswer(scope: unknown, resume: ResumeAnswer): void {
   if (typeof scope !== 'object' || scope === null) return;
-  pendingAnswers.set(scope as object, { answer });
+  stageAnswers.set(scope as object, new StageAnswers(resume));
 }
 
 /**
@@ -137,7 +154,7 @@ export function provideInterruptAnswer(scope: unknown, answer: unknown): void {
  * this time the call returns `answer`.
  *
  * @param scope   The stage's scope (first argument, like `decide()`).
- * @param payload `{ reason, expects? }` — carried verbatim to the checkpoint.
+ * @param payload `{ reason, expects?, id? }` — carried verbatim to the checkpoint.
  * @returns The resume input, typed as `T`. The engine does not validate it
  *          against `expects` — declare the shape you want and check it if the
  *          answer comes from somewhere you do not control.
@@ -149,13 +166,8 @@ export function provideInterruptAnswer(scope: unknown, answer: unknown): void {
  * ```
  */
 export function interrupt<T = unknown>(scope: unknown, payload: InterruptPayload): T {
-  if (typeof scope === 'object' && scope !== null) {
-    const pending = pendingAnswers.get(scope as object);
-    if (pending !== undefined) {
-      // One-shot: a second interrupt() in the same stage asks its own question.
-      pendingAnswers.delete(scope as object);
-      return pending.answer as T;
-    }
-  }
-  throw new InterruptSignal(payload);
+  const answers = typeof scope === 'object' && scope !== null ? stageAnswers.get(scope as object) : undefined;
+  const taken = answers?.take(payload);
+  if (taken) return taken.answer as T;
+  throw new InterruptSignal(payload, answers?.answered);
 }

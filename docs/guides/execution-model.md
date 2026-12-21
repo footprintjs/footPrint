@@ -366,7 +366,24 @@ pause's own record: `sharedState`, the paused stage id + subflow path (and
 `pausedBy`), the pre-pause scope of each subflow on that path
 (`subflowStates`), the execution and visit counters, any parallel siblings
 still waiting (`pendingPauses`), the redaction marks (names only), and
-`pauseData` / `pausedExecution` / `invokerStageId` / `pausedAt`.
+`pauseData` / `pausedExecution` / `invokerStageId` / `pausedAt`. When one stage
+asks a second question, it also holds that stage's earlier answers
+(`answeredQuestions`).
+
+A resume runs an interrupted stage from its top, so a stage may ask more than
+one question:
+
+```typescript
+const name = interrupt<string>(scope, { reason: 'Name?' });
+const city = interrupt<string>(scope, { reason: 'City?' }); // `name` keeps its own answer
+```
+
+The engine tells the questions apart by their payload. Give a question an `id`
+when two have the same text, or when the text changes from run to run (a time,
+a model's wording): `interrupt(scope, { id: 'city', reason })`. A question with
+an `id` takes only an answer given for that `id`. For an approval, put what is
+approved in it (`refund-4200`), so a changed amount is asked again. A question
+whose text changed and has no `id` still gets the new answer, and dev mode warns.
 
 Its size is the state's, never the run's length (format 2, the lean
 checkpoint). Format 1 also carried the execution tree and the finished

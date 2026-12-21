@@ -10,6 +10,7 @@
  * own record, nothing else:
  *
  *   read by resume  the cursor (`pausedStageId`, `subflowPath`, `pausedBy`),
+ *                   what the paused stage was already told (`answeredQuestions`),
  *                   the state (`sharedState`, and `subflowStates` — one capture
  *                   per subflow ON the pause path), the counters
  *                   (`executionCount`, `visitCounts` — one entry per stage id),
@@ -120,6 +121,8 @@ export function buildPauseCheckpoint(
     // the same checkpoint that resume() re-enters differently (stage top vs
     // resumeFn). Absent for every pre-9.14.0 checkpoint, which is correct.
     ...(signal.pausedBy && { pausedBy: signal.pausedBy }),
+    // What the stage was already told: it runs from its top again. Absent until one stage asks a second question.
+    ...(signal.answeredQuestions.length > 0 && { answeredQuestions: signal.answeredQuestions }),
     // The redaction the paused run had made — NAMES only (marks, a mapper's taints, inherited
     // fields). Resume seeds the resumed run's rule with them. Absent when nothing was marked.
     ...(run.redactionMarks && { redactionMarks: run.redactionMarks }),

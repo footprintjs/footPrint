@@ -30,6 +30,8 @@
  * test/lib/pause/resume-known-limitations.test.ts.
  */
 
+import type { AnsweredQuestion } from './answers.js';
+
 // ── PauseSignal ─────────────────────────────────────────────
 
 /**
@@ -135,6 +137,9 @@ export class PauseSignal extends Error {
   /** The paused execution's idempotency key (P3) — a touching stage's, stamped once at the stage boundary. */
   private _idempotencyKey?: string;
 
+  /** What the paused stage was already told (`FlowchartCheckpoint.answeredQuestions`). Set once, at the stage boundary. */
+  answeredQuestions: readonly AnsweredQuestion[] = [];
+
   constructor(data: unknown, stageId: string, pausedBy?: 'interrupt') {
     super('Execution paused');
     this.name = 'PauseSignal';
@@ -219,6 +224,7 @@ export class PauseSignal extends Error {
       ...(pause.pausedExecution &&
         typeof pause.pausedExecution.runtimeStageId === 'string' && { pausedExecution: { ...pause.pausedExecution } }),
       ...(pause.idempotencyKey !== undefined && { idempotencyKey: pause.idempotencyKey }),
+      ...(pause.answeredQuestions?.length && { answeredQuestions: pause.answeredQuestions }),
     });
   }
 
@@ -245,6 +251,7 @@ export class PauseSignal extends Error {
       ...(this.pausedBy && { pausedBy: this.pausedBy }),
       ...(this._pausedExecution && { pausedExecution: { ...this._pausedExecution } }),
       ...(this._idempotencyKey !== undefined && { idempotencyKey: this._idempotencyKey }),
+      ...(this.answeredQuestions.length && { answeredQuestions: this.answeredQuestions }),
     };
   }
 
@@ -327,6 +334,8 @@ export interface PendingPause {
   readonly pausedExecution?: PausedExecution;
   /** The idempotency key the sibling's execution ran under (as `idempotencyKey`, 10.1). */
   readonly idempotencyKey?: string;
+  /** What the sibling's stage was already told (as `answeredQuestions`). */
+  readonly answeredQuestions?: readonly AnsweredQuestion[];
 }
 
 /**
@@ -440,6 +449,14 @@ export interface FlowchartCheckpoint {
    * pausable stage runs its separate `resumeFn`.
    */
   readonly pausedBy?: 'interrupt';
+
+  /**
+   * The questions the paused stage was already answered, in the order it asked
+   * them. Present only when one stage calls `interrupt()` more than once: the
+   * resume runs the stage from its top, and each of these questions gets its
+   * own answer back instead of the new one. Real values, like `sharedState`.
+   */
+  readonly answeredQuestions?: readonly AnsweredQuestion[];
 
   /**
    * Subflow scope capture — one entry per subflow boundary on the path
