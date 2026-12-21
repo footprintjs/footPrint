@@ -165,7 +165,9 @@ export class DeciderHandler<TOut = any, TScope = any> {
 
     const chosenName = chosen.name;
     const wasDefault = selected === undefined;
-    const fallback = wasDefault ? decisionFallback(context, branchId, decisionEvidence !== undefined) : undefined;
+    const fallback = wasDefault
+      ? decisionFallback(context, branchId, decisionEvidence !== undefined, this.deps.readOnlyContext)
+      : undefined;
     if (fallback && decisionEvidence) warnUnknownBranch(this.warnedBranches, node, children, branchId, chosenName);
     storedControlFor(context)?.decision(context, children, chosenName, wasDefault, decisionEvidence !== undefined);
     const rationale = context.debug?.logContext?.deciderRationale as string | undefined;

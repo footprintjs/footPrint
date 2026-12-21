@@ -169,6 +169,8 @@ describe.skipIf(!built)('ESM packaging', () => {
     'src/lib/recorder/QualityRecorder.ts',
     'src/lib/recorder/qualityTrace.ts',
     'src/lib/recorder/attemptSeries.ts', // the recorders' one attempt-row predicate (P1c); imports foottrace only
+    'src/lib/recorder/decisionFallback.ts', // ControlDepRecorder's wording for a default no rule chose
+    'src/lib/memory/redactionValues.ts', // the masked-value constant that wording leaves unquoted; no rule, no engine
     'src/lib/engine/walkSubflowSpec.ts',
     'src/lib/ids/branchSegment.ts',
     'src/lib/devMode.ts', // BoundaryStateStore's dev-mode warning

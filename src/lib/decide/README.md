@@ -100,7 +100,7 @@ A `then` or a default that names none of the decider's branches still runs the b
 - `controlDepRecorder()` keeps no `ruleLabel` for it, and the control edge reads `[control: default path: returned "aprove", which names no branch]`.
 - Dev mode (`enableDevMode()`) warns once per run with the id and the branches that exist.
 
-A plain function that relies on `setDefault()` for unmatched values gets the same event and sentence, without the warning. In a run with a redaction policy its value is left out, because no name in the policy can select it. `select()` throws on an unknown id.
+A plain function that relies on `setDefault()` for unmatched values gets the same event and sentence, without the warning. Its value follows the break-reason privacy rule in [the scope guide](../../../docs/guides/scope.md): `[REDACTED]` when the stage read a selected value. `select()` throws on an unknown id.
 
 ## Without a stage: `decideFromFacts` and the decision record
 

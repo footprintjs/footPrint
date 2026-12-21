@@ -249,7 +249,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       description: event.description,
       rationale: event.rationale,
       evidence: event.evidence,
-      ...(event.fellBack && { fellBack: true, returned: event.returned }),
+      ...(event.fellBack && { fellBack: event.fellBack, returned: event.returned }),
     };
     const conditionText = this.renderer?.renderDecision?.(decisionCtx) ?? defaultRenderDecision(decisionCtx);
     this.store.push(

@@ -6,7 +6,7 @@ import * as fc from 'fast-check';
 import { causalChain, findLastWriter, formatCausalChain, keysReadFromExecutionTree } from 'foottrace';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { FlowDecisionEvent, NarrativeFormatter } from '../../../../src/index.js';
+import type { FlowDecisionEvent, NarrativeFormatter, RedactionPolicy } from '../../../../src/index.js';
 import { decide, disableDevMode, enableDevMode, flowChart, FlowChartExecutor } from '../../../../src/index.js';
 import { NarrativeFlowRecorder } from '../../../../src/lib/engine/narrative/NarrativeFlowRecorder.js';
 import { controlDepRecorder } from '../../../../src/trace.js';
@@ -16,11 +16,18 @@ type Decider = (scope: Loose) => any;
 
 const goodCredit = (then: string) => ({ when: { score: { gte: 700 } }, then, label: 'Good credit' });
 
-function loanChart(decider: Decider, description?: string) {
-  return flowChart<Loose>('Seed', (scope) => void (scope.score = 800), 'seed')
+function loanChart(decider: Decider, description?: string, seed: Loose = {}) {
+  const start = (scope: Loose) => {
+    Object.assign(scope, { score: 800, ...seed });
+  };
+  return flowChart<Loose>('Seed', start as never, 'seed')
     .addDeciderFunction('Route', decider as never, 'route', description)
-    .addFunctionBranch('approve', 'Approve loan', (scope: Loose) => void (scope.result = 'approved'))
-    .addFunctionBranch('reject', 'Reject loan', (scope: Loose) => void (scope.result = 'rejected'))
+    .addFunctionBranch('approve', 'Approve loan', (scope: Loose) => {
+      scope.result = 'approved';
+    })
+    .addFunctionBranch('reject', 'Reject loan', (scope: Loose) => {
+      scope.result = 'rejected';
+    })
     .setDefault('reject')
     .end()
     .build();
@@ -29,6 +36,7 @@ function loanChart(decider: Decider, description?: string) {
 async function tell(
   chart: ReturnType<typeof loanChart>,
   setup: (executor: FlowChartExecutor) => void = () => undefined,
+  input?: Loose,
 ) {
   const executor = new FlowChartExecutor(chart);
   const events: FlowDecisionEvent[] = [];
@@ -36,10 +44,15 @@ async function tell(
   const plain = new NarrativeFlowRecorder();
   executor.enableNarrative();
   executor.attachCombinedRecorder(control);
-  executor.attachFlowRecorder({ id: 'events', onDecision: (event) => void events.push(event) });
+  executor.attachFlowRecorder({
+    id: 'events',
+    onDecision: (event) => {
+      events.push(event);
+    },
+  });
   executor.attachFlowRecorder(plain);
   setup(executor);
-  await executor.run();
+  await executor.run(input ? { input } : undefined);
   const snapshot = executor.getSnapshot();
   const log = snapshot.commitLog!;
   const writer = findLastWriter(log, 'result');
@@ -128,28 +141,46 @@ describe('a plain function whose value names no branch', () => {
     expect(told.chain).toContain('[control: default path: returned "other", which names no branch]');
   });
 
-  it('cuts a long value in the text', async () => {
+  it('cuts a long value before any recorder keeps it', async () => {
     const told = await tell(loanChart(() => 'x'.repeat(500)));
 
+    expect(told.event.returned).toBe(`${'x'.repeat(77)}...`);
     expect(told.condition[0]).toContain(`"${'x'.repeat(77)}..."`);
     expect(told.condition[0].length).toBeLessThan(220);
     expect(told.chain).not.toContain('x'.repeat(100));
   });
 
-  it('keeps the value off every surface it adds when the run has a redaction policy', async () => {
-    const secret = '078-05-1120';
+  const SECRET = '078-05-1120';
+  /** The returned value was built from a selected one, or is named by a diagnostic selector. */
+  const withSecret = (executor: FlowChartExecutor, policy: RedactionPolicy) => executor.setRedactionPolicy(policy);
+  it.each<[string, RedactionPolicy, Decider, Loose | undefined]>([
+    ['a selected key the stage read', { keys: ['ssn'] }, (scope) => scope.ssn, undefined],
+    ['selected args', { keys: ['ssn'] }, (scope) => scope.$getArgs().ssn, { ssn: SECRET }],
+    ['its own name, by state rule', { keys: ['returnedBranch'] }, () => SECRET, undefined],
+    ['its own name, by diagnostics only', { diagnostics: { keys: ['logs.returnedBranch'] } }, () => SECRET, undefined],
+  ])('masks the value on every surface it adds: %s', async (_name, policy, decider, input) => {
     const told = await tell(
-      loanChart(() => secret),
-      (executor) => executor.setRedactionPolicy({ keys: ['ssn'] }),
+      loanChart(decider, undefined, input ? {} : { ssn: SECRET }),
+      (e) => withSecret(e, policy),
+      input,
     );
 
     expect(told.condition).toEqual([
-      '[Condition]: A decision was made and returned an id that names no branch, ' +
+      '[Condition]: A decision was made and returned [REDACTED], which names no branch, ' +
         "so the chart's default path ran: Reject loan.",
     ]);
-    expect(told.event.fellBack).toBe(true);
-    expect(told.record.fellBack).toBe(true);
-    expect(JSON.stringify([told.event, told.record, told.sentences, told.chain])).not.toContain(secret);
+    expect(told.event).toMatchObject({ fellBack: true, returned: '[REDACTED]' });
+    expect(told.chain).toContain('[control: default path: returned [REDACTED], which names no branch]');
+    expect(JSON.stringify([told.event, told.record, told.sentences, told.chain])).not.toContain(SECRET);
+  });
+
+  it('keeps a value nothing selects, in a run with a policy', async () => {
+    const told = await tell(
+      loanChart(() => 'other'),
+      (e) => withSecret(e, { keys: ['ssn'] }),
+    );
+
+    expect(told.event.returned).toBe('other');
   });
 
   it('keeps a decide() id under a policy: it is chart text, already in the evidence', async () => {
@@ -236,8 +267,20 @@ it('hands the fallback to a custom renderer', async () => {
 
 describe('the dev-mode warning', () => {
   function loopChart(decider: Decider) {
-    return flowChart<Loose>('Seed', (scope) => void (scope.score = 800), 'seed')
-      .addFunction('Count', (scope: Loose) => void (scope.turn = (scope.turn ?? 0) + 1), 'count')
+    return flowChart<Loose>(
+      'Seed',
+      (scope) => {
+        scope.score = 800;
+      },
+      'seed',
+    )
+      .addFunction(
+        'Count',
+        (scope: Loose) => {
+          scope.turn = (scope.turn ?? 0) + 1;
+        },
+        'count',
+      )
       .addDeciderFunction('Route', decider as never, 'route')
       .addFunctionBranch('again', 'Again', () => undefined, undefined, { loopTo: 'count' })
       .addFunctionBranch('done', 'Done', () => undefined)

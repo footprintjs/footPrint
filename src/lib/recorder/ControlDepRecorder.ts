@@ -199,8 +199,7 @@ export class ControlDepRecorder implements FlowRecorder {
       ...(event.evidence && { evidence: event.evidence }),
       ...(ruleLabel !== undefined && { ruleLabel }),
       ...(defaultLabel !== undefined && { defaultLabel }),
-      ...(event.fellBack && { fellBack: true as const }),
-      ...(event.returned !== undefined && { returned: event.returned }),
+      ...(event.fellBack && { fellBack: event.fellBack, returned: event.returned }),
     });
     this.pending.push({ deciderId, remaining: 1 });
   }
