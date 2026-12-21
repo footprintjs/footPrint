@@ -11,7 +11,7 @@ const last = run.steps.at(-1)!;
 
 <section class="live" id="run-it" data-live>
   <h2>Now run it yourself.</h2>
-  <p class="live-lede">This is the library, running in your browser. Change the basket, then press any line of the log to ask why it is there.</p>
+  <p class="live-lede">This is the library, running in your browser. Change the basket, then press any step to ask why it came out as it did.</p>
   <fieldset>
     <legend>In the basket</legend>
     {GOODS.map(({ name, price, inFilm }) => <label><input type="checkbox" data-price={price} checked={inFilm} autocomplete="off" /><span>{name}</span><b>{price}</b></label>)}

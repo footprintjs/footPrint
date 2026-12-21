@@ -15,7 +15,7 @@ function lines(step: Step, run: Run) {
   return [
     ...step.reads.map(([key]) => ({ say: `read ${key}`, role: 'read' as const })),
     ...step.writes.map(([key, value]) => ({ say: `${key} = ${value}`, role: 'ink' as const })),
-    ...(fork ? [{ say: `${run.fork.rule} ✓`, role: 'wrote' as const }, { say: 'wrote nothing', role: 'soft' as const }] : []),
+    ...(fork ? [{ say: 'wrote nothing', role: 'soft' as const }] : []), // the rule is kept by a listener, not here
   ];
 }
 
@@ -72,7 +72,7 @@ function log(to: Group, run: Run) {
   rail.rotation.x = -Math.PI / 2;
   const base = matter('slot', { transparent: true });
   const plate = solid(rail, slab(25.4, 2.9, 0.12, { round: 0.3 }), base, [10.5, 0, 0.1]);
-  const title = words(rail, 'Log', 0.42, [-4.15, 0, 0.14], { role: 'dim', weight: 700 });
+  const title = words(rail, 'Record', 0.42, [-4.15, 0, 0.14], { role: 'dim', weight: 700 });
   const cards = run.steps.map((step, order) => {
     const [x, z] = PLACE[step.stage]!;
     const times = TIMES[step.stage]!;

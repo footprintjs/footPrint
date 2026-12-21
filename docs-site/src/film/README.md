@@ -16,6 +16,9 @@ The home page plays a timed film (`../north-star`). How it works plays one that 
 
 - **A value on screen comes from a run.** The site build records it, and the words are filled in from it. The
   only invented text is the scraps in the home page film, and `SCRAPS` says so.
+- **Say who keeps what.** The commit log has what each step wrote. What it read is in the snapshot's execution
+  tree. The rule a fork followed is kept only by a listener, here `controlDepRecorder()`, and without it the
+  walk back stops at the fork. The films call all of it together "the record".
 - **`agrees()` stops the build** when a run no longer does what a film shows. Change the film, not the check.
 - **A frame depends only on its time.** `draw(t)` gives the same picture in any order, so stops, scrolling
   back and screenshots all work.

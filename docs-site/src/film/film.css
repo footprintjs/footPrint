@@ -130,16 +130,18 @@
   left: clamp(20px, 3.6vw, 60px);
   width: min(400px, 30vw);
   opacity: 0;
-  visibility: hidden;
   transform: translateY(14px);
-  transition: opacity 0.18s, transform 0.18s, visibility 0s 0.18s;
+  transition: opacity 0.18s, transform 0.18s;
 }
 .is-live .film-cards li.on {
   opacity: 1;
-  visibility: visible;
   transform: none;
   pointer-events: auto;
   transition: opacity 0.35s, transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+/* A card that is not shown can still be read by a screen reader. Only its links are gone. */
+.is-live .film-cards li:not(.on) a {
+  visibility: hidden;
 }
 .is-live .film-cards li.start {
   width: min(760px, 62vw);
@@ -270,7 +272,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .is-live .film-cards li {
+  .is-live .film-cards li,
+  .is-live .film-cards li.on {
     transition: none;
   }
 }

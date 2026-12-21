@@ -14,7 +14,7 @@ export function beats(run: Run): readonly Beat[] {
     { id: 'start', name: 'The question', from: 0, to: 4.7, h: 'Software that can explain itself.', s: 'footprintjs records how a result came to be, while it happens. So a person or an AI agent can ask why, and get the answer from the record.' },
     { id: 'pieces', name: 'Pieces', from: T.scatter, to: 10.1, h: 'Today the answer is in pieces.', s: 'A bit in the code, a bit in the logs, a bit in the state.' },
     { id: 'guess', name: 'Guessing', from: T.guess, to: 15.4, h: 'So everyone guesses.', s: 'The pieces do not say how they belong together. People guess, and so do agents.' },
-    { id: 'walk', name: 'Footprints', from: T.walk - 0.6, to: 25.1, h: 'What if every step left a footprint?', s: 'You write the work as a flowchart. Each step keeps what it read, what it wrote, and which rule sent it there.' },
+    { id: 'walk', name: 'Footprints', from: T.walk - 0.6, to: 25.1, h: 'What if every step left a footprint?', s: 'You write the work as a flowchart. Each step leaves what it read and what it wrote, and each fork says which rule it followed.' },
     { id: 'back', name: 'Walk back', from: T.back - 0.2, to: 32.4, h: 'Then you just walk back.', s: `It arrives ${arrives} because it went ${wrote('standard')}. It went ${wrote('standard')} because no rule matched a ${tier} tier. And the tier came from the total: ${total}.` },
     { id: 'star', name: 'North Star', from: T.rise + 0.4, to: 39.6, h: 'That is our North Star.', s: 'Every result walked back to its cause, and an honest word where the trail ends.' },
     { id: 'rest', name: 'Begin', from: 40, to: Infinity, h: 'Ask your software why.', s: '' },

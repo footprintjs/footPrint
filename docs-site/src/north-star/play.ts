@@ -67,8 +67,8 @@ export function play(root: HTMLElement, run: Run, open: (canvas: HTMLCanvasEleme
     film.resize(width, height, Math.min(devicePixelRatio, 2));
     draw();
   }).observe(canvas);
-  new IntersectionObserver(([entry]) => {
-    seen = entry!.isIntersecting;
+  new IntersectionObserver((entries) => {
+    seen = entries.at(-1)!.isIntersecting;
     if (seen && !frame) frame = requestAnimationFrame(tick);
   }).observe(root);
   button.addEventListener('click', () => (t >= T.end ? go(0, true) : go(t, !playing)));
@@ -76,6 +76,8 @@ export function play(root: HTMLElement, run: Run, open: (canvas: HTMLCanvasEleme
     const { from, to } = all[i]!;
     go(still ? Math.min(T.end, from + (Math.min(to, T.end) - from) * 0.85) : from);
   }));
+  // a link that has the focus must not leave while it is about to be pressed
+  root.querySelector('.film-cards')!.addEventListener('focusin', () => go(t, false));
   root.addEventListener('film:to', (event) => go((event as CustomEvent<number>).detail, false));
   say();
   root.dataset['ready'] = '';

@@ -37,14 +37,14 @@ export function beats(run: Run): readonly Beat[] {
     chart: { name: 'The chart', h: 'You draw the work as a chart.', s: 'Each box is one step: a small function of yours. Nothing has run yet.', code: "flowChart('Add up', …).addFunction('Set tier', …)" },
     run: { name: 'A run', h: 'Then a run walks it.', s: `Two prices go in, ${run.prices.join(' and ')}. Every box it steps on gets its own number.`, code: `run({ input: { prices: [${run.prices.join(', ')}] } })` },
     write: { name: 'A write', h: 'What a step writes waits first.', s: `The step adds them up: ${total}. The value is held in a tray while the step is still working.`, code: 'scope.total = …' },
-    keep: { name: 'The log', h: 'The step ends, and it is kept.', s: 'The tray is emptied into the state, and one entry goes into the log: which step, and what it changed. A step that fails leaves its entry too.', code: `commitLog[0]  ${add.id}  total = ${total}` },
+    keep: { name: 'The record', h: 'The step ends, and it is kept.', s: 'The tray is emptied into the state, and the record gets one entry: which step, and what it changed. A step that fails leaves its entry too.', code: `commitLog[0]  ${add.id}  total = ${total}` },
     read: { name: 'A read', h: 'What it read is kept too.', s: `The next step reads the total and writes ${level}. Now the two steps are joined, and nobody had to log a thing.`, code: `${tier.id}  read total  wrote tier` },
     listen: { name: 'Listeners', h: 'Someone was listening.', s: 'You plug in a listener before the run, and it hears each step as it happens. This one writes plain sentences. No AI is called, and if a listener breaks, the run goes on.', code: 'chart.recorder(narrative())' },
-    fork: { name: 'A fork', h: 'At a fork, the reason is kept.', s: `Is the tier ${run.fork.value}? Yes. So the run takes ${took}, and the rule, the value and the answer all stay in the record.`, code: `decide(…)  "${rule}"  ✓  ${took}` },
+    fork: { name: 'A fork', h: 'A fork says why it turned.', s: `Is the tier ${run.fork.value}? Yes. So the run takes ${took}. The fork says which rule matched and what value it saw, and a second listener keeps that.`, code: `controlDepRecorder()  "${rule}"  ✓  ${took}` },
     end: { name: 'The result', h: 'The run ends. Its trail stays.', s: `${run.steps.length} steps, ${run.steps.length} entries, one promise: it arrives ${arrives}.`, code: 'executor.getSnapshot()' },
-    why: { name: 'Why?', h: `Now ask: why ${arrives}?`, s: `Walk back. ${cap(arrives)}, because ${took}. ${took}, because of the rule. The rule, because ${level}. ${cap(level)}, because ${total}.`, code: `causalChain(commitLog, '${day.id}', …)` },
+    why: { name: 'Why?', h: `Now ask: why ${arrives}?`, s: `Walk back. ${cap(arrives)}, because ${took}. ${took}, because of the rule. The rule, because ${level}. ${cap(level)}, because ${total}.`, code: `causalChain(commitLog, '${day.id}', reads, { controlDeps })` },
     left: { name: 'What is left out', h: 'It knows what did not matter.', s: 'Nobody read the thank-you note, so it is not on the way. And at the first step the walk says where it has to stop: your input is outside the record.', code: `${run.gaps[0]?.id}  also used ${run.gaps[0]?.used}` },
-    back: { name: 'Go back', h: 'Stand at any step again.', s: `The log can rebuild the state as it was. Here is step 2: there is a total and a tier, and no shipping yet.`, code: `timeTravel(snapshot).stateAt()` },
+    back: { name: 'Go back', h: 'Stand at any step again.', s: `The record can rebuild the state as it was. Here is step 2: there is a total and a tier, and no shipping yet.`, code: `time.jumpTo('${tier.id}'); time.stateAt()` },
     built: { name: 'Built on it', h: 'Others build on this trail.', s: 'Agents, charts, screens and debuggers, all on the same kind of record.' },
   };
   return STOPS.map((id) => ({ id, ...say[id] }));
@@ -73,7 +73,7 @@ export const PLACE: Readonly<Record<string, readonly [x: number, z: number]>> = 
   add: [0, 0], tier: [4.2, 0], note: [8.4, 0], pick: [12.6, 0], express: [16.8, -1.55], standard: [16.8, 1.55], day: [21, 0],
 };
 export const JOINS: readonly (readonly [string, string])[] = [['add', 'tier'], ['tier', 'note'], ['note', 'pick'], ['pick', 'express'], ['pick', 'standard'], ['express', 'day'], ['standard', 'day']];
-/** The state lies behind the chart, the log in front of it. Both are in line with the step that writes them. */
+/** The state lies behind the chart, the record in front of it. Both are in line with the step that writes them. */
 export const STATE_Z = -4.7;
 export const LOG_Z = 5.5;
 export const OTHERS = [

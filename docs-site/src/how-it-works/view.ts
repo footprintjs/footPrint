@@ -29,7 +29,7 @@ export function view(run: Run, picked: string): string {
   const gaps = run.gaps.filter(({ id }) => onTheWay.has(id)).map(({ id }) => `<li class="gap">It stops at <b>${named(id)}</b>, which used your basket. That came from outside the record.</li>`);
   return `
 <div class="live-log">
-  <h3>The log</h3>
+  <h3>The record</h3>
   <ol>${run.steps.map((one) => `
     <li><button type="button" data-step="${safe(one.id)}" aria-pressed="${one === step}"${onTheWay.has(one.id) ? ' data-on-the-way' : ''}>
       <code>${safe(one.id)}</code><span>${safe(one.name)}</span><span>${kept(one)}</span>

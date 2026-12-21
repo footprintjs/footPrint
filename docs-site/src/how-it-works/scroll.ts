@@ -65,8 +65,8 @@ export function play(root: HTMLElement, last: number, open: (canvas: HTMLCanvasE
   const goTo = (stop: number) => scrollTo({ top: scrollY + root.getBoundingClientRect().top - stick + (stop / last) * long, behavior: 'smooth' });
 
   new ResizeObserver(fit).observe(canvas);
-  new IntersectionObserver(([entry]) => {
-    seen = entry!.isIntersecting;
+  new IntersectionObserver((entries) => {
+    seen = entries.at(-1)!.isIntersecting;
     if (seen && !frame) frame = requestAnimationFrame(tick);
   }).observe(root);
   stops.forEach((stop, i) => stop.addEventListener('click', () => goTo(i)));
