@@ -90,6 +90,10 @@ jobs:
         working-directory: candidate/docs-site
         run: ../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/pages/blog/rss.xml.ts
 
+      - name: Type-check the films
+        working-directory: candidate/docs-site
+        run: ../node_modules/.bin/tsc -p tsconfig.film.json
+
       - name: Prove the checks reject regressions
         working-directory: candidate/docs-site
         run: node --test checks/*.test.mjs

@@ -1,0 +1,82 @@
+/** Plays the home page film: its clock, its words and its buttons. What is drawn is in scene.ts. */
+import type { Run } from '../order/record.ts';
+import { T, beats } from './script.ts';
+
+export interface Film {
+  resize(width: number, height: number, density: number): void;
+  /** `t` is the film's time; `clock` goes on when the film has ended. */
+  draw(t: number, clock: number): void;
+}
+
+export function play(root: HTMLElement, run: Run, open: (canvas: HTMLCanvasElement, run: Run) => Film) {
+  const canvas = root.querySelector('canvas')!;
+  const button = root.querySelector<HTMLButtonElement>('[data-play]')!;
+  const cards = [...root.querySelectorAll<HTMLElement>('[data-card]')];
+  const stops = [...root.querySelectorAll<HTMLButtonElement>('[data-stop]')];
+  const all = beats(run);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let film: Film;
+  try {
+    film = open(canvas, run);
+  } catch {
+    root.classList.remove('is-live'); // no 3D here: the words alone
+    return;
+  }
+
+  // when less motion is asked for, it opens on a still and each stop is one
+  let [t, clock, before, frame, seen, playing, now] = [still ? 4 : 0, 0, 0, 0, true, !still, -2];
+  const say = () => {
+    const ended = t >= T.end;
+    button.dataset['state'] = playing && !ended ? 'playing' : 'paused';
+    button.setAttribute('aria-label', playing && !ended ? 'Pause the film' : ended ? 'Watch the film again' : 'Play the film');
+  };
+  const draw = () => {
+    film.draw(t, clock);
+    const beat = all.findLastIndex(({ from }) => t >= from);
+    stops.forEach((stop, i) => {
+      const { from } = all[i]!;
+      const next = all[i + 1]?.from ?? T.end;
+      stop.style.setProperty('--done', String(Math.min(1, Math.max(0, (t - from) / (next - from)))));
+    });
+    const shown = t <= all[beat]!.to ? beat : -1;
+    if (shown === now) return;
+    now = shown;
+    cards.forEach((card, i) => card.classList.toggle('on', i === shown));
+    stops.forEach((stop, i) => (i === beat ? stop.setAttribute('aria-current', 'step') : stop.removeAttribute('aria-current')));
+  };
+  const tick = (at: number) => {
+    frame = seen ? requestAnimationFrame(tick) : 0;
+    const passed = Math.min(0.05, (at - before) / 1000 || 0);
+    before = at;
+    if (!still) clock += passed;
+    if (playing && t < T.end) {
+      t = Math.min(T.end, t + passed);
+      if (t === T.end) say();
+    }
+    draw();
+  };
+  const go = (to: number, on = playing) => {
+    [t, playing] = [to, on];
+    say();
+    draw();
+  };
+
+  new ResizeObserver(() => {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    if (!width || !height) return;
+    film.resize(width, height, Math.min(devicePixelRatio, 2));
+    draw();
+  }).observe(canvas);
+  new IntersectionObserver(([entry]) => {
+    seen = entry!.isIntersecting;
+    if (seen && !frame) frame = requestAnimationFrame(tick);
+  }).observe(root);
+  button.addEventListener('click', () => (t >= T.end ? go(0, true) : go(t, !playing)));
+  stops.forEach((stop, i) => stop.addEventListener('click', () => {
+    const { from, to } = all[i]!;
+    go(still ? Math.min(T.end, from + (Math.min(to, T.end) - from) * 0.85) : from);
+  }));
+  root.addEventListener('film:to', (event) => go((event as CustomEvent<number>).detail, false));
+  say();
+  root.dataset['ready'] = '';
+}

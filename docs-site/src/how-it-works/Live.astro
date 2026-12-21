@@ -1,0 +1,28 @@
+---
+/** After the film: the same chart, live. Without scripts it still shows the film's own run. */
+import './live.css';
+import { GOODS } from './goods.ts';
+import type { Run } from '../order/record.ts';
+import { view } from './view.ts';
+interface Props { run: Run }
+const { run } = Astro.props;
+const last = run.steps.at(-1)!;
+---
+
+<section class="live" id="run-it" data-live>
+  <h2>Now run it yourself.</h2>
+  <p class="live-lede">This is the library, running in your browser. Change the basket, then press any line of the log to ask why it is there.</p>
+  <fieldset>
+    <legend>In the basket</legend>
+    {GOODS.map(({ name, price, inFilm }) => <label><input type="checkbox" data-price={price} checked={inFilm} autocomplete="off" /><span>{name}</span><b>{price}</b></label>)}
+    <p role="status" data-said>It ran {run.steps.length} steps and arrives {last.writes[0]![1]}.</p>
+  </fieldset>
+  <div class="live-board" data-board set:html={view(run, last.id)} />
+</section>
+
+<script>
+  import { live } from './live.ts';
+  const root = document.querySelector<HTMLElement>('[data-live]');
+  const run = document.querySelector('[data-run]')?.textContent;
+  if (root && run) live(root, JSON.parse(run));
+</script>

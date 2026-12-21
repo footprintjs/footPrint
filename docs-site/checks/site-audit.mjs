@@ -10,6 +10,13 @@ export const siteRoot = 'https://footprintjs.github.io/footPrint/';
 // with every documented name, so they are reported but not budgeted. Its code stays in.
 const API_DATA = /^api\/assets\/(?:search|navigation|hierarchy)\.js$/;
 
+// The two pages that play a 3D film, and the most JavaScript and CSS each may load, in bytes. They need a 3D
+// library, so zero growth cannot hold for them. How it works also runs footprintjs itself in the browser.
+export const FILM_CEILINGS = {
+  'index.html': { js: 720_000, css: 105_000 },
+  'how-it-works/index.html': { js: 1_300_000, css: 107_000 },
+};
+
 async function paths(root, prefix = '') {
   const entries = await readdir(join(root, prefix), { withFileTypes: true });
   return (
@@ -34,6 +41,11 @@ function elements(node, predicate = () => true) {
 // page also shows post metadata, so metadata cannot tell the two apart.
 const isPost = (tree) =>
   elements(tree, (node) => node.properties?.className?.includes('sl-blog-post-footer')).length > 0;
+
+// A named page has its ceiling only while it plays a film. Without one it is an ordinary page.
+const playsFilm = (page, tree) =>
+  Object.hasOwn(FILM_CEILINGS, page) &&
+  elements(tree, (node) => node.tagName === 'section' && node.properties.className?.includes('film')).length > 0;
 
 function localUrl(reference, page) {
   if (!reference || /^(?:data|mailto|tel|javascript):/i.test(reference)) return undefined;
@@ -103,16 +115,7 @@ export async function auditSite(root) {
   const posts = [...pages].filter(([, tree]) => isPost(tree)).map(([path]) => path);
   const brokenLinks = [];
   const perPage = {};
-  const totals = { js: { bytes: 0, gzipBytes: 0 }, css: { bytes: 0, gzipBytes: 0 } };
-  const apiData = {};
-  for (const [path, bytes] of files) {
-    if (API_DATA.test(path)) {
-      apiData[path] = size(bytes);
-      continue;
-    }
-    const kind = path.endsWith('.js') ? 'js' : path.endsWith('.css') ? 'css' : undefined;
-    if (kind) for (const key of ['bytes', 'gzipBytes']) totals[kind][key] += size(bytes)[key];
-  }
+  const loads = new Map();
   for (const [page, tree] of pages) {
     const resources = new Set();
     const inline = { js: [], css: [] };
@@ -163,6 +166,20 @@ export async function auditSite(root) {
       for (const bytes of buffers) for (const key of ['bytes', 'gzipBytes']) budget[kind][key] += size(bytes)[key];
     }
     perPage[page] = budget;
+    loads.set(page, resources);
+  }
+  const films = [...pages].filter(([page, tree]) => playsFilm(page, tree)).map(([page]) => page);
+  const [filmLoads, otherLoads] = [new Set(), new Set()];
+  for (const [page, resources] of loads)
+    for (const path of resources) (films.includes(page) ? filmLoads : otherLoads).add(path);
+  const totals = { js: { bytes: 0, gzipBytes: 0 }, css: { bytes: 0, gzipBytes: 0 } };
+  const [apiData, filmOnly] = [{}, {}];
+  for (const [path, bytes] of files) {
+    const kind = path.endsWith('.js') ? 'js' : path.endsWith('.css') ? 'css' : undefined;
+    if (API_DATA.test(path)) apiData[path] = size(bytes);
+    // One other page that loads the file is enough to put it back in the total.
+    else if (kind && filmLoads.has(path) && !otherLoads.has(path)) filmOnly[path] = size(bytes);
+    else if (kind) for (const key of ['bytes', 'gzipBytes']) totals[kind][key] += size(bytes)[key];
   }
   return {
     pages: [...pages.keys()],
@@ -170,6 +187,6 @@ export async function auditSite(root) {
     feeds,
     feedProblems: feedProblems(feeds, posts, files, pages),
     brokenLinks: [...new Map(brokenLinks.map((link) => [JSON.stringify(link), link])).values()],
-    budgets: { totals, perPage, apiData },
+    budgets: { totals, perPage, apiData, films, filmOnly },
   };
 }

@@ -1,0 +1,145 @@
+/* The home page film is always at night: it ends in the stars. */
+.film.north,
+:root[data-theme='light'] .film.north {
+  --sky: #0a1030;
+  --ink: #f2f5ff;
+  --soft: #c0caec;
+  --gold: #ffc83a;
+  --line: rgb(143 160 214 / 0.32);
+  --glow: #1a2566;
+}
+.film.north.is-live {
+  height: calc(100svh - var(--sl-nav-height));
+  min-height: 520px;
+  max-height: 1000px;
+}
+.north.is-live .film-stage {
+  position: relative;
+  top: 0;
+  height: 100%;
+  min-height: 0;
+}
+.north .film-cards h2 {
+  font-size: clamp(2rem, 3.5vw, 3.3rem);
+  line-height: 1.03;
+  letter-spacing: -0.04em;
+}
+.north .film-cards .start h2,
+.north.is-live .film-cards .rest h2 {
+  font-size: clamp(2.6rem, 5.4vw, 5rem);
+}
+.north.is-live .film-cards li {
+  width: min(520px, 38vw);
+}
+.north.is-live .film-cards li:is(.start, .star, .rest) {
+  top: 50%;
+  translate: 0 -56%;
+}
+.north.is-live .film-cards li:is(.start, .rest) {
+  width: min(600px, 45vw);
+}
+.north.is-live .film-stage::after {
+  opacity: 0.8;
+}
+.north-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 0.4rem;
+}
+.north .start p {
+  margin-top: 1.25rem;
+}
+.north-links a + a {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--soft);
+  color: var(--ink);
+}
+.north-links a + a:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+.north-rail {
+  display: none;
+}
+.is-live .north-rail {
+  position: absolute;
+  inset: auto clamp(20px, 3.6vw, 60px) 16px;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+.is-live .north-rail .film-stops {
+  position: static;
+  flex: 1;
+}
+.north .film-stops [aria-current]::before {
+  background: var(--line);
+}
+.north .film-stops button::after {
+  content: '';
+  position: absolute;
+  inset: auto 2px 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: #ffc83a;
+  transform: scaleX(var(--done, 0));
+  transform-origin: 0 50%;
+}
+.north-play {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+  color: var(--ink);
+  cursor: pointer;
+}
+.north-play:hover {
+  background: rgb(255 255 255 / 0.22);
+}
+.north-play:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.north-play i {
+  width: 12px;
+  height: 14px;
+  margin-left: 3px;
+  background: currentcolor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.north-play[data-state='playing'] i {
+  margin-left: 0;
+  clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 0 100%);
+}
+.north-text {
+  max-width: 67.5rem;
+  margin: 0 auto;
+  padding: clamp(48px, 9vh, 96px) 24px 24px;
+}
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .film.north.is-live {
+    min-height: 0;
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .north.is-live .film-cards li,
+  .north.is-live .film-cards li:is(.start, .star, .rest) {
+    top: 26px;
+    width: auto;
+    translate: none;
+  }
+  .north.is-live .film-stage::after {
+    inset: 0 0 auto;
+    width: 100%;
+    height: 48%;
+    background: linear-gradient(var(--sky) 45%, transparent);
+  }
+  .north .film-stops span {
+    display: none;
+  }
+}

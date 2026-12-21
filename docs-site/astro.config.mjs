@@ -29,6 +29,7 @@ export default defineConfig({
       alias: [
         { find: '@examples', replacement: new URL('../examples', import.meta.url).pathname },
         { find: /^footprintjs$/, replacement: new URL('../src/index.ts', import.meta.url).pathname },
+        { find: /^footprintjs\/trace$/, replacement: new URL('../src/trace.ts', import.meta.url).pathname },
       ],
     },
     server: { fs: { allow: ['..'] } },
@@ -116,6 +117,7 @@ export default defineConfig({
       ],
       sidebar: [
         { label: 'Overview', slug: 'overview' },
+        { label: 'How it works', link: '/how-it-works/' },
         {
           label: 'Getting Started',
           items: [

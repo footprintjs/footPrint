@@ -1,0 +1,27 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import After from '../how-it-works/After.astro';
+import Film from '../how-it-works/Film.astro';
+import Live from '../how-it-works/Live.astro';
+import { FILM_PRICES } from '../how-it-works/goods.ts';
+import { record } from '../order/record.ts';
+import { agrees } from '../how-it-works/script.ts';
+import '../film/page.css';
+
+// The film shows a real run: it is made here, while the site is built, and the build stops if the run and the film disagree.
+const run = agrees(await record(FILM_PRICES));
+---
+
+<StarlightPage frontmatter={{
+  title: 'How footprintjs works',
+  description: 'Watch one run walk a flowchart: what a step writes, how the log keeps it, why a fork was taken, and how to walk back from a result to its cause.',
+  template: 'splash',
+  prev: false,
+  next: false,
+}}>
+  <div class="not-content" data-wide-page>
+    <Film run={run} />
+    <Live run={run} />
+    <After />
+  </div>
+</StarlightPage>
