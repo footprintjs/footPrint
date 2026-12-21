@@ -42,9 +42,6 @@ export type DeciderDispatch<TOut = any, TScope = any> =
   | { kind: 'dispatch'; chosen: StageNode<TOut, TScope>; branchContext: StageContext };
 
 export class DeciderHandler<TOut = any, TScope = any> {
-  /** Decider and id already warned about: a loop says it once per run. */
-  private readonly warnedBranches = new Set<string>();
-
   constructor(private readonly deps: HandlerDeps<TOut, TScope>) {}
 
   /**
@@ -165,15 +162,15 @@ export class DeciderHandler<TOut = any, TScope = any> {
 
     const chosenName = chosen.name;
     const wasDefault = selected === undefined;
-    const fallback = wasDefault
-      ? decisionFallback(context, branchId, decisionEvidence !== undefined, this.deps.readOnlyContext)
-      : undefined;
-    if (fallback && decisionEvidence) warnUnknownBranch(this.warnedBranches, node, children, branchId, chosenName);
+    const fallback = wasDefault ? decisionFallback(context, branchId, this.deps.readOnlyContext) : undefined;
+    if (fallback && decisionEvidence) warnUnknownBranch(context, node, children, fallback, chosenName);
     storedControlFor(context)?.decision(context, children, chosenName, wasDefault, decisionEvidence !== undefined);
     const rationale = context.debug?.logContext?.deciderRationale as string | undefined;
+    // What the records may say was returned: an id that names a branch as it is, any other as it was served.
+    const returned = fallback ? fallback.returned : branchId;
     let branchReason: string;
     if (wasDefault) {
-      branchReason = `Returned '${branchId}' (no match), fell back to default → ${chosenName} path.`;
+      branchReason = `Returned '${returned}' (no match), fell back to default → ${chosenName} path.`;
     } else if (rationale) {
       branchReason = `Based on: ${rationale} → chose ${chosenName} path.`;
     } else {
@@ -181,7 +178,7 @@ export class DeciderHandler<TOut = any, TScope = any> {
     }
     context.addFlowDebugMessage('branch', branchReason, {
       targetStage: chosenName,
-      rationale: rationale || `returned branchId: ${branchId}`,
+      rationale: rationale || `returned branchId: ${returned}`,
     });
 
     this.deps.narrativeGenerator.onDecision(

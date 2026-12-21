@@ -7,7 +7,8 @@ that has already attached a worker recorder is refused.
 Supply a fresh chart and executor per run. The kit attaches one flow recorder
 inline, then repeats with deferred delivery and cloned events. It drains each
 executor before comparing ordered stage executions, loop targets, decision
-rules and selected branches. A plain branch choice has an unknown rule.
+rules and selected branches. A plain branch choice has an unknown rule. The rule is
+`'none'` when `decide()` gave an id that names no branch and the chart's default ran.
 The comparison excludes timestamps, run identifiers and full payloads.
 
 The default limit is 10,000 observed events per run. A caller can supply a

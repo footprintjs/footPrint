@@ -8,8 +8,8 @@ import { SCOPE_PLACEHOLDER } from '../memory/redactionValues.js';
 export interface DecisionFallback {
   fellBack: true;
   /**
-   * The id the decider returned, cut to 80 characters. A plain function's value is `'[REDACTED]'` when the
-   * stage read a value the redaction policy selects, as a break reason is (`docs/guides/scope.md`).
+   * The id the decider returned, as text, cut to 80 characters. It is `'[REDACTED]'` when the stage read a value
+   * the redaction policy selects, as a break reason is (`docs/guides/scope.md`).
    */
   returned: string;
 }

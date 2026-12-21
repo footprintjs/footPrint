@@ -193,9 +193,14 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // With the same compiler and bundler, the paired base adds 1,844 / 699 / 1,926 / 1,838 bytes to index,
 // advanced, detach and the minimal app. Use the higher hosted base estimates above and round up to the
 // next 100 bytes. All other doors are byte-identical.
+// A decider whose returned id names no branch now says so in its event, narrative line and control edge
+// (`engine/handlers/decisionFallback.ts`, 681 bytes, the served id and the dev-mode warning; the rest is the wording).
+// Against bac1dbd9 with locked esbuild 0.28.2 and Node 24.21.0: index 438,783 → 440,181, advanced 253,140 → 254,412,
+// detach 336,977 → 338,460, recorders 53,019 → 53,471, trace 45,867 → 46,185. The first two had 117 and 460 bytes of
+// room, so only those two ceilings move, to the next 100 bytes.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 438_900,
-  advanced: 253_600,
+  index: 440_200,
+  advanced: 254_500,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.

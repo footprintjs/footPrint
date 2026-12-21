@@ -73,6 +73,7 @@ async function tell(
     event: events[0],
     record: control.getDecisions()[0],
     chain,
+    tree: JSON.stringify(snapshot.executionTree),
   };
 }
 
@@ -128,6 +129,30 @@ describe('a decide() id that names no branch', () => {
   });
 });
 
+describe('a JavaScript caller that gives decide() no usable id', () => {
+  const never = { when: { score: { lt: 1 } }, then: 'approve' };
+  const cases: [string, Decider, string][] = [
+    ['no default, and no rule matched', (scope) => (decide as any)(scope, [never]), 'undefined'],
+    ['a rule with no then', (scope) => (decide as any)(scope, [{ when: () => true }], 'reject'), 'undefined'],
+    ['a null then', (scope) => (decide as any)(scope, [goodCredit(null as never)], 'reject'), 'null'],
+    ['a default object with no branch', (scope) => (decide as any)(scope, [], { label: 'None' }), 'undefined'],
+    ['a number', (scope) => (decide as any)(scope, [goodCredit(7 as never)], 'reject'), '7'],
+    ['an object with no toString', (scope) => (decide as any)(scope, [goodCredit(Object.create(null))], 'x'), ''],
+  ];
+
+  it.each(cases)('still runs the default branch, and returned is text: %s', async (_name, decider, text) => {
+    for (const policy of [undefined, { keys: ['ssn'] }]) {
+      const told = await tell(loanChart(decider), (executor) => policy && executor.setRedactionPolicy(policy));
+
+      expect(told.result).toBe('rejected');
+      expect(told.event.fellBack).toBe(true);
+      expect(typeof told.event.returned).toBe('string');
+      if (text) expect(told.event.returned).toBe(text);
+      expect(told.condition[0]).toContain("so the chart's default path ran: Reject loan.");
+    }
+  });
+});
+
 describe('a plain function whose value names no branch', () => {
   it('names the returned value in both narratives and on the control edge', async () => {
     const told = await tell(loanChart(() => 'other', 'checks the credit score'));
@@ -151,7 +176,6 @@ describe('a plain function whose value names no branch', () => {
   });
 
   const SECRET = '078-05-1120';
-  /** The returned value was built from a selected one, or is named by a diagnostic selector. */
   const withSecret = (executor: FlowChartExecutor, policy: RedactionPolicy) => executor.setRedactionPolicy(policy);
   it.each<[string, RedactionPolicy, Decider, Loose | undefined]>([
     ['a selected key the stage read', { keys: ['ssn'] }, (scope) => scope.ssn, undefined],
@@ -172,6 +196,10 @@ describe('a plain function whose value names no branch', () => {
     expect(told.event).toMatchObject({ fellBack: true, returned: '[REDACTED]' });
     expect(told.chain).toContain('[control: default path: returned [REDACTED], which names no branch]');
     expect(JSON.stringify([told.event, told.record, told.sentences, told.chain])).not.toContain(SECRET);
+    expect(told.tree).toContain("Returned '[REDACTED]' (no match)");
+    expect(told.tree).toContain('returned branchId: [REDACTED]');
+    expect(told.tree).not.toContain(`'${SECRET}'`);
+    expect(told.tree).not.toContain(`branchId: ${SECRET}`);
   });
 
   it('keeps a value nothing selects, in a run with a policy', async () => {
@@ -183,7 +211,24 @@ describe('a plain function whose value names no branch', () => {
     expect(told.event.returned).toBe('other');
   });
 
-  it('keeps a decide() id under a policy: it is chart text, already in the evidence', async () => {
+  it.each<[string, Decider]>([
+    ['the then of a rule', (scope) => decide(scope, [goodCredit(scope.ssn)], 'reject')],
+    ['the default', (scope) => decide(scope, [], scope.ssn)],
+  ])('masks a decide() id built from a selected value, outside the evidence: %s', async (_name, decider) => {
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const told = await tell(loanChart(decider, undefined, { ssn: SECRET }), (e) => withSecret(e, { keys: ['ssn'] }));
+
+    expect(told.condition[0]).toContain('[REDACTED], which names no branch');
+    expect(told.event.returned).toBe('[REDACTED]');
+    expect(told.record.returned).toBe('[REDACTED]');
+    expect(JSON.stringify([told.condition, told.sentences, told.chain])).not.toContain(SECRET);
+    expect(told.tree).not.toContain(`'${SECRET}'`);
+    const warnings = warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('names no branch'));
+    expect(warnings).toEqual([expect.stringContaining('decide() chose [REDACTED], which names no branch')]);
+  });
+
+  it('keeps a decide() id under a policy when the stage read nothing selected', async () => {
     const told = await tell(
       loanChart((scope) => decide(scope, [goodCredit('aprove')], 'reject')),
       (executor) => executor.setRedactionPolicy({ keys: ['ssn'] }),
@@ -266,6 +311,9 @@ it('hands the fallback to a custom renderer', async () => {
 });
 
 describe('the dev-mode warning', () => {
+  const warnings = (warn: { mock: { calls: unknown[][] } }) =>
+    warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('names no branch'));
+
   function loopChart(decider: Decider) {
     return flowChart<Loose>(
       'Seed',
@@ -297,11 +345,68 @@ describe('the dev-mode warning', () => {
     );
     await executor.run();
 
-    const lines = warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('names no branch'));
-    expect(lines).toEqual([
-      "[footprint] Decider 'Route': decide() chose 'agian', which names no branch (branches: again, done). " +
+    expect(warnings(warn)).toEqual([
+      '[footprint] Decider \'Route\': decide() chose "agian", which names no branch (branches: again, done). ' +
         "The chart's default ran instead: Again. Correct the id in the rule or the default, or add the branch.",
     ]);
+  });
+
+  const misspelled = () => loanChart((scope) => decide(scope, [goodCredit('aprove')], 'reject'));
+  it.each<[string, () => ReturnType<typeof loanChart>]>([
+    [
+      'a chart mounted in a loop',
+      () =>
+        flowChart<Loose>('Seed', () => undefined, 'seed')
+          .addSubFlowChartNext('loan', misspelled(), 'Loan')
+          .addDeciderFunction(
+            'Again',
+            ((scope: Loose) => {
+              scope.turn = (scope.turn ?? 0) + 1;
+              return scope.turn < 4 ? 'more' : 'done';
+            }) as never,
+            'again',
+          )
+          .addFunctionBranch('more', 'More', () => undefined, undefined, { loopTo: 'loan' })
+          .addFunctionBranch('done', 'Done', () => undefined)
+          .end()
+          .build() as never,
+    ],
+    [
+      'the items of a fan-out',
+      () =>
+        flowChart<Loose>(
+          'Seed',
+          (scope) => {
+            scope.items = [1, 2, 3, 4, 5];
+          },
+          'seed',
+        )
+          .addParallelForEach('Each', 'each', {
+            items: (scope: Loose) => scope.items,
+            branch: misspelled,
+            maxBranches: 8,
+            into: 'results',
+          } as never)
+          .build() as never,
+    ],
+  ])('is said once in %s', async (_name, build) => {
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let decisions = 0;
+    const executor = new FlowChartExecutor(build());
+    executor.attachFlowRecorder({
+      id: 'count',
+      onDecision: (event) => {
+        if (event.fellBack) decisions++;
+      },
+    });
+    await executor.run();
+
+    expect(decisions).toBeGreaterThanOrEqual(4);
+    expect(warnings(warn)).toHaveLength(1);
+    // A new run says it again.
+    await executor.run();
+    expect(warnings(warn)).toHaveLength(2);
   });
 
   it('is silent for a plain function, and outside dev mode', async () => {

@@ -1,47 +1,51 @@
-/** A returned branch id that names no branch: what the event may say about it, and the dev-mode warning. */
+/** A returned branch id that names no branch: what the records may say about it, and the dev-mode warning. */
 import { SUMMARY_PREVIEW_LENGTH } from '../../capture/summarize.js';
 import { isDevMode } from '../../devMode.js';
+import { thrownText } from '../../errors/errorInfo.js';
+import { parseBranchSegment } from '../../ids/branchSegment.js';
 import type { StageContext } from '../../memory/StageContext.js';
-import type { DecisionFallback } from '../../recorder/decisionFallback.js';
+import { type DecisionFallback, unknownBranchText } from '../../recorder/decisionFallback.js';
+import { firstTimeThisRun } from '../../scope/runNotices.js';
 import type { StageNode } from '../graph/StageNode.js';
 
 /**
- * A `decide()` id is chart text and is already in the evidence. What a plain function returned is text the
- * stage's code made, so it is served under that one law (`RedactionRule · retainStageText`): by its name
- * `logs.returnedBranch`, and by what the stage read and its args hold. Cut here, so no recorder keeps a long value.
+ * The id is text the stage's code made, from a plain function or from a rule's `then`, so it is served under that
+ * one law (`RedactionRule · retainStageText`): by its name `logs.returnedBranch`, and by what the stage read and
+ * its args hold. Cut here, so no recorder keeps a long value.
+ *
+ * `returned` is any value: a JavaScript caller can leave out the default of `decide()` or a rule's `then`, and the
+ * chart's default must still run. Turning it into text never throws.
  */
-export function decisionFallback(
-  context: StageContext,
-  returned: string,
-  fromRules: boolean,
-  input: unknown,
-): DecisionFallback {
-  const rule = fromRules ? undefined : context.getRedactionRule();
-  const served = rule
-    ? rule.retainStageText(['logs', 'returnedBranch'], returned, { input, selectedReads: context.taintedReads })
-    : returned;
-  const cut = served.length > SUMMARY_PREVIEW_LENGTH ? `${served.slice(0, SUMMARY_PREVIEW_LENGTH - 3)}...` : served;
+export function decisionFallback(context: StageContext, returned: unknown, input: unknown): DecisionFallback {
+  const sources = { input, selectedReads: context.taintedReads };
+  const rule = context.getRedactionRule();
+  const served = rule ? rule.retainStageText(['logs', 'returnedBranch'], returned as string, sources) : returned;
+  const text = typeof served === 'string' ? served : thrownText(served);
+  const cut = text.length > SUMMARY_PREVIEW_LENGTH ? `${text.slice(0, SUMMARY_PREVIEW_LENGTH - 3)}...` : text;
   return { fellBack: true, returned: cut };
 }
 
 /**
  * Dev mode: a `decide()` table that names a missing branch is a mistake in the chart. A plain function that
- * relies on `setDefault()` for unmatched values is ordinary use, so it gets no warning. Once per decider and id.
+ * relies on `setDefault()` for unmatched values is ordinary use, so it gets no warning. Said once per run for a
+ * decider and an id, however often a loop, a mounted chart or the items of a fan-out reach it.
  */
 export function warnUnknownBranch(
-  warned: Set<string>,
+  context: StageContext,
   node: StageNode<any, any>,
   children: readonly StageNode<any, any>[],
-  returned: string,
+  fallback: DecisionFallback,
   chosenName: string,
 ): void {
-  const seen = JSON.stringify([node.id, returned]);
-  if (!isDevMode() || warned.has(seen)) return;
-  warned.add(seen);
+  if (!isDevMode()) return;
+  // `each~3/Route` is the same decider as `each~0/Route`.
+  const decider = node.name.split('/').map((part) => parseBranchSegment(part)?.parentStageId ?? part);
+  const rule = context.getRedactionRule();
+  if (rule && !firstTimeThisRun(rule, JSON.stringify(['unknown-branch', decider, fallback.returned]))) return;
   const branches = children.map((child) => child.branchId ?? child.id).filter((id) => id !== 'default');
   // eslint-disable-next-line no-console
   console.warn(
-    `[footprint] Decider '${node.name}': decide() chose '${returned}', which names no branch ` +
+    `[footprint] Decider '${node.name}': decide() chose ${unknownBranchText(fallback)} ` +
       `(branches: ${branches.join(', ')}). The chart's default ran instead: ${chosenName}. ` +
       'Correct the id in the rule or the default, or add the branch.',
   );
