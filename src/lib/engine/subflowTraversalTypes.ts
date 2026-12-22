@@ -20,7 +20,7 @@ export type ReturnedSubflowDefinition<TOut = any, TScope = any> = NonNullable<St
  *
  * The factory captures parent traverser config (stageMap, scopeFactory, narrative, etc.)
  * in a closure. SubflowExecutor calls it with subflow-specific overrides (root, runtime, input).
- * The returned traverser uses the SAME 7-phase algorithm as the top-level traverser,
+ * The returned traverser runs the SAME algorithm as the top-level traverser,
  * so deciders, selectors, loops, lazy subflows, and abort signals all work inside subflows.
  */
 export type SubflowTraverserFactory<TOut = any, TScope = any> = (options: {
@@ -66,7 +66,7 @@ export type SubflowTraverserFactory<TOut = any, TScope = any> = (options: {
  * Provides execute() + access to nested subflow results.
  */
 export interface SubflowTraverserHandle<TOut = any, TScope = any> {
-  /** Execute the subflow's graph using the full 7-phase traversal algorithm. */
+  /** Execute the subflow's graph, with every kind of step the top-level traverser has. */
   execute(): Promise<TraversalResult>;
   /** Collect nested subflow results (from subflows mounted inside this subflow). */
   getSubflowResults(): Map<string, SubflowResult>;

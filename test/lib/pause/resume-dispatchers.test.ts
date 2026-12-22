@@ -26,7 +26,7 @@
  *     copied, so the dispatch was skipped);
  *   - a subflow mounted as a decider branch with `{ loopTo }` LOOPS — on a
  *     normal run as well as after a resume (the mount's `next` is a loop stub;
- *     Phase 0 hopped into the bare stub: one stage ran and the run ended);
+ *     the mount step hopped into the bare stub: one stage ran and the run ended);
  *   - a decider-level `.loopTo()` continuation taken right after a resume is a
  *     LOOP (narrated `onLoop`, counted toward `maxIterations`), as on a run.
  *

@@ -2,26 +2,19 @@
  * FlowchartTraverser — Pre-order DFS traversal of StageNode graph.
  *
  * Unified traversal algorithm for all node shapes. `executeNode` is a
- * TRAMPOLINE driver: it runs `executeNodeStep` (one node, all 7 phases) in
+ * TRAMPOLINE driver: it runs `executeNodeStep` (one node) in
  * a flat loop, following tail continuations (linear `next`, loop edges,
  * dynamic next, flat decider dispatch) iteratively — so chain length and
  * loop iterations never grow the call stack. Only true tree nesting (fork
  * children, with-continuation decider/selector branches, subflow mounts)
  * recurses.
  *
- * For each node, executeNodeStep runs a hard-coded chain of phases; a node
- * leaves at the first phase that owns it:
- *   0a. LAZY RESOLVE — deferred subflow resolution
- *   0.  CLASSIFY  — subflow mount, delegated to SubflowExecutor
- *   0b. PARALLEL-FOR-EACH — dynamic fan-out (branches generated from the payload)
- *   1.  VALIDATE  — node invariants, role markers
- *   2a. SELECTOR  — scope-based multi-choice (SelectorHandler)
- *   2b. DECIDER   — scope-based single-choice (DeciderHandler)
- *   3.  EXECUTE   — run stage fn, commit, break check
- *   4.  DYNAMIC   — StageNode return detection, subflow auto-registration, structure updates
- *   5.  CHILDREN  — fork dispatch (static or dynamic children)
- *   6.  CONTINUE  — dynamic next / linear next resolution
- *   7.  LEAF      — no continuation, return output
+ * `executeNodeStep` stamps the visit's identity, then runs the one step for the node's kind:
+ *   mountStep     a sub-flow: load it if it is lazy, run it (SubflowExecutor), go on after it
+ *   perItemStep   `addParallelForEach`: branches made from the payload (ParallelForEachHandler)
+ *   selectorStep  some of the branches, side by side (SelectorHandler)
+ *   deciderStep   exactly one branch (DeciderHandler)
+ *   stageStep     everything else: the function, the node it may return, the children, the next step
  *
  * Break semantics: If a stage calls breakFn(), commit and STOP.
  * Commit model: a stage's writes are staged and committed by
@@ -253,6 +246,15 @@ export interface DynamicNodePatch<TOut = any, TScope = any> {
   nextNodeSelector?: Selector;
 }
 
+/** One visit of one node: what `executeNodeStep` was given, and the context every event of the visit carries. */
+interface Visit<TOut = any, TScope = any> {
+  readonly node: StageNode<TOut, TScope>;
+  readonly context: StageContext;
+  readonly breakFlag: BreakFlag;
+  readonly branchPath: string | undefined;
+  readonly traversalContext: TraversalContext;
+}
+
 /** The policy of a stage that declared none but runs on the attempt runner anyway (a run deadline): one attempt. */
 const SINGLE_ATTEMPT: RetryPolicy = Object.freeze({ attempts: 1 });
 
@@ -337,7 +339,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
 
   /**
    * Per-traverser overlay of dynamic StageNode returns, keyed by `node.id`.
-   * Phase 4 writes patches HERE instead of mutating the shared built-chart
+   * `adoptReturnedNode` writes patches HERE instead of mutating the shared built-chart
    * node objects (same isolation convention as `resolvedLazySubflows`).
    * All engine reads of the patched fields go through the `eff*` accessors
    * below. The map dies with the traverser — one run, one overlay — so a
@@ -407,7 +409,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
    * Depth grows only with true tree nesting: one level for a fork's or
    * selector's children, one per decider branch dispatch that must return to
    * its invoker (decider with its own `next`). A subflow mount consumes no
-   * depth: Phase 0 hands it to `SubflowExecutor`, and the subflow body runs on
+   * depth: `mountStep` hands it to `SubflowExecutor`, and the subflow body runs on
    * a FRESH traverser whose root context has no parent, so it starts again at
    * depth 1. Nesting subflows inside subflows is not bounded by this cap.
    *
@@ -532,7 +534,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   /**
    * Create a factory that produces FlowchartTraverser instances for subflow execution.
    * Captures parent config in closure — SubflowExecutor provides subflow-specific overrides.
-   * Each subflow gets a full traverser with all 7 phases (deciders, selectors, loops, etc.).
+   * Each subflow gets a full traverser, with every kind of step (deciders, selectors, loops, etc.).
    */
   private createSubflowTraverserFactory(
     parentOpts: TraverserOptions<TOut, TScope>,
@@ -852,7 +854,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
 
   // ─────────────── Dynamic-patch overlay accessors ───────────────
   //
-  // Every engine read of a field that Phase 4 can patch (children,
+  // Every engine read of a field that `adoptReturnedNode` can patch (children,
   // nextNodeSelector, subflow meta) goes through these. Fast path: charts
   // with no dynamic returns never allocate and pay one `size === 0` check.
 
@@ -930,9 +932,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
 
   /**
    * THE single funnel every stage function passes through — linear stages
-   * (Phase 3), decider stages and selector stages (their handlers are handed
+   * (`stageStep`), decider stages and selector stages (their handlers are handed
    * this method as `runStage`), and by extension fork children and
-   * subflow-internal stages, which re-enter Phase 3 in their own traverser.
+   * subflow-internal stages, which re-enter `stageStep` in their own traverser.
    *
    * Which is exactly why a declared `retry` policy is honoured HERE and
    * nowhere else: one call gives `retry` to every stage kind that has a
@@ -961,7 +963,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     breakFn: () => void,
     traversalContext?: TraversalContext,
   ): Promise<TOut> {
-    // runtimeStageId is assigned in executeNode() before traversalContext creation,
+    // runtimeStageId is assigned in stampVisit() before traversalContext creation,
     // ensuring scope events and flow events use the same value. It does NOT
     // change across attempts: attempts are internal to ONE stage execution —
     // one runtimeStageId, one execution index, one final CommitBundle.
@@ -1342,86 +1344,105 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   }
 
   /**
-   * Execute ONE node through all 7 phases — the old recursive `executeNode`
-   * body; only the tail calls became `ContinuationHop` returns. Returns the
-   * node's result, or a hop for the driver loop to follow.
+   * Execute ONE node: stamp who it is, then the one step for its kind. Returns the node's result, or a hop for the
+   * driver loop to follow (every tail call is one).
+   *
+   * WHY it is not `async`, and hands back the step's own promise: each async frame costs the caller a turn of the
+   * microtask queue, and parallel siblings settle in the order of those turns.
    */
-  private async executeNodeStep(
+  private executeNodeStep(
     node: StageNode<TOut, TScope>,
     context: StageContext,
     breakFlag: BreakFlag,
     branchPath?: string,
   ): Promise<any> {
-    const admittedFunction = nativeMountPort.takeSuccessor?.(context)?.(node, this.getPatch(node)) as
-      | StageFunction<TOut, TScope>
-      | undefined;
-    // Attach builder metadata to context for snapshot enrichment.
-    // Subflow meta reads go through the dynamic-patch overlay — a node
-    // patched by a dynamic-subflow return re-enters executeNode and must
-    // classify as a subflow without the shared node ever being mutated.
+    try {
+      const checkedFunction = nativeMountPort.takeSuccessor?.(context)?.(node, this.getPatch(node)) as
+        | StageFunction<TOut, TScope>
+        | undefined;
+      const visit = {
+        node,
+        context,
+        breakFlag,
+        branchPath,
+        traversalContext: this.stampVisit(node, context, branchPath),
+      };
+      // The subflow marks go through the dynamic-patch overlay: a stage that returned a sub-flowchart comes back here,
+      // and is a mount this time, without the shared node ever being changed.
+      if (this.effIsSubflowRoot(node) && this.effSubflowId(node)) return this.mountStep(visit);
+      // Before any check of the node's shape: it has no function, no children and no decider, because its branches do
+      // not exist until `items()` runs.
+      if (node.isDynamicParallel && node.parallelForEach) return this.perItemStep(visit);
+      const stageFunc = checkedFunction ?? this.getStageFn(node);
+      if (node.selectorFn) return this.selectorStep(visit, stageFunc);
+      if (node.deciderFn) return this.deciderStep(visit, stageFunc);
+      return this.stageStep(visit, stageFunc);
+    } catch (error) {
+      // A visit refused before its step starts rejects, and one that failed inside it does too.
+      return Promise.reject(error);
+    }
+  }
+
+  /**
+   * Put this visit's identity on the frame, and make the context that every event of the visit carries.
+   *
+   * `runtimeStageId` comes first: scope events are buffered by it and flow events are flushed by it, so both must see
+   * one value, before the stage runs.
+   */
+  private stampVisit(
+    node: StageNode<TOut, TScope>,
+    context: StageContext,
+    branchPath: string | undefined,
+  ): TraversalContext {
     if (node.description) context.description = node.description;
-    const effSubflowId = this.effSubflowId(node);
     if (this.effIsSubflowRoot(node)) {
-      if (effSubflowId) context.subflowId = effSubflowId;
+      const subflowId = this.effSubflowId(node);
+      if (subflowId) context.subflowId = subflowId;
       context.captureExtent?.limit('child-work-not-tracked');
     }
-
-    // Assign runtimeStageId BEFORE traversalContext creation — ensures scope events
-    // (buffered by runtimeStageId) and flow events (flushed by traversalContext.runtimeStageId)
-    // use the same value. Must happen before executeStage AND before traversalContext.
-    const idx = this._executionCounter.value++;
-    context.runtimeStageId = buildRuntimeStageId(node.id, idx);
+    context.runtimeStageId = buildRuntimeStageId(node.id, this._executionCounter.value++);
     context.bindFailureIdentity(this.runId, context.runtimeStageId);
     context.beginAttention();
     context.bindEmitOrigin(this.runId, this.emitDrillPath);
-    // Declared tags (9.21.0) ride the same stamp: per-node identity, set
-    // UNCONDITIONALLY so a re-used context (a loop's next-context, a resumed
-    // leg) never keeps a previous node's names. `StageContext.commit` records
-    // them on the first bundle of this execution and releases them.
+    // What the node declares (tags since 9.21.0) is set UNCONDITIONALLY, so a re-used context (a loop's next-context,
+    // a resumed leg) never keeps a previous node's. `StageContext.commit` records the tags on the first bundle of this
+    // execution and releases them.
     context.tags = node.tags;
     // A decider and a selector have no answer to go on without; the builder refuses the rule there, and says so.
     context.catchError = node.deciderFn || node.selectorFn ? undefined : catchErrorOf(node);
     setDeclaredOutsideInputs(context, readDeclaredOutsideInputs(node));
 
-    // RFC-003 D1: runtime parent — the previous execution step's runtimeStageId.
-    // Falls back to the subflow MOUNT's runtimeStageId for the subflow root
-    // stage (its StageContext is created fresh with no parent), so runtime
-    // ancestor chains cross subflow boundaries. `||` (not `??`) on purpose:
-    // a parent context that never executed still carries the field's
-    // initial `''`, which must also fall through to the mount fallback.
-    const parentRuntimeStageId = context.parent?.runtimeStageId || this.parentMountRuntimeStageId;
+    // How many times THIS stage has run before in this run: undefined on the first visit, 1 on the first loop-back.
+    // Counted for EVERY kind of step (any node can be a loop target), and shared across subflow re-mounts.
+    const stageId = node.id ?? context.stageId;
+    const visitCount = (this._visitCounts.get(stageId) ?? 0) + 1;
+    this._visitCounts.set(stageId, visitCount);
 
-    // loopIteration — how many times THIS stage has run before in this run.
-    // Keyed by the same stageId we stamp on the context (and the same value the
-    // narrative recorder counts on), run-scoped and shared across subflow
-    // re-mounts via `_visitCounts`. undefined on the first visit; 1 on the
-    // first loop-back, 2 on the next, … — i.e. visitCount - 1. Counted for
-    // EVERY stage kind (any node can be a loop target), unlike the narrative
-    // recorder which only renders it for linear stages.
-    const contextStageId = node.id ?? context.stageId;
-    const visitCount = (this._visitCounts.get(contextStageId) ?? 0) + 1;
-    this._visitCounts.set(contextStageId, visitCount);
-    const loopIteration = visitCount > 1 ? visitCount - 1 : undefined;
-
-    // Build traversal context for recorder events — created once per stage, shared by all events
     const stamp = {
       runId: this.runId,
-      stageId: contextStageId,
+      stageId,
       runtimeStageId: context.runtimeStageId,
       stageName: node.name,
       parentStageId: context.parent?.stageId,
-      parentRuntimeStageId,
-      loopIteration,
+      // RFC-003 D1: the previous execution step. A subflow's root has no parent context, so it falls back to its
+      // MOUNT, and ancestor chains cross the boundary. `||`, not `??`: a parent that never ran still has `''`.
+      parentRuntimeStageId: context.parent?.runtimeStageId || this.parentMountRuntimeStageId,
+      loopIteration: visitCount > 1 ? visitCount - 1 : undefined,
       subflowId: context.subflowId ?? this.parentSubflowId,
       subflowPath: branchPath || undefined,
       ...(this.correlation && { correlation: this.correlation }),
     };
     const traversalContext = traversalContextFor(stamp);
     bindTraversalStage(context, this.deps.executionRuntime.runFrame, node, stamp);
+    return traversalContext;
+  }
 
-    // ─── Phase 0a: LAZY RESOLVE — deferred subflow resolution ───
-    // Guard uses the per-traverser resolvedLazySubflows set (not the shared node) so
-    // concurrent traversers do not race on node.subflowResolver or clear it for each other.
+  // ─────────────────────── One step per kind of node ───────────────────────
+
+  /** A mount: load its chart if it is lazy, run it, and go on after it. */
+  private async mountStep(visit: Visit<TOut, TScope>): Promise<any> {
+    const { node, context, breakFlag, branchPath, traversalContext } = visit;
+    // The per-traverser set is asked, not the shared node, so concurrent traversers do not race on `subflowResolver`.
     if (node.isSubflowRoot && node.subflowResolver && !this.resolvedLazySubflows.has(node.subflowId!)) {
       try {
         const chart = lazyChart(node, stopSignalOf(context, this.signal));
@@ -1433,232 +1454,154 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         const known = isDeadlineReason(error) ? 'timeout' : undefined;
         if (context.catchError) writeWhereParentDoes(context);
         if (!failStage(this.deps, node, context, branchPath, traversalContext, error, known)) throw error;
-        return this.hopPast(node, context, branchPath, traversalContext);
+        return this.hopPast(visit);
       }
     }
 
-    // ─── Phase 0: CLASSIFY — subflow detection ───
-    if (this.effIsSubflowRoot(node) && effSubflowId) {
-      // Hand helpers the EFFECTIVE node view (built fields + dynamic patch)
-      // so SubflowExecutor/NodeResolver never read stale built fields.
-      const mountNode = this.effNode(node);
-      // A stage that RETURNED a sub-flowchart has already run: its own function and
-      // children are not the mount's structure. The mount is the definition that return
-      // handed back. (Resolved with the function still on the view, as a builder chart
-      // has it, the mount ran that function as its root, which returned the sub-flowchart
-      // again, and so on until the heap was gone.)
-      //
-      // The definition is the return's own, not the id registry's: the registry keeps the
-      // FIRST definition registered under an id, so a stage that builds its sub-flowchart
-      // afresh on each pass, or two stages that use one id, would run another return's
-      // chart. The mount is handed the whole definition, so the sub-flowcharts nested in it,
-      // its stage functions and its recorded structure are its own too. Only a return that
-      // carried no root falls back to the registry.
-      //
-      // The mount is for the return that asked for it, so it is taken off the overlay
-      // here: on a later visit the stage function runs again and decides again. (Left
-      // on, the node stayed a mount, its function never ran again, and a loop whose
-      // exit that function decides never ended.)
-      const returned = this.takeReturnedMount(node);
-      const resolvedNode = returned?.root
-        ? this.nodeResolver.mountOf(mountNode, returned.root as StageNode<TOut, TScope>)
-        : this.nodeResolver.resolveSubflowReference(
-            returned ? { ...mountNode, fn: undefined, children: undefined } : mountNode,
-            this.boundEager,
-          );
-
-      const subflowOutput = await this.subflowExecutor.executeSubflow(
-        resolvedNode,
-        context,
-        breakFlag,
-        branchPath,
-        this.subflowResults,
-        traversalContext,
-        returned?.root ? returned : undefined,
-      );
-
-      const isReferenceBasedSubflow = returned !== undefined || resolvedNode !== mountNode;
-      const hasChildren = Boolean(mountNode.children && mountNode.children.length > 0);
-      const shouldExecuteContinuation = isReferenceBasedSubflow || hasChildren;
-
-      // ─── Break-flag check AFTER subflow returns ───
-      // If the subflow was mounted with `propagateBreak: true` and broke
-      // internally, `SubflowExecutor` has already flipped our breakFlag.
-      // Stop the outer traversal here — do not run the next linear stage.
-      if (breakFlag.shouldBreak) return subflowOutput;
-      const successor = nativeMountPort.admit?.(resolvedNode, context, stopSignalOf(context, this.signal));
-      if (successor && typeof successor !== 'function')
-        return this.linearHop(successor as StageNode<TOut, TScope>, context, branchPath);
-
-      if (node.next && shouldExecuteContinuation) {
-        return this.hopPast(node, context, branchPath, traversalContext, successor);
-      }
-
-      return subflowOutput;
-    }
-
-    // ─── Phase 0b: PARALLEL-FOR-EACH — dynamic fan-out, one branch per item ───
+    // Helpers get the EFFECTIVE node (built fields + dynamic patch), so they never read a stale built field.
+    const mountNode = this.effNode(node);
+    // A stage that RETURNED a sub-flowchart has already run: its own function and children are not the mount's
+    // structure, and left on the view the mount would run that function as its root, again and again.
     //
-    // Sits BEFORE Phase 1 (VALIDATE) on purpose: this node legitimately has no
-    // stage function, no static children, and no decider — its branches do not
-    // exist until `items()` runs — so the "must define fn OR children" check
-    // would reject a perfectly valid chart. The handler owns its own commit
-    // (the ordered results array), like the decider and selector phases do.
-    if (node.isDynamicParallel && node.parallelForEach) {
-      context.captureExtent?.limit('child-work-not-tracked');
-      context.captureExtent?.limit('fanout-work-not-attested');
-      const results = await this.parallelForEachHandler.run(node, context, branchPath, traversalContext);
+    // The mount is the definition that return handed back, whole: with the sub-flowcharts nested in it, its stage
+    // functions and its recorded structure. Not the id registry's, which keeps the FIRST definition under an id, so a
+    // stage that builds its chart afresh on each pass would run another return's. Only a return that carried no root
+    // falls back to the registry.
+    //
+    // Taken OFF the overlay here: on a later visit the stage function runs again and decides again.
+    const returned = this.takeReturnedMount(node);
+    const resolvedNode = returned?.root
+      ? this.nodeResolver.mountOf(mountNode, returned.root as StageNode<TOut, TScope>)
+      : this.nodeResolver.resolveSubflowReference(
+          returned ? { ...mountNode, fn: undefined, children: undefined } : mountNode,
+          this.boundEager,
+        );
 
-      return node.next ? this.hopPast(node, context, branchPath, traversalContext) : results;
+    const subflowOutput = await this.subflowExecutor.executeSubflow(
+      resolvedNode,
+      context,
+      breakFlag,
+      branchPath,
+      this.subflowResults,
+      traversalContext,
+      returned?.root ? returned : undefined,
+    );
+
+    // A mount with `propagateBreak` whose sub-flow broke has set our flag: the step after it does not run.
+    if (breakFlag.shouldBreak) return subflowOutput;
+    const successor = nativeMountPort.admit?.(resolvedNode, context, stopSignalOf(context, this.signal));
+    if (successor && typeof successor !== 'function')
+      return this.linearHop(successor as StageNode<TOut, TScope>, context, branchPath);
+
+    const isReference = returned !== undefined || resolvedNode !== mountNode;
+    return node.next && (isReference || mountNode.children?.length) ? this.hopPast(visit, successor) : subflowOutput;
+  }
+
+  /** `addParallelForEach`: one branch per item. The handler commits the ordered results itself. */
+  private async perItemStep(visit: Visit<TOut, TScope>): Promise<any> {
+    const { node, context, branchPath, traversalContext } = visit;
+    context.captureExtent?.limit('child-work-not-tracked');
+    context.captureExtent?.limit('fanout-work-not-attested');
+    const results = await this.parallelForEachHandler.run(node, context, branchPath, traversalContext);
+    return node.next ? this.hopPast(visit) : results;
+  }
+
+  /** A selector: some of the branches, side by side. The handler commits, dispatches and joins. */
+  private async selectorStep(
+    visit: Visit<TOut, TScope>,
+    stageFunc: StageFunction<TOut, TScope> | undefined,
+  ): Promise<any> {
+    this.admitShape(visit, stageFunc);
+    const { node, context, breakFlag, branchPath, traversalContext } = visit;
+    const result = await this.selectorHandler.handleScopeBased(
+      node,
+      stageFunc!,
+      context,
+      breakFlag,
+      branchPath,
+      this.executeStage.bind(this),
+      this.executeNode.bind(this),
+      traversalContext,
+    );
+    // A selector that broke has committed and recorded the stop: no next frame, and no loop edge.
+    return node.next && !breakFlag.shouldBreak ? this.hopPast(visit) : result;
+  }
+
+  /** A decider: exactly one branch. */
+  private async deciderStep(
+    visit: Visit<TOut, TScope>,
+    stageFunc: StageFunction<TOut, TScope> | undefined,
+  ): Promise<any> {
+    this.admitShape(visit, stageFunc);
+    const { node, context, breakFlag, branchPath, traversalContext } = visit;
+    const { next } = node;
+    const dispatch = await this.deciderHandler.prepareDispatch(
+      node,
+      stageFunc!,
+      context,
+      breakFlag,
+      branchPath,
+      this.executeStage.bind(this),
+      traversalContext,
+    );
+
+    let result: any;
+    if (dispatch.kind === 'break') {
+      result = dispatch.branchId;
+    } else if (!next) {
+      // Nothing comes after the branch, so it is a tail call: a flat hop, and a loop through its branches (an agent's
+      // ReAct loop) costs no stack. The stamp keeps the decider the invoker of whatever pauses down that chain.
+      return this.hop(dispatch.chosen, dispatch.branchContext, branchPath, {
+        invokerStamp: { invokerStageId: node.id! },
+      });
+    } else {
+      // The branch must end BEFORE the decider's own `next` runs: true nesting, in a nested driver (a BRANCH FRAME).
+      try {
+        const frame = this.branchFrameFor(context, next);
+        result = await this.executeNode(dispatch.chosen, dispatch.branchContext, breakFlag, branchPath, frame);
+      } catch (error: unknown) {
+        if (isPauseSignal(error)) error.setInvoker(node.id!);
+        throw error;
+      }
+      // The branch LOOPED OUT of its frame (back through this decider or further up). It never ended, so this
+      // decider's `next` is not due: follow the loop flat at this level. The `next` runs once, after the pass whose
+      // branch ends.
+      if (isContinuationHop<TOut, TScope>(result)) return result;
     }
 
-    const stageFunc = admittedFunction ?? this.getStageFn(node);
-    const hasStageFunction = Boolean(stageFunc);
-    const isScopeBasedDecider = Boolean(node.deciderFn);
-    const isScopeBasedSelector = Boolean(node.selectorFn);
-    const isDeciderNode = isScopeBasedDecider;
-    const hasChildren = Boolean(this.effChildren(node)?.length);
-    // `next` is never overlaid — a dynamic next applies only to the visit
-    // that produced it (handled via the `dynamicNext` local below), so the
-    // built chart's next is always the correct continuation here.
-    const hasNext = Boolean(node.next);
-    const originalNext = node.next;
+    if (!next || breakFlag.shouldBreak) return result;
+    // Asks more than `isLoopRef`: a stub a chart was given by hand has no function either.
+    if (this.isLoopStub(next)) return this.loopHop(next, node, context, branchPath, traversalContext);
+    this.narrativeGenerator.onNext(node.name, next.name, next.description, traversalContext);
+    return this.linearHop(next, context, branchPath);
+  }
 
-    // ─── Phase 1: VALIDATE — node invariants ───
-    if (!hasStageFunction && !isDeciderNode && !isScopeBasedSelector && !hasChildren) {
-      const errorMessage = `Node '${node.name}' must define: embedded fn OR a stageMap entry OR have children/decider`;
-      logDispatchError(this.logger, branchPath, node, errorMessage);
-      throw new Error(errorMessage);
-    }
-    if (isDeciderNode && !hasChildren) {
-      const errorMessage = 'Decider node needs to have children to execute';
-      logDispatchError(this.logger, branchPath, node, errorMessage);
-      throw new Error(errorMessage);
-    }
-    if (isScopeBasedSelector && !hasChildren) {
-      const errorMessage = 'Selector node needs to have children to execute';
-      logDispatchError(this.logger, branchPath, node, errorMessage);
-      throw new Error(errorMessage);
-    }
-
-    // Role markers for debug panels
-    if (!hasStageFunction) {
-      if (isDeciderNode) context.setAsDecider();
-      else if (hasChildren) context.setAsFork();
-    }
-
+  /** Any other node: run its function if it has one, take in the node that returned, run the children, go on. */
+  private async stageStep(
+    visit: Visit<TOut, TScope>,
+    stageFunc: StageFunction<TOut, TScope> | undefined,
+  ): Promise<any> {
+    this.admitShape(visit, stageFunc);
+    const { node, context, breakFlag, branchPath, traversalContext } = visit;
+    const { next } = node;
     const breakFn = createBreakHandler(breakFlag, context, this.deps.readOnlyContext);
-
-    // ─── Phase 2a: SELECTOR — scope-based multi-choice ───
-    if (isScopeBasedSelector) {
-      const selectorResult = await this.selectorHandler.handleScopeBased(
-        node,
-        stageFunc!,
-        context,
-        breakFlag,
-        branchPath,
-        this.executeStage.bind(this),
-        this.executeNode.bind(this),
-        traversalContext,
-      );
-
-      // The handler committed and recorded the stop. Do not create a next
-      // frame or resolve a loop edge for a selector that stopped here.
-      if (breakFlag.shouldBreak) return selectorResult;
-
-      return hasNext ? this.hopPast(node, context, branchPath, traversalContext) : selectorResult;
-    }
-
-    // ─── Phase 2b: DECIDER — scope-based single-choice conditional branch ───
-    if (isDeciderNode) {
-      const dispatch = await this.deciderHandler.prepareDispatch(
-        node,
-        stageFunc!,
-        context,
-        breakFlag,
-        branchPath,
-        this.executeStage.bind(this),
-        traversalContext,
-      );
-
-      // No decider-level continuation → the branch dispatch is a tail
-      // call. Hand it to the driver as a flat hop so loop-heavy decider
-      // charts (e.g. agent ReAct loops with branch-sourced `loopTo`) stay
-      // flat-stacked. The invoker stamp preserves PauseSignal semantics —
-      // the decider is the invoker of whatever pauses in the chain.
-      if (!hasNext && dispatch.kind === 'dispatch') {
-        return this.hop(dispatch.chosen, dispatch.branchContext, branchPath, {
-          invokerStamp: { invokerStageId: node.id! },
-        });
-      }
-
-      // Decider WITH its own next: the branch chain must complete BEFORE
-      // the decider's continuation runs — true tree nesting, kept
-      // recursive (a nested driver, run as a BRANCH FRAME). Mirrors
-      // handleScopeBased exactly, including the PauseSignal invoker stamp
-      // on bubble-up.
-      let deciderResult: any;
-      if (dispatch.kind === 'break') {
-        deciderResult = dispatch.branchId;
-      } else {
-        try {
-          deciderResult = await this.executeNode(
-            dispatch.chosen,
-            dispatch.branchContext,
-            breakFlag,
-            branchPath,
-            this.branchFrameFor(context, originalNext!),
-          );
-        } catch (error: unknown) {
-          if (isPauseSignal(error)) {
-            error.setInvoker(node.id!);
-          }
-          throw error;
-        }
-        // The branch LOOPED OUT of its frame (back through this decider or
-        // further up): the branch never completed, so this decider's `next`
-        // is not due — follow the loop flat at this level. The `next` runs
-        // once, after the pass whose branch completes (CLAUDE.md "loop": a
-        // flat hop with zero stack).
-        if (isContinuationHop<TOut, TScope>(deciderResult)) return deciderResult;
-      }
-
-      // After branch execution, follow decider's own next (e.g., loopTo target)
-      if (hasNext && !breakFlag.shouldBreak) {
-        const nextNode = originalNext!;
-        // Use the isLoopRef flag set by loopTo() — do not rely on stageMap absence,
-        // since id-keyed stageMaps would otherwise cause loop targets to be executed directly.
-        if (this.isLoopStub(nextNode)) return this.loopHop(nextNode, node, context, branchPath, traversalContext);
-
-        this.narrativeGenerator.onNext(node.name, nextNode.name, nextNode.description, traversalContext);
-        return this.linearHop(nextNode, context, branchPath);
-      }
-
-      return deciderResult;
-    }
-
-    // ─── Abort check — cooperative cancellation ───
+    // Cooperative cancellation: a stopped run starts no further stage.
     refuseStopped(this.signal);
 
-    // ─── Phase 3: EXECUTE — run stage function ───
-    let stageOutput: TOut | undefined;
-    let dynamicNext: StageNode<TOut, TScope> | undefined;
-    let returnedDynamicNode = false;
-
+    let output: TOut | undefined;
+    let returned: StageNode<TOut, TScope> | undefined;
     if (stageFunc) {
-      const checkedStage = nativeMountPort.checked?.(node);
+      const checked = nativeMountPort.checked?.(node);
       try {
-        stageOutput = await this.executeStage(node, stageFunc, context, breakFn, traversalContext);
-        // The run-time door: a returned StageNode adopts ids (R5) and retry
-        // policies the builder never saw. Refused here, inside the try, so it
-        // takes the stage's error path (commit, onError, rethrow).
-        if (this.boundEager && !breakFlag.shouldBreak && isStageNodeReturn(stageOutput)) unavailableMountSettlement();
-        if (!checkedStage && !this.boundEager) this.admitDynamicNodes(stageOutput);
+        output = await this.executeStage(node, stageFunc, context, breakFn, traversalContext);
+        // Inside the try: a refused node takes the stage's error path (commit, onError, rethrow).
+        if (this.boundEager && !breakFlag.shouldBreak && isStageNodeReturn(output)) unavailableMountSettlement();
+        if (!checked && !this.boundEager) this.admitDynamicNodes(output);
       } catch (error: unknown) {
         if (!endThrownStage(this.deps, node, context, branchPath, traversalContext, error)) throw error;
         // The step kept its error: on past its own children to the step after it. A break it asked for still holds.
         if (breakFlag.shouldBreak) this.narrativeGenerator.onBreak(node.name, traversalContext, breakFlag.reason);
-        else if (hasNext) return this.moveTo(originalNext!, node, context, branchPath, traversalContext);
+        else if (next) return this.moveTo(next, visit);
         return undefined;
       }
       dropKeptError(context);
@@ -1666,157 +1609,159 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       this.narrativeGenerator.onStageExecuted(node.name, node.description, traversalContext, 'linear');
 
       if (breakFlag.shouldBreak) {
-        // Forward the optional reason captured on breakFlag — set by the
-        // stage's $break(reason) call OR by a subflow's propagateBreak.
+        // The reason is the stage's own `$break(reason)`, or came up through a mount's `propagateBreak`.
         this.narrativeGenerator.onBreak(node.name, traversalContext, breakFlag.reason);
-        return stageOutput;
+        return output;
       }
 
       // A checked function follows its authored edge even when its return resembles a node.
-      if (!checkedStage && isStageNodeReturn(stageOutput)) {
-        const dynamicNode = stageOutput as StageNode<TOut, TScope>;
-        storedControlFor(context)?.dynamic();
-        returnedDynamicNode = true;
-        context.addLog('isDynamic', true);
-        context.addLog('dynamicPattern', 'StageNodeReturn');
-
-        // Dynamic subflow auto-registration. The subflow meta lands in the
-        // traverser-local overlay (NOT on the shared node); the immediate
-        // executeNode re-entry sees it through the eff* accessors and
-        // classifies the node as a subflow mount in Phase 0.
-        if (dynamicNode.isSubflowRoot && dynamicNode.subflowDef && dynamicNode.subflowId) {
-          context.addLog('dynamicPattern', 'dynamicSubflow');
-          context.addLog('dynamicSubflowId', dynamicNode.subflowId);
-
-          this.autoRegisterSubflowDef(dynamicNode.subflowId, dynamicNode.subflowDef, node.id);
-
-          this.getOrCreatePatch(node).subflowMeta = {
-            isSubflowRoot: true,
-            subflowId: dynamicNode.subflowId,
-            subflowName: dynamicNode.subflowName,
-            subflowMountOptions: dynamicNode.subflowMountOptions,
-            definition: dynamicNode.subflowDef,
-          };
-
-          this.publishReturnedSubflow(node.id, dynamicNode);
-
-          // Re-enter THIS node (same context): the overlay patch makes the
-          // next step classify it as a subflow mount in Phase 0.
-          return this.hop(node, context, branchPath);
-        }
-
-        // Check children for subflowDef
-        if (dynamicNode.children) {
-          for (const child of dynamicNode.children) {
-            if (child.isSubflowRoot && child.subflowDef && child.subflowId) {
-              this.autoRegisterSubflowDef(child.subflowId, child.subflowDef, child.id);
-              this.publishReturnedSubflow(child.id, child);
-            }
-          }
-        }
-
-        // Dynamic children (fork pattern) — patched into the overlay;
-        // Phase 5 below reads them back through effChildren/effSelector.
-        if (dynamicNode.children && dynamicNode.children.length > 0) {
-          this.getOrCreatePatch(node).children = dynamicNode.children;
-          context.addLog('dynamicChildCount', dynamicNode.children.length);
-          context.addLog(
-            'dynamicChildIds',
-            dynamicNode.children.map((c) => c.id),
-          );
-
-          this.structureManager.updateDynamicChildren(
-            node.id,
-            dynamicNode.children,
-            Boolean(dynamicNode.nextNodeSelector),
-            Boolean(dynamicNode.deciderFn),
-          );
-
-          if (typeof dynamicNode.nextNodeSelector === 'function') {
-            this.getOrCreatePatch(node).nextNodeSelector = dynamicNode.nextNodeSelector;
-            context.addLog('hasSelector', true);
-          }
-        }
-
-        // Dynamic next (linear continuation) — stays a LOCAL: it applies
-        // only to this visit (Phase 6 routes it through the
-        // ContinuationResolver), so the shared node's next is never touched
-        // and a loop revisit naturally sees the built continuation.
-        if (dynamicNode.next) {
-          dynamicNext = dynamicNode.next;
-          this.structureManager.updateDynamicNext(node.id, dynamicNode.next);
-          context.addLog('hasDynamicNext', true);
-        }
-
-        stageOutput = undefined;
+      if (!checked && isStageNodeReturn(output)) {
+        returned = output as StageNode<TOut, TScope>;
+        output = undefined;
+        // A returned sub-flowchart: this node again, as a mount.
+        if (this.adoptReturnedNode(visit, returned)) return this.hop(node, context, branchPath);
       }
     }
 
-    // ─── Phase 5: CHILDREN — fork dispatch ───
-    // Re-read through the overlay: Phase 4 may have just patched dynamic
-    // children/selector for THIS visit (or an earlier visit in this run).
-    const childrenAfterStage = this.effChildren(node);
-    const hasChildrenAfterStage = Boolean(childrenAfterStage?.length);
-
-    if (hasChildrenAfterStage) {
-      context.addLog('totalChildren', childrenAfterStage?.length);
-      context.addLog('orderOfExecution', 'ChildrenAfterStage');
-
-      let nodeChildrenResults: Record<string, NodeResultType>;
-
-      const effSelectorFn = this.effSelector(node);
-      if (effSelectorFn) {
-        nodeChildrenResults = await this.childrenExecutor.executeSelectedChildren(
-          effSelectorFn,
-          childrenAfterStage!,
-          stageOutput,
-          context,
-          branchPath as string,
-          traversalContext,
-          node.failFast,
-        );
-      } else {
-        const childCount = childrenAfterStage?.length ?? 0;
-        const childNames = childrenAfterStage?.map((c) => c.name).join(', ');
-        context.addFlowDebugMessage('children', `Executing all ${childCount} children in parallel: ${childNames}`, {
-          count: childCount,
-          targetStage: childrenAfterStage?.map((c) => c.name),
-        });
-
-        // effNode: ChildrenExecutor reads node.children/node.failFast itself.
-        nodeChildrenResults = await this.childrenExecutor.executeNodeChildren(
-          this.effNode(node),
-          context,
-          undefined,
-          branchPath,
-          traversalContext,
-          hasNext || dynamicNext ? undefined : node.id,
-        );
-      }
-
-      // Fork-only: return bundle
-      if (!hasNext && !dynamicNext) {
-        return nodeChildrenResults!;
-      }
-
-      // Capture dynamic children as synthetic subflow result for UI
-      // Runtime structure is the source of truth; diagnostic text may be
-      // masked (or user-written) and must never decide capture behavior.
-      if (returnedDynamicNode && childrenAfterStage && childrenAfterStage.length > 0) {
-        this.captureDynamicChildrenResult(node, childrenAfterStage, context);
-      }
+    // Applies to this visit only, so a loop that comes back finds the built `next`.
+    const returnedNext = returned?.next;
+    // Read through the overlay: this visit, or an earlier one of this run, may have returned children.
+    const children = this.effChildren(node);
+    if (children?.length) {
+      const endsHere = !next && !returnedNext;
+      const results = await this.runChildren(visit, children, output, endsHere);
+      if (endsHere) return results;
+      if (returned) this.captureDynamicChildrenResult(node, children, context);
     }
 
-    // ─── Phase 6: CONTINUE — dynamic next / linear next ───
-    if (dynamicNext) return this.loopHop(dynamicNext, node, context, branchPath, traversalContext);
-
-    if (hasNext) return this.moveTo(originalNext!, node, context, branchPath, traversalContext);
-
-    // ─── Phase 7: LEAF — no continuation ───
-    return stageOutput;
+    if (returnedNext) return this.loopHop(returnedNext, node, context, branchPath, traversalContext);
+    return next ? this.moveTo(next, visit) : output;
   }
 
-  // ─────────────────────── Private Helpers ───────────────────────
+  // ─────────────────────── What the steps share ───────────────────────
+
+  /** Refuse a node that has nothing to run, and mark its role for the debug panels. */
+  private admitShape(
+    { node, context, branchPath }: Visit<TOut, TScope>,
+    stageFunc: StageFunction<TOut, TScope> | undefined,
+  ): void {
+    const hasChildren = Boolean(this.effChildren(node)?.length);
+    let problem: string | undefined;
+    if (!stageFunc && !node.deciderFn && !node.selectorFn && !hasChildren) {
+      problem = `Node '${node.name}' must define: embedded fn OR a stageMap entry OR have children/decider`;
+    } else if (node.deciderFn && !hasChildren) {
+      problem = 'Decider node needs to have children to execute';
+    } else if (node.selectorFn && !hasChildren) {
+      problem = 'Selector node needs to have children to execute';
+    }
+    if (problem !== undefined) {
+      logDispatchError(this.logger, branchPath, node, problem);
+      throw new Error(problem);
+    }
+    if (stageFunc) return;
+    if (node.deciderFn) context.setAsDecider();
+    else if (hasChildren) context.setAsFork();
+  }
+
+  /**
+   * Take in the node a stage returned: a sub-flowchart to mount, children to run, a step to go on to. It lands in the
+   * traverser's own overlay and in the run's structure, NEVER on the shared node. Is it a mount?
+   */
+  private adoptReturnedNode({ node, context }: Visit<TOut, TScope>, returned: StageNode<TOut, TScope>): boolean {
+    storedControlFor(context)?.dynamic();
+    context.addLog('isDynamic', true);
+    context.addLog('dynamicPattern', 'StageNodeReturn');
+
+    if (returned.isSubflowRoot && returned.subflowDef && returned.subflowId) {
+      context.addLog('dynamicPattern', 'dynamicSubflow');
+      context.addLog('dynamicSubflowId', returned.subflowId);
+      this.autoRegisterSubflowDef(returned.subflowId, returned.subflowDef, node.id);
+      this.getOrCreatePatch(node).subflowMeta = {
+        isSubflowRoot: true,
+        subflowId: returned.subflowId,
+        subflowName: returned.subflowName,
+        subflowMountOptions: returned.subflowMountOptions,
+        definition: returned.subflowDef,
+      };
+      this.publishReturnedSubflow(node.id, returned);
+      return true;
+    }
+
+    if (returned.children) this.adoptReturnedChildren(node, context, returned, returned.children);
+    if (returned.next) {
+      this.structureManager.updateDynamicNext(node.id, returned.next);
+      context.addLog('hasDynamicNext', true);
+    }
+    return false;
+  }
+
+  private adoptReturnedChildren(
+    node: StageNode<TOut, TScope>,
+    context: StageContext,
+    returned: StageNode<TOut, TScope>,
+    children: StageNode<TOut, TScope>[],
+  ): void {
+    for (const child of children) {
+      if (child.isSubflowRoot && child.subflowDef && child.subflowId) {
+        this.autoRegisterSubflowDef(child.subflowId, child.subflowDef, child.id);
+        this.publishReturnedSubflow(child.id, child);
+      }
+    }
+    if (children.length === 0) return;
+    this.getOrCreatePatch(node).children = children;
+    context.addLog('dynamicChildCount', children.length);
+    context.addLog(
+      'dynamicChildIds',
+      children.map((c) => c.id),
+    );
+    this.structureManager.updateDynamicChildren(
+      node.id,
+      children,
+      Boolean(returned.nextNodeSelector),
+      Boolean(returned.deciderFn),
+    );
+    if (typeof returned.nextNodeSelector === 'function') {
+      this.getOrCreatePatch(node).nextNodeSelector = returned.nextNodeSelector;
+      context.addLog('hasSelector', true);
+    }
+  }
+
+  /** Run a fork's children, or those its output-based selector picks. Not `async`: see {@link executeNodeStep}. */
+  private runChildren(
+    { node, context, branchPath, traversalContext }: Visit<TOut, TScope>,
+    children: StageNode<TOut, TScope>[],
+    output: TOut | undefined,
+    endsHere: boolean,
+  ): Promise<Record<string, NodeResultType>> {
+    context.addLog('totalChildren', children.length);
+    context.addLog('orderOfExecution', 'ChildrenAfterStage');
+    const selector = this.effSelector(node);
+    if (selector) {
+      return this.childrenExecutor.executeSelectedChildren(
+        selector,
+        children,
+        output,
+        context,
+        branchPath as string,
+        traversalContext,
+        node.failFast,
+      );
+    }
+    const names = children.map((c) => c.name);
+    context.addFlowDebugMessage(
+      'children',
+      `Executing all ${children.length} children in parallel: ${names.join(', ')}`,
+      { count: children.length, targetStage: names },
+    );
+    return this.childrenExecutor.executeNodeChildren(
+      this.effNode(node), // the handler reads `children` and `failFast` off the node itself
+      context,
+      undefined,
+      branchPath,
+      traversalContext,
+      endsHere ? node.id : undefined,
+    );
+  }
 
   /**
    * A linear step's continuation, narrated. A loop reference made by `loopTo()` (the `isLoopRef` flag) goes through the
@@ -1825,10 +1770,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
    */
   private moveTo(
     nextNode: StageNode<TOut, TScope>,
-    node: StageNode<TOut, TScope>,
-    context: StageContext,
-    branchPath: string | undefined,
-    traversalContext: TraversalContext,
+    { node, context, branchPath, traversalContext }: Visit<TOut, TScope>,
   ): ContinuationHop<TOut, TScope> {
     if (nextNode.isLoopRef) return this.loopHop(nextNode, node, context, branchPath, traversalContext);
     this.narrativeGenerator.onNext(node.name, nextNode.name, nextNode.description, traversalContext);
@@ -1842,10 +1784,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
    * reference ran the target's function once and ended the run.
    */
   private hopPast(
-    node: StageNode<TOut, TScope>,
-    context: StageContext,
-    branchPath: string | undefined,
-    traversalContext: TraversalContext,
+    { node, context, branchPath, traversalContext }: Visit<TOut, TScope>,
     successor?: HopOptions,
   ): ContinuationHop<TOut, TScope> | undefined {
     if (!node.next) return undefined;

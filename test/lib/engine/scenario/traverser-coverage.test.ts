@@ -9,7 +9,7 @@ import { vi } from 'vitest';
  * - Lines 353-367: dynamic subflow auto-registration (stage returns StageNode with subflowDef)
  * - Lines 374-375: dynamic children with nested subflowDef children
  * - Lines 396-397: dynamic next with selector attachment
- * - Lines 428-435: Phase 5 nextNodeSelector dispatch path
+ * - Lines 428-435: nextNodeSelector dispatch path
  * - Lines 541-576: autoRegisterSubflowDef internals (stageMap merge, nested subflows)
  */
 import type { StageNode } from '../../../../src/lib/engine/graph/StageNode';
@@ -62,7 +62,7 @@ describe('Scenario: Traverser Coverage', () => {
     expect(snapshot).toBeDefined();
   });
 
-  // ─── Lines 428-435: Phase 5 nextNodeSelector dispatch ───
+  // ─── Lines 428-435: nextNodeSelector dispatch ───
 
   it('static nextNodeSelector on node triggers executeSelectedChildren path', async () => {
     const order: string[] = [];

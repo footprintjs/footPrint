@@ -4,8 +4,8 @@
  * Scenario test: Dynamic StageNode returns must NOT mutate the shared built chart.
  *
  * A chart built once (`flowChart(...).build()`) is a shared, immutable artifact —
- * multiple executors (sequential or concurrent) may run it. Phase 4 of
- * FlowchartTraverser (dynamic StageNode-return handling) used to write the
+ * multiple executors (sequential or concurrent) may run it. What takes
+ * in a returned StageNode in FlowchartTraverser used to write the
  * dynamic shape DIRECTLY onto the built chart's nodes (`children`,
  * `nextNodeSelector`, `isSubflowRoot`/`subflowId`/`subflowName`/
  * `subflowMountOptions`; only `next` was restored), leaking one run's dynamic
@@ -265,7 +265,7 @@ describe('Scenario: dynamic StageNode returns do not mutate the shared built cha
 
     // Run 2 on a fresh executor: no mount — the stage must run as a plain
     // linear stage. Before the overlay fix, the shared node still carried
-    // isSubflowRoot/subflowId from run 1, Phase 0 misclassified it as a
+    // isSubflowRoot/subflowId from run 1, the mount step misclassified it as a
     // subflow mount, and the post-mount continuation never ran.
     const executor2 = new FlowChartExecutor(chart);
     await executor2.run({ input: { mount: false, tag: 'r2' } });

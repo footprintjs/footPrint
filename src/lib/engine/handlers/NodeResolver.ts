@@ -104,7 +104,7 @@ export class NodeResolver<TOut = any, TScope = any> {
   /**
    * The node a mount runs: the definition's `root` under the mount's own identity.
    * `resolveSubflowReference` builds it from the dictionary; a stage that RETURNS a
-   * sub-flowchart hands its definition's root here directly (`FlowchartTraverser`, Phase 0).
+   * sub-flowchart hands its definition's root here directly (`FlowchartTraverser · mountStep`).
    *
    * `id` comes from the inner root (the actual stage identity for trace matching),
    * not the mount node (which is the subflow entry point in the parent).
