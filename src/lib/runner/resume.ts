@@ -22,6 +22,7 @@ import { buildRuntimeStageId } from 'foottrace';
 import { carriedTouches, interruptProblem } from '../attempt/effect.js';
 import type { RunCorrelation } from '../attempt/types.js';
 import type { FlowChart } from '../builder/types.js';
+import { isDevMode } from '../devMode.js';
 import { copyStageNode } from '../engine/graph/StageNode.js';
 import { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
 import type { ResumeLink } from '../engine/narrative/types.js';
@@ -29,6 +30,7 @@ import { resumeTraversalContext } from '../engine/traversalContext.js';
 import type { StageFunction, StageNode } from '../engine/types.js';
 import { copyRunComponentRoot } from '../memory/RunComponent.js';
 import type { RunFrame } from '../memory/RunFrame.js';
+import { keptAnswer } from '../pause/answers.js';
 import { provideInterruptAnswer } from '../pause/interrupt.js';
 import { decodeCheckpoint } from '../pause/record.js';
 import type { FlowchartCheckpoint } from '../pause/types.js';
@@ -104,7 +106,7 @@ export function planResume<TOut, TScope>(
         'declares no idempotency key rule — the chart may have changed since the checkpoint was created.',
     );
   }
-  const resumeStageFn = resumeHalfOf(fc, pausedNode, isInterruptResume, resumeInput);
+  const resumeStageFn = resumeHalfOf(fc, pausedNode, isInterruptResume, resumeInput, checkpoint);
 
   // The paused stage's STAND-IN: the stage's OWN node — id, name,
   // description, tags, and its shape (a decider's branches, a selector's, a
@@ -293,8 +295,9 @@ export function announceResume<TOut, TScope>(
 
 /**
  * The resume half — what the paused stage's stand-in runs. `interrupt()`:
- * the stage's own function, with the answer deposited for THIS scope first
- * (keyed by scope identity — safe when several branches resume at once).
+ * the stage's own function, with the answers deposited for THIS scope first
+ * (keyed by scope identity — safe when several branches resume at once): the
+ * new one, and the ones this stage was given before (`pause/answers.ts`).
  * `addPausableFunction`: the declared `resumeFn(scope, input)`, wrapped to
  * the `StageFunction` shape.
  */
@@ -303,6 +306,7 @@ function resumeHalfOf<TOut, TScope>(
   pausedNode: StageNode<TOut, TScope>,
   isInterruptResume: boolean,
   resumeInput: unknown,
+  checkpoint: FlowchartCheckpoint,
 ): StageFunction<TOut, TScope> {
   if (isInterruptResume) {
     const originalFn = pausedNode.fn ?? fc.stageMap.get(pausedNode.id) ?? fc.stageMap.get(pausedNode.name);
@@ -313,8 +317,16 @@ function resumeHalfOf<TOut, TScope>(
           'was created.',
       );
     }
+    // Cloned in, like the captures: the caller may edit or store the checkpoint while the run goes on.
+    const { pauseData: asked, answeredQuestions: earlier } = checkpoint;
+    const answers = {
+      ...structuredClone({ asked, earlier }),
+      answer: resumeInput,
+      kept: keptAnswer(resumeInput),
+      onOtherQuestion: () => warnOtherQuestion(pausedNode.id),
+    };
     return (scope, breakFn, streamCallback) => {
-      provideInterruptAnswer(scope, resumeInput);
+      provideInterruptAnswer(scope, answers);
       return originalFn(scope, breakFn, streamCallback);
     };
   }
@@ -322,6 +334,16 @@ function resumeHalfOf<TOut, TScope>(
   return (scope: TScope) => {
     return resumeFn(scope, resumeInput) as TOut | Promise<TOut>;
   };
+}
+
+/** The answer went to a question nothing links it to: the text changed, it has no JSON text, or the path was another. */
+function warnOtherQuestion(stageId: string): void {
+  if (!isDevMode()) return;
+  // eslint-disable-next-line no-console
+  console.warn(
+    `[footprint] stage '${stageId}' was resumed, and the question it reached could not be matched to the one that ` +
+      'was asked. It got the answer anyway. Ask the same question on every run of the stage, or give it an `id`.',
+  );
 }
 
 /**

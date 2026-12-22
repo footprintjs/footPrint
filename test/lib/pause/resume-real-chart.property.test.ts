@@ -362,9 +362,8 @@ function buildChart(plan: Plan, mode: Mode): FlowChart {
       'again',
       'Again',
       (s: S) => {
-        // Each ask's answer is kept in state before the next ask: an
-        // interrupt() re-entry re-runs this body from the top, and hands the
-        // answer to the FIRST interrupt() it reaches.
+        // Each ask's answer is kept in state before the next ask, so a
+        // re-entry (which runs this body from its top) skips what is settled.
         const answers: string[] = [];
         for (let k = 1; k <= plan.branch[s.iter - 1]; k++) {
           const key = `b${s.iter}.${k}`;

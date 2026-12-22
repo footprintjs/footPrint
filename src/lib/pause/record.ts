@@ -124,6 +124,11 @@ export function decodePauseRecord(raw: unknown, at = ''): PendingPause {
     const problem = idempotencyKeyProblem(raw.idempotencyKey);
     if (problem !== undefined) refuse(`${field('idempotencyKey')} ${problem}`);
   }
+  // Refused, never dropped: without them the new answer would go to a question that was already answered.
+  const answered = raw.answeredQuestions;
+  if (answered !== undefined && !(Array.isArray(answered) && answered.every(isPlainRecord))) {
+    refuse(`${field('answeredQuestions')} must be an array of objects`);
+  }
   return {
     pausedStageId: raw.pausedStageId as string,
     subflowPath: subflowPath as string[],
