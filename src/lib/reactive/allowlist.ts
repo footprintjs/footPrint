@@ -45,7 +45,11 @@ const NON_PROXY_TAGS = new Set([
 ]);
 
 /**
- * Is `value` a plain object: its prototype is `Object.prototype` or `null`?
+ * Is `value` a plain object: its prototype is `null` or ends the chain, as `Object.prototype` does?
+ *
+ * Never compared with this realm's `Object.prototype`: under Jest, or in any `vm` context, what
+ * `structuredClone` hands back (so all committed state) has the outer realm's. Told it was a class
+ * instance, the scope handed it out raw, and a nested write in a later stage left no row in the log.
  *
  * Decided by the PROTOTYPE, never by a `.constructor` read: `constructor` is an
  * ordinary key, so state such as `{ constructor: 'Foo' }` is data and must still
@@ -54,7 +58,7 @@ const NON_PROXY_TAGS = new Set([
  */
 export function isPlainObject(value: object): boolean {
   const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
+  return proto === null || Object.getPrototypeOf(proto) === null;
 }
 
 /**
