@@ -3,11 +3,11 @@
  *
  * Before the factory refactor, SubflowExecutor had its own executeSubflowInternal()
  * which was a duplicated, incomplete copy of FlowchartTraverser.executeNode().
- * It was MISSING the decider phase: addDeciderFunction branches inside subflows
+ * It was MISSING the decider step: addDeciderFunction branches inside subflows
  * executed ALL branches instead of just the chosen one.
  *
  * The fix: SubflowExecutor delegates to a factory-created FlowchartTraverser
- * which uses the SAME 7-phase algorithm (including decider + selector phases).
+ * which uses the SAME steps (the decider and selector ones included).
  *
  * Tiers:
  * - unit:     decider inside subflow executes only the chosen branch

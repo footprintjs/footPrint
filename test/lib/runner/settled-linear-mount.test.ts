@@ -1,7 +1,8 @@
 import { RecordFrame, SharedMemory } from 'foottrace/write';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
+import { FlowchartTraverser } from '../../../src/lib/engine/traversal/FlowchartTraverser.js';
 import { createDeclaredMounts } from '../../../src/lib/memory/declaredMountSettlement.js';
 import { StageContext } from '../../../src/lib/memory/StageContext.js';
 import { settledMount } from '../../../src/mount-settlement.js';
@@ -142,5 +143,30 @@ it('refuses a saved mount resumption before another child body or mapper enters'
     expect(calls).toEqual({ child: 1, output: 0, next: 0 });
   } finally {
     if (!original) Reflect.deleteProperty(prototype, 'observeCommit');
+  }
+});
+
+it('refuses the step after a mount that kept its failure with a rejection, never with a throw', async () => {
+  // The walker's router is not `async`. A throw out of it would settle the run a turn before every other failure.
+  const router = vi.spyOn(FlowchartTraverser.prototype as any, 'executeNodeStep');
+  try {
+    const failing = flowChart('Child', () => Promise.reject(new Error('child failed')), 'child').build();
+    let ran = false;
+    const parent = flowChart('Parent', () => {}, 'parent')
+      .addSubFlowChartNext('m', failing, 'M', settledMount({ ...options, catchError: { into: 'kept' } } as never))
+      .addFunction(
+        'Next',
+        () => {
+          ran = true;
+        },
+        'next',
+      )
+      .build();
+    await expect(new FlowChartExecutor(parent).run()).rejects.toThrow('no admitted parent settlement');
+    expect(ran).toBe(false);
+    expect(router.mock.results.map(({ type }) => type)).not.toContain('throw');
+    await expect(router.mock.results.at(-1)!.value).rejects.toThrow('no admitted parent settlement');
+  } finally {
+    router.mockRestore();
   }
 });

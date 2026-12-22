@@ -123,6 +123,36 @@ describe('explicit retry-loop workflow', () => {
     expect(physical[0].retryLoop.series).toBe(physical[1].retryLoop.series);
   });
 
+  it('calls every callback of the app with no `this`: the loop keeps its own plan to itself', async () => {
+    const seen: Record<string, unknown> = {};
+    const note = (name: string, answer: unknown) =>
+      function (this: unknown) {
+        seen[name] = this;
+        return answer;
+      };
+    let sends = 0;
+    const chart = build({
+      ...defaults(),
+      idempotencyKey: note('idempotencyKey', 'synthetic-order-1'),
+      retry: { attempts: 2, retryOn: note('retryOn', true), backoffMs: note('backoffMs', 0) },
+      attempt(this: unknown) {
+        seen.attempt = this;
+        if ((sends += 1) === 1) throw new Error('synthetic response absent');
+        return 'receipt';
+      },
+      reconcile: note('reconcile', 'none'),
+    }).build();
+    await new FlowChartExecutor(chart).run();
+    expect(seen).toEqual({
+      idempotencyKey: undefined,
+      attempt: undefined,
+      reconcile: undefined,
+      retryOn: undefined,
+      backoffMs: undefined,
+    });
+    expect(Object.keys(seen)).toHaveLength(5);
+  });
+
   it.each([
     ['key rule', { idempotencyKey: undefined }],
     ['reconciliation', { reconcile: undefined }],
