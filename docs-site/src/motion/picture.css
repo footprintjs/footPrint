@@ -185,7 +185,7 @@
   fill: #f7f1df;
   stroke: rgb(0 0 0 / 0.25);
 }
-.picture .no {
+.picture .digit {
   fill: #1b2350;
   font: 700 15px 'JetBrains Mono', ui-monospace, monospace;
   text-anchor: middle;

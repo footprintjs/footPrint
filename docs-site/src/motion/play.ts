@@ -8,12 +8,16 @@ interface Kept { readonly seconds: number; readonly frames: readonly (readonly N
 
 /** A picture plays once this part of it is in the window, or once it fills this part of the window. */
 const [PART, WINDOW] = [0.15, 0.4];
+/** Whether a picture plays when this much of it is in the window. The three are heights. */
+export const plays = (seen: number, whole: number, window: number): boolean => seen > 0 && seen >= Math.min(whole * PART, window * WINDOW);
 
 class Player {
+  readonly root: HTMLElement;
   #running: Animation[] = [];
   readonly #kept: Kept;
 
-  constructor(readonly root: HTMLElement) {
+  constructor(root: HTMLElement) {
+    this.root = root;
     this.#kept = JSON.parse(root.querySelector('[data-frames]')!.textContent!) as Kept;
     // for a look at one moment, in seconds
     root.addEventListener('picture:to', (event) => {
@@ -54,7 +58,7 @@ export function playPictures(): void {
   const window = new IntersectionObserver((entries) => {
     for (const { target, intersectionRect: seen, boundingClientRect: whole, rootBounds } of entries) {
       const player = players.get(target as HTMLElement)!;
-      if (seen.height > 0 && seen.height >= Math.min(whole.height * PART, (rootBounds?.height ?? Infinity) * WINDOW)) {
+      if (plays(seen.height, whole.height, rootBounds?.height ?? Infinity)) {
         inWindow.add(player);
         if (moves) player.start(true);
       } else {

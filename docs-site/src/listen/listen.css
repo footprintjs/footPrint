@@ -81,13 +81,13 @@
 .listen .narrow-only {
   display: none;
 }
-.tape {
+.listen-tape {
   position: relative;
   height: 74px;
   overflow: hidden;
   background: #0d0626;
 }
-.tape ol {
+.listen-tape ol {
   position: absolute;
   left: calc(50% - 79px);
   display: flex;
@@ -100,7 +100,7 @@
     radial-gradient(circle 3px, rgb(201 178 255 / 0.4) 97%, transparent) 0 -28px / 15.8px 74px,
     radial-gradient(circle 3px, rgb(201 178 255 / 0.4) 97%, transparent) 0 28px / 15.8px 74px;
 }
-.tape li {
+.listen-tape li {
   display: flex;
   flex: none;
   flex-direction: column;
@@ -112,15 +112,15 @@
   text-align: center;
   white-space: nowrap;
 }
-.tape b {
+.listen-tape b {
   color: #ffc83a;
   font-size: 0.86rem;
   font-weight: 600;
 }
-.tape span {
+.listen-tape span {
   color: rgb(255 255 255 / 0.72);
 }
-.tape i {
+.listen-tape i {
   position: absolute;
   inset-block: 15px;
   left: calc(50% - 77px);

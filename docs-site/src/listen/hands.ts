@@ -82,7 +82,7 @@ function draw(run: Race, long: number): Hands {
     const slip = new Track({ o: 0, x: sx, y: sy, s: 0.5 }).to(when(made), 0.12, { o: 1, s: 1 }, 'out');
     if (way !== 'inline') slip.to(when(made) + 0.12, 0.26, { x: qx, y: qy });
     slip.to(Math.max(when(from), when(made) + 0.4), 0.34, { x: rx, y: ry }).to(Math.max(when(from), when(made) + 0.4) + 0.4, 0.3, { o: 0, s: 0.4 }, 'in');
-    s.add('air', [0, 0], (follow) => `<g ${follow(slip)}>${flat([0, 0], `<rect class="slip" x="-16" y="-12" width="32" height="24" rx="3"/><text class="no" y="5">${i + 1}</text>`)}</g>`, 40);
+    s.add('air', [0, 0], (follow) => `<g ${follow(slip)}>${flat([0, 0], `<rect class="slip" x="-16" y="-12" width="32" height="24" rx="3"/><text class="digit" y="5">${i + 1}</text>`)}</g>`, 40);
   });
   s.add('stands', desk, (follow) => reels([desk[0], desk[1] + 11, 20], () => follow(turns)), 120);
 

@@ -5,11 +5,16 @@ import { Track, type Numbers } from './track.ts';
 /** The attributes of a thing that moves: its number, and how it looks before it moves. */
 export interface Moving { readonly 'data-m': number; readonly style: string }
 
+type Clip = Pick<Picture, 'seconds' | 'frames'>;
+
 export class Sheet {
+  readonly picture: Clip;
+  /** The moment that stands on the page before anything moves. */
+  readonly still: number;
   readonly #frames: (readonly Numbers[])[];
 
-  constructor(readonly picture: Pick<Picture, 'seconds' | 'frames'>, readonly still: number) {
-    this.#frames = [...picture.frames];
+  constructor(picture: Clip, still: number) {
+    [this.picture, this.still, this.#frames] = [picture, still, [...picture.frames]];
   }
 
   /** The same run in a second drawing, for a page that shows one or the other. The answer is the number of its first moving thing. */

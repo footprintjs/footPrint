@@ -116,6 +116,8 @@ export class Track {
       if (!names.some((name) => look[name] !== undefined)) continue;
       const keys = this.#keys[property];
       const last = keys.at(-1)!;
+      // a browser goes from one product of the two to the next, and that is not the same as going there with each of them
+      if (look.s !== undefined && (look.sx ?? look.sy) !== undefined) throw new Error('A track changes its size with s, or with sx and sy, but not with both in one step.');
       if (at < last.at - 1e-6) throw new Error(`A track goes back in time: ${property} from ${short(last.at)} s to ${short(at)} s.`);
       if (at > last.at) keys.push({ at, look: last.look, way: 'even' });
       keys.push({ at: at + long, look: { ...last.look, ...look }, way });

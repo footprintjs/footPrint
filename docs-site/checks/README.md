@@ -19,8 +19,8 @@ from `docs-site` (the repository's root TypeScript is already installed):
 ../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/pages/blog/rss.xml.ts
 ```
 
-The films of the home page and of How it works have their own type check, which
-resolves `footprintjs` to this repository's source as the site does:
+The films and the moving pictures have their own type check, which resolves
+`footprintjs` to this repository's source as the site does:
 
 ```sh
 ../node_modules/.bin/tsc -p tsconfig.film.json
@@ -102,16 +102,18 @@ Three named exceptions, the first and third for every budget and the second for 
   application and became an ordinary docs page that loads the shared style
   sheet. The whole-site totals get no such room: site JavaScript and site CSS
   must each not grow, and no page's JavaScript may grow.
-- The two pages that play a 3D film, the home page and How it works. A film needs
-  a 3D library, so these pages have a fixed ceiling in place of zero growth:
-  `FILM_CEILINGS` in `site-audit.mjs`, in raw bytes for each page. How it works
+- The three pages that move: the home page, How it works and Features. A 3D film
+  needs a 3D library, and a moving picture has its keyframes in the page, where they
+  count as JavaScript. These pages have a fixed ceiling in place of zero growth:
+  `MOTION_CEILINGS` in `site-audit.mjs`, in raw bytes for each page. How it works
   also runs footprintjs itself in the browser, so its ceiling leaves room for the
-  engine to grow. Files that only these pages load are listed under `filmOnly` and
+  engine to grow. Files that only these pages load are listed under `motionOnly` and
   stay out of the site totals. As soon as another page loads one of them, it counts
   in the total and in that page's budget again, and the check fails. A page gets a
-  ceiling only by name and only while it plays a film. **Load a film's script
-  directly, not with `import()`:** a second lazy import makes the bundler split a
-  helper out of the search script, and every page of the site grows.
+  ceiling only by name, and only while it plays a film or has a moving picture
+  (`data-picture`). **Load a film's script directly, not with `import()`:** a second
+  lazy import makes the bundler split a helper out of the search script, and every
+  page of the site grows.
 
 Any further exception needs a named, reviewed change here and a test that proves
 the rule around it still fails.

@@ -1,0 +1,51 @@
+# The moving pictures
+
+The home page (below its film) and the Features page show flows as small worlds seen from above. Each picture is drawn
+as SVG when the site is built, from a run that was recorded in that build. The page gets the drawing and a list of
+numbers, and a small player turns the numbers into keyframes for the browser. There is no animation library.
+
+| Folder | What it holds |
+|---|---|
+| `track.ts` | What one thing does over time. Pure numbers, so a test can ask for any moment. |
+| `iso.ts`, `person.ts` | The world: blocks, ways, footprints, signs, people. `Scene.walk()` lets somebody walk, and says when they are where. |
+| `frames.ts` | `Sheet`: all that moves in one part of a page, the words around the picture too. Each thing has a number (`data-m`). |
+| `play.ts` | The player. A picture plays while it is in the window. |
+| `View.astro`, `Shared.astro`, `LitCode.astro`, `regions.ts` | A picture on the page, what all pictures share, and code that lights up while it works. |
+| `../shapes/` | The kinds of flow. `charts.ts` is the code that runs and that the page shows. Each kind has a file for its picture. |
+| `../shapes/tape.ts`, `clock.ts` | Runs a chart and keeps what its recorders heard. The clock is ours, the order of things is the library's. |
+| `../listen/` | Recorders: one run and what they write (`plugged.ts`), and who waits for a slow one (`race.ts`). |
+| `../first/`, `../home/` | The first flow, the end of a page, and the parts of the home page. |
+| `../street/` | One order that goes through every kind of flow, with the recorders of the library plugged in. |
+| `../features/` | The parts of the Features page: the kinds with their code, the score of all hooks, the notebooks. |
+| `../turns/` | When a recorder in the queue gets its turn. |
+| `../box/` | Six more things a chart can do, with their real answers. |
+
+## Rules
+
+- **A value on screen comes from a run**, and so does the order of what happens. `sure()` stops the build when a run no
+  longer does what its picture shows. Change the picture, not the check. The time a step takes is ours, and the page
+  says so where it matters.
+- **The code on the page is the code that ran.** `region()` cuts it out of the source file between two marks.
+- **An example never looks at the real time and shares nothing with another run.** Astro makes the parts of a page at the
+  same time, on a computer that may be slow. Wait with `wait()` of `../shapes/clock.ts`, and make counters inside the
+  function that builds the chart. `picture-runs.test.mjs` makes everything one by one and all at once, and compares.
+- **A frame depends only on its time.** A `Track` is asked for a moment. It has no state, so a picture can start, stop
+  and stand still anywhere.
+- **The page is complete before anything moves.** Each part has a still moment that tells its story (`still`). It is what
+  readers see without scripts, and when they have asked for less motion.
+- **Every kind of flow has its own colours** (`../shapes/worlds.ts`), and keeps them in the score and in the notebooks.
+- **A part has class names of its own.** The cards of the film have the names of its chapters as classes (`start`,
+  `title`), so a rule for one of these would change the film. `pictures.test.mjs` checks the names.
+- **Look at it with its real letters**, as the film's notes say (`../film/README.md`).
+- **The keyframes are in the page**, so a longer picture makes it heavier. See "Links and size" in `../../checks/README.md`.
+
+To look at one moment of a picture, run this in the browser console (seconds):
+
+```js
+document.querySelector('[data-picture]').dispatchEvent(new CustomEvent('picture:to', { detail: 4 }));
+```
+
+A new kind of flow needs a chart and a picture in `../shapes/`, an entry in `shapes.ts` and `worlds.ts`, a line in
+`../features/kinds.ts`, and a stop on the street.
+
+Checks: `node --test checks/picture*.test.mjs` and `../node_modules/.bin/tsc -p tsconfig.film.json`, from `docs-site`.

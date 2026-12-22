@@ -33,7 +33,12 @@ type Layer = 'ground' | 'floor' | 'stands' | 'air';
 type Bounds = readonly [number, number, number, number];
 export type Moves = (track: Track) => string;
 
+/** What a block can have besides its place and its name. */
+interface More { readonly w?: number; readonly d?: number; readonly h?: number; readonly kind?: string; readonly back?: number; readonly over?: number; readonly world?: World }
+
 export class Block {
+  readonly at: At;
+  readonly name: string;
   /** When it is at work, and how it is lit then. */
   readonly works: (readonly [from: number, to: number])[] = [];
   readonly w: number;
@@ -54,8 +59,8 @@ export class Block {
   /** Its own colours, when it does not have those of the picture. */
   readonly world: World | undefined;
 
-  constructor(readonly at: At, readonly name: string, { w = 92, d = 56, h = 13, kind = '', back = 14, over = 0, world }: { w?: number; d?: number; h?: number; kind?: string; back?: number; over?: number; world?: World } = {}) {
-    [this.w, this.d, this.h, this.kind, this.back, this.over, this.world] = [w, d, h, kind, back, over, world];
+  constructor(at: At, name: string, { w = 92, d = 56, h = 13, kind = '', back = 14, over = 0, world }: More = {}) {
+    [this.at, this.name, this.w, this.d, this.h, this.kind, this.back, this.over, this.world] = [at, name, w, d, h, kind, back, over, world];
   }
 
   /** How high its top is. */
@@ -160,12 +165,16 @@ const still: Moves = () => { throw new Error('Something moves on the ground.'); 
 export const drawing = (world: World, size: readonly [number, number], long: number, draw: (follow: Moves) => string): Picture => ({ size, world, scale: 1, ground: '', place: ([x, y]) => [x, y], ...moving(draw, 0, long) });
 
 export class Scene {
+  readonly world: World;
+  /** A picture that has no size is as large as what is in it. */
+  readonly size: readonly [number, number] | null;
   readonly #parts: { layer: Layer; depth: number; draw: (follow: Moves) => string }[] = [];
   readonly #blocks: Block[] = [];
   readonly #needs: Bounds[] = [];
 
-  /** A picture that has no size is as large as what is in it. */
-  constructor(readonly world: World, readonly size: readonly [number, number] | null = [400, 280]) {}
+  constructor(world: World, size: readonly [number, number] | null = [400, 280]) {
+    [this.world, this.size] = [world, size];
+  }
 
   add(layer: Layer, [x, y]: At, draw: (follow: Moves) => string, depth = 0): void {
     this.#parts.push({ layer, depth: x + y + depth, draw });
@@ -177,7 +186,7 @@ export class Scene {
     this.add(track ? 'floor' : 'ground', [0, 0], (follow) => `<path class="${kind}" d="${d}" transform="${FLAT}"${track ? ` pathLength="1" ${follow(track)}` : ''}/>`, -1000);
   }
 
-  block(at: At, name: string, more?: ConstructorParameters<typeof Block>[2]): Block {
+  block(at: At, name: string, more?: More): Block {
     const block = new Block(at, name, more);
     this.#blocks.push(block);
     this.add('floor', at, (follow) => put([at[0], at[1]], block.shade(follow)), -500);
@@ -186,7 +195,7 @@ export class Scene {
   }
 
   /** Keeps room for a block that is not there, so that pictures side by side have everything at the same place. */
-  room(at: At, more: ConstructorParameters<typeof Block>[2]): void {
+  room(at: At, more: More): void {
     this.#needs.push(new Block(at, '', more).bounds());
   }
 

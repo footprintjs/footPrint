@@ -166,7 +166,13 @@
   .flow-first .film-cards :is(.start p, a) {
     margin-top: 0.7rem;
   }
-  /* The words lie on the picture here. The dark ground is only as large as they are, so that it hides nothing else. */
+  .flow-first .film-stops span {
+    display: none;
+  }
+}
+/* The words lie on the picture here: on a phone on its side, and in a window that is low for the letters (in this line a rem is the
+   letter size the reader has set). The dark ground is only as large as the words, so that it hides nothing else. */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1), (min-width: 761px) and (max-height: 41rem) and (min-aspect-ratio: 1/1) {
   .flow-first.is-live .film-cards li::before {
     content: '';
     position: absolute;
@@ -175,9 +181,6 @@
     background: linear-gradient(270deg, transparent, var(--sky) 64px);
     mask: linear-gradient(transparent, #000 28px calc(100% - 28px), transparent);
     opacity: 0.92;
-  }
-  .flow-first .film-stops span {
-    display: none;
   }
 }
 /* Here the words stand above the picture, so bigger letters need a higher film. The camera asks for `--above` and where the words end (play.ts). */
