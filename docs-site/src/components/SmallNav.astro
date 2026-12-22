@@ -1,5 +1,5 @@
 ---
-/** The links of the header for small screens. Pages of the docs have them in the menu of their sidebar; the menu of the blog has only posts. */
+/** The links of the header for small screens. A page of the docs has the pages of the site in its sidebar, and "Ecosystem" is in the footer; the sidebar of the blog has only posts. */
 import { blogHref } from '../blog/posts';
 import { PAGES } from '../site.ts';
 const { entry, hasSidebar } = Astro.locals.starlightRoute;
@@ -7,7 +7,7 @@ if (entry.data.banner) throw new Error(`${entry.id} has a banner, but this compo
 const shown = !hasSidebar || Astro.url.pathname.startsWith(blogHref());
 ---
 
-{shown && <nav class="small-nav print:hidden" aria-label="Pages" data-pagefind-ignore>{PAGES.map(([name, href]) => <a {href}>{name}</a>)}</nav>}
+{shown && <nav class="small-nav" aria-label="Pages" data-pagefind-ignore>{PAGES.map(([name, href]) => <a {href}>{name}</a>)}</nav>}
 
 <style is:global>
   /* The height of the row: what fills the first screen leaves room for it. */
@@ -25,14 +25,16 @@ const shown = !hasSidebar || Astro.url.pathname.startsWith(blogHref());
     background: var(--sl-color-bg-nav);
     border-bottom: 1px solid var(--sl-color-hairline-shade);
   }
+  /* the ring of the focus is inside, because the header lies over what is above the row */
   .small-nav a {
-    padding-block: 0.7rem;
+    padding: 0.7rem 0;
     color: var(--sl-color-text);
     font-size: clamp(0.78rem, 3.9vw, 0.875rem);
     font-weight: 500;
     text-decoration: none;
+    outline-offset: -2px;
   }
-  @media (min-width: 60rem) {
+  @media print, (min-width: 60rem) {
     :root {
       --small-nav: 0rem;
     }

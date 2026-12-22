@@ -5,6 +5,8 @@ export const AUTHOR = {
   linkedin: 'https://www.linkedin.com/in/sanjay-krishna-anbalagan/',
   github: 'https://github.com/sanjay1909',
 } as const;
+/** The name of this person in the data for search engines, the same as on the author's own website. */
+export const PERSON = `${AUTHOR.site}#person`;
 
 export const ECOSYSTEM = 'https://footprintjs.github.io/';
 export const ORGANIZATION = 'https://github.com/footprintjs';

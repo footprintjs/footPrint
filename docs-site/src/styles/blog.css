@@ -104,7 +104,8 @@ li:has(.blog-mobile-link) {
   border-bottom: 1px solid var(--sl-color-gray-6);
   padding-bottom: 1rem;
 }
-@media (min-width: 50rem) {
+/* From here on the header has the link (src/components/HeaderLinks.astro). */
+@media (min-width: 60rem) {
   li:has(.blog-mobile-link) {
     display: none;
   }

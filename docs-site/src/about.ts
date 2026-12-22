@@ -1,18 +1,17 @@
 /** What a search engine and a link preview get to know about this site. A post of the blog adds its own part (blog/structured-data.ts). */
-import { AUTHOR, ECOSYSTEM, NAME, NPM, ORGANIZATION, REPOSITORY, SITE } from './site.ts';
+import { AUTHOR, ECOSYSTEM, NAME, NPM, ORGANIZATION, PERSON, REPOSITORY, SITE } from './site.ts';
 
-const person = `${AUTHOR.site}#person`; // the same person as on the author's own website
 const feed = `${SITE}blog/rss.xml`;
 const data = {
   '@context': 'https://schema.org',
   '@graph': [
-    { '@type': 'WebSite', '@id': `${SITE}#website`, name: NAME, url: SITE, inLanguage: 'en', publisher: { '@id': `${ECOSYSTEM}#org` }, author: { '@id': person } },
+    { '@type': 'WebSite', '@id': `${SITE}#website`, name: NAME, url: SITE, inLanguage: 'en', publisher: { '@id': `${ECOSYSTEM}#org` }, author: { '@id': PERSON } },
     {
       '@type': 'SoftwareSourceCode', '@id': `${SITE}#software`, name: NAME, url: SITE, codeRepository: REPOSITORY, sameAs: NPM,
-      programmingLanguage: 'TypeScript', license: 'https://opensource.org/license/mit', author: { '@id': person }, creator: { '@id': person },
+      programmingLanguage: 'TypeScript', license: 'https://opensource.org/license/mit', author: { '@id': PERSON }, creator: { '@id': PERSON },
     },
-    { '@type': 'Organization', '@id': `${ECOSYSTEM}#org`, name: 'footprintjs', url: ECOSYSTEM, sameAs: [ORGANIZATION], founder: { '@id': person } },
-    { '@type': 'Person', '@id': person, name: AUTHOR.name, url: AUTHOR.site, sameAs: [AUTHOR.linkedin, AUTHOR.github] },
+    { '@type': 'Organization', '@id': `${ECOSYSTEM}#org`, name: 'footprintjs', url: ECOSYSTEM, sameAs: [ORGANIZATION], founder: { '@id': PERSON } },
+    { '@type': 'Person', '@id': PERSON, name: AUTHOR.name, url: AUTHOR.site, sameAs: [AUTHOR.linkedin, AUTHOR.github] },
   ],
 };
 

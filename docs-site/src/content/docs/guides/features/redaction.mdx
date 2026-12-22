@@ -65,7 +65,7 @@ await executor.run();
 | Dimension | Config | What it matches |
 |-----------|--------|----------------|
 | `keys` | `['ssn', 'password']` | Exact top-level key names |
-| `patterns` | `[/token|secret/i]` | Regex against key names |
+| `patterns` | `[/token\|secret/i]` | Regex against key names |
 | `fields` | `{ patient: ['ssn', 'dob'] }` | Specific nested paths within objects (dot-notation supported) |
 | `emitPatterns` | `[/\.auth\./, /\.billing\./]` | Regex against `scope.$emit()` event names — matched payloads become `[REDACTED]` |
 

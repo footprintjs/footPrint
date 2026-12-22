@@ -13,26 +13,28 @@ import { AUTHOR, PAGES, PLAYGROUND } from '../site.ts';
 </nav>
 
 <style is:global>
+  /* The theme cuts off what sticks out of this box: the space around the author's link, and the ring of the focus. */
+  .title-wrapper {
+    overflow: visible;
+  }
   .brand {
     display: grid;
-    align-content: center;
     line-height: 1.2;
   }
-  .brand .by,
+  .by,
   .header-links a {
     color: var(--sl-color-gray-2);
     text-decoration: none;
-    white-space: nowrap;
   }
-  .brand .by:hover,
+  .by:hover,
   .header-links a:hover {
     text-decoration: underline;
   }
-  /* the space around it is for a finger */
-  .brand .by {
+  /* The space around it is for a finger. With large letters on a small phone it takes two lines, and the header has room for two. */
+  .by {
     margin-bottom: -0.6rem;
-    padding-block: 0.1rem 0.6rem;
-    font-size: 0.75rem;
+    padding: 0.1rem 0 0.6rem;
+    font-size: min(0.75rem, 4.4vw);
   }
   .header-links {
     display: none;
@@ -43,6 +45,7 @@ import { AUTHOR, PAGES, PLAYGROUND } from '../site.ts';
     padding: 0.3rem 0.4rem;
     font-size: 0.875rem;
     font-weight: 500;
+    white-space: nowrap;
   }
   @media (min-width: 60rem) {
     .header-links {
