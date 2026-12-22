@@ -1,0 +1,95 @@
+/* The end of the home page: the sun comes up. */
+.start {
+  padding: clamp(80px, 15vh, 170px) 0 clamp(40px, 7vh, 72px);
+  background:
+    radial-gradient(62% 46% at 50% 63%, #f08a4b, rgb(207 90 78 / 0.72) 38%, rgb(110 40 90 / 0.4) 68%, transparent),
+    linear-gradient(#050818, #2a0d38 42%, #2a0d38 78%, #14071f);
+  text-align: center;
+}
+.start h2 {
+  font-size: clamp(2.7rem, 7.4vw, 6.4rem);
+}
+.start .install {
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100% - 48px);
+  margin: clamp(24px, 4vh, 40px) 0 0;
+  padding: 8px 8px 8px 24px;
+  border-radius: 14px;
+  background: #0b0416;
+  box-shadow: 0 0 0 1px rgb(255 208 168 / 0.32);
+}
+.start .install code {
+  padding: 0;
+  background: none;
+  color: #fff;
+  font: 500 clamp(0.92rem, 3.6vw, 1.2rem) / 1.4 var(--sl-font-mono);
+}
+.start .install button {
+  min-width: 92px;
+  min-height: 46px;
+  margin-left: 20px;
+  border: 0;
+  border-radius: 9px;
+  background: #ffc83a;
+  color: #2b1e00;
+  font: 650 1rem/1 var(--sl-font);
+  cursor: pointer;
+}
+.start .install button:hover {
+  background: #ffd977;
+}
+.start .narrow-only {
+  display: none;
+}
+.start nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  width: min(1320px, 100% - 48px);
+  margin: 12px auto 0;
+  text-align: left;
+}
+.start nav a {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 22px 22px;
+  border-radius: 14px;
+  background: rgb(11 4 22 / 0.78);
+  color: rgb(255 255 255 / 0.84);
+  line-height: 1.45;
+  text-decoration: none;
+  transition: background 0.2s;
+}
+.start nav a:hover {
+  background: #0b0416;
+}
+.start nav b {
+  color: #ffc83a;
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+}
+@media (max-width: 1080px) {
+  .start nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .start .wide-only {
+    display: none;
+  }
+  .start .narrow-only {
+    display: block;
+  }
+  .start nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .start .install {
+    padding-left: 16px;
+  }
+  .start .install button {
+    min-width: 76px;
+    margin-left: 12px;
+  }
+}

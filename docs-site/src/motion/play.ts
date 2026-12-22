@@ -1,0 +1,70 @@
+/**
+ * Plays the moving pictures of a page. A picture starts when it comes into the window and stops when it leaves. Before
+ * that, without scripts, and for readers who asked for less motion, the page shows one still moment of it.
+ */
+import { keyframes, type Numbers } from './track.ts';
+
+interface Kept { readonly seconds: number; readonly frames: readonly (readonly Numbers[])[] }
+
+class Player {
+  #running: Animation[] = [];
+  readonly #kept: Kept;
+
+  constructor(readonly root: HTMLElement) {
+    this.#kept = JSON.parse(root.querySelector('[data-frames]')!.textContent!) as Kept;
+    // for a look at one moment, in seconds
+    root.addEventListener('picture:to', (event) => {
+      this.start(false);
+      for (const one of this.#running) one.currentTime = (event as CustomEvent<number>).detail * 1000;
+    });
+  }
+
+  start(moves: boolean): void {
+    if (!this.#running.length) {
+      const { seconds, frames } = this.#kept;
+      for (const thing of this.root.querySelectorAll('[data-m]')) {
+        for (const one of frames[Number(thing.getAttribute('data-m'))]!) this.#running.push(thing.animate(keyframes(one, seconds) as PropertyIndexedKeyframes, { duration: seconds * 1000, iterations: Infinity }));
+      }
+      for (const one of this.#running) one.startTime = document.timeline.currentTime;
+    }
+    for (const one of this.#running) moves ? one.play() : one.pause();
+  }
+
+  stop(): void {
+    for (const one of this.#running) one.cancel();
+    this.#running = [];
+  }
+}
+
+export function playPictures(): void {
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-play-pictures]');
+  let moves = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const players = new Map([...document.querySelectorAll<HTMLElement>('[data-picture]')].map((root) => [root, new Player(root)]));
+  const inWindow = new Set<Player>();
+  const say = () => {
+    for (const button of buttons) {
+      button.hidden = false;
+      button.dataset['state'] = moves ? 'playing' : 'paused';
+      button.lastElementChild!.textContent = moves ? 'Pause the pictures' : 'Play the pictures';
+    }
+  };
+  const window = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      const player = players.get(target as HTMLElement)!;
+      if (isIntersecting) {
+        inWindow.add(player);
+        if (moves) player.start(true);
+      } else {
+        inWindow.delete(player);
+        player.stop();
+      }
+    }
+  }, { threshold: 0.15 });
+  for (const root of players.keys()) window.observe(root);
+  for (const button of buttons) button.addEventListener('click', () => {
+    moves = !moves;
+    for (const player of inWindow) player.start(moves);
+    say();
+  });
+  say();
+}

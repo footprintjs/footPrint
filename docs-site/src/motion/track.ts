@@ -1,0 +1,141 @@
+/**
+ * What one thing in a picture does over time. The page gets it as a few numbers, and the browser makes keyframes for
+ * `Element.animate()` from them. Pure numbers, so a test can ask for any moment.
+ */
+
+/** How a thing looks: how much it can be seen, where it is, how large, how far it is turned, how much of a line is drawn. */
+export interface Look {
+  readonly o?: number;
+  readonly x?: number;
+  readonly y?: number;
+  readonly s?: number;
+  readonly sx?: number;
+  readonly sy?: number;
+  readonly r?: number;
+  readonly line?: number;
+}
+const REST = { o: 1, x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, line: 1 } as const;
+type Name = keyof typeof REST;
+
+/** The ways to get from one look to the next: the four numbers of a CSS cubic-bezier(). */
+const WAYS = {
+  even: [0, 0, 1, 1],
+  soft: [0.45, 0, 0.25, 1],
+  out: [0.16, 1, 0.3, 1],
+  in: [0.7, 0, 0.84, 0],
+  back: [0.34, 1.56, 0.64, 1],
+} as const;
+export type Way = keyof typeof WAYS;
+
+/** Where a cubic-bezier() stands after the part `u` of its time. */
+export function ease(way: Way, u: number): number {
+  const [x1, y1, x2, y2] = WAYS[way];
+  const on = (a: number, b: number, k: number) => 3 * a * k * (1 - k) ** 2 + 3 * b * k ** 2 * (1 - k) + k ** 3;
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 24; i += 1) {
+    const mid = (low + high) / 2;
+    if (on(x1, x2, mid) < u) low = mid;
+    else high = mid;
+  }
+  return on(y1, y2, (low + high) / 2);
+}
+
+/** The looks that one CSS property holds. Each property keeps its own clock, so a thing can fade while it still moves. */
+const PROPERTIES = {
+  opacity: ['o'],
+  transform: ['x', 'y', 's', 'sx', 'sy', 'r'],
+  strokeDashoffset: ['line'],
+} as const satisfies Record<string, readonly Name[]>;
+type Property = keyof typeof PROPERTIES;
+interface Key { readonly at: number; readonly look: Record<Name, number>; readonly way: Way }
+
+const short = (n: number) => String(Math.round(n * 1000) / 1000);
+function css(property: Property, { o, x, y, s, sx, sy, r, line }: Record<Name, number>): string | number {
+  if (property === 'opacity') return Number(short(o));
+  if (property === 'strokeDashoffset') return Number(short(1 - line));
+  return `translate(${short(x)}px,${short(y)}px) rotate(${short(r)}deg) scale(${short(s * sx)},${short(s * sy)})`;
+}
+
+/** One property of a track as numbers: which property, and its keys. A key is its moment in ms, its way, and its values. */
+export type Numbers = readonly [property: number, keys: readonly (readonly number[])[]];
+export type Frames = Record<string, readonly (string | number)[]>;
+const ORDER = Object.keys(PROPERTIES) as readonly Property[];
+const LOOKS = Object.keys(WAYS) as readonly Way[];
+
+/** The numbers of one property as keyframes for the browser, for a picture that is `seconds` long. */
+export function keyframes([nth, keys]: Numbers, seconds: number): Frames {
+  const property = ORDER[nth]!;
+  const names = PROPERTIES[property];
+  const all = keys.at(-1)![0]! < seconds * 1000 ? [...keys, [seconds * 1000, 0, ...keys.at(-1)!.slice(2)]] : keys;
+  return {
+    [property]: all.map(([, , ...values]) => css(property, { ...REST, ...Object.fromEntries(values.map((value, i) => [names[i]!, value])) })),
+    offset: all.map(([at]) => at! / (seconds * 1000)),
+    // the browser wants to know how it leaves a keyframe; here it is said how it comes to the next one
+    easing: all.map((_, i) => (all[i + 1] ? `cubic-bezier(${WAYS[LOOKS[all[i + 1]![1]!]!].join()})` : 'linear')),
+  };
+}
+
+export class Track {
+  readonly #keys: Record<Property, Key[]>;
+
+  constructor(start: Look = {}) {
+    const look = { ...REST, ...start };
+    this.#keys = { opacity: [], transform: [], strokeDashoffset: [] };
+    for (const property of ORDER) this.#keys[property].push({ at: 0, look, way: 'even' });
+  }
+
+  /** From `at`, for `long` seconds, it becomes `look`. What `look` does not name stays as it is. */
+  to(at: number, long: number, look: Look, way: Way = 'soft'): this {
+    for (const [property, names] of Object.entries(PROPERTIES) as [Property, readonly Name[]][]) {
+      if (!names.some((name) => look[name] !== undefined)) continue;
+      const keys = this.#keys[property];
+      const last = keys.at(-1)!;
+      if (at < last.at - 1e-6) throw new Error(`A track goes back in time: ${property} from ${short(last.at)} s to ${short(at)} s.`);
+      if (at > last.at) keys.push({ at, look: last.look, way: 'even' });
+      keys.push({ at: at + long, look: { ...last.look, ...look }, way });
+    }
+    return this;
+  }
+
+  /** How it looks at the moment `t`. */
+  look(t: number): Record<Name, number> {
+    const seen: Record<Name, number> = { ...REST };
+    for (const [property, names] of Object.entries(PROPERTIES) as [Property, readonly Name[]][]) {
+      const keys = this.#keys[property];
+      const n = keys.findLastIndex(({ at }) => at <= t);
+      const [from, next] = [keys[Math.max(0, n)]!, keys[n + 1]];
+      const u = next && next.at > from.at ? ease(next.way, (t - from.at) / (next.at - from.at)) : 0;
+      for (const name of names) seen[name] = from.look[name] + ((next?.look[name] ?? from.look[name]) - from.look[name]) * u;
+    }
+    return seen;
+  }
+
+  /** The moment its last change ends. */
+  get end(): number {
+    return Math.max(...Object.values(this.#keys).map((keys) => keys.at(-1)!.at));
+  }
+
+  /** Its numbers, for each property that changes in a picture that is `seconds` long. */
+  numbers(seconds: number): Numbers[] {
+    if (this.end > seconds + 1e-6) throw new Error(`A track ends at ${short(this.end)} s, after its picture (${short(seconds)} s).`);
+    return ORDER.flatMap((property, nth) => {
+      const keys = this.#keys[property];
+      if (keys.length === 1) return [];
+      return [[nth, keys.map(({ at, look, way }) => {
+        const values = PROPERTIES[property].map((name) => Number(short(look[name])));
+        // a value at rest at the end of the list is left out
+        while (values.length > 1 && values.at(-1) === REST[PROPERTIES[property][values.length - 1]!]) values.pop();
+        return [Math.round(at * 1000), LOOKS.indexOf(way), ...values];
+      })] as const];
+    });
+  }
+
+  /** The look at one moment as a style attribute: what is on the page before anything moves. */
+  style(t: number): string {
+    const look = this.look(t);
+    return ORDER
+      .filter((property) => this.#keys[property].length > 1 || property === 'opacity')
+      .map((property) => `${property === 'strokeDashoffset' ? 'stroke-dashoffset' : property}:${css(property, look)}`)
+      .join(';');
+  }
+}

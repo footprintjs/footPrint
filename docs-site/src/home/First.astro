@@ -1,0 +1,68 @@
+---
+/** The first flow as code, in step with its picture and with what it prints. */
+import { Code } from 'astro:components';
+import type { ComponentProps } from 'astro/types';
+import './home.css';
+import '../motion/picture.css';
+import '../first/first.css';
+import { firstPicture } from '../first/first-picture.ts';
+import source from '../first/first.ts?raw';
+import { colours, Sheet } from '../motion/frames.ts';
+import { region } from '../motion/regions.ts';
+import { Track } from '../motion/track.ts';
+import View from '../motion/View.astro';
+
+const { picture, printed, works, parts } = await firstPicture();
+const { seconds } = picture;
+// before anything moves, all of it is there: the chart, the code and what it prints
+const still = parts[1]![0] - 0.05;
+const sheet = new Sheet(picture, still);
+const code = [
+  "import { decide, flowChart, narrative } from 'footprintjs';",
+  `// 1. Draw it\n${region(source, 'draw')}`,
+  `// 2. Run it\n${region(source, 'run')}`,
+  `// 3. Read it\n${region(source, 'read')}`,
+].join('\n\n');
+
+const lit = new Map<number, ReturnType<Sheet['add']>>();
+const lines = code.split('\n');
+for (const { from, to, spans } of works) {
+  const first = lines.findIndex((line) => line.includes(from));
+  const last = lines.findIndex((line, i) => i >= first && line.includes(to));
+  if (first < 0 || last < 0) throw new Error(`The code has no part from ${from} to ${to}.`);
+  for (let i = first; i <= last; i += 1) {
+    const light = new Track({ o: 0 });
+    for (const [on, off] of spans) light.to(on, 0.15, { o: 1 }, 'out').to(off, 0.25, { o: 0 });
+    lit.set(i + 1, sheet.add(light, 0));
+  }
+}
+type Transformers = NonNullable<ComponentProps<typeof Code>['transformers']>;
+const lights: Transformers = [{
+  line(node, nr) {
+    const moves = lit.get(nr);
+    if (moves) node.children.unshift({ type: 'element', tagName: 'i', properties: { ...moves }, children: [] });
+  },
+}];
+const words = ['Draw it.', 'Run it.', 'Read it.'].map((text, i) => {
+  const [from, to] = parts[i]!;
+  return { text, moves: sheet.add(new Track({ o: 0.42 }).to(from, 0.3, { o: 1 }).to(to, 0.3, { o: 0.42 }), (from + to) / 2) };
+});
+const output = sheet.lines(printed, { stay: true, at: seconds - 1 });
+---
+
+<section class="home first not-content" aria-labelledby="first" style={colours(picture)} data-picture>
+  <header>
+    <h2 id="first">{words.map(({ text, moves }) => <><span {...moves}>{text}</span>{' '}</>)}</h2>
+    <p>The functions are yours, or your AI's. The flow between them is one chart, and every run tells its own story.</p>
+  </header>
+  <div class="first-parts">
+    <Code class="first-code" code={code} lang="ts" theme="css-variables" transformers={lights} />
+    <div class="picture first-run">
+      <View picture={picture} still={still} seen="Four blocks drop into place. A run walks over Set tier and Pick shipping to Express." />
+    </div>
+    <div class="first-out" aria-label="What it prints">
+      {output.map(({ text, moves }) => <p {...moves}>{text}</p>)}
+    </div>
+  </div>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</section>

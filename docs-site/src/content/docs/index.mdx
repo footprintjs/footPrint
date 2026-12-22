@@ -4,71 +4,17 @@ description: TypeScript workflow engine that records each run's stages, state ch
 template: splash
 ---
 
-import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 import FlowFirst from '../../flow-first/FlowFirst.astro';
+import First from '../../home/First.astro';
+import Hands from '../../home/Hands.astro';
+import Listen from '../../home/Listen.astro';
+import Shapes from '../../home/Shapes.astro';
+import Start from '../../home/Start.astro';
 import '../../film/page.css';
 
 <FlowFirst />
-
-<div class="flow-first-text">
-
-## The 3-step pattern
-
-```ts
-import { flowChart, decide, narrative } from 'footprintjs';
-
-// 1. Define your input and your state
-interface OrderInput {
-  orderId: string;
-  total: number;
-}
-interface OrderState {
-  tier?: string;
-  status?: string;
-}
-
-// 2. Build your flowchart
-const chart = flowChart<OrderState>('Validate', async (scope) => {
-  const { total } = scope.$getArgs<OrderInput>(); // run input arrives as args
-  scope.tier = total > 100 ? 'premium' : 'standard';
-}, 'validate')
-  .addDeciderFunction('Route', (scope) => {
-    return decide(scope, [
-      { when: { tier: { eq: 'premium' } }, then: 'express', label: 'Premium order' },
-    ], 'standard');
-  }, 'route')
-  .addFunctionBranch('express', 'ExpressShip', async (scope) => {
-    scope.status = 'express-shipping';
-  })
-  .addFunctionBranch('standard', 'StandardShip', async (scope) => {
-    scope.status = 'standard-shipping';
-  })
-  .setDefault('standard')
-  .end()
-  .build();
-
-// 3. Run and observe
-const rec = narrative();
-await chart.recorder(rec).run({ input: { orderId: 'ORD-001', total: 149 } });
-
-console.log(rec.getEntries().map((e) => e.text).join('\n'));
-// Stage 1: The process began with Validate.
-// Step 1: Write tier = "premium"
-// Stage 2: Next, it moved on to Route.
-// Step 1: Read tier = "premium"
-// [Condition]: It evaluated Rule 0 "Premium order": tier "premium" eq "premium" ✓, and chose ExpressShip.
-// Stage 3: Next, it moved on to ExpressShip.
-// Step 1: Write status = "express-shipping"
-```
-
-## Where to go next
-
-<CardGrid>
-  <LinkCard title="How it works" description="Watch one run walk a chart, then run it yourself." href="/footPrint/how-it-works/" />
-  <LinkCard title="Overview" description="What footprintjs is, with a diagram of the chart above." href="/footPrint/overview/" />
-  <LinkCard title="Key concepts" description="The flowchart pattern, typed scope and observer channels." href="/footPrint/getting-started/key-concepts/" />
-  <LinkCard title="Building blocks" description="Stages, decision branching and subflows." href="/footPrint/guides/building-blocks/stages/" />
-  <LinkCard title="Observing with recorders" description="The built-in recorders and how to write your own." href="/footPrint/guides/features/recorders/" />
-</CardGrid>
-
-</div>
+<Shapes />
+<Listen />
+<Hands />
+<First />
+<Start />

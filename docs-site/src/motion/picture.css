@@ -1,0 +1,198 @@
+/* One moving picture. Its colours come from its world. */
+.picture {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(72% 82% at 50% 42%, var(--near), transparent 100%),
+    var(--far);
+}
+.view {
+  position: relative;
+}
+.view svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+/* The ground lies below on its own. It never moves, and it ends softly. */
+.view .ground {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 13% 87%, transparent), linear-gradient(transparent, #000 13% 87%, transparent);
+  mask-composite: intersect;
+}
+.view .lines {
+  fill: url(#lines);
+}
+.picture .light {
+  fill: url(#light);
+}
+.picture .way {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.14);
+  stroke-width: 24;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.picture :is(.side, .left) {
+  fill: var(--left);
+}
+.picture .right {
+  fill: var(--right);
+}
+.picture .top {
+  fill: var(--top);
+  stroke: var(--edge);
+}
+.picture .lit {
+  fill: #ffc83a;
+  stroke: #fff0c2;
+  stroke-width: 1.4;
+}
+.picture .shade {
+  fill: rgb(0 0 0 / 0.3);
+}
+.picture .name {
+  fill: #fff;
+  font: 600 13px Inter, system-ui, sans-serif;
+  text-anchor: middle;
+}
+.picture .dark {
+  fill: #2b1e00;
+}
+.picture .foot {
+  fill: #ffc83a;
+}
+.picture .sign path {
+  stroke: #f7f1df;
+  stroke-width: 1.5;
+}
+.picture .sign rect {
+  fill: #f7f1df;
+}
+.picture .sign text {
+  fill: #1b2350;
+  font: 600 12px 'JetBrains Mono', ui-monospace, monospace;
+  text-anchor: middle;
+}
+.picture .yes rect {
+  fill: #35e09a;
+}
+.picture .no rect {
+  fill: #ffa06a;
+}
+.picture .cable {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.3);
+  stroke-width: 5;
+}
+.picture :is(.beam, .wait) {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+}
+.picture .good {
+  stroke: #35e09a;
+}
+.picture .bad {
+  stroke: #ffa06a;
+}
+.picture .wait {
+  stroke: #fff;
+}
+.picture .waits {
+  fill: none;
+  stroke: rgb(0 0 0 / 0.35);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.picture .tray {
+  --top: var(--left);
+}
+.picture .rail {
+  fill: rgb(0 0 0 / 0.3);
+}
+.picture .fill {
+  fill: #fff;
+}
+.picture .json rect {
+  fill: #101a45;
+  stroke: #94a5ee;
+}
+.picture .json text {
+  fill: #dfe6ff;
+}
+.picture .dusk {
+  fill: #03050f;
+  opacity: 0.66;
+}
+.picture .moon {
+  fill: #ffe9b0;
+}
+.picture .bite {
+  fill: #0a0f27;
+}
+.picture .parcel {
+  --top: #e2b07a;
+  --left: #9a6a3a;
+  --right: #bd8a54;
+  --edge: #ffdfb8;
+}
+.picture .belt {
+  fill: none;
+  stroke: rgb(0 0 0 / 0.28);
+  stroke-width: 30;
+  stroke-linecap: round;
+}
+.picture .dots {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.4);
+  stroke-width: 3;
+  stroke-dasharray: 2 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.picture .pale {
+  fill: #d9f7e6;
+}
+.picture .deck {
+  --top: #2b2f4a;
+  --left: #141729;
+  --right: #1f2238;
+  --edge: #9aa3d6;
+}
+.picture .reel {
+  fill: #f7f1df;
+}
+.picture .spoke {
+  fill: none;
+  stroke: #2b2f4a;
+  stroke-width: 3;
+}
+.picture .hub {
+  fill: #2b2f4a;
+}
+.picture .tape {
+  fill: none;
+  stroke: #ffa06a;
+  stroke-width: 2.5;
+}
+.picture .slip {
+  fill: #f7f1df;
+  stroke: rgb(0 0 0 / 0.25);
+}
+.picture .no {
+  fill: #1b2350;
+  font: 700 15px 'JetBrains Mono', ui-monospace, monospace;
+  text-anchor: middle;
+}
+.picture .gap {
+  fill: rgb(0 0 0 / 0.16);
+  stroke: var(--edge);
+  stroke-width: 1.6;
+  stroke-dasharray: 6 5;
+}

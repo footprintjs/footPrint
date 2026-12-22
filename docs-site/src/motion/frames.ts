@@ -1,0 +1,43 @@
+/** All that moves in one picture of the page: the drawing, and the words and marks around it. */
+import type { Picture } from './iso.ts';
+import { Track, type Numbers } from './track.ts';
+
+/** The attributes of a thing that moves: its number, and how it looks before it moves. */
+export interface Moving { readonly 'data-m': number; readonly style: string }
+
+export class Sheet {
+  readonly #frames: (readonly Numbers[])[];
+
+  constructor(readonly picture: Picture, readonly still: number) {
+    this.#frames = [...picture.frames];
+  }
+
+  /** The same run in a second drawing, for a page that shows one or the other. The answer is the number of its first moving thing. */
+  also(picture: Picture): number {
+    if (picture.seconds !== this.picture.seconds) throw new Error(`Two drawings of one run have ${this.picture.seconds} s and ${picture.seconds} s.`);
+    return this.#frames.push(...picture.frames) - picture.frames.length;
+  }
+
+  /** Moves something of the page together with the picture. Before that it looks as it does at the moment `at`. */
+  add(track: Track, at = this.still): Moving {
+    return { 'data-m': this.#frames.push(track.numbers(this.picture.seconds)) - 1, style: track.style(at) };
+  }
+
+  /** Lines that come one after the other. Each one goes when the next one comes, or they all `stay` to the end. */
+  lines(lines: readonly (readonly [at: number, text: string])[], { stay = false, at: still = this.still }: { stay?: boolean; at?: number } = {}): { text: string; moves: Moving }[] {
+    const { seconds } = this.picture;
+    return lines.map(([at, text], i) => {
+      const ends = stay ? undefined : lines[i + 1]?.[0];
+      const track = new Track({ o: 0, y: 5 }).to(at, 0.25, { o: 1, y: 0 }, 'out');
+      return { text, moves: this.add(ends ? track.to(ends - 0.2, 0.2, { o: 0 }) : track.to(seconds - 0.25, 0.25, { o: 0 }), still) };
+    });
+  }
+
+  /** What the player needs. Ask for it last. */
+  get data(): string {
+    return JSON.stringify({ seconds: this.picture.seconds, frames: this.#frames }).replaceAll('<', '\\u003c');
+  }
+}
+
+/** The colours of a picture, as a style attribute. */
+export const colours = ({ world }: Picture): string => Object.entries(world).map(([role, colour]) => `--${role}:${colour}`).join(';');

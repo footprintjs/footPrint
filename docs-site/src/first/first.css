@@ -1,0 +1,94 @@
+/* The first flow: its code, its picture and what it prints. */
+.first-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  width: min(1320px, 100% - 48px);
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #031920;
+}
+.first .first-code {
+  --astro-code-foreground: #dff7f4;
+  --astro-code-token-constant: #ffc83a;
+  --astro-code-token-string: #8ef0b8;
+  --astro-code-token-string-expression: #8ef0b8;
+  --astro-code-token-comment: #ffc83a;
+  --astro-code-token-keyword: #ff9ec4;
+  --astro-code-token-parameter: #ffd9a8;
+  --astro-code-token-function: #8edcff;
+  --astro-code-token-punctuation: #9fc9c6;
+  --astro-code-token-link: #8edcff;
+  grid-row: 1 / 3;
+  margin: 0;
+  padding: 26px 0 28px;
+  overflow-x: auto;
+  background: none;
+  font: 400 0.86rem/1.72 var(--sl-font-mono);
+  tab-size: 2;
+}
+.first-code code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+.first-code .line {
+  position: relative;
+  z-index: 0;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 28px;
+}
+.first-code i {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-left: 3px solid #ffc83a;
+  background: rgb(255 200 58 / 0.13);
+}
+.first-out {
+  padding: 20px 24px 22px;
+  background: #020e13;
+}
+.first-out p {
+  margin: 0 0 5px;
+  color: #dff7f4;
+  font: 400 0.8rem/1.55 var(--sl-font-mono);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1080px) {
+  .first-parts {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .first-run {
+    order: -1;
+  }
+  .first .first-code {
+    grid-row: auto;
+  }
+}
+@media (max-width: 700px) {
+  .first .first-code {
+    font-size: 0.78rem;
+  }
+  .first-code .line {
+    padding: 0 16px;
+  }
+}
+/* On a small window the run stays in sight while its code goes by. */
+@media (max-width: 1080px) and (min-height: 640px) {
+  .first-parts {
+    overflow: clip;
+  }
+  .first-run {
+    position: sticky;
+    z-index: 1;
+    top: var(--sl-nav-height);
+  }
+}
