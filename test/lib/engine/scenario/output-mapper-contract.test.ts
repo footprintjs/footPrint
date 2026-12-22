@@ -185,7 +185,7 @@ describe.each(['full', 'delta'] as const)('what becomes of the value it returns 
     ['a text', 'before'],
   ])('an object replaces %s that has no fields to merge into', async (_name, before) => {
     const { box } = await merged(before, () => ({ box: { label: 'new', nested: { a: 1 } } }), mode);
-    expect(JSON.parse(JSON.stringify(box))).toEqual({ label: 'new', nested: { a: 1 } });
+    expect(box).toStrictEqual({ label: 'new', nested: { a: 1 } });
   });
 
   it.each<[string, RedactionPolicy]>([

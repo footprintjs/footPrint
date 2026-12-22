@@ -198,7 +198,7 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
       // A list, a Date or a Map has no fields to change: written into one, they would sit on it as named
       // properties, which no saved record keeps. The object replaces it, as it replaces a text. Emptied
       // first and then written field by field, so a redaction rule still decides about each field.
-      if (typeof held === 'object' && held !== null && !isPlainObject(held)) parentContext.setGlobal(key, {});
+      if (typeof held === 'object' && held !== null && !isPlainObject(held)) parentContext.setObject([], key, {});
       // And the object is written in pieces, so the write funnel never sees it whole: a selected object
       // the mount read keeps its rule here (the same for each list or object among its fields, which is
       // written as a NEW array or object).

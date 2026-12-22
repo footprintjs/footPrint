@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A `Date`, `Map`, `Set`, class instance or other value without plain fields is kept when an `outputMapper` returns it as a field of an object. It used to be merged as if it had fields, so a `Date` was written as `{}`. It now replaces what is there, as it already did under a key.
+- A `Date`, `Map`, `Set`, class instance or other value without plain fields is kept when an `outputMapper` returns it as a field of an object. It used to be merged as if it had fields, so a `Date` was written as `{}`. It now replaces what is there, as it already did under a key. A field that cannot be copied, such as a `Promise`, now ends the run with that error, also as under a key. It used to be written as `{}`.
 - An object that an `outputMapper` returns under a key where the parent holds a list or a `Date` now replaces it. Its fields used to be set on the list as named properties, which a saved record does not keep.
 - A record with a hidden field (a `fields` rule) stays hidden when a subflow mapper puts it inside a `Map`, a `Set` or an `Error`. The commit log and the redacted snapshot used to show the field there.
 - The subflow guide and the comment on `outputMapper` say what it is handed for each way a child chart can end. A chart that ends with a fork hands over the table of its branches, not its state. The behavior did not change, and tests now hold it.

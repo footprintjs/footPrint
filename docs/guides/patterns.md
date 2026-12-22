@@ -181,10 +181,13 @@ The `outputMapper` is handed what `run()` gives for the child chart. A chart tha
 
 | The child chart ends with | What the `outputMapper` is handed |
 |---|---|
-| a stage or a branch that returns nothing (or `null`), or `$break` in one | The child's **final state**: every key it holds. |
+| a stage or a branch that returns nothing (or `null`) | The child's **final state**: every key it holds. |
 | a stage or a branch that returns a value | That **value**, not the state. |
 | a fork or a selector | The **table of its branches**: `{ '<mount id>/<branch id>': { id, result, isError } }`. It is `{}` when the selector picked none. |
 | a `parallelForEach` | The **list of results**. |
+| a subflow | What that subflow gives, by this table. When it gives nothing: the final state of the child chart itself. |
+
+A chart that stops on `$break` ends at that stage: the value the stage returned is handed over (for a decider, the branch id), or the final state when it returned nothing.
 
 A state key read from a value or a table is `undefined`, with no error. To hand over the state of a chart that ends with a fork, end it with an empty stage: `.addFunction('Join', () => {}, 'join')`.
 

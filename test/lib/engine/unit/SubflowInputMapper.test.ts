@@ -163,6 +163,17 @@ describe('SubflowInputMapper', () => {
         [['agent'], 'messages', ['hello']],
       ]);
     });
+
+    it('replaces a list where it writes the fields: at the address of the context', () => {
+      const { rootStageContext: root } = new ExecutionRuntime('Parent', 'parent');
+      root.setGlobal('box', [1, 2]);
+      root.commit();
+      const branch = root.createChild('a', 'a', 'Branch', 'branch');
+      applyOutputMapping(null, {}, branch, { outputMapper: () => ({ box: { label: 'new' } }) });
+      branch.commit();
+      expect(branch.getValue([], 'box')).toEqual({ label: 'new' });
+      expect(root.getValue([], 'box')).toEqual([1, 2]);
+    });
   });
 });
 
