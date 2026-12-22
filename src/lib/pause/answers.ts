@@ -36,7 +36,8 @@ export interface ResumeAnswer {
   /**
    * The new answer as the next checkpoint holds it: a copy taken before the stage ran, so an edit the stage makes (in
    * this attempt or an earlier one) is not recorded as what was said. Absent when the answer cannot be copied (a
-   * function, a live handle): no checkpoint could carry it, so its question is asked again.
+   * function, a live handle): no checkpoint could carry it. With an `id` its question is asked again, without one it
+   * takes the next answer.
    */
   readonly kept?: { readonly answer: unknown };
   /** The question it answers: the checkpoint's `pauseData`. */

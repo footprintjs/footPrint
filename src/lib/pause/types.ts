@@ -141,7 +141,8 @@ export class PauseSignal extends Error {
 
   /**
    * What the paused stage was already told (`FlowchartCheckpoint.answeredQuestions`). Set once, at the stage boundary.
-   * Only a stage a resume just ran has any, and that one is always asked first: a waiting sibling carries none.
+   * Only a stage a resume just ran has any, and that one is always asked first, so in a checkpoint the engine wrote a
+   * waiting sibling carries none.
    */
   answeredQuestions: readonly AnsweredQuestion[] = [];
 
@@ -452,9 +453,8 @@ export interface FlowchartCheckpoint {
   readonly pausedBy?: 'interrupt';
 
   /**
-   * The answers the paused stage used on the way to this question, in the
-   * order it asked. Present only when one stage calls `interrupt()` more than
-   * once: the resume runs the stage from its top, and each of these questions
+   * The answers the paused stage was already given, in the order they came.
+   * Present when the stage asks a second question: the resume runs the stage from its top, and each of these questions
    * gets its own answer back instead of the new one. Real values in full, like
    * `sharedState`: they count towards the checkpoint's size, and must be
    * JSON-safe to store it as JSON.

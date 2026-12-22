@@ -124,7 +124,8 @@ export function decodePauseRecord(raw: unknown, at = ''): PendingPause {
     const problem = idempotencyKeyProblem(raw.idempotencyKey);
     if (problem !== undefined) refuse(`${field('idempotencyKey')} ${problem}`);
   }
-  // Refused, never dropped: without them the new answer would go to a question that was already answered.
+  // Refused when malformed: without them the new answer would go to a question that was already answered. The
+  // checkpoint's own are what a resume reads. A waiting sibling's are checked and left out: the engine writes none.
   const answered = raw.answeredQuestions;
   if (answered !== undefined && !(Array.isArray(answered) && answered.every(isPlainRecord))) {
     refuse(`${field('answeredQuestions')} must be an array of objects`);
