@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 
-const gap = 'Native mount has no admitted parent settlement';
+const gap = 'Native mount preparation value is unavailable or unsupported';
 const modes = [
   'checked-committed',
   'checked-add',

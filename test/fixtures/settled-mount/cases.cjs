@@ -268,8 +268,9 @@ function assertCase(row) {
     return;
   }
   if (mode === 'contained-after') {
-    assert.equal(row.error, undefined);
-    assert.deepEqual(counts, { inputs: 1, child: 1, mapper: 1, staged: 2, installs: 1, parent: 1, final: 0 });
+    // The merge landed, and then its writer threw: the mount is a failed step, and the next one does not run.
+    assert.equal(row.sameError, true);
+    assert.deepEqual(counts, { inputs: 1, child: 1, mapper: 1, staged: 2, installs: 1, parent: 0, final: 0 });
     assert.equal(count, 2);
     return;
   }

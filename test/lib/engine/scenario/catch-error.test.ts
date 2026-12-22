@@ -607,16 +607,18 @@ describe('on a mount', () => {
     expect(mapped).toBe(0);
   });
 
-  it('leaves an outputMapper that throws as it is without the rule: logged, and the run goes on', async () => {
+  it('keeps the failure of the outputMapper', async () => {
     const fine = flowChart('Fine', quiet, 'fine').build();
-    const { state, rejected } = await runOf(
+    const { state, rejected, errors } = await runOf(
       start()
         .addSubFlowChartNext('pay', fine, 'Pay', { ...rule, outputMapper: boom })
         .addFunction('After', sayAfter, 'after')
         .build(),
     );
     expect(rejected).toBeUndefined();
-    expect(state.after).toBe('nothing failed');
+    expect(state.err).toMatchObject({ message: 'the bank is down', stageId: 'pay', caughtBy: 'pay' });
+    expect(state.after).toBe('went on after pay');
+    expect(errors.map((event) => event.caughtInto)).toEqual(['err']);
   });
 
   describe('that gives its result the key of its error', () => {
@@ -657,10 +659,10 @@ describe('on a mount', () => {
       expect(commitValueAt(log, log.length - 1, 'err')).toEqual({ receipt: 7 });
     });
 
-    it.each(places)('takes the old error away when the mapper throws: %s', async (place) => {
+    it.each(places)('holds the new error when the mapper throws on the second pass: %s', async (place) => {
       const { state, rejected } = await runOf(twice(place, boom));
       expect(rejected).toBeUndefined();
-      expect(state.err).toBeUndefined();
+      expect(state.err).toMatchObject({ message: 'the bank is down', stageId: 'pay', caughtBy: 'pay' });
     });
   });
 

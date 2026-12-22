@@ -67,6 +67,9 @@ function makeContext(registerFrame = true): any {
     addLog: vi.fn(),
     addFlowDebugMessage: vi.fn(),
     addError: vi.fn(),
+    addDiagnostic: vi.fn(),
+    markStageFailure: vi.fn(),
+    discardStaged: vi.fn(),
     commit: vi.fn(),
     updateObject: vi.fn(),
     stageName: 'test-stage',
@@ -652,7 +655,7 @@ describe('SubflowExecutor — security', () => {
     );
   });
 
-  it('outputMapper error is caught (does not crash)', async () => {
+  it('outputMapper error is re-thrown after the sub-flow is left', async () => {
     const deps = makeDeps();
     const { factory } = makeFactory();
     const executor = new SubflowExecutor(deps, factory);
@@ -672,8 +675,11 @@ describe('SubflowExecutor — security', () => {
     context.holds({});
     const resultsMap = new Map<string, SubflowResult>();
 
-    // Should NOT throw — output errors are caught
-    await executor.executeSubflow(node, context, { shouldBreak: false }, undefined, resultsMap);
+    await expect(executor.executeSubflow(node, context, { shouldBreak: false }, undefined, resultsMap)).rejects.toThrow(
+      'output mapping failed',
+    );
+    // The child itself ended, and its result says so.
+    expect(resultsMap.has('sf-bad-output')).toBe(true);
 
     expect(context.addError).toHaveBeenCalledWith(
       'outputMapperError',

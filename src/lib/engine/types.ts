@@ -186,9 +186,18 @@ export enum ArrayMergeMode {
 }
 
 export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TSubflowOutput = any> {
+  /**
+   * Gives the sub-flow its input, from the parent's state. It only reads, and it is not awaited.
+   *
+   * When it throws, gives a promise, or gives a value that cannot be stored, the mount is a failed step: no step of
+   * the sub-flow runs, `onError` names the mount, and the run rejects unless the mount has a `catchError`.
+   */
   inputMapper?: (parentScope: TParentScope, binding?: NativeMappingBinding) => TSubflowInput;
   /**
-   * Maps subflow output back into parent scope.
+   * Maps subflow output back into parent scope. What it gives lands whole or not at all.
+   *
+   * When it throws, gives a promise, or gives a value that cannot be stored, the mount is a failed step, as with
+   * `inputMapper`. The sub-flow has run by then, and its record stays.
    *
    * `subflowOutput` is what `run()` gives for the child chart: the value its last stage or branch
    * returned, or the table of branches when the chart ends with a fork or a selector. When that is
@@ -310,7 +319,7 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
 
   /**
    * Keep any failure of this mount in the PARENT's state under `into`, and go on with the step after the mount: a step
-   * of the sub-flow that fails, a lazy chart that does not load, an `inputMapper` that throws. The steps inside may
+   * of the sub-flow that fails, a lazy chart that does not load, a mapper that fails. The steps inside may
    * have a `catchError` of their own. This is the only place for a fork-child mount and a branch mount. See
    * `FlowChartBuilder.catchError`.
    */

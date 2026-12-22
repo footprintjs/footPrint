@@ -152,7 +152,7 @@ describe('component setup control boundaries', () => {
     expect(ends).toEqual(['failed']);
   });
 
-  it('preserves the existing swallowed output-mapper exception policy', async () => {
+  it('ends the component as failed when the outputMapper throws', async () => {
     const ends: string[] = [];
     const child = flowChart('child', () => 'answer', 'child').build();
     const owner = createRunLifecycle(child, {
@@ -172,8 +172,8 @@ describe('component setup control boundaries', () => {
         },
       })
       .build();
-    await new FlowChartExecutor(parent).run();
-    expect(ends).toEqual(['completed']);
+    await expect(new FlowChartExecutor(parent).run()).rejects.toThrow('mapper');
+    expect(ends).toEqual(['failed']);
   });
 
   it.each(['raw', 'owned'] as const)('keeps the %s lease until component cleanup settles', async (shape) => {

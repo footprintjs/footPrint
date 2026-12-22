@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- **A sub-flow's mapper that fails is a failed step.** An `outputMapper` that threw was only logged: the run went on without the sub-flow's result and finished as if nothing had failed. Now `onError` names the mount, `run()` rejects with what was thrown, and `getFailureContext()` names the mount. The result lands whole or not at all. An `inputMapper` that threw already ended the run, but no event named the mount. In a fork without `failFast` the failure stays in its branch, as any other does. `catchError` on the mount keeps the failure of both mappers.
+- **A mapper that gives a promise fails.** A mapper was never awaited, so an `async` one counted as an empty result: the sub-flow started with nothing, or its result never arrived. The error says what to do.
+- **`interrupt()` in a mapper or in the `items` of a per-item step ends the run everywhere.** Nobody can answer there. In a fork without `failFast`, and in any `outputMapper`, the question was lost and the run went on.
+- An `inputMapper` that gives a value that cannot be stored fails before `onSubflowEntry`, not after it.
+
 ### Added
 
-- `catchError({ into })`: a step that fails keeps its error in state and the run goes on. The next step finds a `CaughtError` under that key (`message`, `name`, `code`, `category`, `stageId`, `caughtBy`), so a decider can take another branch. Declare it after a step, a linear mount or a per-item step, or in the options of the first step, of a decider's branch and of any mount. On a mount it keeps the failure of any step inside. `retry` comes first, and a later pass that does not fail takes the step's own error away. Steps may share a key: it holds the last error that was kept. A pause, a question asked where nobody can be asked, and a value that cannot be stored are never kept, and neither is a failure after the run was cancelled or its deadline fired. `onError` carries the key as `caughtInto`, and the narrative says that the run goes on. The builder refuses it on a decider, a selector and a function that runs side by side with others, and says why. Without it nothing changes.
+- `catchError({ into })`: a step that fails keeps its error in state and the run goes on. The next step finds a `CaughtError` under that key (`message`, `name`, `code`, `category`, `stageId`, `caughtBy`), so a decider can take another branch. Declare it after a step, a linear mount or a per-item step, or in the options of the first step, of a decider's branch and of any mount. On a mount it keeps the failure of any step inside, of its mappers and of loading a lazy chart. `retry` comes first, and a later pass that does not fail takes the step's own error away. Steps may share a key: it holds the last error that was kept. A pause, a question asked where nobody can be asked, and a value that cannot be stored are never kept, and neither is a failure after the run was cancelled or its deadline fired. `onError` carries the key as `caughtInto`, and the narrative says that the run goes on. The builder refuses it on a decider, a selector and a function that runs side by side with others, and says why. Without it nothing changes.
 - `addParallelForEach` takes `concurrency`: how many branches run at once. The next branch starts when one has ended, in the order of the items, and `into` keeps that order. With `failFast`, or when the run is cancelled or out of time, a branch that has not started never does, and the run rejects. `timeBudget()` counts `⌈maxBranches / concurrency⌉` branches one after the other.
 - A lazy child chart can be loaded with `import()`. The resolver of `addLazySubFlowChartNext`, `addLazySubFlowChart` and `addLazySubFlowChartBranch` may give a promise of the chart: `() => import('./refund.js').then((m) => m.refundChart)`. The file is loaded when a run first reaches the mount, and not at all when its branch is not chosen. A cancelled run, a run past its deadline and a branch stopped by `failFast` do not wait for the load. The new type `SubflowResolver` names such a function. A resolver that gives the chart itself is not awaited, so its runs keep their order.
 
@@ -24,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `.loopTo()` right after `.addParallelForEach()` loops. It used to run the target's function once more and end the run, with no iteration count and no `onLoop`.
+
+### Migration
+
+- Look at each `outputMapper` that can throw, for example when it reads a field of a result that may be missing. Such a run now rejects. Give the missing case a value in the mapper, or put `catchError` on the mount and decide in the next step.
+- Look for `async` mappers. Load in a step before the mount, and await in the last step of the sub-flow.
+- Move an `interrupt()` out of a mapper, into a step before or after the mount or into the sub-flow.
 
 ## [15.4.1] - 2026-12-22
 

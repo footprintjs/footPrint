@@ -147,12 +147,13 @@ describe('subflow output handoff provenance', () => {
   });
 
   it('a mapper that throws after reading the child has no successful handoff', async () => {
-    const { snapshot } = await run(
-      chartWith((child) => {
-        const observed = child.localOutput;
-        throw new Error(`mapper failed after reading ${observed}`);
-      }),
-    );
+    const chart = chartWith((child) => {
+      const observed = child.localOutput;
+      throw new Error(`mapper failed after reading ${observed}`);
+    });
+    const executor = new FlowChartExecutor(chart, captureOptions);
+    await expect(executor.run()).rejects.toThrow('mapper failed after reading');
+    const snapshot = executor.getSnapshot();
     expect(snapshot.commitLog.some((bundle) => bundle.trace.some((row) => row.path === 'renamed'))).toBe(false);
     for (const result of Object.values(snapshot.subflowResults ?? {}) as any[]) {
       expect(result.outputHandoff).toBeUndefined();

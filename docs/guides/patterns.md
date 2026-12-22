@@ -207,6 +207,8 @@ A chart that stops on `$break` ends at that stage: the value the stage returned 
 
 A state key read from a value or a table is `undefined`, with no error. To hand over the state of a chart that ends with a fork, end it with an empty stage: `.addFunction('Join', () => {}, 'join')`.
 
+A mapper that throws, or gives something that cannot be stored, [fails the mount](error-handling.md#a-mapper-that-fails). A mapper is not awaited: one that gives a promise fails too.
+
 A mapper only reads. It is handed a view of the state: pick values from it and return what the other side should get. Do not change a value in place:
 
 ```typescript

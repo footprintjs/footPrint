@@ -20,6 +20,7 @@ import type { NativeMappingBinding } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { unwrapHandles } from '../../reactive/handles.js';
 import type { HandlerDeps, IExecutionRuntime, SubflowMountOptions } from '../types.js';
+import type { MapperRole } from './mapperEdits.js';
 import { mapperReadHook } from './mapperScope.js';
 import { isPlainObject } from './plainObject.js';
 
@@ -37,6 +38,18 @@ function watched<TParentScope>(taint: MapperTaint, parentScope: TParentScope): T
 
 function mapperValue<T>(value: T, taint?: MapperTaint, preparation?: MapperPreparation): T {
   return preparation ? preparation.finish(value, taint) : unwrapHandles(taint?.inherit(value) ?? value);
+}
+
+/**
+ * A mapper is not awaited. A promise has no fields, so it used to count as an empty result: the sub-flow started with
+ * nothing, or its result never arrived, and nobody was told. The promise's own failure is not reported a second time.
+ */
+function refusePromise(given: unknown, mapper: MapperRole, instead: string): void {
+  if (typeof (given as PromiseLike<unknown> | null | undefined)?.then !== 'function') return;
+  if (given instanceof Promise) given.catch(() => undefined);
+  throw new TypeError(
+    `[footprint] The ${mapper} of a sub-flow gave a promise, and a mapper is not awaited. ${instead}`,
+  );
 }
 
 /**
@@ -64,6 +77,7 @@ export function extractParentScopeValues<TParentScope, TSubflowInput>(
   // or narrated. Without a policy or a mark the mapper gets the state itself.
   const taint = MapperTaint.of(rule);
   const raw = options.inputMapper(taint ? watched(taint, parentScope) : parentScope, binding);
+  refusePromise(raw, 'inputMapper', 'Load the value in a step before the mount, and read it from the state here.');
   return mapperValue(raw ?? {}, taint);
 }
 
@@ -149,21 +163,25 @@ export function seedSubflowGlobalStore(
   rootContext.commit();
 }
 
-/**
- * Apply output mapping after subflow completion.
- * Writes mapped values back to parent scope using merge semantics, two levels
- * deep: arrays are appended (`arrayMerge: 'replace'` replaces a top-level one),
- * objects are merged field by field, scalars are replaced. Anything deeper is
- * replaced whole (docs/guides/patterns.md has the table).
- *
- * Redaction: every write here goes through `parentContext`'s write funnel,
- * which asks the run's redaction rule — so a policy-redacted or per-call
- * marked key lands in the PARENT's log and mirror as the placeholder (9.19.0).
- */
+/** {@link mapOutput}, then {@link mergeOutput}. */
 export function applyOutputMapping<TParentScope, TSubflowOutput>(
   subflowOutput: TSubflowOutput,
   parentScope: TParentScope,
   parentContext: StageContext,
+  options?: SubflowMountOptions<TParentScope, any, TSubflowOutput>,
+  rule?: RedactionRule,
+  binding?: NativeMappingBinding,
+  preparation?: MapperPreparation,
+): Record<string, unknown> | undefined {
+  const mapped = mapOutput(subflowOutput, parentScope, options, rule, binding, preparation);
+  if (mapped) mergeOutput(mapped, parentContext, options);
+  return mapped;
+}
+
+/** Ask the `outputMapper` what the parent gets. Nothing is written yet. */
+export function mapOutput<TParentScope, TSubflowOutput>(
+  subflowOutput: TSubflowOutput,
+  parentScope: TParentScope,
   options?: SubflowMountOptions<TParentScope, any, TSubflowOutput>,
   rule?: RedactionRule,
   binding?: NativeMappingBinding,
@@ -183,11 +201,25 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
   const raw = taint
     ? options.outputMapper(taint.watch(subflowOutput), watched(taint, parentScope), binding)
     : options.outputMapper(subflowOutput, parentScope, binding);
-  const mappedOutput = mapperValue(raw, taint, preparation);
-  if (mappedOutput === null || mappedOutput === undefined) {
-    return undefined;
-  }
+  refusePromise(raw, 'outputMapper', "Await it in the sub-flow's last step, or in a step after the mount.");
+  return mapperValue(raw, taint, preparation) ?? undefined;
+}
 
+/**
+ * Write what the `outputMapper` gave into the parent's state, two levels
+ * deep: arrays are appended (`arrayMerge: 'replace'` replaces a top-level one),
+ * objects are merged field by field, scalars are replaced. Anything deeper is
+ * replaced whole (docs/guides/patterns.md has the table).
+ *
+ * Redaction: every write here goes through `parentContext`'s write funnel,
+ * which asks the run's redaction rule — so a policy-redacted or per-call
+ * marked key lands in the PARENT's log and mirror as the placeholder (9.19.0).
+ */
+export function mergeOutput(
+  mappedOutput: Record<string, unknown>,
+  parentContext: StageContext,
+  options?: Pick<SubflowMountOptions, 'arrayMerge'>,
+): void {
   for (const [key, value] of Object.entries(mappedOutput)) {
     // A plain object is MERGED field by field (an empty one merges nothing —
     // the parent's value stands); anything else lands whole.
@@ -219,7 +251,7 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
       }
     } else {
       let output = value;
-      if (Array.isArray(value) && options.arrayMerge !== 'replace') {
+      if (Array.isArray(value) && options?.arrayMerge !== 'replace') {
         // The mount READS the parent's array to add to it, so that is a read of the mount like any
         // other (`StageContext · readLiveRoot`). Read untracked, the new array had no source but the
         // subflow: a walk back from it named the mount and lost every stage that had written the
@@ -234,6 +266,4 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
       parentContext.setGlobal(key, output);
     }
   }
-
-  return mappedOutput;
 }

@@ -646,7 +646,7 @@ The value under `into` is a `CaughtError`. It is plain data:
 | A function on a decider's branch | that branch's options |
 | A mount on a branch or beside other branches (`addSubFlowChart`), eager or lazy | the mount's options |
 
-On a mount it keeps the failure of any step inside, of the `inputMapper`, and of loading a lazy chart. The nearest rule wins. The error lands in the state of the chart that holds the mount, also when the mount runs side by side with others. On `addParallelForEach` it keeps the failure of `items` and, with `failFast`, of a branch.
+On a mount it keeps the failure of any step inside, of [its mappers](#a-mapper-that-fails), and of loading a lazy chart. The nearest rule wins. The error lands in the state of the chart that holds the mount, also when the mount runs side by side with others. On `addParallelForEach` it keeps the failure of `items` and, with `failFast`, of a branch.
 
 The builder refuses it, and says what to do, on:
 
@@ -659,17 +659,39 @@ The same holds for a node that a step returns at run time. The returned node its
 **What is never kept**
 
 - a failure after the run was cancelled or its deadline fired, and a branch that `failFast` stopped;
-- a pause, which is not a failure, and an `interrupt()` where nobody can be asked, such as an `inputMapper`: the run rejects, so the question is not lost. Two places do lose it, with or without the rule: a mount beside others without `failFast` (its failure stays in its branch, as any other does), and an `outputMapper`;
-- a step whose own writes cannot be stored (a function in state, for example), because then its error could not be stored with them either;
+- a pause, which is not a failure, and an `interrupt()` where nobody can be asked: in a mapper, or in the `items` of a per-item step. The run rejects, also when the mount runs beside others without `failFast`, so the question is not lost;
+- a step whose own writes cannot be stored (a function in state, for example), because then its error could not be stored with them either. A mount is different: what its mapper gave is dropped, and the error is kept;
 - the depth limit. A loop inside a mount that reaches its own limit is a failure like any other, and the mount keeps it.
 
 A step that never gives up the thread holds up the timer of the deadline too. When it throws late, its error is kept, just as its answer would have been.
 
-An `outputMapper` that throws is logged and the run goes on, with or without the rule.
-
-**With redaction.** State holds the real error, so that a branch does not depend on what a rule hides. The record hides the key when the rule names it, and also when the rule hides the error's own text or a field the error carries. Naming only the key does not hide the text elsewhere: the narrative and `onError` tell the same error. A selector on the error's text covers all of them: `diagnostics: { keys: ['errors.stageExecutionError'] }`. For a mount whose `inputMapper` can fail, add `'errors.inputMapperError'`.
+**With redaction.** State holds the real error, so that a branch does not depend on what a rule hides. The record hides the key when the rule names it, and also when the rule hides the error's own text or a field the error carries. Naming only the key does not hide the text elsewhere: the narrative and `onError` tell the same error. A selector on the error's text covers all of them: `diagnostics: { keys: ['errors.stageExecutionError'] }`. For a mount whose mapper can fail, add `'errors.inputMapperError'` and `'errors.outputMapperError'`. An `outputMapper` sees the state of the sub-flow, which the parent's record knows nothing about, so with any policy that selects something the text of its error is hidden.
 
 Runnable: [examples/errors/05-go-on-after-a-failure.ts](../../examples/errors/05-go-on-after-a-failure.ts).
+
+---
+
+## A Mapper That Fails
+
+`inputMapper` and `outputMapper` are the mount's own work. When one fails, the mount is the step that failed, as with any other step: `onError` names the mount, `run()` rejects with what was thrown, and a [`catchError`](#going-on-after-a-failure) on the mount keeps it.
+
+```typescript
+.addSubFlowChartNext('pay', payChart, 'Pay', {
+  outputMapper: (paid) => ({ receiptId: paid.receipt.id }), // throws when there is no receipt
+  catchError: { into: 'payError' },
+})
+```
+
+A mapper fails when:
+
+- it throws;
+- it gives a promise. A mapper is not awaited. Load a value in a step before the mount, and await a result in the last step of the sub-flow;
+- it gives a value that cannot be stored, such as a function;
+- it calls `interrupt()`. Nobody can answer there. Ask in a step before or after the mount, or inside the sub-flow.
+
+An `outputMapper`'s result lands whole or not at all. When one field of it cannot be stored, no field is written.
+
+When an `inputMapper` fails, no step of the sub-flow runs, and there is no `onSubflowEntry`. When an `outputMapper` fails, the sub-flow has run: what its steps did stays done, its own record is in `getSnapshot().subflowResults`, and `onSubflowExit` fires before `onError`.
 
 ---
 

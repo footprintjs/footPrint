@@ -188,21 +188,21 @@ it.runIf(hasWriter)(
   },
 );
 
-it.runIf(hasWriter)('preserves the contained mapper recovery and admits the actual landed pair once', async () => {
+it.runIf(hasWriter)('a writer that throws after the pair landed fails the mount, and the pair stays', async () => {
   const { executor, entries } = fixture(true);
   const failure = Error('contained writer fault after install');
   const writer = watchObservedInstalls(() => {
     throw failure;
   });
   try {
-    await executor.run();
+    await expect(executor.run()).rejects.toBe(failure);
   } finally {
     writer.restore();
   }
-  expect(entries).toEqual(['input:selected', 'child:selected', 'output:selected', 'advance:selected']);
+  expect(entries).toEqual(['input:selected', 'child:selected', 'output:selected']);
   expect(executor.getSnapshot().sharedState).toEqual(published);
   expect(writer.installs).toBe(1);
-  record('contained-after-install', { entries, installs: writer.installs, advances: 1 });
+  record('failed-after-install', { entries, installs: writer.installs, advances: 0 });
 });
 
 it.runIf(hasWriter)(

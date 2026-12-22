@@ -85,7 +85,6 @@ import { buildBranchSegment } from '../../ids/branchSegment.js';
 import { pendingPlace } from '../../memory/markPlaces.js';
 import { stageRunFrameFor } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
-import { isInterruptSignal } from '../../pause/interrupt.js';
 import { isPauseSignal } from '../../pause/types.js';
 import { unwrapHandles } from '../../reactive/handles.js';
 import { bindComponentScope } from '../../recorder/ComponentRunControl.js';
@@ -98,7 +97,8 @@ import type { BranchChart, HandlerDeps, NodeResultType, ParallelForEachConfig } 
 import type { ChildrenExecutor } from './ChildrenExecutor.js';
 import { commitStage } from './commitStage.js';
 import { failStage } from './failStage.js';
-import { dropKeptError, keepError, keepsError, neverKept, tellKeptError } from './keptError.js';
+import { dropKeptError, keepError, keepsError, tellKeptError } from './keptError.js';
+import { refuseQuestion } from './refusedQuestion.js';
 
 /**
  * Traverser-owned operations the handler needs. Passed as functions (not the
@@ -316,15 +316,12 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
     } catch (error: unknown) {
       // Without this the raw signal would reach the caller of run(): it is converted to a pause only at a
       // stage function's boundary, and this selector is not one.
-      if (isInterruptSignal(error)) {
-        throw neverKept(
-          new Error(
-            `[footprint] parallelForEach '${node.id}': interrupt() cannot be called inside the items selector. ` +
-              'Ask in a stage before the fan-out',
-          ),
-        );
-      }
-      throw error;
+      throw refuseQuestion(
+        error,
+        () =>
+          `[footprint] parallelForEach '${node.id}': interrupt() cannot be called inside the items selector. ` +
+          'Ask in a stage before the fan-out',
+      );
     }
     const items = unwrapHandles(selected);
     if (items === undefined || items === null) return [];

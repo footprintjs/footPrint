@@ -104,7 +104,7 @@ describe('settled child mapper view', () => {
       return { selected: 8 };
     });
 
-    await expect(run.run()).rejects.toThrow('Native mount has no admitted parent settlement');
+    await expect(run.run()).rejects.toThrow('Native mount preparation value is unavailable or unsupported');
     expect(refusal).toBeInstanceOf(TypeError);
     expect(refusal).toHaveProperty('message', 'Native mount preparation value is unavailable or unsupported');
     expect(run.getSnapshot().sharedState).toEqual({ selected: 1 });
