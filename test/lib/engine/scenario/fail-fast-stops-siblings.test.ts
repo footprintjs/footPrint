@@ -454,12 +454,15 @@ describe('a failFast fan-out whose branch fails', () => {
 
   it('puts one listener on the run signal, however many branches, and takes it off again', async () => {
     const held = new Set<unknown>();
+    /** The most it held at once: counted as each one is put on, so it does not matter when a branch gets to run. */
+    let most = 0;
     /** Follow the listeners on the signal the run's stages see. */
     const follow: Stage = (scope) => {
       const { signal } = scope.$attempt() as { signal: AbortSignal };
       const { addEventListener, removeEventListener } = signal;
       signal.addEventListener = function (this: AbortSignal, ...args: Parameters<typeof addEventListener>) {
         held.add(args[1]);
+        most = Math.max(most, held.size);
         addEventListener.apply(this, args);
       } as never;
       signal.removeEventListener = function (this: AbortSignal, ...args: Parameters<typeof removeEventListener>) {
@@ -467,18 +470,13 @@ describe('a failFast fan-out whose branch fails', () => {
         removeEventListener.apply(this, args);
       } as never;
     };
-    let whileRunning = 0;
-    const looks: Stage = async () => {
-      await sleep(1);
-      whileRunning = held.size;
-      await sleep(5);
-    };
+    const waits: Stage = () => sleep(5);
     const warned = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
     const chart = (first: Stage) =>
       flowChart('Follow', follow, 'follow')
         .addFunction('Open', () => undefined, 'open')
         .addListOfFunction(
-          [first, ...Array.from({ length: 40 }, () => looks)].map((fn, i) => ({
+          [first, ...Array.from({ length: 40 }, () => waits)].map((fn, i) => ({
             id: `s${i}`,
             name: `s${i}`,
             fn: fn as never,
@@ -487,9 +485,10 @@ describe('a failFast fan-out whose branch fails', () => {
         )
         .build();
     // A fan-out that ends well lets go of the signal itself: a loop of them must leave nothing on it.
-    for (const first of [looks, failing]) {
+    for (const first of [waits, failing]) {
+      most = 0;
       await settle(chart(first) as never, { signal: new AbortController().signal });
-      expect(whileRunning).toBe(1);
+      expect(most).toBe(1);
       expect(held.size).toBe(0);
     }
     expect(warned).not.toHaveBeenCalled();
