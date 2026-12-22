@@ -90,7 +90,7 @@ export type StageNode<TOut = any, TScope = any> = {
   mountId?: string;
   /** Input/output mapping options for subflows */
   subflowMountOptions?: SubflowMountOptions;
-  /** When true, parallel children use fail-fast semantics (reject on first error) */
+  /** When true, the first parallel child to fail stops the others and is what the fan-out rejects with. */
   failFast?: boolean;
 
   // ── Parallel-for-each (dynamic fan-out) ──

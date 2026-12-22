@@ -149,8 +149,8 @@ export interface ParallelForEachConfig<TItem = any, TScope = any> {
   into: string;
   /**
    * Fan-out error policy — the SAME policy the existing parallel fan-out uses.
-   * `true` = `Promise.all` (the first failing branch rejects the stage);
-   * omitted/false = best-effort `Promise.allSettled` (every branch runs; a
+   * `true` = the first failing branch stops the others and is what the stage
+   * rejects with; omitted/false = best effort (every branch runs; a
    * failed branch's slot in the results array is `undefined`).
    */
   failFast?: boolean;

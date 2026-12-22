@@ -8,8 +8,8 @@
  *     rethrown. Every sibling still finishes; the run RESOLVES and continues
  *     past the fan-out. Good when partial success is acceptable.
  *
- *   - `failFast: true` (`Promise.all`): the first error REJECTS the whole run.
- *     Good when every selected branch is REQUIRED.
+ *   - `failFast: true`: the first error stops the other branches and REJECTS
+ *     the whole run. Good when every selected branch is REQUIRED.
  *
  * ## Why this matters
  *

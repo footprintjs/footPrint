@@ -117,6 +117,8 @@ flowChart('Fetch', fetchFn, 'fetch')
   .build();
 ```
 
+The first failure stops the other children, and the fork rejects once they have ended. See [what `failFast` does to the other branches](./error-handling.md#what-failfast-does-to-the-other-branches).
+
 ---
 
 ## Loops and Iteration Limits
@@ -153,7 +155,7 @@ Use onFinalize for cleanup that must finish before its owner settles. It is join
 | --- | --- |
 | Owned lifecycle root | After the withRun body, native work and joined controls, including postprocessing, under the run lease. A body can run them earlier, inside itself, with `run.finish()` (see the [execution model](execution-model.md#finish-inside-the-body)). |
 | Raw FlowChartExecutor root | In the native terminal path, before run/resume settles. |
-| Declared mounted component | Around its admitted setup, mapping, execution and merge terminal. With failFast, a still-running sibling settles and cleans up later, after the parent has already rejected. |
+| Declared mounted component | Around its admitted setup, mapping, execution and merge terminal. With failFast, a sibling of the branch that failed is stopped, and its cleanup is joined before the parent rejects. |
 
 The closed ComponentEnd kinds are completed, paused and failed; cancellation is failed. Pause closes this execution leg's observation and passes paused to cleanup, so a resource adapter can deliberately retain its paused resources. BOTH SAME and FRESH resume allocate fresh component cells and subscriptions. Restore admitted data explicitly; private cells, callbacks and handles are not checkpoint contents. Native checkpoint format 2 carries none of this private control machinery.
 

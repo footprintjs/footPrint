@@ -1163,9 +1163,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const node: StageNode<TOut, TScope> = { name, id, fn: fn as StageFunction<TOut, TScope> };
     if (description) node.description = description;
-    // See `addSelectorFunction` — `failFast: true` makes a multi-branch
-    // selection fan out via `Promise.all` (first error aborts) instead of the
-    // default `Promise.allSettled` (best-effort).
+    // See `addSelectorFunction` for what `failFast` does to a multi-branch selection.
     if (options?.failFast) node.failFast = true;
     this._addToMap(id, fn as StageFunction<TOut, TScope>);
 
@@ -1508,9 +1506,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     const node: StageNode<TOut, TScope> = { name, id, fn };
     if (description) node.description = description;
     // `failFast`: when the selector picks ≥2 branches they fan out in parallel
-    // via ChildrenExecutor. Default = `Promise.allSettled` (best-effort: every
-    // branch runs to completion even if some fail). `failFast: true` = `Promise.all`
-    // (the first branch error rejects + aborts) — use when ALL selected branches
+    // via ChildrenExecutor. Default = best effort (every branch runs to
+    // completion even if some fail). `failFast: true` = the first branch to fail
+    // stops the others and rejects the run — use when ALL selected branches
     // are REQUIRED (e.g. assembling a request from independent-but-required parts),
     // not best-effort fan-out. Same flag `addListOfFunction` exposes.
     if (options?.failFast) node.failFast = true;
@@ -1605,7 +1603,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    *     to. `into[i]` is branch `i`'s result, in ITEMS order, whatever order
    *     the branches finished in;
    *   - `failFast` is the same policy the rest of the library's parallelism
-   *     uses: `true` rejects on the first failing branch, omitted runs them all
+   *     uses: with `true` the first failing branch stops the others and rejects
+   *     the run, omitted runs them all
    *     best-effort (a failed branch's slot is `undefined`).
    *
    * @example

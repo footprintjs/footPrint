@@ -245,7 +245,7 @@ The full flow for traversing one node:
    → No: continue
 
 9. Phase 5: CHILDREN
-   → Fork: ChildrenExecutor runs all children (Promise.allSettled, or Promise.all under failFast)
+   → Fork: ChildrenExecutor runs all children to their end; under failFast the first to fail stops the others
    → narrative.onFork
 
 10. Phase 6: CONTINUE

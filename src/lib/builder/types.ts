@@ -214,8 +214,8 @@ export interface FlowChartOptions {
   /**
    * Only meaningful for `flowChartSelector` (a root selector). When the
    * selector picks ≥2 branches they fan out in parallel: `failFast: true`
-   * uses `Promise.all` (first branch error rejects + aborts), the default
-   * uses `Promise.allSettled` (best-effort — all branches run even if some
+   * = the first branch to fail stops the others and rejects the run; the
+   * default is best effort (all branches run to their end even if some
    * fail). Use fail-fast when all selected branches are REQUIRED. Ignored for
    * non-selector charts. Same flag `addSelectorFunction` / `addListOfFunction`
    * expose.

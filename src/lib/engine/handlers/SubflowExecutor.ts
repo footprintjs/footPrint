@@ -51,6 +51,7 @@ import { mapperChildOutput, OutputHandoff } from './outputHandoff.js';
 import type { ResumeEntry } from './ResumeEntry.js';
 import { createChildTreeContext, serveCompletedChild } from './servedSubflowResults.js';
 import { recordBoundaryError } from './stageError.js';
+import { stopSignalOf } from './stopSignal.js';
 import { applyOutputMapping, getInitialScopeValues, seedSubflowGlobalStore } from './SubflowInputMapper.js';
 import type { BreakFlag } from './types.js';
 
@@ -90,7 +91,9 @@ export class SubflowExecutor<TOut = any, TScope = any> {
     // Capture once before any await. Output address changes and later context reuse
     // must not retarget the parent's runtime bank or native origin.
     const mappingFrame = stageRunFrameFor(parentContext);
-    const opened = nativeMountPort.open(node, parentContext, mappingFrame, this.deps.signal, !!this.resume);
+    // What stops this mount: read once, so its settlement and its ending are judged by the same signal.
+    const signal = stopSignalOf(parentContext, this.deps.signal);
+    const opened = nativeMountPort.open(node, parentContext, mappingFrame, signal, !!this.resume);
     const eager = opened?.eager;
     const settlement = opened?.settlement;
     // Use the authoritative resolved definition, not the mount/resume/spread copy.
@@ -316,6 +319,8 @@ export class SubflowExecutor<TOut = any, TScope = any> {
         if (inputCapture && !inputHandoff) explanation?.mark('inputHandoff', 'missing-evidence');
         explanation?.handoff('inputHandoff', inputHandoff);
       }
+      // A subflow has frames of its own: the stop its mount runs under reaches them here.
+      if (parentContext.stopSignal) nestedRuntime.rootStageContext.stopSignal = parentContext.stopSignal;
 
       // Prepare subflow root node — strip isSubflowRoot to prevent re-delegation.
       //
@@ -400,8 +405,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
 
       // The mount's own log ended — before the merge-back, which commits on the PARENT's log.
       if (explanation) {
-        const cancelled =
-          subflowError && isCancelled(this.deps.signal) && subflowError.error === this.deps.signal?.reason;
+        const cancelled = subflowError && isCancelled(signal) && subflowError.error === signal?.reason;
         nestedRuntime.finishChildExplanation?.(
           cancelled ? 'cancelled' : subflowError ? 'failed' : 'completed',
           traverserHandle?.getBreakState().shouldBreak,

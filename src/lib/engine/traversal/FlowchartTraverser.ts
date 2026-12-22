@@ -69,6 +69,7 @@ import {
   servedStageError,
 } from '../handlers/stageError.js';
 import { StageRunner } from '../handlers/StageRunner.js';
+import { refuseStopped, stopSignalOf } from '../handlers/stopSignal.js';
 import { SubflowExecutor } from '../handlers/SubflowExecutor.js';
 import { TraversalDepthError } from '../handlers/TraversalDepthError.js';
 import type { BreakFlag } from '../handlers/types.js';
@@ -976,7 +977,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     return runAttempts((_n, attempt) => this.stageRunner.run(node, stageFunc, context, breakFn, attempt), policy, {
       series: context.runtimeStageId,
       ...(effect !== undefined && { effect }),
-      signal: this.signal,
+      signal: stopSignalOf(context, this.signal),
       ...(this.deadline !== undefined && { deadline: this.deadline }),
       // StageRunner races the attempt's signal at the stage boundary: one await per attempt, as in 9.15.
       raced: true,
@@ -1174,6 +1175,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     try {
       let current = this.hop(node, context, branchPath);
       for (;;) {
+        // Whatever kind of node comes next, a branch its fail-fast fan-out stopped does not start it.
+        refuseStopped(current.context.stopSignal);
         nativeMountPort.enter?.(current.node, current.context, this.deps, this.getPatch(current.node));
         this._frameOf.set(current.context, frame);
         ranHere.add(current.node.id);
@@ -1444,7 +1447,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       // internally, `SubflowExecutor` has already flipped our breakFlag.
       // Stop the outer traversal here — do not run the next linear stage.
       if (breakFlag.shouldBreak) return subflowOutput;
-      const successor = nativeMountPort.admit?.(resolvedNode, context, this.signal);
+      const successor = nativeMountPort.admit?.(resolvedNode, context, stopSignalOf(context, this.signal));
       if (successor && typeof successor !== 'function')
         return this.linearHop(successor as StageNode<TOut, TScope>, context, branchPath);
 
@@ -1610,11 +1613,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     }
 
     // ─── Abort check — cooperative cancellation ───
-    if (this.signal?.aborted) {
-      const reason =
-        this.signal.reason instanceof Error ? this.signal.reason : new Error(this.signal.reason ?? 'Aborted');
-      throw reason;
-    }
+    refuseStopped(this.signal);
 
     // ─── Phase 3: EXECUTE — run stage function ───
     let stageOutput: TOut | undefined;

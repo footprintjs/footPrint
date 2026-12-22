@@ -24,6 +24,7 @@ import { nativeStopPort } from '../nativeStopPort.js';
 import { terminalLegs } from '../terminalDispositionPort.js';
 import type { HandlerDeps, StageFunction, StreamCallback } from '../types.js';
 import { servedPause } from './servedPause.js';
+import { stopReason, stopSignalOf } from './stopSignal.js';
 
 export class StageRunner<TOut = any, TScope = any> {
   constructor(private readonly deps: HandlerDeps<TOut, TScope>) {}
@@ -43,13 +44,11 @@ export class StageRunner<TOut = any, TScope = any> {
   ): Promise<TOut> {
     const invokeErrorSources = prepareErrorSources(context, this.deps.readOnlyContext, () => context.taintedReads);
     // Before the scope exists: the facade reads its attempt (and the run's signal) at construction.
-    context.useAttempt(attempt, this.deps.signal);
+    const signal = stopSignalOf(context, this.deps.signal);
+    context.useAttempt(attempt, signal);
     // The attempt's signal when it can abort (the run has a signal, or the attempt has a cap); else none — a race
     // against a signal that never aborts would add a microtask per attempt and reorder parallel siblings.
-    const raceSignal =
-      attempt && (this.deps.signal !== undefined || attempt.timeoutMs !== undefined)
-        ? attempt.signal
-        : this.deps.signal;
+    const raceSignal = attempt && (signal !== undefined || attempt.timeoutMs !== undefined) ? attempt.signal : signal;
 
     // Create scope via ScopeFactory — each stage gets its own scope instance
     const rawScope = this.deps.scopeFactory(context, node.name, this.deps.readOnlyContext, this.deps.executionEnv);
@@ -205,7 +204,7 @@ function stampedPause(signal: PauseSignal, context: StageContext, attempt?: Atte
 }
 
 /** Race a promise against an AbortSignal. Rejects with the signal's reason on abort. */
-function raceAbort<T>(
+export function raceAbort<T>(
   promise: Promise<T>,
   signal: AbortSignal,
   observation?: NativeInvocationObservation,
@@ -219,13 +218,13 @@ function raceAbort<T>(
     promise.catch(() => {
       observation?.settle();
     });
-    return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error(signal.reason ?? 'Aborted'));
+    return Promise.reject(stopReason(signal));
   }
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => {
       observeRejection = undefined;
       observation?.abandon();
-      reject(signal.reason instanceof Error ? signal.reason : new Error(signal.reason ?? 'Aborted'));
+      reject(stopReason(signal));
     };
     try {
       signal.addEventListener('abort', onAbort, { once: true });

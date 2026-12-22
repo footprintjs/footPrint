@@ -201,16 +201,19 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // A stage that asks twice gets each answer back by its question (`pause/answers.ts`, about half of it; the rest is the
 // checkpoint field, its check and the dev-mode warning). Against e630b22e with the same tools: index 440,181 → 441,938,
 // advanced 254,412 → 254,673, detach 338,460 → 340,251. Only the first two pass their ceilings, so only those move.
+// With `failFast` the first failure stops the other branches (`engine/handlers/stopSignal.ts` and the places that hand its
+// signal to stages, mounts and branch hops). Against 4d10893b with the same tools: index 441,938 → 442,439,
+// advanced 254,673 → 255,168, detach 340,251 → 340,807. Those three ceilings move, to the next 100 bytes.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 442_000,
-  advanced: 254_700,
+  index: 442_500,
+  advanced: 255_200,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 340_400,
+  detach: 340_900,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,

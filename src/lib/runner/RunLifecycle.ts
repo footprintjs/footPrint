@@ -24,8 +24,8 @@ export interface ComponentRun extends RunCells {
   /** Native occurrence within this leg, not application identity, resume identity or authority. */
   readonly entry: NativeComponentEntry;
   /** Register before resource effects. Native control joins callbacks once in reverse order;
-   * owned roots settle after postprocessing, raw roots at native terminal. A failFast sibling
-   * mount can settle later than its rejected parent. Cleanup must bound its own time;
+   * owned roots settle after postprocessing, raw roots at native terminal, a mount before its
+   * parent, also when a failFast sibling failed. Cleanup must bound its own time;
    * the run signal/deadline do not cover it. A pause wins over cleanup failure (count logged).
    * Observation has closed before cleanup; a prior body/native failure keeps precedence.
    */

@@ -47,7 +47,7 @@ Fetch ──>├─ ParseCSS  ─┤──> Merge
          └─ ParseJS   ─┘
 ```
 
-By default, all children run to completion even if some fail (errors captured as `{ isError: true }`). Use `failFast` to abort immediately on the first error:
+By default, all children run to completion even if some fail (errors captured as `{ isError: true }`). With `failFast`, the first error stops the other children and rejects the run:
 
 ```typescript
 .addListOfFunction(specs, { failFast: true })

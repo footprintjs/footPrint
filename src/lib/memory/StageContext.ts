@@ -304,6 +304,12 @@ export class StageContext {
   private _attempt?: AttemptContext;
   /** The run's signal, for the attempt a stage outside the runner reports (attempt 1 of 1). */
   private _runSignal?: AbortSignal;
+  /**
+   * What stops this BRANCH, inside a fail-fast fan-out: its signal follows the run's and aborts when a sibling
+   * fails (`engine/handlers/stopSignal.ts · siblingStop`). Inherited by every frame created
+   * below; absent outside such a fan-out, where the run's own signal is the only stop.
+   */
+  stopSignal?: AbortSignal;
   /** Every attempt up to this number has ENDED without an answer — its scope is fenced (0 = none). */
   private _endedThrough = 0;
   /** Writes an attempt tried after it ended — dropped at the scope, kept here as names. Lazily allocated. */
@@ -460,6 +466,7 @@ export class StageContext {
     this.capture = from.capture;
     if (from.captureExtent) this.captureExtent = from.captureExtent;
     if (from.captureClosureTracking) this.captureClosureTracking = true;
+    if (from.stopSignal) this.stopSignal = from.stopSignal;
     this.record.useMirror(from.record.mirror);
   }
 

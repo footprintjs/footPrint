@@ -20,8 +20,8 @@ Read the relevant section before changing its owner. These constraints and quali
 Component lifecycle wiring: `runner/NativeRunLifecycle.ts` owns weak component-port
 registration; retain the lifecycle strongly. A component slot enables `componentSetup`.
 `recorder/ComponentRunControl.ts` selects inline component recorders; `FinalizationBook.ts`
-joins cleanup after observation. Cleanup bounds its own time; failFast siblings can
-finish after parent rejection, and a pause remains usable after counted cleanup failures.
+joins cleanup after observation. Cleanup bounds its own time; a failFast fan-out joins its
+stopped siblings' cleanup before it rejects, and a pause remains usable after counted cleanup failures.
 
 <a id="cl-029"></a>
 

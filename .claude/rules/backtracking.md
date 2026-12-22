@@ -248,4 +248,4 @@ the two index checks and `basis` says so).
 - M2 checkpoints exclude recorder state and per-subflow commit logs (`runner/checkpoint.ts · buildPauseCheckpoint`); M5 on a cross-executor-resumed run sees only post-resume commits.
 - M2 does NO graph surgery (9.28.0): the resume's stand-in and entries are only start nodes (never registered), and M4's loop-ref stubs resolve against the real chart through `ContinuationResolver` exactly as on a run. Changing the stub shape (`isLoopRef`) still breaks every loop, resumed or not.
 - M2 depends on the fan-out's settle order: `ChildrenExecutor` raises the FIRST paused child in child order and queues the rest; a fork that re-threw on the first pause would drop the others (the fail-fast mode waits for its siblings on a pause for this reason).
-- Parallel fan-out (`ChildrenExecutor`, failFast) is error COLLECTION, not rollback — a failed branch's committed writes persist either way.
+- Parallel fan-out (`ChildrenExecutor`, failFast) is not rollback — a failed branch's committed writes persist either way, and so do those of a sibling it stopped.
