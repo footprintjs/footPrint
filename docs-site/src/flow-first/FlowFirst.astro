@@ -5,7 +5,7 @@ import './flow-first.css';
 import Live from '../film/Live.astro';
 import { record } from '../order/record.ts';
 import { fixed } from './fixed.ts';
-import { agrees, beats } from './script.ts';
+import { agrees, beats, sentences } from './script.ts';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const PRICES = [60, 40];
 const runs = agrees({ before: await record(PRICES), after: await record(PRICES, fixed) });
@@ -20,7 +20,7 @@ const all = beats(runs);
       {all.map(({ id, k, h, s }, i) => (
         <li data-card class:list={[id, { on: i === 0 }]}>
           {k && <p class="flow-first-kind">{k}</p>}
-          <h2>{h.split(' ').map((word, n) => <><span style={`--n:${n}`}>{word}</span>{' '}</>)}</h2>
+          <h2>{sentences(h).map((words) => <><span>{words.map(({ word, n }) => <><span style={`--n:${n}`}>{word}</span>{' '}</>)}</span>{' '}</>)}</h2>
           {s && <p>{s}</p>}
           {(i === 0 || i === all.length - 1) && (
             <div class="flow-first-links">
