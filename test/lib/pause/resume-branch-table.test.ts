@@ -466,6 +466,12 @@ describe.each<Mode>(['same', 'cross'])('dispatchers nested in one graph, resumed
     expect(resumed.checkpoints.map((checkpoint) => checkpoint.pausedStageId)).toEqual(['a', 'b']);
     expect(resumed.result).toEqual(expected);
   });
+
+  it('a sibling asked next adds nothing to the tables around a fork with a step after it', async () => {
+    const [first, second] = (await drive(() => nested(true, {}, 'inner'), mode)).checkpoints;
+    expect(first.settledFanOuts!.map((held) => held.fanOutId)).toEqual(['mid', 'outer']);
+    expect(second.settledFanOuts).toEqual(first.settledFanOuts);
+  });
 });
 
 it('a redaction rule still decides about a failed branch after the resume', async () => {
