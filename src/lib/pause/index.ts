@@ -8,5 +8,7 @@ export type {
   PauseResult,
   PendingPause,
   RedactionMarks,
+  SettledBranch,
+  SettledFanOut,
 } from './types.js';
 export { isPauseResult, isPauseSignal, PauseSignal } from './types.js';

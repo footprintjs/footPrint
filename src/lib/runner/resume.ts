@@ -165,6 +165,7 @@ export function planResume<TOut, TScope>(
     captures: structuredClone(checkpoint.subflowStates),
     standIn,
     ...(checkpoint.pendingPauses !== undefined && { pendingPauses: structuredClone(checkpoint.pendingPauses) }),
+    ...(checkpoint.settledFanOuts !== undefined && { settledFanOuts: structuredClone(checkpoint.settledFanOuts) }),
   });
   return { checkpoint, pausedNode, entry };
 }

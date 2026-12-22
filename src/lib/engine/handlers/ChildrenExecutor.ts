@@ -14,6 +14,7 @@ import { isPauseSignal } from '../../pause/types.js';
 import type { Selector, StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps, NodeResultType } from '../types.js';
+import { asBranchTable, settledBranches } from './branchTables.js';
 import { commitStageWrites } from './commitStage.js';
 import { selectionProblem } from './selectionProblem.js';
 import { loggableStageError, retainChildResult, servedStageError } from './stageError.js';
@@ -55,6 +56,9 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
    *   - default: every child runs to its end, a failed one is a result;
    *   - `failFast`: the first child to fail stops the others (`stopSignal.ts`)
    *     and is what the fan-out rejects with.
+   *
+   * `tableOf` names the fork or selector when the table returned here is its value, because nothing runs after it.
+   * A pause then carries what the finished children gave (`branchTables.ts`).
    */
   async executeNodeChildren(
     node: StageNode<TOut, TScope>,
@@ -62,6 +66,7 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
     parentBreakFlag?: { shouldBreak: boolean },
     branchPath?: string,
     traversalContext?: TraversalContext,
+    tableOf?: string,
   ): Promise<Record<string, NodeResultType>> {
     context.captureExtent?.limit('fanout-work-not-attested');
     let breakCount = 0;
@@ -200,10 +205,16 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
 
     // Re-throw after every child has settled. A cancelled run keeps a question that was already asked.
     const pauses = pausedAt.filter((p): p is PauseSignal => p !== undefined);
-    if (pauses.length > 0) throw raisePauses(pauses);
+    if (pauses.length > 0) {
+      const raised = raisePauses(pauses);
+      if (tableOf !== undefined) {
+        raised.addSettledFanOut({ fanOutId: tableOf, subflowPath: [], branches: settledBranches(childrenResults) });
+      }
+      throw raised;
+    }
     refuseStopped(context.stopSignal);
 
-    return childrenResults;
+    return asBranchTable(childrenResults);
   }
 
   /**

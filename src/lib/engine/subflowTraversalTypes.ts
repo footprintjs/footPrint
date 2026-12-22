@@ -1,5 +1,6 @@
 import type { TraversalResult } from './executionResults.js';
 import type { StageNode } from './graph/StageNode.js';
+import type { ResumedBranchTables } from './handlers/branchTables.js';
 import type { QueuedPause } from './handlers/ResumeEntry.js';
 import type { IExecutionRuntime, StageFunction, SubflowResult } from './types.js';
 
@@ -44,6 +45,8 @@ export type SubflowTraverserFactory<TOut = any, TScope = any> = (options: {
    * 9.28.0) — raised in order once `entry`'s chain ends.
    */
   pendingPauses?: readonly QueuedPause[];
+  /** The tables of branches this subflow must still build (`ResumeHop.branchTables`). */
+  branchTables?: ResumedBranchTables;
   /** Isolated execution runtime for the subflow. */
   executionRuntime: IExecutionRuntime;
   /** Mapped input from parent scope (becomes readOnlyContext for stages). */

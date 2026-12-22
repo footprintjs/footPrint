@@ -1,0 +1,179 @@
+/**
+ * branchTables — the value of a fork or selector that a resume enters in the middle of.
+ *
+ * A fork or selector with nothing after it gives the TABLE of its branches:
+ * `{ [branchId]: { id, result, isError } }`. That is what `run()` returns, and
+ * what an `outputMapper` is handed when such a chart is a subflow.
+ *
+ * A resume starts AT the paused branch, not at the fan-out, and the finished
+ * branches never run again. So the table has two halves: what the finished
+ * branches gave travels with the pause ({@link settledBranches}, written by
+ * `ChildrenExecutor`), and the resumed level adds its own branch and puts the
+ * table together ({@link ResumedBranchTables}, planned by `ResumeEntry`).
+ *
+ * Without this, a resumed run gave the paused branch's own value instead, and
+ * an `outputMapper` was handed the child's state where the run without a pause
+ * hands it the table.
+ */
+import { isDevMode } from '../../devMode.js';
+import type { StageContext } from '../../memory/StageContext.js';
+import type { PauseSignal, SettledBranch, SettledFanOut } from '../../pause/types.js';
+import { unwrapHandles } from '../../reactive/handles.js';
+import type { NodeResultType } from '../types.js';
+import { retainChildResult } from './stageError.js';
+
+/** Every table the engine built, so that a branch that gave one is told from a branch that returned an object. */
+const TABLES = new WeakSet<object>();
+
+/** A fan-out's results are its value: the table of its branches. */
+export function asBranchTable(results: Record<string, NodeResultType>): Record<string, NodeResultType> {
+  TABLES.add(results);
+  return results;
+}
+
+/**
+ * The finished branches of a fan-out as a checkpoint can store them. A value
+ * that cannot be copied (a function, a socket) must not fail the pause, so it
+ * is left out: that branch then reads `result: undefined` after the resume.
+ */
+export function settledBranches(results: Readonly<Record<string, NodeResultType>>): SettledBranch[] {
+  return Object.values(results).map(settledBranch);
+}
+
+function settledBranch({ id, result, isError }: NodeResultType): SettledBranch {
+  const failed = isError === true;
+  if (failed && isErrorObject(result)) return { id, isError: failed, error: storedError(result) };
+  if (result === undefined) return { id, isError: failed };
+  if (isBranchTable(result)) return { id, isError: failed, table: settledBranches(result) };
+  try {
+    return { id, isError: failed, result: structuredClone(unwrapHandles(result)) };
+  } catch {
+    if (isDevMode()) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[footprint] Branch '${id}' returned a value that cannot be copied, and another branch of the same fork or ` +
+          'selector paused. After the resume the table of branches holds `undefined` for it. Return plain data.',
+      );
+    }
+    return { id, isError: failed };
+  }
+}
+
+/**
+ * An `Error` as data. Its fields can hold anything (an HTTP client may copy a server's answer onto it), and the
+ * checkpoint must hold only what its own decoder accepts, or the paused run is lost.
+ */
+function storedError(thrown: Error): NonNullable<SettledBranch['error']> {
+  const name = fieldOf(thrown, 'name');
+  const code = fieldOf(thrown, 'code');
+  return {
+    message: textOf(fieldOf(thrown, 'message')),
+    ...(typeof name === 'string' && { name }),
+    ...((typeof code === 'string' || Number.isFinite(code)) && { code: code as string | number }),
+  };
+}
+
+/** A field of a thrown value: a getter that throws gives nothing. */
+function fieldOf(thrown: Error, field: string): unknown {
+  try {
+    return (thrown as unknown as Record<string, unknown>)[field];
+  } catch {
+    return undefined;
+  }
+}
+
+function textOf(value: unknown): string {
+  if (value === undefined) return '';
+  try {
+    return String(value);
+  } catch {
+    return '';
+  }
+}
+
+function isBranchTable(value: unknown): value is Record<string, NodeResultType> {
+  return value !== null && typeof value === 'object' && TABLES.has(value);
+}
+
+/** A Proxy whose traps throw is not an `Error` to describe; it goes the way of any other value. */
+function isErrorObject(value: unknown): value is Error {
+  try {
+    return value instanceof Error;
+  } catch {
+    return false;
+  }
+}
+
+function tableEntry(branch: SettledBranch, context: StageContext): NodeResultType {
+  const { id, isError, table, error } = branch;
+  if (table) {
+    const entries = table.map((inner) => [inner.id, tableEntry(inner, context)] as const);
+    return { id, result: asBranchTable(Object.fromEntries(entries)), isError };
+  }
+  return retainChildResult(context, { id, result: error ? thrownError(error) : branch.result, isError });
+}
+
+function thrownError({ message, name, code }: NonNullable<SettledBranch['error']>): Error {
+  const error = new Error(message);
+  // Not enumerable, as on a real `TypeError`.
+  if (name !== undefined) Object.defineProperty(error, 'name', { value: name, configurable: true, writable: true });
+  return code === undefined ? error : Object.assign(error, { code });
+}
+
+/** One fan-out a resumed level goes on inside of, whose table is its value. */
+export interface OpenBranchTable {
+  readonly fanOutId: string;
+  /** The branch the resume is in. */
+  readonly branchId: string;
+  /** Every branch of the fan-out, in chart order: the order of the table. */
+  readonly branchIds: readonly string[];
+  /** What the finished branches gave. */
+  readonly settled: readonly SettledBranch[];
+}
+
+/** The tables one resumed level must still build, innermost first. */
+export class ResumedBranchTables {
+  /**
+   * @param waitingAt the fan-out where a sibling still waits to be asked, when there is one: always the one the
+   *   resumed branch hangs off. Its table and the ones around it stay open until the last sibling is resumed.
+   */
+  constructor(private readonly open: readonly OpenBranchTable[], private readonly waitingAt?: string) {}
+
+  /** The level's walk ended with `value`: what the fan-outs around it give. */
+  close(value: unknown, context: StageContext): unknown {
+    return this.open.reduce((inner, table) => tableOf(table, inner, context), value);
+  }
+
+  /** A pause raised inside the resumed branch: every table stays open. */
+  carry(signal: PauseSignal): void {
+    for (const table of this.open) signal.addSettledFanOut(stored(table, table.settled));
+  }
+
+  /** The resumed branch ended with `value` and a waiting sibling is asked next: its table gains this branch. */
+  carryEnded(signal: PauseSignal, value: unknown): void {
+    const [innermost] = this.open;
+    // A waiting fan-out with a step after it has no table to gain a branch.
+    if (innermost?.fanOutId === this.waitingAt) {
+      const { branchId, settled } = innermost;
+      const ended = settledBranches({ [branchId]: { id: branchId, result: value, isError: false } });
+      signal.addSettledFanOut(stored(innermost, [...settled, ...ended]));
+    }
+    this.carry(signal); // the first entry added for a fan-out stands
+  }
+}
+
+/** Relative to the resumed level: the path grows as the signal bubbles up. */
+function stored(table: OpenBranchTable, branches: readonly SettledBranch[]): SettledFanOut {
+  return { fanOutId: table.fanOutId, subflowPath: [], branches };
+}
+
+function tableOf(table: OpenBranchTable, resumed: unknown, context: StageContext): Record<string, NodeResultType> {
+  const entries = new Map(table.settled.map((branch) => [branch.id, branch]));
+  const out: Record<string, NodeResultType> = {};
+  for (const id of table.branchIds) {
+    const branch = entries.get(id);
+    if (id === table.branchId) out[id] = { id, result: resumed, isError: false };
+    else if (branch) out[id] = tableEntry(branch, context);
+  }
+  return asBranchTable(out);
+}

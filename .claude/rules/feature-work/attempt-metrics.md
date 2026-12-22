@@ -34,7 +34,7 @@ capacity. Optional store `stats()` discloses known retention omissions, includin
 
 <a id="cl-096"></a>
 
-Queued-sibling re-raise notifications use current-leg root context at `FlowchartTraverser.walkThenRaise`; they do
+Queued-sibling re-raise notifications use current-leg root context at `FlowchartTraverser.walkResumedBranch`; they do
 not pretend the sibling re-executed or overwrite its original pausedExecution link. P7 pause lifecycle updates are
 idempotent across sibling hooks, exact run IDs isolate shared recorders, and a real failure can supersede a pause.
 
