@@ -24,10 +24,10 @@ import { isPauseSignal } from '../../pause/types.js';
 import type { StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps, StageFunction } from '../types.js';
-import { commitStage, commitStageWrites } from './commitStage.js';
+import { commitStage } from './commitStage.js';
 import { decisionFallback, warnUnknownBranch } from './decisionFallback.js';
-import { servedPause } from './servedPause.js';
-import { captureStageFailure, loggableStageError, recordStageError } from './stageError.js';
+import { endThrownStage } from './failStage.js';
+import { recordStageError } from './stageError.js';
 import type { ExecuteNodeFn, RunStageFn } from './types.js';
 
 export type { ExecuteNodeFn, RunStageFn };
@@ -114,26 +114,8 @@ export class DeciderHandler<TOut = any, TScope = any> {
       } else {
         branchId = String(stageOutput);
       }
-    } catch (error: any) {
-      // PauseSignal is expected control flow — commit and re-throw without error logging.
-      if (isPauseSignal(error)) {
-        commitStageWrites(context);
-        this.deps.narrativeGenerator.onPause(
-          node.name,
-          node.id,
-          servedPause(context, error.pauseData),
-          error.subflowPath,
-          traversalContext,
-        );
-        throw error;
-      }
-      captureStageFailure(context, error);
-      commitStageWrites(context);
-      const served = recordStageError(context, error);
-      this.deps.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, {
-        error: loggableStageError(context, error),
-      });
-      this.deps.narrativeGenerator.onError(node.name, served.message, served.structuredError, traversalContext);
+    } catch (error: unknown) {
+      endThrownStage(this.deps, node, context, branchPath, traversalContext, error);
       throw error;
     }
 

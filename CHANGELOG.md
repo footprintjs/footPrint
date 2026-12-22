@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A lazy child chart can be loaded with `import()`. The resolver of `addLazySubFlowChartNext`, `addLazySubFlowChart` and `addLazySubFlowChartBranch` may give a promise of the chart: `() => import('./refund.js').then((m) => m.refundChart)`. The file is loaded when a run first reaches the mount, and not at all when its branch is not chosen. A cancelled run, a run past its deadline and a branch stopped by `failFast` do not wait for the load. The new type `SubflowResolver` names such a function. A resolver that gives the chart itself is not awaited, so its runs keep their order.
+
+### Changed
+
+- **Check this if a lazy resolver of yours can throw.** The mount is now a failed step: `onError` fires at the mount, the commit log has a stop for it, and `getFailureContext()` names it. Before, no event was fired. In a fork without `failFast` the run ended well, and nothing said that a branch never ran. `run()` still rejects with the error you threw.
+- A lazy resolver that gives something else than a chart fails with a message that says what it gave and what to write. It used to fail with `Cannot read properties of undefined` or `stages is not iterable`.
+
 ## [15.4.1] - 2026-12-22
 
 ### Fixed

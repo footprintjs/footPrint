@@ -39,7 +39,7 @@ The core algorithm. A pre-order DFS run as a trampoline: `executeNode` runs `exe
 
 | Phase | Name | What it does | What it captures |
 |-------|------|--------------|-----------------|
-| 0a | LAZY RESOLVE | Resolve a lazy subflow's chart on first use | Runtime structure for the resolved subflow |
+| 0a | LAZY RESOLVE | Ask a lazy subflow for its chart on first use, and wait for it when it has to be loaded | Runtime structure for the resolved subflow; a failed load as the mount's error |
 | 0 | CLASSIFY | Detect a subflow mount, delegate to SubflowExecutor | "Entering the LLM Core subflow" |
 | 0b | PARALLEL-FOR-EACH | Dynamic fan-out: resolve items, generate one branch subflow per item, commit the ordered results | "Reviewed 3 chunks in parallel" |
 | 1 | VALIDATE | Check node invariants (decider has children? selector has children?) | Fail-fast errors before wasted work |
@@ -213,7 +213,8 @@ The full flow for traversing one node:
    → runs executeNodeStep(node) and follows each returned hop in a flat loop
 
 2. Phase 0a: LAZY RESOLVE
-   → A lazy subflow not yet resolved here? Resolve and register it.
+   → A lazy subflow not yet resolved here? Ask for its chart (or load it) and register it.
+   → A load that fails? Commit, onError at the mount, rethrow.
 
 3. Phase 0: CLASSIFY
    → Is this a subflow mount?

@@ -30,6 +30,14 @@ Router → Selector → [ Auth ✓ | Payment ✓ | Notification ✗ ] → Respon
   .end()
 ```
 
+The factory may also give a **promise** of the chart, so a service can live in a file that is loaded only when its branch runs:
+
+```typescript
+  .addLazySubFlowChartBranch('payment', () => import('./payment.js').then((m) => m.paymentService), 'Payment Service')
+```
+
+If the load fails, the mount fails like any other step: `onError` fires at the mount, and in a fork without `failFast` the other branches go on. A run that is cancelled or out of time does not wait for the load. A later visit in the same run asks again after a failed load.
+
 Key difference from regular subflow:
 - `addSubFlowChartBranch(id, chart, ...)` — chart is built now, at registration.
 - `addLazySubFlowChartBranch(id, () => chart, ...)` — chart is built later, only if the branch is chosen.
@@ -62,7 +70,7 @@ For hot-path services with narrow selection, lazy wins decisively.
 
 ## Trade-off: first-call latency
 
-The factory runs on first selection. If the factory does heavy work (parsing, validation), the first request on each server hits it.
+The factory runs on first selection. If the factory does heavy work (loading a file, parsing, validation), the first request on each server hits it.
 
 - **Option 1:** Cache in module scope: `const authService = buildAuthService()` (once per process).
 - **Option 2:** Pre-warm at startup by calling factories you know you'll need.
@@ -71,7 +79,7 @@ For most cases, factories are trivial (just return a pre-built chart), so this i
 
 ## Key API
 
-- `.addLazySubFlowChartBranch(id, factoryFn, 'Name', options?)` — deferred branch.
+- `.addLazySubFlowChartBranch(id, factoryFn, 'Name', options?)` — deferred branch. `factoryFn` gives the chart or a promise of it (`SubflowResolver`).
 - `chart.subflows` — always starts empty for lazy charts, grows at runtime.
 - `executor.getSubflowResults()` — reflects resolved subflows only.
 

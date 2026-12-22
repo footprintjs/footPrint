@@ -9,7 +9,14 @@
  * - Isolated sub-traversals via `isSubflowRoot` (subflow)
  */
 
-import type { ParallelForEachConfig, RetryPolicy, StageFunction, StageTouches, SubflowMountOptions } from '../types.js';
+import type {
+  BranchChart,
+  ParallelForEachConfig,
+  RetryPolicy,
+  StageFunction,
+  StageTouches,
+  SubflowMountOptions,
+} from '../types.js';
 
 /**
  * Resume function for pausable stages.
@@ -174,15 +181,11 @@ export type StageNode<TOut = any, TScope = any> = {
     subflows?: Record<string, { root: StageNode }>;
   };
 
-  /** Lazy subflow resolver — called on first execution to obtain the FlowChart.
-   *  Used by `addLazySubFlowChartBranch()` to defer tree cloning until needed.
-   *  The resolver is called at most once per execution; the result replaces this field. */
-  subflowResolver?: () => {
-    root: StageNode;
-    stageMap: Map<string, StageFunction>;
-    buildTimeStructure?: unknown;
-    subflows?: Record<string, { root: StageNode }>;
-  };
+  /** Gives a lazy mount's chart, or a promise of it, when a run first reaches the mount
+   *  (`addLazySubFlowChart`, `addLazySubFlowChartNext`, `addLazySubFlowChartBranch`).
+   *  A run asks on its first visit, and again only after a load that failed. A mount inside another subflow is asked
+   *  for on each entry of that subflow. */
+  subflowResolver?: () => BranchChart | PromiseLike<BranchChart>;
 };
 
 // ---------------------------------------------------------------------------

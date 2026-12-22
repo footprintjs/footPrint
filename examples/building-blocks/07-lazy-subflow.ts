@@ -20,7 +20,7 @@
  *   Router -> Selector -> [Auth, Payment, Notification] -> Response
  *             picks ['auth','payment']
  *             -> Auth resolves + executes
- *             -> Payment resolves + executes
+ *             -> Payment is loaded, resolves + executes
  *             -> Notification: never resolved (zero cost)
  */
 
@@ -124,6 +124,10 @@ const notificationService = new FlowChartBuilder<any, TypedScope<NotificationSta
   )
   .build();
 
+// In an app, payment.ts exports the chart and this line is `import('./payment.js').then((m) => m.paymentService)`:
+// the file is loaded only when a request needs a payment. Here a promise stands in for the import.
+const importPayment = async () => ({ paymentService });
+
 // -- Track which resolvers are called -----------------------------------------
 
 const resolverLog: string[] = [];
@@ -155,7 +159,7 @@ const chart = flowChart<OrchestratorState>(
     }, 'Auth Service', { outputMapper: (out: AuthState) => ({ tokenValid: out.tokenValid, authorized: out.authorized }) })
     .addLazySubFlowChartBranch('payment', () => {
       resolverLog.push('payment');
-      return paymentService;
+      return importPayment().then((m) => m.paymentService);
     }, 'Payment Service', { outputMapper: (out: PaymentState) => ({ chargeId: out.chargeId, paymentStatus: out.paymentStatus }) })
     .addLazySubFlowChartBranch('notification', () => {
       resolverLog.push('notification');

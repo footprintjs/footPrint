@@ -90,8 +90,8 @@ import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { BranchChart, HandlerDeps, NodeResultType, ParallelForEachConfig } from '../types.js';
 import type { ChildrenExecutor } from './ChildrenExecutor.js';
-import { commitStage, commitStageWrites } from './commitStage.js';
-import { captureStageFailure, loggableStageError, recordStageError } from './stageError.js';
+import { commitStage } from './commitStage.js';
+import { failStage } from './failStage.js';
 
 /**
  * Traverser-owned operations the handler needs. Passed as functions (not the
@@ -276,13 +276,7 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
       commitStage(context, this.deps.narrativeGenerator, node.name, traversalContext);
       return;
     }
-    captureStageFailure(context, error);
-    commitStageWrites(context);
-    const served = recordStageError(context, error);
-    this.deps.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, {
-      error: loggableStageError(context, error),
-    });
-    this.deps.narrativeGenerator.onError(node.name, served.message, served.structuredError, traversalContext);
+    failStage(this.deps, node, context, branchPath, traversalContext, error);
   }
 
   /**
