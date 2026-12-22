@@ -5,7 +5,7 @@
  * chart answers a failure the way it answers anything else: a decider reads the key and picks a branch. That is why
  * there is no second kind of edge for errors. The engine's half is `engine/handlers/keptError.ts`.
  */
-import { isDeniedSegment, STATE_PATH_SEPARATOR } from 'foottrace/paths';
+import { isDeniedSegment, pathSegments } from 'foottrace/paths';
 
 import type { AttemptCategory } from '../attempt/types.js';
 
@@ -81,7 +81,7 @@ export function catchErrorProblem(rule: unknown, site: CatchErrorSite, resultsIn
   if (typeof into !== 'string' || into === '') {
     return "catchError needs into, the state key to keep the error under: catchError({ into: 'chargeError' }).";
   }
-  if (isDeniedSegment(into) || into.includes(STATE_PATH_SEPARATOR)) {
+  if (isDeniedSegment(into) || pathSegments(into).length > 1) {
     return `catchError cannot keep the error under ${JSON.stringify(into)}: no state key may have that name.`;
   }
   return into === resultsInto
