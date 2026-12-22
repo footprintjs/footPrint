@@ -393,7 +393,7 @@ In the **Retry, and record each try** example, `knownMs` counts only what declar
 
 **What is refused, what is warned.** `build()` refuses when the part it CAN count already exceeds the budget (`report.knownMs`) — a time the declared policies allow a run to take (`retryOn` is not read: it may only stop a series sooner), so the budget cannot be promised — even on a path with an unbounded stage. Every unbounded stage is a dev-mode warning instead, by name: never a guess. At run start, a `timeoutMs` / `deadline` shorter than the declared budget is a dev-mode warning, once per chart.
 
-**What it cannot see.** A stage function that blocks the thread (the cap stops the waiting, not the work), the engine's own time between stages, and a StageNode a stage returns at run time — the budget is of the graph the chart declares. A wait the outside system states (`Retry-After`, read from the error by your `backoffMs`) is not known at build — declare `maxBackoffMs`: the check counts it, and the runner holds every wait to it.
+**What it cannot see.** A stage function that blocks the thread (the cap stops the waiting, not the work), the engine's own time between stages, the time a lazy mount's resolver takes to load its chart, and a StageNode a stage returns at run time — the budget is of the graph the chart declares. A wait the outside system states (`Retry-After`, read from the error by your `backoffMs`) is not known at build — declare `maxBackoffMs`: the check counts it, and the runner holds every wait to it.
 
 Worked example: [`examples/build-time-features/budget/01-time-budget.ts`](../../examples/build-time-features/budget/01-time-budget.ts).
 ### Retries you did not run

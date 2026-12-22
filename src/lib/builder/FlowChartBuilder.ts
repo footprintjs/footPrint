@@ -1718,12 +1718,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return this;
   }
 
-  addLazySubFlowChart(
-    id: string,
-    resolver: SubflowResolver<TOut, TScope>,
-    mountName?: string,
-    options?: SubflowMountOptions,
-  ): this {
+  addLazySubFlowChart(id: string, resolver: SubflowResolver, mountName?: string, options?: SubflowMountOptions): this {
     const operation = `addLazySubFlowChart('${id}')`;
     const { cur, curSpec } = this._needForkParent(operation);
 
@@ -1761,7 +1756,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
   addLazySubFlowChartNext(
     id: string,
-    resolver: SubflowResolver<TOut, TScope>,
+    resolver: SubflowResolver,
     mountName?: string,
     options?: SubflowMountOptions,
   ): this {

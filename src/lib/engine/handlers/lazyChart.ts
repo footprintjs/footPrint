@@ -8,14 +8,20 @@
  * settle, and so the order of the commits, in every chart that has a lazy mount today.
  *
  * WHY the wait is raced with the stop signal: a load can hang. A cancelled run, a run past its deadline and a branch
- * whose fail-fast fan-out has failed must all end, and none of them can stop the load itself.
+ * whose fail-fast fan-out has failed must all end, and none of them can stop the load itself. One that has ended
+ * before it reaches the mount does not ask at all.
  */
 import type { StageNode } from '../graph/StageNode.js';
 import type { BranchChart } from '../types.js';
 import { raceAbort } from './StageRunner.js';
+import { refuseStopped } from './stopSignal.js';
+
+/** What a resolver that loads its chart looks like, for the message of one that does not. */
+const EXAMPLE = "() => import('./child.js').then((m) => m.chart)";
 
 /** Ask `node`'s resolver for its chart. A promise only when the resolver gave one. */
 export function lazyChart(node: StageNode, stop: AbortSignal | undefined): BranchChart | Promise<BranchChart> {
+  refuseStopped(stop);
   const answer: unknown = node.subflowResolver!();
   if (!isThenable(answer)) return checkedChart(node, answer);
   const load = Promise.resolve(answer);
@@ -27,13 +33,16 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
 }
 
 function checkedChart(node: StageNode, value: unknown): BranchChart {
-  const chart = value as Partial<BranchChart> | null | undefined;
-  if (typeof chart?.root === 'object' && typeof chart.stageMap?.get === 'function') return chart as BranchChart;
+  if (isChart(value)) return value;
+  const given = describe(value);
   throw new TypeError(
-    `Lazy subflow '${node.id}': the resolver gave ${describe(
-      value,
-    )}, not a chart. Give the built chart, or a promise ` + "of it: () => import('./child.js').then((m) => m.chart)",
+    `Lazy subflow '${node.id}': the resolver gave ${given}, not a chart. Give the built chart, or a promise of it: ${EXAMPLE}`,
   );
+}
+
+function isChart(value: unknown): value is BranchChart {
+  const { root, stageMap } = (value ?? {}) as Partial<BranchChart>;
+  return typeof root === 'object' && root !== null && typeof stageMap?.get === 'function';
 }
 
 /** What came instead of a chart, by its kind. Never its content: the message goes to every recorder. */

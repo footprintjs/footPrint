@@ -174,6 +174,27 @@ it('keeps delivery exhaustive for existing apps and accepts the original worker 
   expect(consumerDiagnostics(probe)).toEqual([]);
 }, 60_000);
 
+it('mounts a lazily loaded child whose state the parent does not have, at every door', () => {
+  const probe = `
+    import { flowChart, type SubflowResolver } from 'footprintjs';
+    const child = flowChart<{ amount: number; done?: boolean }>('Refund', (s) => { s.amount = 5; }, 'r').build();
+    const parent = () => flowChart<{ orderId: string }>('Order', () => {}, 'order');
+    const load = () => Promise.resolve({ child }).then((module) => module.child);
+    const named: SubflowResolver = load;
+    for (const resolver of [load, () => child, named]) {
+      parent().addLazySubFlowChartNext('refund', resolver);
+      parent().addLazySubFlowChart('refund', resolver);
+      parent().addDeciderFunction('D', () => 'refund', 'd').addLazySubFlowChartBranch('refund', resolver);
+      parent().addSelectorFunction('S', () => ['refund'], 's').addLazySubFlowChartBranch('refund', resolver);
+    }
+    // @ts-expect-error a whole module is not a chart
+    parent().addLazySubFlowChartNext('refund', () => Promise.resolve({ child }));
+    // @ts-expect-error a builder is not a chart until build()
+    parent().addLazySubFlowChart('refund', () => parent());
+  `;
+  expect(consumerDiagnostics(probe)).toEqual([]);
+}, 60_000);
+
 describe('the footprintjs/sinks declarations', () => {
   it('keep the indexed writer types available alongside the published reader', () => {
     const probe = `

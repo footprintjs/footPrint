@@ -183,8 +183,9 @@ export type StageNode<TOut = any, TScope = any> = {
 
   /** Gives a lazy mount's chart, or a promise of it, when a run first reaches the mount
    *  (`addLazySubFlowChart`, `addLazySubFlowChartNext`, `addLazySubFlowChartBranch`).
-   *  A run asks on its first visit, and again only after a load that failed. A mount inside another subflow is asked
-   *  for on each entry of that subflow. */
+   *  A run asks on its first visit, and keeps the chart. It asks again after a load that failed, and when a second path
+   *  reaches the mount while it still loads. A mount inside another subflow is asked for on each entry of that
+   *  subflow. */
   subflowResolver?: () => BranchChart | PromiseLike<BranchChart>;
 };
 

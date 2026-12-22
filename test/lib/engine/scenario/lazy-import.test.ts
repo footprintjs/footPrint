@@ -289,6 +289,7 @@ describe('a load that fails', () => {
     ['a default export', () => ({ default: child }), 'a whole module'],
     ['a builder', () => flowChart('X', () => {}, 'x'), 'a builder without .build()'],
     ['another object', () => ({ secret: 's3cret' }), 'an object'],
+    ['a chart without a first step', () => ({ root: null, stageMap: new Map() }), 'an object'],
     ['a string', () => 's3cret', 'a string'],
   ])('says what the resolver gave when it is not a chart: %s', async (_name, resolver, named) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -316,6 +317,20 @@ describe('a run that has to end while a chart loads', () => {
       { signal: stop.signal },
     );
     expect(rejected).toBe(why);
+    expect(events).toEqual(['ran a#0', 'error kid#1: Error: the user left']);
+  });
+
+  it('does not ask for the chart when it was cancelled before it reached the mount', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stop = new AbortController();
+    const why = new Error('the user left');
+    const resolver = vi.fn(() => child);
+    const chart = flowChart('A', () => stop.abort(why), 'a')
+      .addLazySubFlowChartNext('kid', resolver)
+      .build();
+    const { rejected, events } = await runOf(chart as any, { signal: stop.signal });
+    expect(rejected).toBe(why);
+    expect(resolver).not.toHaveBeenCalled();
     expect(events).toEqual(['ran a#0', 'error kid#1: Error: the user left']);
   });
 

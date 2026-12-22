@@ -4,6 +4,9 @@
  * Either way what the stage wrote is committed (a failed stage's writes land). A pause is then told to `onPause`: it
  * is control flow, not an error. Anything else is recorded, served under the run's redaction, and told to `onError`
  * and the logger. The caller rethrows the ORIGINAL value: that is what `run()` rejects with.
+ *
+ * WHY the event is told before the logger: the logger is the app's own code, and one that throws (a `JSON.stringify` of
+ * an error that holds itself) must not take the event, and the narrative's error line, with it.
  */
 import type { AttemptCategory } from '../../attempt/types.js';
 import type { StageContext } from '../../memory/StageContext.js';
@@ -52,8 +55,8 @@ export function failStage(
   captureStageFailure(context, error, false, known);
   commitStageWrites(context);
   const served = recordStageError(context, error);
+  deps.narrativeGenerator.onError(node.name, served.message, served.structuredError, traversalContext);
   deps.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, {
     error: loggableStageError(context, error),
   });
-  deps.narrativeGenerator.onError(node.name, served.message, served.structuredError, traversalContext);
 }

@@ -279,9 +279,7 @@ export type FlowChart<TOut = any, TScope = any> = {
  * A load that fails fails the mount as a failed step does: `onError` fires, and in a best-effort fork the others go
  * on. A cancelled run does not wait for the load.
  */
-export type SubflowResolver<TOut = any, TScope = any> = () =>
-  | FlowChart<TOut, TScope>
-  | PromiseLike<FlowChart<TOut, TScope>>;
+export type SubflowResolver = () => FlowChart<any, any> | PromiseLike<FlowChart<any, any>>;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Simplified Parallel Spec (for addListOfFunction)
