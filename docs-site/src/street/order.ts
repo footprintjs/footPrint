@@ -1,21 +1,23 @@
-/** One order that goes through every kind of flow. The Features page runs it, follows it, and shows this code. */
+/** One order that goes through every kind of flow. The Features page runs it, follows it, and shows what its recorders wrote. */
 import { decide, flowChart, select } from 'footprintjs';
 import { microtaskBatchDriver } from 'footprintjs/detach';
 import { wait } from '../shapes/clock.ts';
+
+/** How long the steps take that run side by side, in ms of the example clock. The picture has its bars from here. */
+export const TAKES: Readonly<Record<string, number>> = { stock: 5, card: 15, address: 10, cup: 10, book: 5, lamp: 7 };
 
 /** A bank that does not answer the first call. */
 const shyBank = () => {
   let calls = 0;
   return async (amount: number) => {
     await wait(4);
-    if ((calls += 1) === 1) throw new Error('the bank did not answer');
+    if ((calls += 1) === 1) throw Object.assign(new Error('the bank did not answer'), { code: 'ECONNRESET' });
     return `${amount} paid`;
   };
 };
 
 export function orderFlow() {
   const bank = shyBank();
-  // #region order
   const pay = flowChart<{ amount: number; paid: string }>('Charge', async (scope) => {
     scope.paid = await bank(scope.amount);
   }, 'charge')
@@ -24,7 +26,8 @@ export function orderFlow() {
 
   const mail = flowChart('Send a mail', () => wait(4), 'mail').build();
 
-  const pack = (item: string) => flowChart<{ parcel: string }>('Pack', (scope) => {
+  const pack = (item: string) => flowChart<{ parcel: string }>('Pack', async (scope) => {
+    await wait(TAKES[item]!);
     scope.parcel = `a ${item}`;
   }, 'pack').build();
 
@@ -34,9 +37,9 @@ export function orderFlow() {
     scope.gift = true;
   }, 'order')
     .addListOfFunction([
-      { id: 'stock', name: 'Stock', fn: async (scope) => { await wait(5); scope.stock = 'on the shelf'; } },
-      { id: 'card', name: 'Card', fn: async (scope) => { await wait(15); scope.card = 'valid'; } },
-      { id: 'address', name: 'Address', fn: async (scope) => { await wait(10); scope.address = 'found'; } },
+      { id: 'stock', name: 'Stock', fn: async (scope) => { await wait(TAKES['stock']!); scope.stock = 'on the shelf'; } },
+      { id: 'card', name: 'Card', fn: async (scope) => { await wait(TAKES['card']!); scope.card = 'valid'; } },
+      { id: 'address', name: 'Address', fn: async (scope) => { await wait(TAKES['address']!); scope.address = 'found'; } },
     ])
     .addSelectorFunction('Pick extras', (scope) => select(scope, [
       { when: { gift: { eq: true } }, then: 'wrap', label: 'It is a gift' },
@@ -87,7 +90,6 @@ export function orderFlow() {
       scope.$emit('shop.thanked', { words: 2 });
     }, 'thank')
     .build();
-  // #endregion
 }
 
 interface Order {

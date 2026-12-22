@@ -1,6 +1,7 @@
 /* A desk with a notebook for each recorder, and the run as a tape above them. */
 .books {
   --paper: #f7f1df;
+  --line: 1.5rem; /* from one ruled line to the next one, also when the reader has larger letters */
   --pen: #1b2350;
   overflow: clip;
   background: radial-gradient(90% 60% at 50% 0, #4a2c1a, transparent), #1b0f08;
@@ -49,7 +50,7 @@
 }
 .books-desk {
   display: grid;
-  grid-template-columns: 1.14fr 1fr 1fr;
+  grid-template-columns: minmax(0, 1.14fr) repeat(2, minmax(0, 1fr));
   gap: 22px;
   width: min(1320px, 100% - 48px);
   margin-inline: auto;
@@ -95,11 +96,11 @@
 /* lines to write on */
 .book-page {
   flex: 1;
-  background: repeating-linear-gradient(transparent 0 23px, rgb(27 35 80 / 0.13) 23px 24px);
+  background: repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), rgb(27 35 80 / 0.13) calc(var(--line) - 1px) var(--line));
 }
 .book-page > p {
   margin: 0;
-  font: 500 0.79rem/24px var(--sl-font-mono);
+  font: 500 0.79rem/var(--line) var(--sl-font-mono);
   overflow-wrap: anywhere;
 }
 .book-page > p > span {
@@ -111,7 +112,7 @@
 }
 .book-page .part {
   padding-left: 15px;
-  background: linear-gradient(var(--part), var(--part)) 0 7px / 7px 10px no-repeat;
+  background: linear-gradient(var(--part), var(--part)) 0 calc(var(--line) / 2 - 5px) / 7px 10px no-repeat;
 }
 .book-page .good {
   color: #0b7a45;
@@ -123,7 +124,7 @@
 .book-door {
   margin: 0;
   color: #5d6187;
-  font: 500 0.86rem/24px var(--sl-font);
+  font: 500 0.86rem/var(--line) var(--sl-font);
 }
 .book-door {
   padding-top: 10px;
@@ -134,34 +135,34 @@
   color: inherit;
   font: 500 0.8rem/1 var(--sl-font-mono);
 }
-/* a dim row of strokes where the tally marks will stand */
+/* a dim row of strokes, and the tally marks that come over it */
 .book-page > .tally {
-  --name: 3.875rem;
-  position: relative;
   display: flex;
   align-items: center;
-  height: 48px;
+  height: calc(2 * var(--line));
   gap: 12px;
 }
 .tally > span {
-  width: var(--name);
+  flex: none;
+  width: 3.875rem;
+}
+.tally > i {
+  position: relative;
+  flex: 0 1 calc(var(--wide) * 1.25px);
+  min-width: 0;
 }
 .tally svg {
   display: block;
-  width: calc(var(--wide) * 1.25px);
+  width: 100%;
   fill: none;
   stroke: var(--pen);
   stroke-width: 1.9;
   stroke-linecap: round;
 }
-.tally > svg {
+.tally svg:first-child {
   opacity: 0.13;
 }
-.tally > i {
-  position: absolute;
-  left: calc(var(--name) + 12px);
-}
-.tally > i svg + svg {
+.tally svg + svg {
   position: absolute;
   inset: 0;
 }
@@ -212,7 +213,7 @@
   padding: 0;
   overflow-x: auto;
   background: none !important;
-  font: 500 0.76rem/24px var(--sl-font-mono);
+  font: 500 0.76rem/var(--line) var(--sl-font-mono);
 }
 .home .books-more {
   max-width: 100ch;
@@ -260,8 +261,8 @@
   .books-plug {
     padding: 14px 18px;
   }
-  .tally svg {
-    width: calc(var(--wide) * min(1.1px, 0.28vw));
+  .tally > i {
+    flex-basis: calc(var(--wide) * 1.1px);
   }
 }
 /* no room to keep the tape in sight */

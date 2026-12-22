@@ -12,6 +12,7 @@
 .begin .install {
   display: inline-flex;
   align-items: center;
+  min-height: 62px;
   max-width: calc(100% - 48px);
   margin: clamp(24px, 4vh, 40px) 0 0;
   padding: 8px 8px 8px 24px;
@@ -20,7 +21,7 @@
   box-shadow: 0 0 0 1px rgb(255 208 168 / 0.32);
 }
 .begin .install code {
-  padding: 0;
+  padding: 0 16px 0 0;
   background: none;
   color: #fff;
   font: 500 clamp(0.92rem, 3.6vw, 1.2rem) / 1.4 var(--sl-font-mono);
@@ -28,7 +29,7 @@
 .begin .install button {
   min-width: 92px;
   min-height: 46px;
-  margin-left: 20px;
+  margin-left: 4px;
   border: 0;
   border-radius: 9px;
   background: #ffc83a;
@@ -90,6 +91,6 @@
   }
   .begin .install button {
     min-width: 76px;
-    margin-left: 12px;
+    margin-left: 0;
   }
 }

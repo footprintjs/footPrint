@@ -30,7 +30,7 @@ const PARTS = [
   ['one line', line],
   ['a flow you can hold', async () => {
     const real = await box();
-    return [real, draw.secret(real.secret), draw.time(real.time), draw.tool(real.tool), draw.diagram(real.drawing), draw.crash(real.crash), draw.back(real.back)];
+    return [real, draw.secret(real.secret), draw.time(real.time), draw.tool(real.tool), draw.diagram(real.drawing), draw.killed(real.killed), draw.back(real.back)];
   }],
 ];
 /** All that a part gives to its page. A picture is a function of its time, so it is asked for a few moments. */
@@ -46,6 +46,28 @@ for (const [name, make] of PARTS) oneByOne.set(name, flat(await make()));
 test('the parts of a page are the same when they are made at the same time, as the site does it', async () => {
   const together = await Promise.all(PARTS.map(async ([name, make]) => [name, flat(await make())]));
   for (const [name, made] of together) assert.ok(made === oneByOne.get(name), `${name} is different`);
+});
+
+test('a picture with another order than its run stops the build', async () => {
+  const run = await tape(orderFlow(), { answer: 'Yes' });
+  const wrote = (step) => run.heard.findIndex(({ hook, id }) => hook === 'onWrite' && id.split('#')[0] === step);
+  for (const [one, other] of [['stock', 'card'], ['each~0/pack', 'each~1/pack']]) {
+    const heard = [...run.heard];
+    const [a, b] = [wrote(one), wrote(other)];
+    [heard[a], heard[b]] = [heard[b], heard[a]];
+    assert.throws(() => street({ ...run, heard }), /"street" no longer agrees with its recorded run/, `${one} and ${other}`);
+  }
+});
+
+test('the drawing of the killed program tells what its file has, and no more', async () => {
+  const { killed } = await box();
+  assert.deepEqual(killed.lines, [
+    { kind: 'opened', of: '', tells: '' },
+    { kind: 'commit', of: 'Order', tells: 'amount, card' },
+    { kind: 'note', of: 'try 1', tells: 'ok' },
+    { kind: 'commit', of: 'Charge', tells: 'paid' },
+  ]);
+  assert.deepEqual(killed.done, ['Order', 'Charge']);
 });
 
 test('two readers can ask the development server for a page at the same time', async () => {

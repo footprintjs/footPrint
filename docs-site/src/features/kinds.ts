@@ -8,10 +8,10 @@ export interface More {
 }
 
 export const MORE: Readonly<Record<ShapeId, More>> = {
-  steps: { also: 'You just write `scope.tier = …`. Each read and each write is in the record.', guide: ['guides/building-blocks/stages/#adding-sequential-stages', 'Steps'] },
+  steps: { also: 'You just write `scope.tier = …`, and it is in the record.', guide: ['guides/building-blocks/stages/#adding-sequential-stages', 'Steps'] },
   together: { also: 'If one fails, the others still finish. With `failFast: true` the first error ends the run.', guide: ['guides/building-blocks/stages/#many-steps-at-once', 'Many steps at once'] },
   several: { also: '`select()` writes down each rule it asked, also the ones that did not match.', guide: ['guides/building-blocks/decisions/#select--multi-match-parallel-fan-out', 'Pick several'] },
-  each: { also: 'Items beyond `maxBranches` do not run, and the record says so.', guide: ['guides/building-blocks/stages/#one-branch-for-each-item', 'One branch for each item'] },
+  each: { also: 'Items beyond `maxBranches` do not run, and the snapshot of the run says so.', guide: ['guides/building-blocks/stages/#one-branch-for-each-item', 'One branch for each item'] },
   loop: { also: 'A loop that never ends is stopped after 1,000 rounds, or after your own `maxIterations`.', guide: ['guides/patterns/loops-and-retry/#basic-loop', 'Loops'] },
   ask: { also: '`interrupt(scope, question)` asks in the middle of a step.', guide: ['guides/features/pause-resume/', 'Pause and resume'] },
   inside: { also: '`addLazySubFlowChartNext()` gets the inner flow only when the walk comes to it.', guide: ['guides/building-blocks/subflows/', 'Flows in flows'] },

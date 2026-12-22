@@ -1,5 +1,5 @@
 /** What each recorder wrote about the order, and when. All of it comes from the recorders themselves. */
-import { attempts, metrics, narrative, windowed } from 'footprintjs/recorders';
+import { metrics, narrative, windowed } from 'footprintjs/recorders';
 import { flowChart, FlowChartExecutor } from 'footprintjs';
 import type { HookName } from '../../../src/lib/recorder/hooks.ts';
 import { Track } from '../motion/track.ts';
@@ -20,15 +20,22 @@ export interface Line { readonly at: number; readonly text: string; readonly par
 /** A place on the map: its name, where it is, and when the run came to it. */
 export interface Spot { readonly name: string; readonly x: number; readonly y: number; readonly at: number; readonly part: ShapeId | undefined }
 
-/** How to plug in three recorders. The page shows it, and it runs here. */
+/** How to plug in two recorders and read them. The page shows it, and it runs here. */
 async function plug(): Promise<void> {
+  const input = { prices: [149] };
   // #region plug
+  const story = narrative();
+  const counts = metrics();
+
   await chart
-    .recorder(narrative())
-    .recorder(metrics())
-    .recorder(attempts())
-    .run({ input: { prices: [149] } });
+    .recorder(story)
+    .recorder(counts)
+    .run({ input });
+
+  story.getEntries(); // the run, told in sentences
+  counts.writes(); // how often it wrote
   // #endregion
+  sure('books', story.getEntries().length > 3 && counts.writes() === 3);
 }
 
 /** What `windowed(3)` keeps of a loop with 40 rounds. */
@@ -82,9 +89,11 @@ export async function books() {
   const because = [`Shipping chose ${reason!.chosen}`, `because "${rule!.label}"`, `${saw!.key} ${saw!.actualSummary} ${saw!.op} ${String(saw!.threshold)} ✓`]
     .map((text, i): Line => { const one = line(text, 'onDecision', reason!.deciderRuntimeStageId); return { ...one, at: one.at + i * 0.3 }; });
 
-  const target = tries.byTarget().get('pay/charge')!;
-  sure('books', target.count === 2 && target.retries === 1 && target.byOutcome.ok === 1);
-  const [first, second] = all.flatMap((call, i) => (call.hook === 'onAttempt' ? [run.at(i)] : []));
+  const [target] = tries.byTarget().values();
+  const { attempts: rows } = tries.series(all.find(({ hook }) => hook === 'onAttempt')!.id);
+  const ended = all.flatMap((call, i) => (call.hook === 'onAttempt' ? [run.at(i)] : []));
+  sure('books', rows.length === target!.count && rows.length === ended.length);
+  const tried = rows.map(({ attempt, outcome, category, next }, i) => ({ at: ended[i]!, good: outcome === 'ok', text: `try ${attempt} ${outcome}${category ? ` (${category})` : ''}, next: ${next}` }));
 
   const pay = doors.getBoundaries().filter(({ subflowName }) => subflowName === 'Pay');
   const shown = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '$1: ').replaceAll(',', ', ').replace(/^\{/, '{ ').replace(/\}$/, ' }');
@@ -120,7 +129,7 @@ export async function books() {
     sentences: said.length,
     counted: [['reads', reads], ['writes', writes], ['commits', commits]] as const,
     because,
-    tries: { count: target.count, retries: target.retries, ok: target.byOutcome.ok, gaveUp: target.gaveUp, at: [first!, second!] as const },
+    tries: { of: target!.target, tried, count: target!.count, retries: target!.retries, gaveUp: target!.gaveUp },
     through,
     map: spots(map.getTopology(), nth, run),
     long: await long(),

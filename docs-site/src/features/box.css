@@ -16,7 +16,7 @@
 .box .flat .on-ink {
   fill: #ffd970;
 }
-.box .flat :is(.label, .small, .sum, .after) {
+.box .flat :is(.label, .small, .sum, .after, .on-dim, .dies) {
   font: 600 12px Inter, system-ui, sans-serif;
 }
 .box .flat .small {
@@ -36,6 +36,9 @@
 .box .flat .on-bright {
   fill: #2b1e00;
   font: 650 11.5px Inter, system-ui, sans-serif;
+  text-anchor: middle;
+}
+.box .flat .on-dim {
   text-anchor: middle;
 }
 .box .head {
@@ -96,19 +99,33 @@
 .box .flat :is(.file, .after) {
   fill: #ffd970;
 }
-.box .flat .fine-good {
+.box .flat .ends-good {
   fill: #7ff0b8;
-  font-size: 11px;
 }
-.box .flat .fine-open {
+.box .flat .ends-open {
   fill: #ffc29a;
-  font-size: 11px;
 }
-.box .night {
-  fill: #02040c;
+.box .window {
+  fill: #0b1424;
+  stroke: rgb(255 255 255 / 0.3);
 }
-.box .bolt {
-  fill: #fff6cf;
+.box .alarm {
+  fill: rgb(255 80 50 / 0.16);
+  stroke: #ff8a6a;
+  stroke-width: 2.5;
+}
+.box .flat .dies {
+  fill: #ff9c80;
+  text-anchor: end;
+}
+.box .tile small {
+  margin: -0.7rem 0 1rem;
+  color: rgb(255 255 255 / 0.8);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.box .tile small code {
+  margin: 0;
 }
 .box .picture .green {
   fill: #35e09a;

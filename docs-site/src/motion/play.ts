@@ -15,6 +15,9 @@ const [PART, WINDOW] = [0.15, 0.4];
 /** Whether a picture plays when this much of it is in the window. The three are heights. */
 export const plays = (seen: number, whole: number, window: number): boolean => seen > 0 && seen >= Math.min(whole * PART, window * WINDOW);
 
+/** Nobody saw the time before a frame that comes so late, in ms: the page was in the background, or the computer slept. */
+const AWAY = 1000;
+
 type Thing = HTMLElement | SVGElement;
 /** One property of one thing. It stays as it is from `from` until `until`. */
 interface Part { readonly thing: Thing; readonly numbers: Numbers; from: number; until: number }
@@ -65,14 +68,16 @@ class Player {
 
 export function playPictures(): void {
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-play-pictures]');
-  let moves = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let moves = !calm.matches;
   const players = new Map([...document.querySelectorAll<HTMLElement>('[data-picture]')].map((root) => [root, new Player(root)]));
   const inWindow = new Set<Player>();
 
   /** One clock for all pictures. It only goes while something plays. */
   let [goes, last] = [false, 0];
   const tick = (now: number) => {
-    for (const player of inWindow) player.on(last && now - last);
+    const passed = last && now - last;
+    for (const player of inWindow) player.on(passed > AWAY ? 0 : passed);
     last = now;
     goes = false;
     go();
@@ -117,10 +122,12 @@ export function playPictures(): void {
       player.to((event as CustomEvent<number>).detail * 1000);
     });
   }
-  for (const button of buttons) button.addEventListener('click', () => {
-    moves = !moves;
+  const set = (on: boolean) => {
+    moves = on;
     go();
     say();
-  });
+  };
+  for (const button of buttons) button.addEventListener('click', () => set(!moves));
+  calm.addEventListener('change', () => set(!calm.matches));
   say();
 }

@@ -256,13 +256,28 @@ function browser(t, pictures, { calm = false } = {}) {
   const frames = [];
   const watchers = [];
   let now = 1000;
+  // As in a browser, `cssText` is all that is set, and to set it takes everything else away.
   const thing = (m, still, drawn) => {
-    const css = { cssText: still };
+    const css = {};
     const set = [];
-    return { css, set, dataset: { m: String(m) }, style: new Proxy(css, { set: (_, name, value) => (set.push(name), (css[name] = value), true) }), ...(drawn && { ownerSVGElement: {} }) };
+    const style = new Proxy(css, {
+      get: (_, name) => (name === 'cssText' ? Object.entries(css).map(([one, value]) => `${one}:${value}`).join(';') : css[name]),
+      set: (_, name, value) => {
+        set.push(name);
+        if (name !== 'cssText') css[name] = value;
+        else {
+          for (const one of Object.keys(css)) delete css[one];
+          for (const one of value.split(';')) css[one.split(':')[0]] = one.split(':')[1];
+        }
+        return true;
+      },
+    });
+    style.cssText = still;
+    set.length = 0;
+    return { css, set, dataset: { m: String(m) }, style, ...(drawn && { ownerSVGElement: {} }) };
   };
   const roots = pictures.map(({ seconds, tracks, drawn = false }) => {
-    const things = tracks.map((track, m) => thing(m, `still ${m}`, drawn));
+    const things = tracks.map((track, m) => thing(m, `opacity:0.${m + 1}`, drawn));
     const marks = new Set();
     return Object.assign(new EventTarget(), {
       things, marks,
@@ -272,9 +287,10 @@ function browser(t, pictures, { calm = false } = {}) {
     });
   });
   const button = Object.assign(new EventTarget(), { hidden: true, dataset: {}, lastElementChild: { textContent: '' } });
+  const wish = Object.assign(new EventTarget(), { matches: calm });
   const globals = {
     document: { querySelectorAll: (what) => (what === '[data-picture]' ? roots : [button]) },
-    matchMedia: () => ({ matches: calm }),
+    matchMedia: () => wish,
     requestAnimationFrame: (draw) => frames.push(draw),
     IntersectionObserver: class {
       constructor(say, { rootMargin }) { watchers.push({ say, far: rootMargin !== undefined }); }
@@ -287,13 +303,18 @@ function browser(t, pictures, { calm = false } = {}) {
     t.after(() => (before ? Object.defineProperty(globalThis, name, before) : delete globalThis[name]));
   }
   playPictures();
+  const draw = (ms) => { now += ms; for (const one of frames.splice(0)) one(now); };
   return {
     roots, button, frames,
     press: () => button.dispatchEvent(new Event('click')),
+    /** The reader changes what they asked their computer for. */
+    asks: (less) => { wish.matches = less; wish.dispatchEvent(new Event('change')); },
     /** So much of a picture that is 500 high is in a window of 900. */
     scroll: (root, seen) => watchers.find(({ far }) => !far).say([{ target: root, intersectionRect: { height: seen }, boundingClientRect: { height: 500 }, rootBounds: { height: 900 } }]),
     comes: (root, isIntersecting) => watchers.find(({ far }) => far).say([{ target: root, isIntersecting }]),
-    draw: (ms) => { now += ms; for (const one of frames.splice(0)) one(now); },
+    /** One frame that comes after `ms`, and as many frames as it needs for a longer time. */
+    draw,
+    play: (ms) => { for (let left = ms; left > 0; left -= 100) draw(Math.min(left, 100)); },
   };
 }
 const fades = (at) => new Track({ o: 0 }).to(at, 1, { o: 1 }, 'even');
@@ -309,17 +330,17 @@ test('a picture plays while it is in the window, and only what changes just now 
   for (const one of [first, second]) one.set.length = 0;
   page.draw(600);
   assert.deepEqual([first.set.length, second.set.length], [0, 0], 'both rest');
-  for (let i = 0; i < 9; i += 1) page.draw(100);
+  page.play(900);
   assert.equal(first.css.opacity, '0.5');
   assert.equal(second.set.length, 0, 'the second one still rests');
-  page.draw(1000);
+  page.play(1000);
   const touched = first.set.length;
   page.draw(500);
   assert.deepEqual([first.css.opacity, first.set.length], ['1', touched], 'the first one rests again');
-  page.draw(2000);
+  page.play(2000);
   assert.deepEqual([first.css.opacity, second.css.opacity], ['0', '0'], 'after its end it begins again');
   page.scroll(page.roots[0], 20);
-  assert.deepEqual([first.css.cssText, second.css.cssText], ['still 0', 'still 1']);
+  assert.deepEqual([first.css, second.css], [{ opacity: '0.1' }, { opacity: '0.2' }], 'out of the window it shows its still moment again');
   assert.deepEqual([...page.roots[0].marks], []);
   page.draw(100);
   assert.equal(page.frames.length, 0, 'nothing runs when no picture is in the window');
@@ -331,7 +352,7 @@ test('the player hides what cannot be seen in a drawing, and never hides a word 
   for (const root of page.roots) page.scroll(root, 500);
   page.draw(0);
   assert.deepEqual(now(), [['0', 'hidden'], ['0', undefined]]);
-  page.draw(1500);
+  page.play(1500);
   assert.deepEqual(now(), [['0.5', ''], ['0.5', undefined]]);
 });
 
@@ -341,7 +362,7 @@ test('the button stops and starts all pictures, and there is only one clock', (t
   assert.deepEqual([page.button.hidden, page.button.dataset.state], [false, 'playing']);
   for (const root of page.roots) page.scroll(root, 500);
   page.draw(0);
-  page.draw(1500);
+  page.play(1500);
   assert.deepEqual(o(), ['0.5', '0']);
   page.press();
   page.press();
@@ -353,7 +374,7 @@ test('the button stops and starts all pictures, and there is only one clock', (t
   page.press();
   page.draw(60000);
   assert.deepEqual(o(), stands, 'they go on where they stood');
-  page.draw(1000);
+  page.play(1000);
   assert.deepEqual(o(), ['1', '0.51']);
   assert.equal(page.frames.length, 1);
 });
@@ -361,9 +382,33 @@ test('the button stops and starts all pictures, and there is only one clock', (t
 test('a reader who asked for less motion sees the still moment until they press the button', (t) => {
   const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }], { calm: true });
   page.scroll(page.roots[0], 500);
-  assert.deepEqual([page.frames.length, page.button.dataset.state, page.roots[0].things[0].css.cssText], [0, 'paused', 'still 0']);
+  assert.deepEqual([page.frames.length, page.button.dataset.state, page.roots[0].things[0].css], [0, 'paused', { opacity: '0.1' }]);
   page.press();
   assert.equal(page.frames.length, 1);
+});
+
+test('the pictures stop when the reader asks their computer for less motion, and start when they take it back', (t) => {
+  const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }]);
+  page.scroll(page.roots[0], 500);
+  page.draw(0);
+  page.play(1500);
+  page.asks(true);
+  page.draw(100);
+  assert.deepEqual([page.frames.length, page.button.dataset.state], [0, 'paused']);
+  page.asks(false);
+  assert.deepEqual([page.frames.length, page.button.dataset.state], [1, 'playing']);
+});
+
+test('a picture goes on where it was when its page comes back from the background', (t) => {
+  const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }]);
+  const [{ things: [one] }] = page.roots;
+  page.scroll(page.roots[0], 500);
+  page.draw(0);
+  page.play(1500);
+  page.draw(3_601_700); // no whole number of rounds
+  assert.equal(one.css.opacity, '0.5');
+  page.play(300);
+  assert.equal(one.css.opacity, '0.8');
 });
 
 test('the code beside a picture that is far from the window does not scroll', (t) => {

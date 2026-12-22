@@ -107,23 +107,33 @@ export function diagram(lines: Box['drawing']): Drawn {
   };
 }
 
-/** The power goes while the third step is at work. */
-export function crash(kept: Box['crash']): Drawn {
-  const [END, DARK, LIGHT] = [8.6, 2.6, 3.9];
-  const steps = kept.filter(({ kind }) => kind === 'commit');
-  sure('box', steps.length === 2 && kept[0]!.kind === 'opened');
-  const flash = new Track({ o: 0 }).to(DARK - 0.25, 0.05, { o: 1 }).to(DARK - 0.2, 0.1, { o: 0.2 }).to(DARK - 0.1, 0.05, { o: 1 }).to(DARK, 0.25, { o: 0 });
-  const night = new Track({ o: 0 }).to(DARK, 0.05, { o: 0.92 }).to(LIGHT, 0.4, { o: 0 });
-  const row = (y: number, a: string, b: string, c: string) => text(36, y, a, 'code') + text(104, y, b, 'code strong') + text(186, y, c, 'code');
+/** The program is killed while the third step is at work. Its window falls, and the file stays. */
+export function killed({ lines, done, during }: Box['killed']): Drawn {
+  const [BEGIN, EACH, DIES, SAYS, END] = [0.7, 1.1, 4.1, 5.1, 9.8];
+  sure('box', lines.map(({ kind }) => kind).join() === 'opened,commit,note,commit' && done.length === 2);
+  const over = (i: number) => BEGIN + (i + 1) * EACH; // when a step is done
+  const written = [0.35, over(0), over(1) - 0.25, over(1)];
+  const falls = new Track();
+  [-4, 4, -4, 4, 0].forEach((x, i) => falls.to(DIES + i * 0.06, 0.06, { x }, 'even'));
+  falls.to(DIES + 0.45, 0.5, { y: 46, r: 5, o: 0 }, 'in').to(END - 0.5, 0.01, { y: 0, r: 0 }).to(END - 0.4, 0.3, { o: 1 });
+  const alarm = new Track({ o: 0 }).to(DIES, 0.06, { o: 1 }).to(END - 0.6, 0.01, { o: 0 });
+  const says = (at: number) => comes(at, END - 0.6, 6);
+  const pill = (kind: string) => `<rect class="${kind}" width="104" height="26" rx="7"/>`;
   return {
-    still: 6,
-    seen: 'Two steps are written to a file. The power goes. Afterwards both steps are still in the file, and the third one never finished.',
-    picture: drawing(WORLDS.stream, SIZE, END, (follow) => '<rect class="screen" x="20" y="30" width="360" height="192" rx="8"/>' + text(36, 54, 'orders.jsonl', 'file')
-      + kept.map(({ kind, step, wrote }, i) => group(follow(comes(0.3 + i * 0.7, END, 0)), row(80 + i * 22, kind, step, wrote.join(', ')))).join('')
-      + group(follow(comes(LIGHT + 0.7, END, 0)), '<path class="rule" d="M36 143H364"/>' + text(36, 164, 'After the crash, the file still says:', 'after'))
-      + [...steps.map(({ step }) => [step, '✓ done'] as const), ['Ship', '… never finished'] as const].map(([step, how], i) => group(follow(comes(LIGHT + 1.1 + i * 0.35, END, 0)), text(36 + i * 92, 188, step, 'code strong') + text(36 + i * 92, 206, how, i < 2 ? 'code fine-good' : 'code fine-open'))).join('')
-      + group(follow(night), '<rect class="night" x="-30" y="-30" width="460" height="320"/>')
-      + group(follow(flash), '<path class="bolt" d="M236 -8L188 92H222L176 190L276 72H238L282 -8Z"/>')),
+    still: 7.5,
+    seen: `A program works on its third step. For each finished step there are lines in a file. Then the program is killed, and its window falls. The file still has ${done.join(' and ')}, and no last line.`,
+    picture: drawing(WORLDS.stream, SIZE, END, (follow) => '<rect class="screen" x="20" y="112" width="360" height="122" rx="8"/>' + text(36, 134, 'orders.jsonl', 'file')
+      + lines.map(({ kind, of, tells }, i) => group(follow(comes(written[i]!, END, -12)), [[36, kind, 'code'], [104, of, 'code strong'], [186, tells, 'code']].map(([x, words, look]) => text(x as number, 157 + i * 21, words as string, look as string)).join(''))).join('')
+      + group(follow(says(SAYS)), text(20, 36, 'The program is gone. Its file still says:', 'after'))
+      + done.map((name, i) => group(follow(says(SAYS + 0.4 + i * 0.3)), text(20 + i * 86, 61, `${name} ✓`, 'strong ends-good'))).join('')
+      + group(follow(says(SAYS + 1.1)), text(20, 86, 'and no last line, so the run did not end', 'ends-open'))
+      + group(follow(falls), `<rect class="window" x="20" y="16" width="360" height="82" rx="8"/>${text(36, 38, 'node shop.js', 'small')}`
+        + [...done, during].map((name, i) => {
+          const works = new Track({ o: 0 }).to(BEGIN + i * EACH, 0.12, { o: 1 }).to(i < done.length ? over(i) - 0.1 : END - 0.6, 0.2, { o: 0 });
+          return `<g transform="translate(${36 + i * 112} 54)">${pill('dim')}${text(52, 17.5, name, 'on-dim')}${group(follow(works), pill('bright') + text(52, 17.5, name, 'on-bright'))}`
+            + `${i < done.length ? group(follow(comes(over(i), END - 0.6, 0)), text(88, 17.5, '✓', 'ends-good')) : ''}</g>`;
+        }).join('')
+        + group(follow(alarm), `<rect class="alarm" x="20" y="16" width="360" height="82" rx="8"/>${text(364, 38, 'killed', 'dies')}`))),
   };
 }
 

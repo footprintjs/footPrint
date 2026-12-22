@@ -3,7 +3,6 @@
  * picture of the run. What is between two `#region` marks is what the reader sees.
  */
 import { decide, flowChart, select } from 'footprintjs';
-import { microtaskBatchDriver } from 'footprintjs/detach';
 import { wait } from './clock.ts';
 
 // #region steps
@@ -87,7 +86,7 @@ export const together = flowChart<Checks>('Order comes in', (scope) => {
 }, 'order')
   .addListOfFunction([
     { id: 'stock', name: 'Stock', fn: async (scope) => {
-      await wait(20);
+      await wait(20); // your real work
       scope.stock = 'on the shelf';
     } },
     { id: 'card', name: 'Card', fn: async (scope) => {
@@ -115,7 +114,7 @@ export const each = flowChart<Basket>('Open the basket', (scope) => {
   .addParallelForEach<string>('Pack each item', 'pack', {
     items: (scope) => scope.items,
     branch: (item, n) => flowChart<Parcel>('Label it', async (scope) => {
-      await wait([40, 15, 25][n]!);
+      await wait([40, 15, 25][n]!); // your real work
       scope.label = `${item} ${n + 1}`;
     }, 'label').build(),
     maxBranches: 10,
@@ -215,10 +214,12 @@ export const stream = flowChart<Chat>('Read the question', (scope) => {
 // #endregion
 
 // #region aside
+import { microtaskBatchDriver } from 'footprintjs/detach';
+
 interface Done { order: string; thanks: string }
 
 const mail = flowChart('Send a mail', async () => {
-  await wait(40);
+  await wait(40); // your real work
 }, 'mail').build();
 
 export const aside = flowChart<Done>('Take the order', (scope) => {

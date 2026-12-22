@@ -91,7 +91,7 @@ function draw(run: Race, long: number): Hands {
   return { race: run, picture: s.done(0, long), still: when(spans.find(({ what }) => what === 'wait')!.from + 5) };
 }
 
-/** The three ways side by side. They have one time scale, and start again together. */
+/** The three ways side by side. They have one time scale and the same length. */
 export async function hands(): Promise<{ readonly ways: readonly Hands[]; readonly end: number }> {
   const races = [await race('inline'), await race('deferred'), await race('worker')];
   const end = Math.max(...races.flatMap(({ done, noted }) => [done, noted]));

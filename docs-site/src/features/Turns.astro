@@ -18,9 +18,9 @@ const [bright, goes] = [sheet.add(played), sheet.add(head)];
 const RULES = [
   ['An event goes on the pile.', 'The step writes a value. A copy of it goes into the queue, and the step goes on.'],
   ['Two milliseconds, then back in line.', 'When the step is done, the notes get a turn. After 2 ms they stop and line up again.'],
-  ['So others come in between.', 'The next step and another request wait for one short turn, not for the whole pile.'],
-  ['Nothing is left behind.', 'Before run() gives you the result, the last note is written.'],
-  ['Timers wait for an empty line.', 'The network does too. That is how JavaScript works, with or without a recorder, and a pile of slow notes makes the line longer. Give really slow work to a worker.'],
+  ['So others come in between.', 'Your flow and another request that is ready to go on get their turns between those of the notes. Neither waits for the whole pile.'],
+  ['Nothing is left behind.', 'The queue is emptied before run() gives you the result. If your hooks return promises, drainObservers() waits for them too.'],
+  ['Timers wait for an empty line.', 'So does an answer from the network. That is how JavaScript works, with or without a recorder, and a pile of slow notes makes the line longer. Give really slow work to a worker.'],
 ] as const;
 const said = RULES.map(([name, text], i) => ({ name, text, light: sheet.add(rules[i]!) }));
 

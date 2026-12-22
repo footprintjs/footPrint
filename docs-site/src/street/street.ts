@@ -8,9 +8,12 @@ import { Track } from '../motion/track.ts';
 import type { ShapeId } from '../shapes/shapes.ts';
 import { order, sentence, sure, wrote, type Tape } from '../shapes/tape.ts';
 import { WORLDS } from '../shapes/worlds.ts';
+import { TAKES } from './order.ts';
 
 const FLOOR: World = { ...WORLDS.ask, near: '#0b1436', far: '#050818' };
 const [SPEED, STRIDE] = [300, 21];
+/** Seconds of the picture for one ms of the run, for steps that run side by side. */
+const SLOW = 0.07;
 
 /** A place of one part of the street: how far `along` it, how far to the `side`, how high `up`. */
 type Place = (along: number, side?: number, up?: number) => At;
@@ -34,8 +37,6 @@ export function street(run: Tape): Street {
   const lines: [number, string][] = [];
   /** Where the camera has to look: at which moment, and how far to the right. */
   const eyes: [number, number][] = [];
-  /** What has to be as it was when the picture starts again. */
-  const resets: ((end: number) => void)[] = [];
   let [corner, turn, t]: [At, number, number] = [[0, 0], 0, 0.6];
 
   const go = (points: Points, from: number, watched = true): number[] => {
@@ -47,6 +48,12 @@ export function street(run: Tape): Street {
       if (long) eyes.push([at[i]! + long, x]);
     });
     return at;
+  };
+
+  /** Steps side by side end in the picture in the same order as in the run. */
+  const asInTheRun = (ends: readonly { readonly id: string; readonly at: number }[]): void => {
+    const drawn = [...ends].sort((a, b) => a.at - b.at).map(({ id }) => id);
+    sure('street', drawn.join() === order(run, 'onWrite').filter((id) => drawn.includes(id)).join());
   };
 
   /** The next part of the street. `draw` gives back the moment at which the walk is at the end of it. */
@@ -73,14 +80,15 @@ export function street(run: Tape): Street {
   });
 
   part('together', 256, (p, block) => {
-    const lanes = [['stock', 'Stock', -84, 5], ['card', 'Card', 0, 15], ['address', 'Address', 84, 10]] as const;
+    const lanes = [['stock', 'Stock', -84], ['card', 'Card', 0], ['address', 'Address', 84]] as const;
     s.way([[p(0), p(42)], [p(206), p(256)], ...lanes.map(([, , side]) => [p(42), p(42, side), p(206, side), p(206)])]);
     const [, split] = go([p(0), p(42)], t);
     lines.push([split! - 0.1, sentence(run, 'fork')]);
     const begins = split! + (84 + 82) / SPEED;
-    const ends = lanes.map(([id, name, side, ms]) => {
+    asInTheRun(lanes.map(([id]) => ({ id, at: TAKES[id]! })));
+    const ends = lanes.map(([id, name, side]) => {
       const one = block(p(124, side), name, { w: 74, d: 58 });
-      const long = ms * 0.07;
+      const long = TAKES[id]! * SLOW;
       one.bar = [begins, begins + long];
       const at = go([p(42), ...(side ? [p(42, side)] : []), stay(one, long), p(206, side), ...(side ? [p(206)] : [])], begins - (Math.abs(side) + 82) / SPEED, !side);
       s.sign(one, wrote(run, id, id)[0]!, begins + long, begins + long + 1.5);
@@ -119,12 +127,13 @@ export function street(run: Tape): Street {
     const begins = split! + (84 + 88) / SPEED;
     const back = begins + 3;
     one.moves = new Track().to(split!, 0.12, { o: 0 }).to(back + 0.5, 0.12, { o: 1 });
+    asInTheRun(items.map((item, i) => ({ id: `each~${i}/pack`, at: TAKES[item]! })));
     const ends = items.map((item, i) => {
       const side = sides[i]!;
       const [[fx, fy], [mx, my]] = [seen(p(196, side)), seen(p(196))];
       const each = block(p(196, side), item, { w: 74, d: 58 });
       each.moves = new Track({ o: 0, x: mx - fx, y: my - fy }).to(split! - 0.05, 0.1, { o: 1 }).to(split! - 0.05, 0.5, { x: 0, y: 0 }, 'back').to(back, 0.5, { x: mx - fx, y: my - fy }).to(back + 0.5, 0.1, { o: 0 });
-      const long = [0.7, 0.35, 0.5][i]!;
+      const long = TAKES[item]! * SLOW;
       each.bar = [begins, begins + long];
       const at = go([p(108), ...(side ? [p(108, side)] : []), stay(each, long), p(288, side), ...(side ? [p(288)] : [])], begins - (Math.abs(side) + 88) / SPEED, !side);
       const parcel = s.block(p(196, side, 13), '', { w: 28, d: 28, h: 20, kind: 'parcel', over: 80 });
@@ -228,19 +237,18 @@ export function street(run: Tape): Street {
     words.forEach((word, i) => s.sign(p(118, 0, 6), word, there! + 0.3 + i * 0.6, there! + 1.75 + i * 0.6, 'paper', new Track().to(there! + 0.4 + i * 0.6, 1.3, { x: tx - fx, y: ty - fy }, 'even')));
     const whole = there! + 0.3 + words.length * 0.6 + 1.2;
     s.sign(p(284, 0, 42), words.join(' '), whole, whole + 2, 'yes');
-    lines.push([there! + 0.2, sentence(run, 'emit')]);
+    lines.push([there! + 0.3 + words.length * 0.6, sentence(run, 'emit')]);
     return whole + 2.2;
   });
 
-  return film(s, { spans, lines, eyes, resets, end: t });
+  return film(s, { spans, lines, eyes, end: t });
 }
 
 /** Seconds of the way back to the start, when the run is over. */
 const BACK = 1.7;
 
 /** Puts the camera over the finished street. */
-function film(s: Scene, { spans, lines, eyes, resets, end }: { spans: Street['spans']; lines: Street['lines']; eyes: readonly [number, number][]; resets: readonly ((end: number) => void)[]; end: number }): Street {
-  resets.forEach((reset) => reset(end));
+function film(s: Scene, { spans, lines, eyes, end }: { spans: Street['spans']; lines: Street['lines']; eyes: readonly [number, number][]; end: number }): Street {
   const picture = s.done(0, end + BACK);
   const [wide] = picture.size;
   const far = picture.place([0, 0])[0];

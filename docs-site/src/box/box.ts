@@ -2,6 +2,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { decide, flowChart, FlowChartExecutor } from 'footprintjs';
 import { narrative } from 'footprintjs/recorders';
 import { fileSink, readRecordFile } from 'footprintjs/sinks';
@@ -80,25 +81,35 @@ async function tool() {
   return { name, description: description.split('\n').filter((line) => /^\d+\./.test(line)), input: inputSchema as { properties: Record<string, { type: string }> }, asks: INPUT, answer: { paid, way } };
 }
 
-/** What is in the file at the moment the third step is at work, which is all that a crash at that moment leaves. */
-async function crash() {
+/**
+ * What is in the file while the third step is at work. Another reader opens the file for this, and nobody asked the sink
+ * to hurry, so it is also what is left when the program is killed at that moment.
+ */
+async function killed() {
   const folder = await mkdtemp(join(tmpdir(), 'footprint-'));
   const file = join(folder, 'orders.jsonl');
+  type Entry = { kind: string; bundle?: { stage: string; overwrite: object }; data?: { record: { attempt: number; outcome: string } } };
+  const read = () => readRecordFile(file).entries as unknown as readonly Entry[];
   try {
+    let left: readonly Entry[] = [];
+    // the lines are written beside the run, so on a busy computer the last one may need a moment
+    const inShip = async () => { for (let i = 0; i < 2000 && left.filter(({ kind }) => kind === 'commit').length < 2; i += 1) { left = read(); await sleep(5); } };
     const sink = fileSink(file);
-    let kept: readonly unknown[] = [];
-    const inShip = async () => { await sink.flush?.(); kept = readRecordFile(file).entries; };
     await new FlowChartExecutor(checkout({ inShip }), { sink }).run({ input: INPUT });
     await sink.close();
-    const [log] = readStoredRecord(kept).logs.values();
-    sure('box', log?.complete === false && readRecordFile(file).entries.length > kept.length);
-    return (kept as { kind: string; bundle?: { stage: string; overwrite: object } }[]).filter(({ kind }) => kind !== 'note').map(({ kind, bundle }) => ({ kind, step: bundle?.stage ?? '', wrote: Object.keys(bundle?.overwrite ?? {}) }));
+    const [log] = readStoredRecord(left).logs.values();
+    sure('box', log?.complete === false && read().at(-1)?.kind === 'closed');
+    return {
+      lines: left.map(({ kind, bundle, data }) => ({ kind, of: bundle?.stage ?? (data ? `try ${data.record.attempt}` : ''), tells: bundle ? Object.keys(bundle.overwrite).join(', ') : data?.record.outcome ?? '' })),
+      done: left.flatMap(({ bundle }) => bundle?.stage ?? []),
+      during: 'Ship',
+    };
   } finally {
     await rm(folder, { recursive: true });
   }
 }
 
-/** The steps behind the value `way`, from the last one to the first one, and why each one is there. */
+/** The steps behind the value `way`, from the last one to the first one, and why each one is there. The recorder brings the rules. */
 async function back() {
   const [executor, control] = [new FlowChartExecutor(chart), controlDepRecorder()];
   executor.attachCombinedRecorder(control);
@@ -112,5 +123,5 @@ async function back() {
 }
 
 export async function box() {
-  return { secret: await secret(), time: time(), tool: await tool(), drawing: chart.toMermaid().split('\n'), crash: await crash(), back: await back() };
+  return { secret: await secret(), time: time(), tool: await tool(), drawing: chart.toMermaid().split('\n'), killed: await killed(), back: await back() };
 }

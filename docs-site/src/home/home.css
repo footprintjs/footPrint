@@ -193,3 +193,15 @@
     display: block;
   }
 }
+/* On paper too the words need their dark ground, and nothing may lie over anything else at the end of a sheet. */
+@media print {
+  .home {
+    print-color-adjust: exact;
+  }
+  .home :is(.kind, .kind-run, .kind-code) {
+    display: block;
+  }
+  .home :is(.kind, .tile, .book) {
+    break-inside: avoid;
+  }
+}
