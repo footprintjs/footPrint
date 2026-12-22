@@ -18,6 +18,31 @@ includes reader gaps for evidence that is missing, redacted, or incomplete.
 from the last writer and its evidence. Keys and record identifiers remain
 visible. The command emits no state values.
 
+For a person or a model with little room, add `--text`.
+
+```sh
+npm run --silent why -- checkout.json answer --text
+```
+
+```text
+answer: last written by approve#3 (commit 3)
+  approve#3 answer
+    <- route#2 (control)
+  route#2
+    <- seed#0 score (compared gte, rule 0, condition 0)
+    <- ratio#1 ratio (compared gt, rule 0, condition 1)
+  ratio#1 ratio
+    <- seed#0 income (read)
+    <- seed#0 rate (read)
+confidence: incomplete
+gaps: not-collected ×7, conservative ×3
+Short form. The JSON (without --text) holds more, such as the evidence for each connection.
+```
+
+It prints the first 100 connections and the first 10 same-value writes, and
+counts the rest. Everything it says is in the JSON, and it holds no state values
+either.
+
 ### Follow a checkout decision
 
 Before running the chart, enable reads with `executor.setReadTracking('full')`
