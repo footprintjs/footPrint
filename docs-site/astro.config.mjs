@@ -137,6 +137,7 @@ export default defineConfig({
         {
           label: 'Features',
           items: [
+            { label: 'All features', link: '/features/' },
             { label: 'Observing with recorders', slug: 'guides/features/recorders' },
             { label: 'The observer architecture', slug: 'guides/features/observer-architecture' },
             { label: 'Recorder storage primitives', slug: 'guides/features/recorder-storage-primitives' },

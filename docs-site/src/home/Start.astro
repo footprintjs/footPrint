@@ -1,33 +1,33 @@
 ---
-/** The end of the home page: how to begin, and where to go. */
+/** The end of a page with pictures: how to begin, and where to go next. */
 import './home.css';
 import '../motion/picture.css';
 import '../first/start.css';
 import { starts } from '../first/start.ts';
 import { colours, Sheet } from '../motion/frames.ts';
 import View from '../motion/View.astro';
+interface Props {
+  title: string;
+  /** Name, address and what waits there. An address that starts with a slash is a page of this site. */
+  next: readonly (readonly [name: string, href: string, what: string])[];
+}
+const { title, next } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const { wide, narrow } = starts();
 const still = 5.6;
 const sheet = new Sheet(wide, still);
 const second = sheet.also(narrow);
 const seen = 'A small helper brings the step that is missing. The owner waves, and footprints walk over all four steps.';
-const NEXT = [
-  ['How it works', `${base}/how-it-works/`, 'Watch one run, and walk back from its result.'],
-  ['Features', `${base}/features/`, 'Every kind of flow, and all a recorder can hear.'],
-  ['Quick start', `${base}/getting-started/quick-start/`, 'Your first flow in five minutes.'],
-  ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change the examples in the browser.'],
-] as const;
 const INSTALL = 'npm install footprintjs';
 ---
 
 <section class="home start picture not-content" aria-labelledby="start" style={colours(wide)} data-picture>
-  <h2 id="start">Take the first step.</h2>
+  <h2 id="start">{title}</h2>
   <div class="install"><code>{INSTALL}</code><button type="button" data-copy={INSTALL}><span aria-live="polite">Copy</span></button></div>
   <View class="wide-only" picture={wide} still={still} seen={seen} />
   <View class="narrow-only" picture={narrow} still={still} seen={seen} first={second} />
   <nav aria-label="Where to go next">
-    {NEXT.map(([name, href, what]) => <a href={href}><b>{name}</b><span>{what}</span></a>)}
+    {next.map(([name, href, what]) => <a href={href.startsWith('/') ? base + href : href}><b>{name}</b><span>{what}</span></a>)}
   </nav>
   <script is:inline type="application/json" data-frames set:html={sheet.data} />
 </section>

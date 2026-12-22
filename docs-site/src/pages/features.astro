@@ -6,6 +6,7 @@ import Box from '../features/Box.astro';
 import Kinds from '../features/Kinds.astro';
 import Score from '../features/Score.astro';
 import Turns from '../features/Turns.astro';
+import Start from '../home/Start.astro';
 import Street from '../street/Street.astro';
 import '../film/page.css';
 ---
@@ -25,6 +26,15 @@ import '../film/page.css';
     <Books />
     <Turns />
     <Box />
+    <Start
+      title="Now draw yours."
+      next={[
+        ['Quick start', '/getting-started/quick-start/', 'Your first flow in five minutes.'],
+        ['Guides', '/guides/building-blocks/stages/', 'Each part in depth, with more code.'],
+        ['How it works', '/how-it-works/', 'Watch one run, and walk back from its result.'],
+        ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change the examples in the browser.'],
+      ]}
+    />
   </div>
 </StarlightPage>
 
