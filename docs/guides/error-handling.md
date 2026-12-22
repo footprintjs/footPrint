@@ -633,8 +633,8 @@ The value under `into` is a `CaughtError`. It is plain data:
 - `onError` fires with the key in `caughtInto`. The narrative says: *"An error occurred at Charge card: … The error is kept in chargeError, and the run goes on."* `onStageExecuted` does not fire, because the step did not finish.
 - When the failure comes from inside a mount or a `failFast` branch, `onError` fires twice: for the step inside, without `caughtInto`, and then for the mount or the per-item step that keeps it. Those two have had their `onStageExecuted` already, when their work started.
 - The run did not fail: `run()` resolves, `onRunEnd` fires, and `getFailureContext()` is empty.
-- In a loop, a later pass of the step that does not fail takes its error away again. A mount may give its result the same key: the old error goes first. A step should assign its result, not add it to the old error with `$update`, because what it adds goes away with that error.
-- Steps may share a key. It holds the last error that was kept, and only the step in `caughtBy` takes it away. So one decider after three steps can ask "did any of them fail?", when all three have run since the last failure. Give each step its own key when you need to know about each, or when the chart can go back to only one of them: that one takes its own error away, and the key no longer says that another failed.
+- In a loop, a later pass of the step that does not fail takes its error away again. A mount may give its result the same key: its own old error goes first. A step should assign its result, not add it to the old error with `$update`, because what it adds goes away with that error.
+- Steps may share a key. It holds the last error that was kept, and only the step in `caughtBy` takes it away. So one decider after three steps can ask "did any of them fail?", when all three ran in the same pass. Give each step its own key when you need to know about each, or when the chart can go back to only one of them: that one takes its own error away, and the key no longer says that another failed.
 - A step that called `$break()` before it failed still stops there.
 
 **Where you declare it**
