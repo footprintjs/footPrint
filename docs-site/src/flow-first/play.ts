@@ -3,7 +3,8 @@ import { T, beats, type Runs } from './script.ts';
 import { css, world } from './worlds.ts';
 
 export interface Film {
-  resize(width: number, height: number, density: number): void;
+  /** `words` is where the words end that stand above the picture, in pixels. It is 0 when they stand beside it. */
+  resize(width: number, height: number, density: number, words: number): void;
   /** `t` is the film's time; `clock` goes on when the film has ended. */
   draw(t: number, clock: number): void;
 }
@@ -67,7 +68,8 @@ export function play(root: HTMLElement, runs: Runs, open: (canvas: HTMLCanvasEle
   new ResizeObserver(() => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height) return;
-    film.resize(width, height, Math.min(devicePixelRatio, 2));
+    const above = cards[0]!.offsetWidth > width / 2; // the style sheet says where the words stand, and the camera follows
+    film.resize(width, height, Math.min(devicePixelRatio, 2), above ? Math.max(...cards.map((card) => card.offsetTop + card.offsetHeight)) : 0);
     draw();
   }).observe(canvas);
   new IntersectionObserver((entries) => {

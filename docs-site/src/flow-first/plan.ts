@@ -13,7 +13,7 @@ export const OLD = -7.2;
 export const PILE = { x: 27.3, z: 2.2 } as const;
 export const SIDE_BY_SIDE = { old: { x: 7.6, z: 9 }, first: { x: 13.6, z: 9 } } as const;
 
-/** Code as it lies about in many files, and what a run of it prints. These are examples, not a record. At the turn each sheet goes to the box that does its work. */
+/** Code as it lies about in many files, and what a run of it prints. These are examples, not a record. At the turn each sheet goes to a box, most of them to the one that does their work. */
 export const FILES: readonly (readonly [box: number, file: string, ...lines: string[]])[] = [
   [0, 'api/orders.ts', "app.post('/orders', async", '  const o = parse(req)', '  await place(o)'],
   [3, 'order/place.ts', 'await check(order)', 'await pay(order)', 'await ship(order)'],

@@ -49,26 +49,28 @@ export function flowFirst(canvas: HTMLCanvasElement, runs: Runs): Film {
   const ground = put(scene, new Group());
   paper(ground, 0)(false);
   const lines = (ground.children[0] as LineSegments<BufferGeometry, LineBasicMaterial>).material;
-  let aspect = 1;
+  let [wide, high, onTop, lower] = [1, 1, false, 0];
   const [at, to] = [new Vector3(), new Vector3()];
 
   return {
-    resize(width, height, density) {
+    resize(width, height, density, words) {
       renderer.setPixelRatio(density);
       renderer.setSize(width, height, false);
-      eye.aspect = aspect = width / height;
+      [wide, high, onTop] = [width, height, words > 0];
+      const aspect = width / height;
       // the chart is wide, so a window that is less wide sees more of the height
-      eye.fov = aspect < 1 ? lerp(46, 35, win(0.55, 0.95, aspect)) : MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(15)) * Math.max(1, 1.65 / aspect)));
-      eye.updateProjectionMatrix();
+      eye.fov = onTop ? lerp(46, 35, win(0.55, 0.95, aspect)) : MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(15)) * Math.max(1, 1.65 / aspect)));
+      lower = onTop ? Math.max(0, words + 10 - height * 0.34) : 0; // its highest things are a third of the way down
     },
     draw(t, clock) {
-      const keys = aspect < 1 ? PHONE : EYE;
+      const keys = onTop ? PHONE : EYE;
       const [x, y, z, tx, ty, tz] = [1, 2, 3, 4, 5, 6].map((which) => through(keys, t, which)) as [number, number, number, number, number, number];
-      const aside = 4.5 * win(1.7, 2.5, aspect); // a very wide window has room to keep the picture clear of the words
+      const aside = 4.5 * win(1.7, 2.5, wide / high); // a very wide window has room to keep the picture clear of the words
       at.set(x - aside + Math.sin(clock * 0.22) * 0.35, y + Math.sin(clock * 0.31) * 0.2, z);
       to.set(tx - aside, ty, tz);
       eye.position.copy(at);
       eye.lookAt(to);
+      eye.setViewOffset(wide, high, 0, -lower * (1 - win(T.rise, T.rise + 1.4, t)), wide, high); // below the words, until it looks up
       sun.position.set(tx - 11, 28, tz > 4 ? 4 : -5);
       sun.target.position.set(tx, 0, tz > 4 ? 9 : 0);
       front.position.set(tx + 6, 14, 40);
@@ -98,7 +100,7 @@ const EYE: readonly Key[] = [
   [T.rise + 1.4, 8, 10, 34, 5, 12, -20], [T.stars, 8, 9, 38, 3, 47, -62], [T.end, 8, 10, 40, 2, 49, -62],
 ];
 const PHONE: readonly Key[] = [
-  [0, 20.6, 14, 26, 20.4, 4.8, 0], [T.nod, 20.1, 14.4, 26.4, 19.9, 4.8, 0], above(T.write + 1, 9.4, 33, 27.6, -6), above(T.done, 9.4, 33, 27.6, -6), above(T.done + 0.7, 20, 24, 20, -4.6), above(T.read + 0.9, 20, 24, 20, -4.6),
+  [0, 20.6, 14, 26, 20.4, 5.5, 0], [T.nod, 20.1, 14.4, 26.4, 19.9, 5.5, 0], above(T.write + 1, 9.4, 33, 27.6, -6), above(T.done, 9.4, 33, 27.6, -6), above(T.done + 0.7, 20, 24, 20, -6.4), above(T.read + 0.9, 20, 24, 20, -5.4),
   above(T.read + 1.7, 12, 41, 35, -6.4), above(T.asks - 0.2, 12, 40.5, 34.6, -6.4), above(T.asks + 0.6, 20.4, 24, 20, -5), above(T.dig + 0.8, 20.4, 24, 20, -5),
   above(T.dig + 1.5, 8.3, 41, 35, -6.4), above(T.snap - 2.1, 8.3, 40.5, 34.6, -6.4), above(T.snap - 1.2, 20.4, 24, 20, -5), above(T.turn, 20.4, 24, 20, -5), above(T.tidy + 0.2, 10.6, 37, 31.6, -6), above(T.first - 0.6, 10.6, 37, 31.6, -6), [T.first + 0.4, 1, 16, 20, 13, 2, -3], [T.first + 1.1, 1.6, 16, 20, 13.4, 2, -3], [T.first + 1.9, 20.4, 15, 26.4, 20, 4, 0], [T.fill - 0.3, 20.2, 15, 26.4, 19.8, 4, 0],
   above(T.fill + 0.5, 2, 24, 19.5, -4.6), above(T.fill + 1.3, 16, 24, 19.5, -4.6), above(T.drop, 1.5, 22, 18, -4.4), above(T.reset, 12, 22, 18, -4.4), above(T.more, 14, 22, 18, -4.4), above(T.built - 0.2, 19, 22, 18, -4.4),

@@ -32,7 +32,7 @@ export function shine(rays: boolean) {
   }
   return new CanvasTexture(canvas);
 }
-export const light = (map: CanvasTexture, role: 'gold' | 'green' | 'words' | 'line' | 'blue') => new Sprite(new SpriteMaterial({ map, color: colour[role], blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }));
+export const light = (map: CanvasTexture, role: 'gold' | 'words' | 'line') => new Sprite(new SpriteMaterial({ map, color: colour[role], blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }));
 
 /** Shows a thing from one moment to another: it pops up, and goes. */
 export const pop = (t: number, from: number, to = Infinity) => ease.back(win(from, from + 0.3, t)) * (1 - win(to - 0.2, to, t));

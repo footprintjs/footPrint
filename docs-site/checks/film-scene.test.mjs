@@ -76,8 +76,9 @@ for (const [name, moments, pace, open] of FILMS) {
     const play = open(scene);
     const frame = (t) => {
       play(t, 1);
+      scene.updateMatrixWorld(); // a thing is also moved by the group it is in
       const picture = createHash('sha1');
-      for (const one of seen(scene)) picture.update(`${one.id}:${numbers(one)};`);
+      for (const one of seen(scene)) picture.update(`${one.id}:${numbers(one)}:${one.matrixWorld.elements};`);
       return picture.digest('hex');
     };
     const inOrder = moments.map(frame);

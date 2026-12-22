@@ -271,6 +271,12 @@
     background: radial-gradient(100% 100% at 0 0, var(--sky) 55%, transparent 100%);
   }
 }
+/* A short phone: the words and the picture need the room of the code line. */
+@media (max-height: 600px) and (max-aspect-ratio: 1/1) {
+  .is-live .film-cards code {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .is-live .film-cards li,
   .is-live .film-cards li.on {
