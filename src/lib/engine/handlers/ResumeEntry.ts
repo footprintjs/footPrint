@@ -35,6 +35,11 @@
  * pause is raised again as it was (its question, its captured state), without
  * re-running anything. The join runs only when the last sibling is resumed.
  *
+ * A FAN-OUT WITH NOTHING AFTER IT gives the table of its branches. The entry is
+ * one branch, so the level that re-enters it builds the table, from what the
+ * checkpoint says the finished branches gave (`FlowchartCheckpoint.settledFanOuts`,
+ * `branchTables.ts`).
+ *
  * Before 9.28.0 the structure stayed in force for the whole resumed run — the
  * traversal was ROOTED at the stand-in (so a loop back to the paused id re-ran
  * the resume half, and a loop target upstream of the resume point was
@@ -63,9 +68,10 @@
  */
 
 import { decodePendingPauses } from '../../pause/record.js';
-import type { PendingPause } from '../../pause/types.js';
+import type { PendingPause, SettledFanOut } from '../../pause/types.js';
 import { isPausedExecution, PauseSignal } from '../../pause/types.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
+import { type OpenBranchTable, ResumedBranchTables } from './branchTables.js';
 
 /**
  * A parallel sibling's pause, queued at the level of its fan-out: raised
@@ -108,6 +114,8 @@ export interface ResumeHop<TOut = any, TScope = any> {
    * behind it). Absent when no sibling is waiting here.
    */
   readonly pendingPauses?: readonly QueuedPause[];
+  /** The tables of branches this subflow's walk must still build. Absent when none is. */
+  readonly branchTables?: ResumedBranchTables;
 }
 
 export class ResumeEntry<TOut = any, TScope = any> {
@@ -120,6 +128,8 @@ export class ResumeEntry<TOut = any, TScope = any> {
   readonly start: StageNode<TOut, TScope> | undefined;
   /** Sibling pauses whose fan-out sits at the TOP level — raised once `start`'s chain ends. */
   readonly startPendingPauses: readonly QueuedPause[] | undefined;
+  /** The tables of branches the TOP level must still build. */
+  readonly startBranchTables: ResumedBranchTables | undefined;
   /**
    * How many stage executions the resumed run makes before the stand-in runs
    * — one per subflow on the path, each entered at its mount — so the
@@ -136,9 +146,11 @@ export class ResumeEntry<TOut = any, TScope = any> {
     hops: readonly ResumeHop<TOut, TScope>[],
     startPendingPauses?: readonly QueuedPause[],
     stepsBeforeStandIn?: number,
+    startBranchTables?: ResumedBranchTables,
   ) {
     this.start = start;
     this.startPendingPauses = startPendingPauses;
+    this.startBranchTables = startBranchTables;
     this.stepsBeforeStandIn = stepsBeforeStandIn;
     this.pending = new Map(hops.map((hop) => [hop.subflowId, hop]));
   }
@@ -156,7 +168,8 @@ export class ResumeEntry<TOut = any, TScope = any> {
    *   `checkpoint.subflowStates` (a detached copy); `standIn`: the node that
    *   runs the resume half — the paused stage's own node, function swapped
    *   (its continuation is attached here); `pendingPauses`:
-   *   `checkpoint.pendingPauses` (a detached copy).
+   *   `checkpoint.pendingPauses` (a detached copy); `settledFanOuts`:
+   *   `checkpoint.settledFanOuts` (a detached copy).
    * @throws when a subflow on the path is missing, mounted more than once, or
    *   its mount cannot be reached from the enclosing graph; or when a pending
    *   pause is malformed or is not a parallel sibling of the paused stage
@@ -168,8 +181,9 @@ export class ResumeEntry<TOut = any, TScope = any> {
     captures: Record<string, Record<string, unknown>> | undefined;
     standIn: StageNode<TOut, TScope>;
     pendingPauses?: readonly PendingPause[];
+    settledFanOuts?: readonly SettledFanOut[];
   }): ResumeEntry<TOut, TScope> {
-    const { root, subflows, path, captures, standIn } = args;
+    const { root, subflows, path, captures, standIn, settledFanOuts = [] } = args;
     const chart = new ChartIndex<TOut, TScope>();
 
     // 1. Walk the path: the graph of every level, the mount of every subflow.
@@ -207,6 +221,11 @@ export class ResumeEntry<TOut = any, TScope = any> {
       if (!child) return replacement;
       return chart.entry(graphs[level], child, replacement, queues[level]?.fanOut);
     };
+    const tablesAt = (level: number): ResumedBranchTables | undefined => {
+      const child = childAt(level);
+      const open = child && chart.openTables(graphs[level], child, path.slice(0, level), settledFanOuts);
+      return open && new ResumedBranchTables(open, queues[level]?.fanOut.id);
+    };
     // 4. The hops. A subflow with no capture is entered at its ROOT with its
     //    inputMapper (its earlier stages recompute what the capture held) —
     //    except the leaf, whose entry is always the stand-in: re-running it
@@ -223,16 +242,19 @@ export class ResumeEntry<TOut = any, TScope = any> {
         continue;
       }
       const waiting = queues[i + 1]?.pauses;
+      const branchTables = tablesAt(i + 1);
       hops.push({
         subflowId,
         ...(seed !== undefined && { seed }),
         entry: entryAt(i + 1),
         ...(waiting && { pendingPauses: waiting }),
+        ...(branchTables && { branchTables }),
       });
     }
     // Every level entered at its entry: one execution (the mount) per level
     // runs before the stand-in.
-    return new ResumeEntry(entryAt(0), hops, queues[0]?.pauses, everyLevelAtItsEntry ? path.length : undefined);
+    const steps = everyLevelAtItsEntry ? path.length : undefined;
+    return new ResumeEntry(entryAt(0), hops, queues[0]?.pauses, steps, tablesAt(0));
   }
 
   /**
@@ -276,8 +298,16 @@ export class ResumeEntry<TOut = any, TScope = any> {
  */
 export function queueBehind(signal: PauseSignal, queue: readonly QueuedPause[]): void {
   for (const { pause, level } of queue) {
-    signal.addPendingPause({ ...pause, subflowPath: pause.subflowPath.slice(level) });
+    signal.addPendingPause({
+      ...pause,
+      subflowPath: pause.subflowPath.slice(level),
+      ...(pause.settledFanOuts && { settledFanOuts: pause.settledFanOuts.map((fanOut) => below(fanOut, level)) }),
+    });
   }
+}
+
+function below(fanOut: SettledFanOut, level: number): SettledFanOut {
+  return { ...fanOut, subflowPath: fanOut.subflowPath.slice(level) };
 }
 
 /**
@@ -297,12 +327,13 @@ export function raiseQueuedPause(queue: readonly QueuedPause[]): PauseSignal {
   }
   // …and the key it ran under (P3), so its own resume re-runs under the same key.
   signal.stampIdempotencyKey(pause.idempotencyKey);
-  const below = pause.subflowPath.slice(level);
-  for (let i = below.length - 1; i >= 0; i--) {
-    const state = ownEntry(pause.subflowStates, below[i]);
-    if (state !== undefined) signal.captureSubflowScope(below[i], state);
-    signal.prependSubflow(below[i]);
+  const path = pause.subflowPath.slice(level);
+  for (let i = path.length - 1; i >= 0; i--) {
+    const state = ownEntry(pause.subflowStates, path[i]);
+    if (state !== undefined) signal.captureSubflowScope(path[i], state);
+    signal.prependSubflow(path[i]);
   }
+  for (const fanOut of pause.settledFanOuts ?? []) signal.addSettledFanOut(below(fanOut, level));
   queueBehind(signal, rest);
   return signal;
 }
@@ -428,6 +459,38 @@ class ChartIndex<TOut, TScope> {
   }
 
   /**
+   * The fan-outs around `node` whose TABLE OF BRANCHES the level's walk must still build, innermost first.
+   *
+   * Outward from `node`: a fork or selector with nothing after it gives its table; a dispatcher with a `next` gives
+   * what that chain gives, so every table inside it is not a value any more; a decider without one gives its
+   * branch's own value. `undefined` when none is left, or when the checkpoint does not say what the finished
+   * branches gave (an older release wrote it): the walk's own value then stands, as before.
+   */
+  openTables(
+    root: StageNode<TOut, TScope>,
+    node: StageNode<TOut, TScope>,
+    path: readonly string[],
+    settled: readonly SettledFanOut[],
+  ): OpenBranchTable[] | undefined {
+    let open: Array<{ fanOut: StageNode<TOut, TScope>; branchId: string }> = [];
+    let inner = node;
+    for (let at = this.dispatcherOf(root, node); at !== undefined; at = this.dispatcherOf(root, at)) {
+      if (at.next) open = [];
+      else if (!at.deciderFn) open.push({ fanOut: at, branchId: branchHolding(at, inner)!.id });
+      inner = at;
+    }
+    if (open.length === 0) return undefined;
+    const tables: OpenBranchTable[] = [];
+    for (const { fanOut, branchId } of open) {
+      const record = settled.find((s) => s.fanOutId === fanOut.id && samePath(s.subflowPath, path));
+      if (record === undefined) return undefined;
+      const branchIds = fanOut.children!.map((child) => child.id);
+      tables.push({ fanOutId: fanOut.id, branchId, branchIds, settled: record.branches });
+    }
+    return tables;
+  }
+
+  /**
    * What runs once `node`'s chain ends: its dispatcher's `next` chain, then —
    * where THAT ends — the continuation of the dispatcher enclosing it, outward,
    * up to `stopAt` (exclusive). `undefined` on the spine.
@@ -442,6 +505,25 @@ class ChartIndex<TOut, TScope> {
     const outer = this.after(root, dispatcher, stopAt);
     return dispatcher.next ? appendAtChainEnd(dispatcher.next, outer) : outer;
   }
+}
+
+/** The child of `dispatcher` whose own chain holds `node`. */
+function branchHolding<TOut, TScope>(
+  dispatcher: StageNode<TOut, TScope>,
+  node: StageNode<TOut, TScope>,
+): StageNode<TOut, TScope> | undefined {
+  return dispatcher.children?.find((child) => {
+    const seen = new Set<StageNode<TOut, TScope>>();
+    for (let at: StageNode<TOut, TScope> | undefined = child; at && !at.isLoopRef && !seen.has(at); at = at.next) {
+      if (at === node) return true;
+      seen.add(at);
+    }
+    return false;
+  });
+}
+
+function samePath(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((segment, i) => segment === b[i]);
 }
 
 /**

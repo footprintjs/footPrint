@@ -458,6 +458,8 @@ export type {
   PausedExecution,
   PendingPause,
   RedactionMarks,
+  SettledBranch,
+  SettledFanOut,
 } from './lib/pause/index.js';
 
 /**

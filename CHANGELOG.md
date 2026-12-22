@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A run that pauses inside a branch of a fork or a selector with nothing after it now gives the table of its branches after the resume, as it does without a pause. It used to give the resumed branch's own value. The `outputMapper` of such a child chart was then handed the child's state, or that one value, and `resume()` returned it. The checkpoint now carries what the finished branches gave (`settledFanOuts`), because they do not run again. A failed branch comes back as an `Error` with its name, message and code. A value that cannot be copied comes back as `undefined`, and dev mode warns.
+
+### Changed
+
+- **Check this if a branch returns a value while another branch of the same fork or selector pauses.** If nothing follows the fan-out, the value is now part of the checkpoint. Keep it JSON-safe if you store the checkpoint as JSON, as you do for state. A checkpoint saved by 15.4.0 or earlier does not hold these values, and its resume gives what it gave there.
+
 ## [15.4.0] - 2026-12-21
 
 ### Added

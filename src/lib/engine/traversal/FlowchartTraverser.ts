@@ -49,6 +49,7 @@ import { snapshotRunInput } from '../../scope/protection/readonlyInput.js';
 import type { ScopeProtectionMode } from '../../scope/protection/types.js';
 import { prefixNodeTree } from '../graph/prefixNodeTree.js';
 import { copyStageNode, isStageNodeReturn } from '../graph/StageNode.js';
+import type { ResumedBranchTables } from '../handlers/branchTables.js';
 import { createBreakHandler, startBreakState } from '../handlers/breakFlag.js';
 import { ChildrenExecutor } from '../handlers/ChildrenExecutor.js';
 import { commitStage, commitStageWrites } from '../handlers/commitStage.js';
@@ -129,6 +130,8 @@ export interface TraverserOptions<TOut = any, TScope = any> {
    * with `entry`; consumed by the first `execute()`. See `ResumeEntry`.
    */
   pendingPauses?: readonly QueuedPause[];
+  /** The forks and selectors around `entry` whose table of branches this level must still build. As `pendingPauses`. */
+  branchTables?: ResumedBranchTables;
   stageMap: ReadonlyMap<string, StageFunction<TOut, TScope>>;
   boundEager?: true;
   scopeFactory: ScopeFactory<TScope>;
@@ -275,6 +278,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   private entry: StageNode<TOut, TScope> | undefined;
   /** Siblings' pauses raised once `entry`'s chain ends — one-shot (see TraverserOptions.pendingPauses). */
   private entryPendingPauses: readonly QueuedPause[] | undefined;
+  /** The tables of branches around `entry` — one-shot (see TraverserOptions.branchTables). */
+  private entryBranchTables: ResumedBranchTables | undefined;
   /** The resume's one-shot re-entry, shared with nested traversers. Undefined on a normal run. */
   private readonly resume: ResumeEntry<TOut, TScope> | undefined;
   private stageMap: Map<string, StageFunction<TOut, TScope>>;
@@ -434,6 +439,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     this.boundEager = opts.boundEager === true;
     this.entry = opts.entry;
     this.entryPendingPauses = opts.entry ? opts.pendingPauses : undefined;
+    this.entryBranchTables = opts.entry ? opts.branchTables : undefined;
     this.resume = opts.resume;
     // Shallow-copy stageMap and subflows so that lazy-resolution mutations
     // (prefixed entries added during execution) stay scoped to THIS traverser
@@ -547,6 +553,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         root: subflowOpts.root,
         ...(subflowOpts.entry && { entry: subflowOpts.entry }), // a resume hop's entry point
         ...(subflowOpts.pendingPauses && { pendingPauses: subflowOpts.pendingPauses }),
+        ...(subflowOpts.branchTables && { branchTables: subflowOpts.branchTables }),
         ...(eager && { boundEager: true }),
         stageMap: eager?.stageMap ?? (own?.stageMap ? new Map([...parentStageMap, ...own.stageMap]) : parentStageMap),
         scopeFactory: parentOpts.scopeFactory,
@@ -634,11 +641,13 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     // and so are the sibling pauses waiting behind it.
     const start = this.entry ?? this.root;
     const waiting = this.entryPendingPauses;
+    const tables = this.entryBranchTables;
     this.entry = undefined;
     this.entryPendingPauses = undefined;
+    this.entryBranchTables = undefined;
     const walk = (): Promise<TraversalResult> =>
-      waiting
-        ? this.walkThenRaise(start, context, waiting, branchPath)
+      waiting || tables
+        ? this.walkResumedBranch(start, context, waiting, tables, branchPath)
         : this.executeNode(start, context, this._topBreakFlag, branchPath ?? '');
 
     // Fire onRunStart ONLY at the top-level traversal — subflow traversers
@@ -699,25 +708,35 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   }
 
   /**
-   * A resume's entry chain at a level where parallel siblings' pauses wait
-   * (9.28.0): run the chain — the resumed child only, the fan-out's join is
-   * NOT attached — then raise the first waiting pause again, the rest behind
-   * it. Nothing of the sibling re-runs; its question comes back as it was
-   * asked. A pause raised from inside the chain (the resumed child asking
-   * again) carries every waiting sibling instead, so none is ever dropped.
+   * A resume's entry chain at a level that re-enters a fan-out: one branch runs, and what the fan-out does around it
+   * is done here.
+   *
+   * With parallel siblings' pauses waiting (9.28.0), the chain is the resumed child only (the fan-out's join is NOT
+   * attached), and then the first waiting pause is raised again, the rest behind it. Nothing of the sibling re-runs;
+   * its question comes back as it was asked. A pause raised from inside the chain (the resumed child asking again)
+   * carries every waiting sibling instead, so none is ever dropped.
+   *
+   * With `tables`, a fork or selector around the chain has nothing after it, so the level gives the table of its
+   * branches, as it does without a pause. Each pause raised here carries what the table already holds.
    */
-  private async walkThenRaise(
+  private async walkResumedBranch(
     start: StageNode<TOut, TScope>,
     context: StageContext,
-    waiting: readonly QueuedPause[],
+    waiting: readonly QueuedPause[] | undefined,
+    tables: ResumedBranchTables | undefined,
     branchPath?: string,
   ): Promise<TraversalResult> {
+    let result: TraversalResult;
     try {
-      await this.executeNode(start, context, this._topBreakFlag, branchPath ?? '');
+      result = await this.executeNode(start, context, this._topBreakFlag, branchPath ?? '');
     } catch (error: unknown) {
-      if (isPauseSignal(error)) queueBehind(error, waiting);
+      if (isPauseSignal(error)) {
+        if (waiting) queueBehind(error, waiting);
+        tables?.carry(error);
+      }
       throw error;
     }
+    if (!waiting) return tables ? (tables.close(result, context) as TraversalResult) : result;
     const { pause, stageName } = waiting[0];
     this.narrativeGenerator.onPause(
       stageName,
@@ -728,7 +747,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       // pausedExecution on the signal, and stamp this notification with the current leg's root identity.
       rootTraversalContext(this.runId, this.correlation),
     );
-    throw raiseQueuedPause(waiting);
+    const next = raiseQueuedPause(waiting);
+    tables?.carryEnded(next, result, context);
+    throw next;
   }
 
   /**
@@ -1779,6 +1800,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
           undefined,
           branchPath,
           traversalContext,
+          hasNext || returnedDynamicNode ? undefined : node.id,
         );
       }
 

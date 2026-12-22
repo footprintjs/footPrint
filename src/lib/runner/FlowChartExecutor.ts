@@ -256,6 +256,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
         root,
         ...(overrides?.resume?.start && { entry: overrides.resume.start }),
         ...(overrides?.resume?.startPendingPauses && { pendingPauses: overrides.resume.startPendingPauses }),
+        ...(overrides?.resume?.startBranchTables && { branchTables: overrides.resume.startBranchTables }),
         ...(overrides?.resume && { resume: overrides.resume }),
         stageMap: storedControl?.stageMap ?? fc.stageMap,
         scopeFactory,

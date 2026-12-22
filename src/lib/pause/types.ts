@@ -13,6 +13,7 @@
  *     each subflow's on the pause path
  *   - executionCount + visitCounts: the counters the resumed run continues
  *   - pendingPauses, redactionMarks: waiting siblings, redaction names
+ *   - settledFanOuts: what the finished branches gave, where a fork or selector is the last step
  *   - pauseData, answeredQuestions: the question, and what the paused stage was
  *     told before it (an `interrupt()` stage matches each answer to its question)
  *   - pausedExecution, invokerStageId, pausedAt: the record
@@ -58,6 +59,37 @@ export interface RedactionMarks {
   readonly keys: readonly string[];
   /** Key → the field paths a mapper handed it. Absent when none. */
   readonly fields?: Readonly<Record<string, readonly string[]>>;
+}
+
+/**
+ * What one finished branch of a fan-out gave, in the form a checkpoint stores.
+ * A returned value sits in `result`. A thrown `Error` sits in `error`, as data:
+ * JSON keeps nothing of an `Error` object, so the resume builds one again with
+ * this name, message and code (its stack and other fields do not travel).
+ */
+export interface SettledBranch {
+  /** The branch's id, as in the table of branches. */
+  readonly id: string;
+  readonly isError: boolean;
+  /** What the branch returned, or a thrown value that is not an `Error`. Absent when it gave nothing. */
+  readonly result?: unknown;
+  readonly error?: { readonly message: string; readonly name?: string; readonly code?: string };
+  /** The branch ended in a fork or selector itself, so what it gave is a table of branches, held the same way. */
+  readonly table?: readonly SettledBranch[];
+}
+
+/**
+ * A fork or selector with nothing after it gives the TABLE of its branches.
+ * When one branch pauses, the others have already ended and never run again, so
+ * the pause carries what they gave: the resume needs it to build the table.
+ */
+export interface SettledFanOut {
+  /** The fork or selector (path-prefixed id, as `pausedStageId`). */
+  readonly fanOutId: string;
+  /** Path through subflows to the fan-out (as `subflowPath`). */
+  readonly subflowPath: readonly string[];
+  /** The branches that had ended when the pause was raised, in chart order. */
+  readonly branches: readonly SettledBranch[];
 }
 
 /** True for a well-formed {@link PausedExecution} (two non-empty strings). */
@@ -128,6 +160,13 @@ export class PauseSignal extends Error {
    * and grows with it — `prependSubflow` prepends to every entry too.
    */
   private _pendingPauses: MutablePendingPause[] = [];
+
+  /**
+   * What the finished branches gave, for every fan-out this pause passed
+   * through whose value is the table of its branches; innermost first. Paths
+   * are relative to where the signal is, like the pending pauses'.
+   */
+  private _settledFanOuts: MutableSettledFanOut[] = [];
 
   /**
    * WHICH execution paused — its runtimeStageId stamped once at the stage
@@ -212,7 +251,21 @@ export class PauseSignal extends Error {
    */
   prependSubflow(subflowId: string): void {
     this._subflowPath.unshift(subflowId);
-    for (const pending of this._pendingPauses) pending.subflowPath.unshift(subflowId);
+    for (const fanOut of this._settledFanOuts) fanOut.subflowPath.unshift(subflowId);
+    for (const pending of this._pendingPauses) {
+      pending.subflowPath.unshift(subflowId);
+      for (const fanOut of pending.settledFanOuts ?? []) fanOut.subflowPath.unshift(subflowId);
+    }
+  }
+
+  /** This pause left a fan-out whose finished branches gave this. Copied in: the signal owns the entry. */
+  addSettledFanOut(fanOut: SettledFanOut): void {
+    this._settledFanOuts.push(ownFanOut(fanOut));
+  }
+
+  /** What the finished branches gave, one entry per fan-out this pause passed through (innermost first). */
+  get settledFanOuts(): readonly SettledFanOut[] {
+    return this._settledFanOuts;
   }
 
   /**
@@ -230,6 +283,7 @@ export class PauseSignal extends Error {
       ...(pause.pausedExecution &&
         typeof pause.pausedExecution.runtimeStageId === 'string' && { pausedExecution: { ...pause.pausedExecution } }),
       ...(pause.idempotencyKey !== undefined && { idempotencyKey: pause.idempotencyKey }),
+      ...(pause.settledFanOuts?.length && { settledFanOuts: pause.settledFanOuts.map(ownFanOut) }),
     });
   }
 
@@ -256,6 +310,7 @@ export class PauseSignal extends Error {
       ...(this.pausedBy && { pausedBy: this.pausedBy }),
       ...(this._pausedExecution && { pausedExecution: { ...this._pausedExecution } }),
       ...(this._idempotencyKey !== undefined && { idempotencyKey: this._idempotencyKey }),
+      ...(this._settledFanOuts.length > 0 && { settledFanOuts: this._settledFanOuts }),
     };
   }
 
@@ -338,16 +393,26 @@ export interface PendingPause {
   readonly pausedExecution?: PausedExecution;
   /** The idempotency key the sibling's execution ran under (as `idempotencyKey`, 10.1). */
   readonly idempotencyKey?: string;
+  /** What the finished branches gave in the fan-outs on the sibling's OWN path (as `settledFanOuts`). */
+  readonly settledFanOuts?: readonly SettledFanOut[];
 }
 
 /**
  * The signal's own copy of a pending pause. Its `pausedExecution` may still
  * lack the run (a sibling that paused in THIS run) until `completeExecution`.
  */
-type MutablePendingPause = Omit<PendingPause, 'subflowPath' | 'pausedExecution'> & {
+type MutablePendingPause = Omit<PendingPause, 'subflowPath' | 'pausedExecution' | 'settledFanOuts'> & {
   subflowPath: string[];
   pausedExecution?: { runtimeStageId: string; runId?: string };
+  settledFanOuts?: MutableSettledFanOut[];
 };
+
+/** The signal's own copy of a settled fan-out: its path grows as the signal bubbles up. */
+type MutableSettledFanOut = Omit<SettledFanOut, 'subflowPath'> & { subflowPath: string[] };
+
+function ownFanOut(fanOut: SettledFanOut): MutableSettledFanOut {
+  return { fanOutId: fanOut.fanOutId, subflowPath: [...fanOut.subflowPath], branches: [...fanOut.branches] };
+}
 
 // ── PauseResult ─────────────────────────────────────────────
 
@@ -510,6 +575,18 @@ export interface FlowchartCheckpoint {
    * join runs once every child is done.
    */
   readonly pendingPauses?: readonly PendingPause[];
+
+  /**
+   * What the finished branches gave, for every fork or selector around the
+   * paused stage that has nothing after it (see {@link SettledFanOut}). Such a
+   * fan-out gives the table of its branches, to the caller or to an
+   * `outputMapper`, and the finished branches do not run again. Real values in
+   * full, like `sharedState`, so a branch's returned value must be JSON-safe to
+   * store the checkpoint as JSON. Absent when no such fan-out was left, and in
+   * a checkpoint of an older release: its resume gives the resumed branch's own
+   * value, as before.
+   */
+  readonly settledFanOuts?: readonly SettledFanOut[];
 
   /**
    * The redaction marks of the paused run — NAMES only (see

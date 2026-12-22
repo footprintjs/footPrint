@@ -397,6 +397,13 @@ still waiting (`pendingPauses`), the redaction marks (names only), and
 asks a second question, it also holds that stage's earlier answers
 (`answeredQuestions`).
 
+A fork or selector with nothing after it gives the table of its branches. When
+one branch pauses, the checkpoint also holds what the finished branches gave
+(`settledFanOuts`): they do not run again, and the table is the same as without
+the pause. Real values in full, so a branch's returned value must be JSON-safe
+to store the checkpoint as JSON. A failed branch comes back as an `Error` with
+its name, message and code, without its stack or other fields.
+
 A resume runs an interrupted stage from its top, so a stage may ask more than
 one question:
 
@@ -465,7 +472,7 @@ gap along with any evidence they do collect.
 
 One more honesty note — now resolved: the checkpoint **is deep-copied at
 creation** (one `structuredClone` of every field — `sharedState`,
-`subflowStates`, `pendingPauses`, `pauseData`). It shares
+`subflowStates`, `pendingPauses`, `settledFanOuts`, `pauseData`). It shares
 no structure with the engine: mutating a checkpoint you hold cannot corrupt
 engine state, and a later same-executor resume cannot mutate a checkpoint
 you already persisted. `resume()` is isolated in the other direction too —
