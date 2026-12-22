@@ -1,0 +1,43 @@
+---
+/** The links of the header for small screens. Pages of the docs have them in the menu of their sidebar; the menu of the blog has only posts. */
+import { blogHref } from '../blog/posts';
+import { PAGES } from '../site.ts';
+const { entry, hasSidebar } = Astro.locals.starlightRoute;
+if (entry.data.banner) throw new Error(`${entry.id} has a banner, but this component stands in the place where Starlight shows it.`);
+const shown = !hasSidebar || Astro.url.pathname.startsWith(blogHref());
+---
+
+{shown && <nav class="small-nav print:hidden" aria-label="Pages" data-pagefind-ignore>{PAGES.map(([name, href]) => <a {href}>{name}</a>)}</nav>}
+
+<style is:global>
+  /* The height of the row: what fills the first screen leaves room for it. */
+  :root {
+    --small-nav: 3rem;
+  }
+  .small-nav {
+    display: flex;
+    min-height: var(--small-nav);
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 0.5rem;
+    padding: 0 var(--sl-nav-pad-x);
+    background: var(--sl-color-bg-nav);
+    border-bottom: 1px solid var(--sl-color-hairline-shade);
+  }
+  .small-nav a {
+    padding-block: 0.7rem;
+    color: var(--sl-color-text);
+    font-size: clamp(0.78rem, 3.9vw, 0.875rem);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  @media (min-width: 60rem) {
+    :root {
+      --small-nav: 0rem;
+    }
+    .small-nav {
+      display: none;
+    }
+  }
+</style>

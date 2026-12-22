@@ -11,8 +11,8 @@
   --glow: #1a2566;
 }
 .film.flow-first.is-live {
-  height: calc(100svh - var(--sl-nav-height));
-  min-height: 520px;
+  height: calc(100svh - var(--sl-nav-height) - var(--small-nav));
+  min-height: 470px;
   max-height: 1000px;
 }
 .flow-first.is-live .film-stage {

@@ -16,7 +16,11 @@ body:has([data-wide-page]) .content-panel:first-of-type {
   overflow: hidden;
   clip-path: inset(50%);
 }
-/* Nothing stands in it on these pages: no neighbours in the sidebar, no date, no link to edit. */
-body:has([data-wide-page]) .content-panel footer {
+/* Of the footer, only who makes the library stays: these pages have no neighbours in the sidebar, no date and no link to edit. */
+body:has([data-wide-page]) .content-panel footer:not(.maker) {
   display: none;
+}
+body:has([data-wide-page]) .maker {
+  margin-top: 0;
+  padding-inline: max(1.25rem, 5vw, (100vw - 82rem) / 2);
 }

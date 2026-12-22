@@ -1,0 +1,34 @@
+/** Who makes this library, and what it belongs to. The header, the footer and the data for search engines read it here. */
+export const AUTHOR = {
+  name: 'Sanjay Krishna Anbalagan',
+  site: 'https://sanjay1909.github.io/',
+  linkedin: 'https://www.linkedin.com/in/sanjay-krishna-anbalagan/',
+  github: 'https://github.com/sanjay1909',
+} as const;
+
+export const ECOSYSTEM = 'https://footprintjs.github.io/';
+export const ORGANIZATION = 'https://github.com/footprintjs';
+
+/** The libraries that a reader of this site may need next. */
+export const FAMILY = [
+  ['foottrace', 'https://footprintjs.github.io/foottrace/', 'The record itself, and the tools to read it.'],
+  ['agentfootprint', 'https://agentfootprint.dev/', 'Build AI agents whose steps you can trace.'],
+  ['HACI Footprint', 'https://footprintjs.github.io/hcifootprint/', 'Apps that people and AI agents use together.'],
+  ['VizFootprint', 'https://footprintjs.github.io/vizfootprint/', 'Charts that keep the way to each finding.'],
+  ['Flow Lens', 'https://footprintjs.github.io/explainable-ui/', 'See a recorded flow on the screen.'],
+] as const;
+
+export const NAME = 'footprintjs';
+export const SITE = 'https://footprintjs.github.io/footPrint/';
+export const REPOSITORY = 'https://github.com/footprintjs/footPrint';
+export const NPM = 'https://www.npmjs.com/package/footprintjs';
+/** The main pages, in the order of the header. */
+export const PAGES = [
+  ['How it works', '/footPrint/how-it-works/'],
+  ['Features', '/footPrint/features/'],
+  ['Docs', '/footPrint/getting-started/quick-start/'],
+  ['Blog', '/footPrint/blog/'],
+  ['Ecosystem', ECOSYSTEM],
+] as const;
+/** In the header only where there is room for one more. */
+export const PLAYGROUND = ['Playground', 'https://footprintjs.github.io/footprint-playground/'] as const;

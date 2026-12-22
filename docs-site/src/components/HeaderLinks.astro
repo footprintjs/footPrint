@@ -1,57 +1,58 @@
 ---
-/**
- * Custom SiteTitle override — adds How it works, Features, Docs, Blog, Playground links in the header.
- * Keeps the same navigation on documentation and native blog pages.
- */
+/** The name of the library with its author, and beside it the links that every page has. */
 import Default from '@astrojs/starlight/components/SiteTitle.astro';
+import { AUTHOR, PAGES, PLAYGROUND } from '../site.ts';
 ---
 
-<Default {...Astro.props} />
-<nav class="header-links">
-  <a href="/footPrint/how-it-works/">How it works</a>
-  <a href="/footPrint/features/">Features</a>
-  <a href="/footPrint/getting-started/quick-start/">Docs</a>
-  <a href="/footPrint/blog/">Blog</a>
-  <a class="last" href="https://footprintjs.github.io/footprint-playground/" target="_blank" rel="noopener">Playground</a>
+<div class="brand">
+  <Default {...Astro.props} />
+  <a class="by" href={AUTHOR.site} rel="author">by {AUTHOR.name}</a>
+</div>
+<nav class="header-links" aria-label="Pages">
+  {[...PAGES, PLAYGROUND].map(([name, href]) => <a {href}>{name}</a>)}
 </nav>
 
-<style>
+<style is:global>
+  .brand {
+    display: grid;
+    align-content: center;
+    line-height: 1.2;
+  }
+  .brand .by,
+  .header-links a {
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .brand .by:hover,
+  .header-links a:hover {
+    text-decoration: underline;
+  }
+  /* the space around it is for a finger */
+  .brand .by {
+    margin-bottom: -0.6rem;
+    padding-block: 0.1rem 0.6rem;
+    font-size: 0.75rem;
+  }
   .header-links {
     display: none;
-    margin-left: 0.5rem;
-    padding-left: 0.5rem;
-    border-left: 1px solid var(--sl-color-gray-5);
+    margin-left: 0.75rem;
     align-items: center;
   }
-  @media (min-width: 51rem) {
+  .header-links a {
+    padding: 0.3rem 0.4rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  @media (min-width: 60rem) {
     .header-links {
       display: flex;
     }
   }
-  /* no room for all of them beside the name of the site */
-  @media (max-width: 57rem) {
-    .header-links .last {
+  /* no room for the last one */
+  @media (max-width: 72rem) {
+    .header-links a:last-child {
       display: none;
     }
-  }
-  .header-links a {
-    color: var(--sl-color-gray-2);
-    text-decoration: none;
-    font-size: 0.875rem;
-    font-weight: 500;
-    padding: 0.3rem 0.4rem;
-    white-space: nowrap;
-    border-radius: 6px;
-    transition: color 0.15s, background 0.15s;
-  }
-  .header-links a:hover {
-    color: var(--sl-color-white);
-    background: var(--sl-color-gray-6);
-  }
-  :root[data-theme='light'] .header-links a {
-    color: var(--sl-color-gray-3);
-  }
-  :root[data-theme='light'] .header-links a:hover {
-    color: var(--sl-color-text);
   }
 </style>

@@ -136,6 +136,8 @@
   margin-top: 0.7rem;
 }
 .score-guide a {
+  display: inline-block;
+  padding-block: 0.2rem;
   color: var(--gold);
   font-size: 1rem;
   font-weight: 600;
