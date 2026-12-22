@@ -1,4 +1,4 @@
-/** Plays the home page film: its clock, its words and its buttons. What is drawn is in scene.ts. */
+/** Plays the home page film: its clock, its words and its buttons. What is drawn is in scene/. */
 import type { Run } from '../order/record.ts';
 import { T, beats } from './script.ts';
 

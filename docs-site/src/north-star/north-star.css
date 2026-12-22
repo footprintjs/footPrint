@@ -28,6 +28,18 @@
 .north.is-live .film-cards .rest h2 {
   font-size: clamp(2.6rem, 5.4vw, 5rem);
 }
+.north.is-live .film-cards h2 span {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.45em) rotate(3deg);
+  transform-origin: 0 100%;
+}
+.north.is-live .on h2 span {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.3s, transform 0.55s cubic-bezier(0.2, 1.3, 0.4, 1);
+  transition-delay: calc(var(--n) * 60ms);
+}
 .north.is-live .film-cards li {
   width: min(520px, 38vw);
 }
@@ -40,6 +52,15 @@
 }
 .north.is-live .film-stage::after {
   opacity: 0.8;
+}
+/* The first words stand in the middle, where the sheets land. */
+@media (min-aspect-ratio: 1/1) {
+  .north.is-live .film-stage:has(.start.on)::after {
+    width: 74%;
+    height: 100%;
+    background: linear-gradient(90deg, var(--sky) 60%, transparent);
+    opacity: 0.95;
+  }
 }
 .north-links {
   display: flex;

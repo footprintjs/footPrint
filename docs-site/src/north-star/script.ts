@@ -1,8 +1,8 @@
-/** The film of the home page: its clock in seconds, its words, and where things stand. The values come from a recorded run. */
+/** The film of the home page: its clock in seconds and its words. The values come from a recorded run. */
 import type { Run } from '../order/record.ts';
 
 export const T = {
-  ask: 1.4, scatter: 5, guess: 10.4, snap: 14.6, wind: 15.6, walk: 16.8, stood: 24, back: 25.6, found: 31, rise: 33, stars: 36.6, end: 43,
+  read: 6.6, forget: 13.3, run: 16.6, ask: 18.4, guess: 19, snap: 23, wind: 24, flow: 25.2, drop: 28.4, built: 33.6, walk: 35, stood: 41.6, back: 43, found: 48.4, rise: 50.4, stars: 54, end: 60.4,
 } as const;
 
 export interface Beat { readonly id: string; readonly name: string; readonly from: number; readonly to: number; readonly h: string; readonly s: string }
@@ -11,13 +11,14 @@ export function beats(run: Run): readonly Beat[] {
   const wrote = (stage: string) => run.steps.find((step) => step.stage === stage)!.writes[0]![1];
   const [arrives, total, tier] = [wrote('day'), wrote('add'), wrote('tier')];
   return [
-    { id: 'start', name: 'The question', from: 0, to: 4.7, h: 'Software that can explain itself.', s: 'footprintjs records how a result came to be, while it happens. So a person or an AI agent can ask why, and get the answer from the record.' },
-    { id: 'pieces', name: 'Pieces', from: T.scatter, to: 10.1, h: 'Today the answer is in pieces.', s: 'A bit in the code, a bit in the logs, a bit in the state.' },
-    { id: 'guess', name: 'Guessing', from: T.guess, to: 15.4, h: 'So everyone guesses.', s: 'The pieces do not say how they belong together. People guess, and so do agents.' },
-    { id: 'walk', name: 'Footprints', from: T.walk - 0.6, to: 25.1, h: 'What if every step left a footprint?', s: 'You write the work as a flowchart. Each step leaves what it read and what it wrote, and each fork says which rule it followed.' },
-    { id: 'back', name: 'Walk back', from: T.back - 0.2, to: 32.4, h: 'Then you just walk back.', s: `It arrives ${arrives} because it went ${wrote('standard')}. It went ${wrote('standard')} because no rule matched a ${tier} tier. And the tier came from the total: ${total}.` },
-    { id: 'star', name: 'North Star', from: T.rise + 0.4, to: 39.6, h: 'That is our North Star.', s: 'Every result walked back to its cause, and an honest word where the trail ends.' },
-    { id: 'rest', name: 'Begin', from: 40, to: Infinity, h: 'Ask your software why.', s: '' },
+    { id: 'start', name: 'Start', from: 0, to: 6.2, h: 'Code that AI can follow.', s: 'With footprintjs, the flow of your business logic comes first. AI fills in the steps, and every run leaves a trail that people and AI can walk back.' },
+    { id: 'read', name: 'In chunks', from: T.read, to: 16.1, h: 'Today, AI reads code in chunks.', s: 'It has to rebuild the flow in its head, piece by piece. The next session starts over.' },
+    { id: 'guess', name: 'Guessing', from: T.run, to: 24.4, h: 'Then the code runs, and AI guesses.', s: 'A log line here, a value there. Nothing says how they belong together.' },
+    { id: 'flow', name: 'Flow first', from: T.flow - 0.4, to: 34.2, h: 'What if the flow came first?', s: 'The business logic is a flowchart, and the flowchart is real code. AI fills in one small step at a time.' },
+    { id: 'walk', name: 'Footprints', from: T.walk - 0.4, to: 42.4, h: 'And each step left a footprint?', s: 'What it read and what it wrote stay behind. Each fork says which rule it followed.' },
+    { id: 'back', name: 'Walk back', from: T.back - 0.2, to: 49.8, h: 'Then AI just walks back.', s: `It reads the steps on the way and skips the rest. It arrives ${arrives} because it went ${wrote('standard')}, because no rule matched a ${tier} tier, because the total was ${total}.` },
+    { id: 'star', name: 'North Star', from: T.rise + 0.4, to: 57, h: 'That is our North Star.', s: 'Every result walked back to its cause, and an honest word where the trail ends.' },
+    { id: 'rest', name: 'Begin', from: 57.4, to: Infinity, h: 'Start with the flow.', s: '' },
   ];
 }
 
@@ -28,13 +29,3 @@ export function agrees(run: Run): Run {
     throw new Error('The home page film no longer agrees with its recorded run.');
   return run;
 }
-
-/** The boxes stand in one row, in the order the run walked them. */
-export const GAP = 4.2;
-export const boxAt = (i: number) => i * GAP;
-
-/** Bits of code, logs and state, as they lie about. They are examples, not a record. */
-export const SCRAPS: readonly (readonly [text: string, kind: 'code' | 'log' | 'state'])[] = [
-  ['if (total > 100)', 'code'], ['INFO  order saved', 'log'], ['tier: "standard"', 'state'], ['POST /orders  201', 'log'], ['total: 62', 'state'], ['return ship', 'code'], ['WARN  slow reply', 'log'], ['ship: "standard"', 'state'],
-  ['getTier(order)', 'code'], ['INFO  user 5127', 'log'], ['days = 5', 'code'], ['cart: [50, 12]', 'state'], ['DEBUG  cache hit', 'log'], ['rules.find(…)', 'code'], ['INFO  mail sent', 'log'], ['note: "Thank you!"', 'state'], ['GET /stock  200', 'log'], ['switch (tier)', 'code'],
-];

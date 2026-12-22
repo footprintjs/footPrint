@@ -1,5 +1,5 @@
 ---
-/** The film at the top of the home page: a question, its pieces, a trail, and the way back. It plays by itself and can be paused. */
+/** The film at the top of the home page: how AI reads and guesses today, and what changes when the flow comes first. It plays by itself and can be paused. */
 import '../film/film.css';
 import './north-star.css';
 import Live from '../film/Live.astro';
@@ -10,14 +10,14 @@ const run = agrees(await record([50, 12]));
 const all = beats(run);
 ---
 
-<section class="film north not-content" aria-label="From scattered pieces to a trail you can walk back: a short film" data-north data-wide-page>
+<section class="film north not-content" aria-label="Why the flow comes first: a short film" data-north data-wide-page>
   <Live />
   <div class="film-stage">
     <canvas aria-hidden="true"></canvas>
     <ol class="film-cards">
       {all.map(({ id, h, s }, i) => (
         <li data-card class:list={[id, { on: i === 0 }]}>
-          <h2>{h}</h2>
+          <h2>{h.split(' ').map((word, n) => <><span style={`--n:${n}`}>{word}</span>{' '}</>)}</h2>
           {s && <p>{s}</p>}
           {(i === 0 || i === all.length - 1) && (
             <div class="north-links">
@@ -40,7 +40,7 @@ const all = beats(run);
 
 <script>
   import { play } from './play.ts';
-  import { northStar } from './scene.ts';
+  import { northStar } from './scene/scene.ts';
   const root = document.querySelector<HTMLElement>('[data-north]');
   if (root) play(root, JSON.parse(root.querySelector('[data-run]')!.textContent!), northStar);
 </script>
