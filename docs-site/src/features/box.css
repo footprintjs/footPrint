@@ -1,0 +1,130 @@
+/* Six small drawings, five of them flat. Their letters are drawn, so they grow and shrink with them. */
+.box .flat text {
+  fill: #fff;
+  font: 500 12px 'JetBrains Mono', ui-monospace, monospace;
+}
+.box .flat .sheet {
+  fill: #f7f1df;
+}
+.box .flat .sheet ~ text,
+.box .flat :is(.title, .fine) {
+  fill: #1b2350;
+}
+.box .ink {
+  fill: #10142e;
+}
+.box .flat .on-ink {
+  fill: #ffd970;
+}
+.box .flat :is(.label, .small, .sum, .after) {
+  font: 600 12px Inter, system-ui, sans-serif;
+}
+.box .flat .small {
+  fill: rgb(255 255 255 / 0.8);
+}
+.box .rule,
+.box .axis {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.2);
+}
+.box .dim {
+  fill: rgb(255 255 255 / 0.16);
+}
+.box .bright {
+  fill: #ffc83a;
+}
+.box .flat .on-bright {
+  fill: #2b1e00;
+  font: 650 11.5px Inter, system-ui, sans-serif;
+  text-anchor: middle;
+}
+.box .head {
+  stroke: #ffc83a;
+  stroke-width: 2;
+}
+.box .flat .sum {
+  font-size: 15px;
+  font-weight: 700;
+  text-anchor: end;
+}
+.box .flat .title {
+  font-weight: 700;
+  font-size: 14px;
+}
+.box .flat .fine {
+  font-size: 11px;
+}
+.box .glow {
+  fill: none;
+  stroke: #ffc83a;
+  stroke-width: 4;
+}
+.box .asks {
+  fill: #ffc83a;
+}
+.box .answers {
+  fill: #35e09a;
+}
+.box .flat :is(.asks-words, .answers-words) {
+  fill: #1c1a10;
+  font-size: 11px;
+  font-weight: 600;
+}
+.box .screen {
+  fill: rgb(3 6 20 / 0.62);
+}
+.box .lit-line {
+  fill: rgb(255 200 58 / 0.3);
+}
+.box .node {
+  fill: var(--top);
+  stroke: var(--edge);
+}
+.box .flat .node-name {
+  font: 600 13px Inter, system-ui, sans-serif;
+  text-anchor: middle;
+}
+.box .edge-line {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-dasharray: 1;
+}
+.box .flat .strong {
+  font-weight: 700;
+}
+.box .flat :is(.file, .after) {
+  fill: #ffd970;
+}
+.box .flat .fine-good {
+  fill: #7ff0b8;
+  font-size: 11px;
+}
+.box .flat .fine-open {
+  fill: #ffc29a;
+  font-size: 11px;
+}
+.box .night {
+  fill: #02040c;
+}
+.box .bolt {
+  fill: #fff6cf;
+}
+.box .picture .green {
+  fill: #35e09a;
+}
+.box .around {
+  fill: none;
+  stroke: rgb(53 224 154 / 0.2);
+  stroke-width: 24;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.box .tile a {
+  margin-top: auto;
+  color: #ffd970;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}

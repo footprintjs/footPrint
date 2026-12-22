@@ -29,7 +29,7 @@ export default defineConfig({
       alias: [
         { find: '@examples', replacement: new URL('../examples', import.meta.url).pathname },
         { find: /^footprintjs$/, replacement: new URL('../src/index.ts', import.meta.url).pathname },
-        { find: /^footprintjs\/(trace|detach|recorders|worker-recorders)$/, replacement: new URL('../src/$1.ts', import.meta.url).pathname },
+        { find: /^footprintjs\/(trace|detach|recorders|worker-recorders|sinks)$/, replacement: new URL('../src/$1.ts', import.meta.url).pathname },
       ],
     },
     server: { fs: { allow: ['..'] } },

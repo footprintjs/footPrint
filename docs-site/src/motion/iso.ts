@@ -31,7 +31,7 @@ export const colours = (world: World): string => Object.entries(world).map(([rol
 type Layer = 'ground' | 'floor' | 'stands' | 'air';
 /** The place a drawing needs in the picture: left, top, right, bottom. */
 type Bounds = readonly [number, number, number, number];
-type Moves = (track: Track) => string;
+export type Moves = (track: Track) => string;
 
 export class Block {
   /** When it is at work, and how it is lit then. */
@@ -141,6 +141,24 @@ export interface Picture {
   readonly frames: readonly (readonly Numbers[])[];
 }
 
+/** A drawing with all that moves in it. It lasts at least `long` seconds, or as long as what happens in it and a rest. */
+function moving(draw: (follow: Moves) => string, rest: number, long: number): Pick<Picture, 'seconds' | 'at' | 'frames'> {
+  const tracks: Track[] = [];
+  const drawn = draw((track) => `§${tracks.push(track) - 1}§`);
+  // a round number, so that no moment lies after it when the moments are rounded to ms
+  const seconds = Math.ceil(Math.max(long, Math.max(...tracks.map(({ end }) => end)) + rest) * 10 - 1e-6) / 10;
+  return {
+    seconds,
+    at: (t, first = 0) => drawn.replace(/§(\d+)§/g, (_, i) => `data-m="${first + Number(i)}" style="${tracks[Number(i)]!.style(t)}"`),
+    frames: tracks.map((track) => track.numbers(seconds)),
+  };
+}
+/** The ground has nothing that moves. */
+const still: Moves = () => { throw new Error('Something moves on the ground.'); };
+
+/** A flat drawing that moves: a picture without a floor. */
+export const drawing = (world: World, size: readonly [number, number], long: number, draw: (follow: Moves) => string): Picture => ({ size, world, scale: 1, ground: '', place: ([x, y]) => [x, y], ...moving(draw, 0, long) });
+
 export class Scene {
   readonly #parts: { layer: Layer; depth: number; draw: (follow: Moves) => string }[] = [];
   readonly #blocks: Block[] = [];
@@ -242,19 +260,13 @@ export class Scene {
     const scale = Math.min(1, (w - 2 * MARGIN) / (right - left), (h - 2 * MARGIN) / (bottom - top));
     const middle = [w / 2 - ((left + right) / 2) * scale, h / 2 - ((top + bottom) / 2) * scale] as const;
 
-    const tracks: Track[] = [];
-    const follow: Moves = (track) => `§${tracks.push(track) - 1}§`;
-    const layer = (name: Layer) => this.#parts.filter((part) => part.layer === name).sort((a, b) => a.depth - b.depth).map(({ draw }) => draw(follow)).join('');
+    const parts = (name: Layer) => this.#parts.filter((part) => part.layer === name).sort((a, b) => a.depth - b.depth);
     const place = (inner: string) => `<g transform="translate(${middle.map(n).join(' ')}) scale(${n(scale)})">${inner}</g>`;
-    const ground = `<rect class="lines" x="${-w}" y="${-w}" width="${2 * w}" height="${2 * w}" transform="translate(${n(w / 2)} ${n(h / 2)}) ${FLAT} scale(1.4)"/>${place(layer('ground'))}`;
-    const drawn = place(layer('floor') + layer('stands') + layer('air'));
-    // a round number, so that no moment lies after it when the moments are rounded to ms
-    const seconds = Math.ceil(Math.max(long, Math.max(...tracks.map(({ end }) => end)) + rest) * 10 - 1e-6) / 10;
+    const ground = `<rect class="lines" x="${-w}" y="${-w}" width="${2 * w}" height="${2 * w}" transform="translate(${n(w / 2)} ${n(h / 2)}) ${FLAT} scale(1.4)"/>${place(parts('ground').map(({ draw }) => draw(still)).join(''))}`;
     return {
-      size, seconds, world, scale, ground,
+      size, world, scale, ground,
       place: (at) => { const [x, y] = seen(at); return [middle[0] + x * scale, middle[1] + y * scale]; },
-      at: (t, first = 0) => drawn.replace(/§(\d+)§/g, (_, i) => `data-m="${first + Number(i)}" style="${tracks[Number(i)]!.style(t)}"`),
-      frames: tracks.map((track) => track.numbers(seconds)),
+      ...moving((follow) => place(['floor', 'stands', 'air'].flatMap((name) => parts(name as Layer)).map(({ draw }) => draw(follow)).join('')), rest, long),
     };
   }
 }

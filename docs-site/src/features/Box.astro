@@ -1,0 +1,41 @@
+---
+/** What a chart can do besides running, each as a small drawing of its real answer. */
+import '../home/home.css';
+import '../motion/picture.css';
+import './box.css';
+import { box } from '../box/box.ts';
+import { back, crash, diagram, secret, time, tool } from '../box/draw.ts';
+import { colours, Sheet } from '../motion/frames.ts';
+import View from '../motion/View.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const real = await box();
+const TILES = [
+  { drawn: secret(real.secret), name: 'Keep secrets out of the notes', what: 'Name the keys. The story, the log and the file get a placeholder. The step itself still reads the real value.', call: "setRedactionPolicy({ keys: ['card', 'cardNumber'] })", guide: ['guides/features/redaction', 'Redaction'] },
+  { drawn: time(real.time), name: 'Know the longest it can take', what: 'Give each step a time limit. The chart adds up the slowest way through it, before it runs.', call: 'chart.timeBudget()', guide: undefined },
+  { drawn: tool(real.tool), name: 'Hand it to an AI as a tool', what: 'The chart describes itself. An AI reads what it does, and calls it. Your API docs come from the same place.', call: 'chart.toMCPTool() and chart.toOpenAPI()', guide: ['guides/features/self-describing', 'Self-describing APIs'] },
+  { drawn: diagram(real.drawing), name: 'Get the drawing for free', what: 'It is made from the chart itself, so it is never out of date.', call: 'chart.toMermaid()', guide: undefined },
+  { drawn: crash(real.crash), name: 'Keep the record through a crash', what: 'Each step is written to the disk when it is done. Afterwards you can read how far the run came.', call: "new FlowChartExecutor(chart, { sink: fileSink('orders.jsonl') })", guide: undefined },
+  { drawn: back(real.back), name: 'Walk back from any value', what: 'Ask where a value came from. You get the steps behind it, and none that had no part in it.', call: 'causalChain(commitLog, step, reads)', guide: ['how-it-works', 'How it works'] },
+].map((tile) => ({ ...tile, sheet: new Sheet(tile.drawn.picture, tile.drawn.still) }));
+---
+
+<section class="home box not-content" aria-labelledby="box">
+  <header>
+    <h2 id="box">A flow you can hold.</h2>
+    <p>The way through your code is not hidden in it. It is a chart, so it can do more than run. This is one small checkout, and these are its real answers.</p>
+  </header>
+  <div class="bento">
+    {TILES.map(({ drawn: { picture, still, seen }, name, what, call, guide, sheet }) => (
+      <article class="picture tile" style={colours(picture)} data-picture>
+        <View class:list={{ flat: !picture.ground }} picture={picture} still={still} seen={seen} />
+        <div class="tile-words">
+          <h3>{name}</h3>
+          <p>{what}</p>
+          <code>{call}</code>
+          {guide && <a href={`${base}/${guide[0]}/`}>{guide[1]}</a>}
+        </div>
+        <script is:inline type="application/json" data-frames set:html={sheet.data} />
+      </article>
+    ))}
+  </div>
+</section>
