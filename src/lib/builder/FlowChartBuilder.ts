@@ -47,6 +47,7 @@ import type {
   StreamLifecycleHandler,
   StreamTokenHandler,
   SubflowMountOptions,
+  SubflowResolver,
 } from './types.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -291,7 +292,7 @@ class BranchCursor<TOut, TScope> {
 
   lazySubflowBranch(
     id: string,
-    resolver: () => FlowChart<any, any>,
+    resolver: SubflowResolver,
     mountName: string | undefined,
     options: SubflowMountOptions | undefined,
   ): void {
@@ -301,7 +302,7 @@ class BranchCursor<TOut, TScope> {
     const subflowName = mountName || id;
 
     // Store resolver on the node — NO eager tree cloning
-    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, true, { subflowResolver: resolver as any });
+    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, true, { subflowResolver: resolver });
 
     // Spec stub — no subflowStructure (lazy). The lazy subflow's
     // internals will be shaped at resolution time.
@@ -489,7 +490,7 @@ export class DeciderList<TOut = any, TScope = any> {
 
   addLazySubFlowChartBranch(
     id: string,
-    resolver: () => FlowChart<any, any>,
+    resolver: SubflowResolver,
     mountName?: string,
     options?: SubflowMountOptions,
   ): DeciderList<TOut, TScope> {
@@ -670,7 +671,7 @@ export class SelectorFnList<TOut = any, TScope = any> {
 
   addLazySubFlowChartBranch(
     id: string,
-    resolver: () => FlowChart<any, any>,
+    resolver: SubflowResolver,
     mountName?: string,
     options?: SubflowMountOptions,
   ): SelectorFnList<TOut, TScope> {
@@ -1717,12 +1718,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return this;
   }
 
-  addLazySubFlowChart(
-    id: string,
-    resolver: () => FlowChart<TOut, TScope>,
-    mountName?: string,
-    options?: SubflowMountOptions,
-  ): this {
+  addLazySubFlowChart(id: string, resolver: SubflowResolver, mountName?: string, options?: SubflowMountOptions): this {
     const operation = `addLazySubFlowChart('${id}')`;
     const { cur, curSpec } = this._needForkParent(operation);
 
@@ -1735,7 +1731,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     const subflowName = mountName || id;
     const forkId = cur.id;
 
-    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, false, { subflowResolver: resolver as any });
+    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, false, { subflowResolver: resolver });
 
     // Lazy mount stub. The lazy subflow's internals will be shaped at
     // resolution time.
@@ -1760,7 +1756,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
   addLazySubFlowChartNext(
     id: string,
-    resolver: () => FlowChart<TOut, TScope>,
+    resolver: SubflowResolver,
     mountName?: string,
     options?: SubflowMountOptions,
   ): this {
@@ -1776,7 +1772,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const subflowName = mountName || id;
 
-    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, false, { subflowResolver: resolver as any });
+    const node = subflowMountNode<TOut, TScope>(id, subflowName, options, false, { subflowResolver: resolver });
 
     // Lazy mount stub. The lazy subflow's internals will be shaped at
     // resolution time.

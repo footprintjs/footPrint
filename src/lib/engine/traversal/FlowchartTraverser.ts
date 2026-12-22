@@ -30,7 +30,7 @@
 
 import { buildRuntimeStageId } from 'foottrace';
 
-import { readDeadline } from '../../attempt/deadline.js';
+import { isDeadlineReason, readDeadline } from '../../attempt/deadline.js';
 import type { EffectTarget } from '../../attempt/effect.js';
 import { admitIdempotencyKey, isCarriedTouches, touchesProblem } from '../../attempt/effect.js';
 import { readDeclaredOutsideInputs } from '../../attempt/outsideInputNames.js';
@@ -52,9 +52,11 @@ import { copyStageNode, isStageNodeReturn } from '../graph/StageNode.js';
 import type { ResumedBranchTables } from '../handlers/branchTables.js';
 import { createBreakHandler, startBreakState } from '../handlers/breakFlag.js';
 import { ChildrenExecutor } from '../handlers/ChildrenExecutor.js';
-import { commitStage, commitStageWrites } from '../handlers/commitStage.js';
+import { commitStage } from '../handlers/commitStage.js';
 import { ContinuationResolver, logDispatchError } from '../handlers/ContinuationResolver.js';
 import { DeciderHandler } from '../handlers/DeciderHandler.js';
+import { endThrownStage, failStage } from '../handlers/failStage.js';
+import { lazyChart } from '../handlers/lazyChart.js';
 import { NodeResolver } from '../handlers/NodeResolver.js';
 import { ParallelForEachHandler } from '../handlers/ParallelForEachHandler.js';
 import type { QueuedPause, ResumeEntry } from '../handlers/ResumeEntry.js';
@@ -62,13 +64,7 @@ import { queueBehind, raiseQueuedPause } from '../handlers/ResumeEntry.js';
 import { RuntimeStructureManager } from '../handlers/RuntimeStructureManager.js';
 import { SelectorHandler } from '../handlers/SelectorHandler.js';
 import { servedPause } from '../handlers/servedPause.js';
-import {
-  captureStageFailure,
-  loggableStageError,
-  recordStageError,
-  servedIdempotencyKey,
-  servedStageError,
-} from '../handlers/stageError.js';
+import { loggableStageError, servedIdempotencyKey, servedStageError } from '../handlers/stageError.js';
 import { StageRunner } from '../handlers/StageRunner.js';
 import { refuseStopped, stopSignalOf } from '../handlers/stopSignal.js';
 import { SubflowExecutor } from '../handlers/SubflowExecutor.js';
@@ -79,6 +75,7 @@ import { NarrativeFlowRecorder } from '../narrative/NarrativeFlowRecorder.js';
 import type { FlowRecorder, IControlFlowNarrative, TraversalContext } from '../narrative/types.js';
 import { rootTraversalContext, traversalContextFor } from '../traversalContext.js';
 import type {
+  BranchChart,
   HandlerDeps,
   IExecutionRuntime,
   ILogger,
@@ -1401,22 +1398,17 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     // Guard uses the per-traverser resolvedLazySubflows set (not the shared node) so
     // concurrent traversers do not race on node.subflowResolver or clear it for each other.
     if (node.isSubflowRoot && node.subflowResolver && !this.resolvedLazySubflows.has(node.subflowId!)) {
-      const resolved = node.subflowResolver();
-      const prefixedRoot = this.prefixNodeTree(resolved.root as StageNode<TOut, TScope>, node.subflowId!);
-
-      this.registerPrefixedSubflow(() => node.subflowId!, prefixedRoot, resolved);
-
-      // Update runtime structure with the now-resolved spec
-      this.structureManager.updateDynamicSubflow(
-        node.id,
-        node.subflowId!,
-        node.subflowName,
-        resolved.buildTimeStructure,
-      );
-
-      // Mark as resolved for THIS traverser — per-traverser set prevents re-entry
-      // without mutating the shared StageNode graph (which would race concurrent traversers).
-      this.resolvedLazySubflows.add(node.subflowId!);
+      try {
+        const chart = lazyChart(node, stopSignalOf(context, this.signal));
+        // Awaited only when it has to be loaded: see lazyChart.
+        this.installLazyChart(node, chart instanceof Promise ? await chart : chart);
+      } catch (error: unknown) {
+        // The mount is the step that failed. Without this a fork went on with no event that said a branch never ran.
+        // A load the deadline cut ran out of time, as a stage it cuts does.
+        const known = isDeadlineReason(error) ? 'timeout' : undefined;
+        failStage(this.deps, node, context, branchPath, traversalContext, error, known);
+        throw error;
+      }
     }
 
     // ─── Phase 0: CLASSIFY — subflow detection ───
@@ -1650,26 +1642,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         // takes the stage's error path (commit, onError, rethrow).
         if (this.boundEager && !breakFlag.shouldBreak && isStageNodeReturn(stageOutput)) unavailableMountSettlement();
         if (!checkedStage && !this.boundEager) this.admitDynamicNodes(stageOutput);
-      } catch (error: any) {
-        // PauseSignal is expected control flow, not an error — fire narrative, commit, re-throw.
-        if (isPauseSignal(error)) {
-          commitStageWrites(context);
-          this.narrativeGenerator.onPause(
-            node.name,
-            node.id,
-            servedPause(context, error.pauseData),
-            error.subflowPath,
-            traversalContext,
-          );
-          throw error;
-        }
-        captureStageFailure(context, error);
-        commitStageWrites(context);
-        const served = recordStageError(context, error);
-        this.narrativeGenerator.onError(node.name, served.message, served.structuredError, traversalContext);
-        this.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, {
-          error: loggableStageError(context, error),
-        });
+      } catch (error: unknown) {
+        endThrownStage(this.deps, node, context, branchPath, traversalContext, error);
         throw error;
       }
       commitStage(context, this.narrativeGenerator, node.name, traversalContext);
@@ -1911,16 +1885,27 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     root: StageNode<TOut, TScope>,
     chart: { stageMap: Map<string, StageFunction<TOut, TScope>>; subflows?: Record<string, { root: StageNode }> },
   ): void {
-    this.registerPrefixedSubflow(() => subflowId, root, chart, true);
+    this.registerPrefixedSubflow(subflowId, root, chart, true);
+  }
+
+  /** Make a lazy mount's chart part of this run: its nodes, stage functions and structure, under the mount's id. */
+  private installLazyChart(node: StageNode<TOut, TScope>, chart: BranchChart): void {
+    const subflowId = node.subflowId!;
+    // Another path of this run reached the same mount while the chart loaded.
+    if (this.resolvedLazySubflows.has(subflowId)) return;
+    this.registerPrefixedSubflow(subflowId, this.prefixNodeTree(chart.root, subflowId), chart);
+    this.structureManager.updateDynamicSubflow(node.id, subflowId, node.subflowName, chart.buildTimeStructure);
+    // Marked for THIS traverser only: the StageNode graph is shared with concurrent traversers. A load that failed
+    // is not marked, so a loop that comes back asks again.
+    this.resolvedLazySubflows.add(subflowId);
   }
 
   /**
    * Install the prefixed entries of a lazy mount or generated branch. Lazy mounts
-   * keep existing entries; regenerated branches replace them. Reading the prefix
-   * where it is used preserves the lazy resolver's live node access.
+   * keep existing entries; regenerated branches replace them.
    */
   private registerPrefixedSubflow(
-    readPrefix: () => string,
+    prefix: string,
     root: StageNode<TOut, TScope>,
     chart: {
       stageMap: ReadonlyMap<string, StageFunction<TOut, TScope>>;
@@ -1928,8 +1913,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     },
     replace?: true,
   ): void {
-    this.subflows[readPrefix()] = { root };
-    mergeSubflowBindings(this.stageMap, this.subflows, chart, readPrefix, replace);
+    this.subflows[prefix] = { root };
+    mergeSubflowBindings(this.stageMap, this.subflows, chart, prefix, replace);
   }
 
   /**

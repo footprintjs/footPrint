@@ -18,7 +18,7 @@
 // ============================================================================
 
 /** @category Quick Start */
-export type { FlowChart, StageFunction as StageHandler, StreamHandlers } from './lib/builder/index.js';
+export type { FlowChart, StageFunction as StageHandler, StreamHandlers, SubflowResolver } from './lib/builder/index.js';
 
 /** @category Quick Start */
 export { flowChart, FlowChartBuilder, flowChartSelector } from './lib/builder/index.js';

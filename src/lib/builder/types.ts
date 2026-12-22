@@ -268,6 +268,19 @@ export type FlowChart<TOut = any, TScope = any> = {
   scopeFactory?: ScopeFactory<TScope>;
 };
 
+/**
+ * How a lazy mount gets its chart, asked for when a run first reaches the mount. Give the built chart, or a promise
+ * of it. The second form loads a child chart from its own file only when its branch runs:
+ *
+ * ```typescript
+ * .addLazySubFlowChartBranch('refund', () => import('./refund.js').then((m) => m.refundChart), 'Refund')
+ * ```
+ *
+ * A load that fails fails the mount as a failed step does: `onError` fires, and in a best-effort fork the others go
+ * on. A cancelled run does not wait for the load.
+ */
+export type SubflowResolver = () => FlowChart<any, any> | PromiseLike<FlowChart<any, any>>;
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Simplified Parallel Spec (for addListOfFunction)
 // ─────────────────────────────────────────────────────────────────────────────

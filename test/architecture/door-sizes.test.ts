@@ -213,15 +213,15 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // of a failed branch's error, and one entry per fan-out, adds about 350 more: 447,602, 260,182 and 346,026. Those three
 // ceilings and the minimal app's move, to the next 100 bytes.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 447_700,
-  advanced: 260_200,
+  index: 448_000,
+  advanced: 260_600,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 346_100,
+  detach: 346_500,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,

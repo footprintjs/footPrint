@@ -35,6 +35,7 @@ export type {
   StreamTokenHandler,
   SubflowMountOptions,
   SubflowRef,
+  SubflowResolver,
 } from './types.js';
 export { ArrayMergeMode } from './types.js';
 
