@@ -7,56 +7,9 @@ import * as plan from '../src/flow-first/plan.ts';
 import * as cast from '../src/flow-first/cast.ts';
 import { world } from '../src/flow-first/worlds.ts';
 import { because, view } from '../src/how-it-works/view.ts';
+import { run, runs } from './film-run.mjs';
 
-// The shape `record()` gives, by hand. The site build makes the real ones and puts both through `agrees`.
-const step = (id, name, writes = [], reads = [], state = writes) => ({
-  id,
-  stage: id.split('#')[0],
-  name,
-  reads,
-  writes,
-  says: [`Ran ${name}.`],
-  state,
-});
-const run = ({ express = true, total = '149' } = {}) => {
-  const [tier, ship, arrives] = express ? ['premium', 'express', 'tomorrow'] : ['standard', 'standard', 'in 5 days'];
-  const [took, branch] = express ? ['Express', 'express#4'] : ['Standard', 'standard#4'];
-  return {
-    prices: [99, 50],
-    steps: [
-      step('add#0', 'Add up', [['total', total]]),
-      step(
-        'tier#1',
-        'Set tier',
-        [['tier', tier]],
-        [['total', total]],
-        [
-          ['total', total],
-          ['tier', tier],
-        ],
-      ),
-      step('note#2', 'Write note', [['note', 'Thank you!']]),
-      step('pick#3', 'Pick shipping', [], [['tier', tier]]),
-      step(branch, took, [['ship', ship]]),
-      step('day#5', 'Promise a day', [['arrives', arrives]], [['ship', ship]]),
-    ],
-    fork: { id: 'pick#3', took, rule: 'Premium order', key: 'tier', value: tier, matched: express },
-    why: [
-      { from: 'day#5', to: branch, kind: 'data', key: 'ship' },
-      { from: branch, to: 'pick#3', kind: 'control', key: express ? 'Premium order' : '' },
-      { from: 'pick#3', to: 'tier#1', kind: 'data', key: 'tier' },
-      { from: 'tier#1', to: 'add#0', kind: 'data', key: 'total' },
-    ],
-    gaps: [{ id: 'add#0', used: 'args' }],
-  };
-};
 const words = (beats) => beats.map(({ h, s, code = '' }) => `${h} ${s} ${code}`).join(' ');
-/** The two runs of the home page film: the same order, before and after the fix. */
-const runs = ({ total = '100', before = {}, after = {} } = {}) => ({
-  before: run({ express: false, total, ...before }),
-  after: run({ total, ...after }),
-});
-
 test('the words of both films take their values from the run', () => {
   assert.match(words(how.beats(run({ total: '777' }))), /adds them up: 777\..*because 777\./);
   const told = words(flow.beats(runs({ total: '61' })));
@@ -153,7 +106,7 @@ test('the helper looks at one thing at a time, and all it looked at lands on the
   });
 });
 
-const ANSWER = plan.FILES.findIndex((lines) => lines.some((line) => line.includes('total > 100')));
+const ANSWER = plan.FILES.findIndex(([, ...lines]) => lines.some((line) => line.includes('total > 100')));
 test('the piles hold what the film says they hold', () => {
   const part = (from, to) => plan.LOOKS.filter(({ at }) => at >= from && at < to).map(({ kind, n }) => `${kind} ${n}`);
   const { read, forget, dig, turn } = flow.T;
@@ -225,6 +178,12 @@ test('the old way comes first, and its own sheets become the boxes of the flow',
     assert.ok(plan.tidyAt(sheet) + plan.TIDIES < plan.risesAt(box) + 0.13, `sheet ${sheet} goes before it has arrived`);
   });
   assert.deepEqual([...new Set(plan.FILES.map((_, sheet) => plan.boxOf(sheet)))].sort(), [...plan.FILLS].sort());
+  // the sheet that does the work of a step goes to the box of that step
+  const files = { add: 'order/total.ts', tier: 'order/tier.ts', note: 'mail/note.ts', pick: 'ship/pick.ts' };
+  Object.keys(plan.CODE).forEach((id, n) => {
+    const sheet = plan.FILES.findIndex(([, file]) => file === (files[id] ?? `ship/${id}.ts`));
+    assert.equal(plan.boxOf(sheet), plan.FILLS[n], id);
+  });
 });
 
 test('the two people never jump, and speak only while they are in the picture', () => {

@@ -40,8 +40,8 @@ function run(to: Scene, dot: CanvasTexture, which: Which, { why, steps }: Run): 
   const prints = TRAILS[which].map((step, n) => {
     const print = foot(n, 0.78, 0.35);
     print.mesh.rotation.set(...face(n));
-    const star = light(dot, 'gold');
-    to.add(star);
+    const star = first ? undefined : light(dot, 'gold'); // only the last run rises to the sky
+    if (star) to.add(star);
     return { ...print, star, at: stand(step, n), end: ends[n], late: rng(n + 3)(), skip: skipped.some((x) => Math.abs(step.x - x) < 1.8) };
   });
   const last = prints.length - 1;
@@ -83,6 +83,7 @@ function run(to: Scene, dot: CanvasTexture, which: Which, { why, steps }: Run): 
       material.color.lerpColors(colour.gold, colour.green, green);
       material.emissive = material.color;
       material.emissiveIntensity = 0.35 + green * 0.4 + fly * 2;
+      if (!star) return;
       // from here it is a light. Those that find no place in the foot go out on the way
       const lit = win(0.02, 0.2, fly) * (end ? 1 : 1 - win(0.5, 0.9, fly));
       star.visible = lit > 0.01;

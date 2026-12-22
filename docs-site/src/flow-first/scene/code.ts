@@ -9,14 +9,14 @@ import { FACING, type Act } from './stage.ts';
 const [WIDE, HIGH] = [3.35, 2.15];
 const WORD = /('[^']*'?)|\b(const|let|for|of|if|return|export|await|async|switch|case)\b|([^'\w]+|\w+)/g;
 /** One sheet: the name of its file, and a few lines, in ink of three colours. */
-function print(to: Object3D, [file, ...lines]: readonly string[]) {
+function print(to: Object3D, file: string, lines: readonly string[]) {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [670, 430];
   const pen = canvas.getContext('2d')!;
   pen.textBaseline = 'middle';
   pen.font = "600 34px 'JetBrains Mono', ui-monospace, Menlo, monospace";
   pen.fillStyle = `#${colour.soft.getHexString()}`;
-  pen.fillText(file!, 40, 56);
+  pen.fillText(file, 40, 56);
   pen.globalAlpha = 0.3;
   pen.fillRect(40, 88, 590, 2);
   pen.globalAlpha = 1;
@@ -32,7 +32,7 @@ function print(to: Object3D, [file, ...lines]: readonly string[]) {
   // what comes after the lines one can read
   pen.fillStyle = `#${colour.soft.getHexString()}`;
   pen.globalAlpha = 0.22;
-  for (let i = lines.length; i < 5; i++) pen.fillRect(40 + (i % 2) * 40, 134 + i * 62, 300 - i * 34 + (file!.length * 23) % 190, 15);
+  for (let i = lines.length; i < 5; i++) pen.fillRect(40 + (i % 2) * 40, 134 + i * 62, 300 - i * 34 + (file.length * 23) % 190, 15);
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
@@ -43,10 +43,10 @@ function print(to: Object3D, [file, ...lines]: readonly string[]) {
 /** The helper throws them on the table as it writes. At the turn they line up, and each becomes a box of the flow. */
 export function sheets(to: Group): Act {
   const shape = slab(WIDE, HIGH, 0.06, { round: 0.07 });
-  const all = FILES.map((file) => {
+  const all = FILES.map(([, file, ...lines]) => {
     const one = put(to, new Group());
     const flat = put(one, new Group());
-    print(flat, file);
+    print(flat, file, lines);
     const sheet = matter('paper', { roughness: 0.8, metalness: 0 });
     sheet.emissive = colour.blue;
     solid(flat, shape, sheet);

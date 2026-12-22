@@ -107,19 +107,16 @@ function cards(to: Group, run: Run, reached: (box: number) => number, until: num
     card.rotation.x = FACING;
     const sheet = matter('paper', { transparent: true, roughness: 0.75, metalness: 0 });
     solid(card, slab(3.7, 1.75, 0.1, { round: 0.16 }), sheet);
-    const edge = glow('green', 0.6);
-    solid(card, slab(3.88, 1.93, 0.06, { round: 0.22 }), edge, [0, 0, -0.05], false);
+    const edge = way?.has(step.id) ? solid(card, slab(3.88, 1.93, 0.06, { round: 0.22 }), glow('green', 0.6), [0, 0, -0.05], false) : undefined;
     const prints = [words(card, step.id, 0.28, [-1.65, 0.52, 0.02], { role: 'wrote', mono: true, weight: 700 }), ...rows(step).map(([text, role], r) => words(card, text, Math.min(0.36, 6 / text.length), [-1.65, 0.02 - r * 0.5, 0.02], { role, weight: 700 }))];
-    const lit = way?.has(step.id);
     return (t: number, leaves: number, back: number) => {
-      const quiet = way && !lit ? back * 0.65 : 0;
+      const quiet = way && !edge ? back * 0.65 : 0;
       const kept = pop(t, on + 0.15, until) * (1 - leaves);
       size(card, kept);
       card.position.z = lerp(1, 3.5, Math.min(1, kept));
       sheet.opacity = 1 - quiet;
       for (const print of prints) fade(print, 1 - quiet);
-      edge.opacity = lit ? win(backAt(x) - 0.08, backAt(x) + 0.12, t) : 0;
-      edge.visible = edge.opacity > 0.01;
+      if (edge) fade(edge, win(backAt(x) - 0.08, backAt(x) + 0.12, t));
     };
   });
 }

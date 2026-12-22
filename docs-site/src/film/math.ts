@@ -1,8 +1,8 @@
 /** Small timing helpers. The whole film is worked out from one number, how far the page has scrolled. */
 export const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-/** How far x is through the window [a, b], held to 0..1. */
-export const win = (a: number, b: number, x: number) => clamp((x - a) / (b - a));
+/** How far x is through the window [a, b], held to 0..1. A window that never opens, from `Infinity` on, stays at 0. */
+export const win = (a: number, b: number, x: number) => (x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a));
 export const ease = {
   out: (t: number) => 1 - (1 - t) ** 3,
   inOut: (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2),

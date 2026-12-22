@@ -22,6 +22,7 @@ export function talk(to: Group, { before, after }: Runs): Act {
     [board(to, [`Orders of ${total} or more`, 'ship fast.'], [22.6, 6, 0], { lean: LOW, tail: 0.9 }), ...owner.wish],
     [board(to, ['One small change,', 'please.'], [22.6, 5.6, 0.2], { tail: 0.9 }), ...owner.change],
     [board(to, asks, [22.7, 5.6, -1.9], { tail: 1.5 }), ...customer.asks],
+    [board(to, ['Hello?', asks[1]!], [23.2, 5.6, -1.9], { tail: 1 }), ...customer.waits],
     [board(to, ['I can read this!'], [22.9, 5.6, 0.2], { lean: LOW, tail: 0.6, high: 0.54 }), ...owner.reads],
     [result(slow), reaches('before', 5) + 0.2, T.fix + 0.4],
     [board(to, asks, [24.3, 5.3, 0], { tail: 0.2 }), ...customer.again],
@@ -57,6 +58,6 @@ export function talk(to: Group, { before, after }: Runs): Act {
     call.position.set(lerp(x - 1, LAST_X, goes), lerp(y + 2, 0.7, goes), lerp(z, 0, goes));
     const comes = ease.out(win(T.found, T.found + 0.6, t));
     size(answer, pop(t, T.found, T.open + 0.2) * lerp(0.3, 1, comes));
-    answer.position.set(lerp(0, 12.6, comes), lerp(0.6, 3.2, comes), lerp(0, -4.4, comes));
+    answer.position.set(lerp(0, 12.6, comes), lerp(0.6, 3.2, comes), lerp(0, -4.4, comes ** 2)); // under the words, then up
   };
 }

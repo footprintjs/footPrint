@@ -37,7 +37,7 @@ const wrote = (run: Run, step: number) => run.steps[step]!.writes[0]![1];
 
 export function beats({ before, after }: Runs): readonly Beat[] {
   return [
-    { id: 'start', name: 'Vibe coding', from: 0, to: 6.3, h: 'Vibe coding is fast. Until you ask why.', s: 'With footprintjs, the flow comes first. AI fills in the steps, and you can ask any run why.', still: 5.8 },
+    { id: 'start', name: 'Vibe coding', from: 0, to: 6.3, h: 'Vibe coding is fast. Until you ask why.', s: 'With footprintjs, the flow comes first. AI fills in the steps, and you can ask a run why.', still: 5.8 },
     { id: 'old', name: 'It reads', from: T.read, to: 13.3, k: 'The old way: building', h: 'AI reads. And reads again.', s: 'To change anything, it works out the flow from file after file. A new session starts from zero. Everything it reads costs tokens.', still: T.forget - 0.3 },
     { id: 'old', name: 'Someone asks why', from: 13.6, to: 21.7, k: 'The old way: live', h: 'Then a customer asks why.', s: 'AI digs through log lines, then through the files again. The answer is in there, somewhere.', still: 20.9 },
     { id: 'turn', name: 'The turn', from: T.turn, to: 25.7, h: 'What if the flow came first?', s: '', still: 23.6 },

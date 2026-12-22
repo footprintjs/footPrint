@@ -8,6 +8,11 @@ import { board, pop, size, type Act } from './stage.ts';
 
 const THICK = 0.19;
 const FLAT = -Math.PI / 2;
+/** At the end the sheets drop on the two piles, from a little above them: higher up are the words. */
+const drops = (at: number, t: number) => {
+  const down = win(at, at + 0.35, t);
+  return { grown: win(0, 0.3, down), above: (1 - ease.out(down)) * 2.2 };
+};
 
 export function piles(to: Group, there: Group): Act {
   const random = rng(31);
@@ -45,17 +50,15 @@ export function piles(to: Group, there: Group): Act {
       grows.position.set(lerp(look.x, PILE.x + x, far), lerp(0.5, high, far) + Math.sin(Math.PI * flown) * 2.4 + cleared ** 2 * 18, lerp(look.z, PILE.z + z, far));
       grows.rotation.y = lerp(0.6, turn, far);
       grows.scale.setScalar(lerp(0.5, 1, far));
-      const at = T.piles + 0.35 + i * 0.1;
-      const down = win(at, at + 0.35, t);
-      size(stands, down > 0 ? leaves : 0);
-      stands.position.set(SIDE_BY_SIDE.old.x + x, high + (1 - ease.out(down)) * 6, SIDE_BY_SIDE.old.z + z);
+      const { grown, above } = drops(T.piles + 0.35 + i * 0.1, t);
+      size(stands, grown * leaves);
+      stands.position.set(SIDE_BY_SIDE.old.x + x, high + above, SIDE_BY_SIDE.old.z + z);
       stands.rotation.y = turn;
     }
     for (const { i, sheet, turn } of first) {
-      const at = T.piles + 0.6 + i * 0.5;
-      const down = win(at, at + 0.35, t);
-      size(sheet, down > 0 ? leaves : 0);
-      sheet.position.set(SIDE_BY_SIDE.first.x, THICK * (i + 1) + (1 - ease.out(down)) * 6, SIDE_BY_SIDE.first.z);
+      const { grown, above } = drops(T.piles + 0.6 + i * 0.5, t);
+      size(sheet, grown * leaves);
+      sheet.position.set(SIDE_BY_SIDE.first.x, THICK * (i + 1) + above, SIDE_BY_SIDE.first.z);
       sheet.rotation.y = turn;
     }
     names.forEach((name, i) => size(name, pop(t, T.piles + 0.3 + i * 0.2, T.rise + 0.8)));

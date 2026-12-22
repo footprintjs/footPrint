@@ -23,17 +23,20 @@ chart (`../order`), and both share the parts in this folder.
   page film has two runs: the order before the fix, and the same order after it.
 - **The old way in the home page film is invented**, because it shows code without a flow: the sheets of code
   (`FILES`), the log lines (`LOGS`), what the helper reads (`LOOKS`) and the flow it builds in its head (`NODES`), all
-  in `../flow-first/plan.ts`. The film says "example code" beside them.
+  in `../flow-first/plan.ts`. The film says "example code" beside them. That the helper finds no answer is invented as
+  well. In the one measurement we made, on a small program, the agent that had only the code and the logs solved every
+  task (`bench/agent-debug`).
 - **The two people are invented too**, and what they say is in `../flow-first/scene/talk.ts`. The total and the days in
   it come from the runs.
-- **The piles are an example, and the film says so.** They hold what the helper reads in the film. We measured the
-  tokens once, on a small program, and a saving was not shown (`bench/agent-debug`). So the film gives no number.
+- **The piles are an example, and the film says so.** They hold what the helper reads in the film. That measurement
+  did not show a saving in tokens either, so the film gives no number.
 - **Say who keeps what.** The commit log has what each step wrote. What it read is in the snapshot's execution
   tree. The rule a fork followed is kept only by a listener, here `controlDepRecorder()`, and without it the
   walk back stops at the fork. The films call all of it together "the record".
 - **`agrees()` stops the build** when a run no longer does what a film shows. Change the film, not the check.
 - **A frame depends only on its time.** `draw(t)` gives the same picture in any order, so stops, scrolling
-  back and screenshots all work.
+  back and screenshots all work. `film-scene.test.mjs` plays both films without a screen to check this, and that
+  everything in them is seen at some moment.
 - **The words work alone.** Without scripts or 3D both films are a plain list. With reduced motion, How it
   works is that list, and the home page film waits on a still picture.
 - **Other pages must not get heavier.** See "Links and size" in `../../checks/README.md`.
@@ -44,4 +47,4 @@ To look at one moment of the home page film, run this in the browser console (se
 document.querySelector('[data-flow-first]').dispatchEvent(new CustomEvent('film:to', { detail: 44 }));
 ```
 
-Checks: `node --test checks/film.test.mjs` and `../node_modules/.bin/tsc -p tsconfig.film.json`, from `docs-site`.
+Checks: `node --test checks/film*.test.mjs` and `../node_modules/.bin/tsc -p tsconfig.film.json`, from `docs-site`.

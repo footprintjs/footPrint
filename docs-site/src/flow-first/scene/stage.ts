@@ -35,13 +35,13 @@ export function shine(rays: boolean) {
 export const light = (map: CanvasTexture, role: 'gold' | 'green' | 'words' | 'line' | 'blue') => new Sprite(new SpriteMaterial({ map, color: colour[role], blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }));
 
 /** Shows a thing from one moment to another: it pops up, and goes. */
-export const pop = (t: number, from: number, to = Infinity) => ease.back(win(from, from + 0.3, t)) * (to === Infinity ? 1 : 1 - win(to - 0.2, to, t));
+export const pop = (t: number, from: number, to = Infinity) => ease.back(win(from, from + 0.3, t)) * (1 - win(to - 0.2, to, t));
 export const size = (one: Group, much: number) => {
   one.visible = much > 0.01;
   one.scale.setScalar(Math.max(0.001, much));
 };
 
-interface Look { readonly high?: number; readonly role?: 'paper' | 'gold' | 'green' | 'panel'; readonly lean?: number; readonly mono?: boolean; readonly tail?: number }
+interface Look { readonly high?: number; readonly role?: 'paper' | 'gold' | 'panel'; readonly lean?: number; readonly mono?: boolean; readonly tail?: number }
 /** A small board with words on it, one under the other. With a `tail` it is something somebody says. */
 export function board(to: Object3D, lines: readonly (string | readonly [text: string, role: Role])[], at: V, { high = 0.46, role = 'paper', lean = FACING, mono = false, tail }: Look = {}): Group {
   const one = put(to, new Group(), at);

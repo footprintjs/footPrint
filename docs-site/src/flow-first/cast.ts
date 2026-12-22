@@ -18,7 +18,7 @@ const SHOP: Spot = [23.5, 0.9, -0.45];
 const FRONT: Spot = [23.4, 3.3, -0.5];
 const CHART: Spot = [20.6, 4.3, -0.3];
 const FORK: Spot = [14, -2.9, -0.25];
-const PILES: Spot = [17.5, 9.6, -0.3];
+const PILES: Spot = [16.8, 9.6, -0.3];
 const AWAY: Spot = [27.6, -0.6, -1];
 const DOOR: Spot = [24.4, -1.6, -0.4];
 const HOME: Spot = [24.2, 0.9, -0.35];
@@ -36,7 +36,7 @@ export const CUES = {
     [T.redone, PILES, 'rests', 1], [T.piles + 2.7, PILES, 'cheers', 1],
   ],
   customer: [
-    [T.asks - 1, AWAY, 'looks', -0.4], [T.asks - 0.2, DOOR, 'looks', -0.5], [T.asks + 0.6, DOOR, 'shrugs', -0.8], [T.dig + 1, DOOR, 'looks', -1],
+    [T.asks - 1, AWAY, 'looks', -0.4], [T.asks - 0.2, DOOR, 'looks', -0.5], [T.asks + 0.6, DOOR, 'shrugs', -0.8], [T.dig + 1, DOOR, 'looks', -1], [T.snap - 1.3, DOOR, 'shrugs', -1],
     [T.turn + 1, HOME, 'looks', 0.8], [T.ask - 0.1, HOME, 'shrugs', -0.8], [T.call, HOME, 'looks', -0.6], [T.redone + 0.2, HOME, 'cheers', 1],
   ],
 } satisfies Record<string, readonly Cue[]>;
@@ -51,13 +51,13 @@ export const THERE: Readonly<Record<Who | 'shop' | 'home', readonly (readonly [f
 };
 /** When they speak. What they say is in scene/talk.ts. */
 export const SAYS = {
-  owner: { wish: [T.say, T.done + 1.1], change: [T.done + 1.5, T.read + 2.2], reads: [T.first + 0.8, T.fill - 0.2], meant: [T.rule, T.shut] },
-  customer: { asks: [T.asks + 0.6, T.turn + 0.2], again: [T.ask, T.words], thanks: [T.redone + 0.1, T.piles - 0.3] },
+  owner: { wish: [T.say, T.done + 1.1], change: [T.done + 1.5, T.read + 1.6], reads: [T.first + 0.8, T.fill - 0.2], meant: [T.rule, T.shut] },
+  customer: { asks: [T.asks + 0.6, T.dig + 1], waits: [T.snap - 1.2, T.turn + 0.2], again: [T.ask, T.words], thanks: [T.redone + 0.1, T.piles - 0.3] },
 } as const satisfies Record<Who, Record<string, readonly [from: number, until: number]>>;
 
 /** How long it takes to go from one cue to the next. */
 export const MOVES = 0.7;
-export interface Stands { readonly x: number; readonly z: number; readonly turn: number; readonly mood: number; readonly arms: readonly number[]; /** 0..1 while it goes to another place */ readonly walks: number }
+interface Stands { readonly x: number; readonly z: number; readonly turn: number; readonly mood: number; readonly arms: readonly number[]; /** 0..1 while it goes to another place */ readonly walks: number }
 export function stands(who: Who, t: number): Stands {
   const cues: readonly Cue[] = CUES[who];
   const n = Math.max(0, cues.findLastIndex(([when]) => t >= when));

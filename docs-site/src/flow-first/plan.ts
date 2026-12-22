@@ -13,23 +13,23 @@ export const OLD = -7.2;
 export const PILE = { x: 27.3, z: 2.2 } as const;
 export const SIDE_BY_SIDE = { old: { x: 7.6, z: 9 }, first: { x: 13.6, z: 9 } } as const;
 
-/** Code as it lies about in many files, and what a run of it prints. These are examples, not a record. */
-export const FILES: readonly (readonly [file: string, ...lines: string[]])[] = [
-  ['api/orders.ts', "app.post('/orders', async", '  const o = parse(req)', '  await place(o)'],
-  ['order/total.ts', 'let total = 0', 'for (const item of cart)', '  total += item.price'],
-  ['db/client.ts', 'export const db = pool(url)', "db.on('error', retry)"],
-  ['ship/pick.ts', 'switch (tier) {', "  case 'premium':", '    return express(o)'],
-  ['utils/dates.ts', 'export const addDays =', '  (from, days) => …'],
-  ['mail/note.ts', "const note = 'Thank you!'", 'await send(user, note)'],
-  ['order/place.ts', 'await check(order)', 'await pay(order)', 'await ship(order)'],
-  ['order/tier.ts', 'if (order.total > 100)', "  return 'premium'", "return 'standard'"],
-  ['config.ts', 'export const limits = {', '  premium: 100, …'],
-  ['ship/express.ts', "order.ship = 'express'", 'queue.push(order)'],
-  ['ship/day.ts', 'const days = rules.find(…)', 'return addDays(now, days)'],
-  ['events/bus.ts', "bus.on('order', async", '  await log.write(event)'],
-  ['jobs/nightly.ts', 'for (const o of late)', '  await remind(o.user)'],
-  ['ship/standard.ts', "order.ship = 'standard'", 'queue.push(order)'],
-  ['api/stock.ts', 'const left = await db', "  .get('stock', id)"],
+/** Code as it lies about in many files, and what a run of it prints. These are examples, not a record. At the turn each sheet goes to the box that does its work. */
+export const FILES: readonly (readonly [box: number, file: string, ...lines: string[]])[] = [
+  [0, 'api/orders.ts', "app.post('/orders', async", '  const o = parse(req)', '  await place(o)'],
+  [3, 'order/place.ts', 'await check(order)', 'await pay(order)', 'await ship(order)'],
+  [6, 'db/client.ts', 'export const db = pool(url)', "db.on('error', retry)"],
+  [3, 'ship/pick.ts', 'switch (tier) {', "  case 'premium':", '    return express(o)'],
+  [5, 'utils/dates.ts', 'export const addDays =', '  (from, days) => …'],
+  [2, 'mail/note.ts', "const note = 'Thank you!'", 'await send(user, note)'],
+  [0, 'order/total.ts', 'let total = 0', 'for (const item of cart)', '  total += item.price'],
+  [1, 'order/tier.ts', 'if (order.total > 100)', "  return 'premium'", "return 'standard'"],
+  [1, 'config.ts', 'export const limits = {', '  premium: 100, …'],
+  [6, 'ship/express.ts', "order.ship = 'express'", 'queue.push(order)'],
+  [5, 'ship/day.ts', 'const days = rules.find(…)', 'return addDays(now, days)'],
+  [2, 'events/bus.ts', "bus.on('order', async", '  await log.write(event)'],
+  [2, 'jobs/nightly.ts', 'for (const o of late)', '  await remind(o.user)'],
+  [4, 'ship/standard.ts', "order.ship = 'standard'", 'queue.push(order)'],
+  [4, 'api/stock.ts', 'const left = await db', "  .get('stock', id)"],
 ];
 export const LOGS: readonly string[] = ['INFO  order saved', 'tier: "standard"', 'POST /orders  201', 'WARN  slow reply', 'total: 100', 'cart: [60, 40]', 'DEBUG  cache hit', 'ship: "standard"', 'INFO  mail sent', 'GET /stock  200'];
 
@@ -45,10 +45,10 @@ export const STRIPS = (() => {
 /** When each sheet is written, and how long it flies. */
 export const FLIES = 0.6;
 export const writtenAt = (sheet: number) => T.write + sheet * 0.16;
-/** The turn: the sheets lie in five columns, and each goes to the box that will stand there. The last column has three. */
-export const boxOf = (sheet: number) => (sheet % 5 < 4 ? sheet % 5 : [6, 4, 5][Math.floor(sheet / 5)]!);
+/** The turn: they are sorted into the boxes of the flow, from the first box to the last. */
+export const boxOf = (sheet: number) => FILES[sheet]![0];
 export const TIDIES = 0.85;
-export const tidyAt = (sheet: number) => T.tidy + (sheet % 5) * 0.12 + Math.floor(sheet / 5) * 0.07;
+export const tidyAt = (sheet: number) => T.tidy + (risesAt(boxOf(sheet)) - T.draw) * 0.6 + (sheet % 3) * 0.07;
 
 type Kind = 'file' | 'log';
 export interface Look { readonly kind: Kind; readonly n: number; readonly at: number; readonly long: number; readonly x: number; readonly z: number }
@@ -57,8 +57,8 @@ const look = (kind: Kind, n: number, at: number, long: number): Look => {
   return { kind, n, at, long, x, z };
 };
 /** What it reads the old way: seven files, five of them again in the next session, and later log lines and files in turn. */
-export const READS = [1, 7, 5, 3, 9, 13, 10] as const;
-const DIGS: readonly (readonly [Kind, number])[] = [['log', 1], ['file', 5], ['log', 4], ['file', 1], ['log', 7], ['file', 13], ['log', 8], ['file', 10]];
+export const READS = [6, 7, 5, 3, 9, 13, 10] as const;
+const DIGS: readonly (readonly [Kind, number])[] = [['log', 1], ['file', 5], ['log', 4], ['file', 6], ['log', 7], ['file', 13], ['log', 8], ['file', 10]];
 export const LOOKS: readonly Look[] = [
   ...READS.map((n, i) => look('file', n, T.read + 0.5 + i * 0.52, 0.52)),
   ...READS.slice(0, 5).map((n, i) => look('file', n, T.forget + 0.8 + i * 0.36, 0.36)),
@@ -130,18 +130,18 @@ export function reaches(which: Which, box: number): number {
 /** The moment the light of the walk back is at `x`. */
 export const backAt = (x: number) => lerp(T.trace, T.found, clamp((LAST_X - x) / LAST_X));
 
-/** Where the helper floats: when, x, y, z. */
+/** Where the helper floats: when, x, y, z. On a laptop the words end at about x = 10, so to the left of that it stays low, under them. */
 type Stop = readonly [number, number, number, number];
 const over = ({ x, z, at, long }: Look): readonly Stop[] => [[at + 0.02, OLD + x, 2.5, z - 1.5], [at + long - 0.2, OLD + x, 2.5, z - 1.5]];
 export const PATH: readonly Stop[] = [
-  [0, 15.4, 3.4, -5.6], [T.nod - 0.6, 15.4, 3.4, -5.6], [T.nod + 0.1, 11.4, 4.6, -6.4], [T.read - 0.1, 11.4, 4.6, -6.4],
+  [0, 15.4, 3.4, -5.6], [T.nod - 0.6, 15.4, 3.4, -5.6], [T.nod + 0.1, 13.2, 4.6, -6.4], [T.done - 0.4, 13.2, 4.6, -6.4], [T.done + 0.2, 15.4, 3.4, -5.6], [T.read - 0.1, 15.4, 3.4, -5.6],
   ...LOOKS.slice(0, 7).flatMap(over),
-  [T.forget + 0.15, 8, 4.2, -6.4], [T.forget + 0.6, 8, 4.2, -6.4],
+  [T.forget + 0.15, 8.2, 2.6, -3.3], [T.forget + 0.6, 8.2, 2.6, -3.3],
   ...LOOKS.slice(7, 12).flatMap(over),
-  [T.asks + 0.5, 14.6, 3.6, -4.6], [T.dig + 1.2, 14.6, 3.6, -4.6],
+  [T.asks + 0.5, 15.6, 3.6, -4.6], [T.dig + 1.2, 15.6, 3.6, -4.6],
   ...LOOKS.slice(12).flatMap(over),
   [T.turn + 0.3, 9.4, 4.8, -7], [T.draw + 1.6, 9.4, 4.8, -7], [T.first + 0.4, 12.4, 4.4, -5.8], [T.fill - 0.4, 12.4, 4.4, -5.8],
-  [SCANS[0], 0, 3.9, -2.6], [SCANS[0] + 0.45, 12, 3.9, -2.6],
+  [T.fill + 0.05, 9, 3.6, -2.4], [SCANS[0], 0, 3.4, -2], [SCANS[0] + 0.45, 12, 3.4, -2],
   ...FILLS.flatMap((box, n) => {
     const { x, z } = placeOf(box);
     const stay = n === 3 ? 0.12 + (SCANS[1] - filledAt(box)) : 0.12;

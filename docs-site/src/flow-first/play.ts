@@ -24,7 +24,7 @@ export function play(root: HTMLElement, runs: Runs, open: (canvas: HTMLCanvasEle
   }
 
   // when less motion is asked for, it opens on a still and each stop is one
-  let [t, clock, before, frame, seen, playing, now] = [still ? all[0]!.still ?? 0 : 0, 0, 0, 0, true, !still, -2];
+  let [t, clock, before, frame, seen, playing, now] = [still ? all[0]!.still : 0, 0, 0, 0, true, !still, -2];
   const say = () => {
     const ended = t >= T.end;
     button.dataset['state'] = playing && !ended ? 'playing' : 'paused';
@@ -76,8 +76,8 @@ export function play(root: HTMLElement, runs: Runs, open: (canvas: HTMLCanvasEle
   }).observe(root);
   button.addEventListener('click', () => (t >= T.end ? go(0, true) : go(t, !playing)));
   stops.forEach((stop, i) => stop.addEventListener('click', () => {
-    const { from, to, still: moment } = all[i]!;
-    go(still ? moment ?? from + (Math.min(to, T.end) - from) * 0.85 : from);
+    const { from, still: moment } = all[i]!;
+    go(still ? moment : from);
   }));
   // a link that has the focus must not leave while it is about to be pressed
   root.querySelector('.film-cards')!.addEventListener('focusin', () => go(t, false));

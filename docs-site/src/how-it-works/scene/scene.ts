@@ -14,6 +14,16 @@ import { walk } from './walk.ts';
 const ABOVE = 0.92; // how steeply the eye looks down, in radians
 const isDay = () => document.documentElement.dataset.theme === 'light';
 
+/** All that plays on the table. It needs no screen, so a test can play it. */
+export function parts(to: Group, run: Run) {
+  const step = walk(to);
+  const acts = [chart(to, run), ledger(to, run), around(to, run)];
+  return (at: number, clock: number, day: boolean) => {
+    for (const act of acts) act(at, clock);
+    step(at, clock, day);
+  };
+}
+
 export function table(run: Run) {
   return (canvas: HTMLCanvasElement): Picture => {
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -35,8 +45,7 @@ export function table(run: Run) {
     const all = new Group();
     scene.add(all);
     const lay = paper(scene);
-    const step = walk(all);
-    const acts = [chart(all, run), ledger(all, run), around(all, run)];
+    const play = parts(all, run);
     let aspect = 1;
     let day: boolean | undefined;
     const target = new Vector3();
@@ -67,8 +76,7 @@ export function table(run: Run) {
         eye.lookAt(target);
         sun.position.set(x - 12, 32, z - 6);
         sun.target.position.set(x, 0, z);
-        for (const act of acts) act(at, clock);
-        step(at, clock, day);
+        play(at, clock, day);
         renderer.render(scene, eye);
       },
     };

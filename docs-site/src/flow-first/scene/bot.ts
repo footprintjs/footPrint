@@ -65,12 +65,16 @@ export function helper(to: Group): Act {
 /** The flow in its head: a box for each sheet it has read, some of them only a guess. Then the session ends, and it is empty again. */
 const LINKS = [[0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [4, 6], [5, 6]] as const;
 export function mind(to: Group): Act {
-  const one = put(to, new Group(), [22.3, 4.2, -7.9]);
-  one.rotation.x = -0.74;
-  const base = matter('panel', { transparent: true, roughness: 0.7 });
-  solid(one, slab(10.4, 2.7, 0.1, { round: 0.7 }), base, [0, 0, 0], false);
-  const edge = glow('line', 0.5);
-  solid(one, slab(10.52, 2.82, 0.06, { round: 0.76 }), edge, [0, 0, -0.06], false);
+  const [base, edge] = [matter('panel', { transparent: true, opacity: 0.9, roughness: 0.7 }), glow('line', 0.5)];
+  /** A cloud, large or small. It is dark with a thin edge, so that words in front of it can be read. */
+  const cloud = (at: V, wide: number, high: number, round: number) => {
+    const made = put(to, new Group(), at);
+    made.rotation.x = -0.74;
+    solid(made, slab(wide, high, 0.1, { round }), base, [0, 0, 0], false);
+    solid(made, slab(wide + 0.12, high + 0.12, 0.06, { round: round + 0.06 }), edge, [0, 0, -0.06], false);
+    return made;
+  };
+  const one = cloud([22.3, 4.2, -7.9], 10.4, 2.7, 0.7);
   const random = rng(4);
   const nodes = NODES.map(([text, x, y, fork]) => {
     const box = put(one, new Group(), [x, y, 0.1]);
@@ -88,7 +92,7 @@ export function mind(to: Group): Act {
     return { paint, after: Math.max(a, b) };
   });
   const over = words(one, 'new session', 0.62, [0, 0, 0.12], { role: 'dim', weight: 700, from: 'middle' });
-  const dots = [0.16, 0.22, 0.3].map((r) => solid(to, new SphereGeometry(r, 20, 14), glow('line', 0.5), [0, 0, 0], false));
+  const dots = [0.34, 0.46, 0.62].map((wide) => cloud([0, 0, 0], wide, wide, wide / 2));
 
   const [once, more] = [LOOKS.slice(0, READS.length), LOOKS.slice(READS.length)];
   return (t) => {
@@ -97,7 +101,6 @@ export function mind(to: Group): Act {
     for (const dot of dots) dot.visible = one.visible;
     if (!one.visible) return;
     one.scale.setScalar(Math.max(0.001, shown));
-    base.opacity = 0.9;
     const { y, z, ...now } = floats(t);
     const x = now.x - OLD;
     dots.forEach((dot, i) => {

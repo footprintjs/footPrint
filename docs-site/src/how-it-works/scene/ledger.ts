@@ -79,8 +79,8 @@ function log(to: Group, run: Run) {
     const card = put(to, new Group());
     const paper = matter('paper', { transparent: true, roughness: 0.75, metalness: 0 });
     solid(card, slab(CARD[0], CARD[1], 0.1, { round: 0.16 }), paper);
-    const edge = glow('green', 0.6);
-    solid(card, slab(CARD[0] + 0.2, CARD[1] + 0.2, 0.06, { round: 0.22 }), edge, [0, 0, -0.05], false);
+    const reached = BACK[step.stage]; // the note is not on the way back
+    const edge = reached === undefined ? undefined : solid(card, slab(CARD[0] + 0.2, CARD[1] + 0.2, 0.06, { round: 0.22 }), glow('green', 0.6), [0, 0, -0.05], false);
     const prints = [
       words(card, step.id, 0.32, [-1.65, 0.8, 0.02], { role: 'wrote', mono: true, weight: 700 }),
       ...lines(step, run).map(({ say, role }, i) => words(card, say, 0.35, [-1.65, 0.22 - i * 0.52, 0.02], { role, weight: 700 })),
@@ -95,7 +95,7 @@ function log(to: Group, run: Run) {
     if (print) solid(tray, slab(print.wide + 0.5, 0.72, 0.14, { round: 0.2 }), chip, [0, 0, 0.08]);
     const pan = glow('line', 0.25);
     if (print) solid(tray, slab(print.wide + 1, 1.15, 0.08, { round: 0.3 }), pan, [0, 0, -0.1]);
-    return { step, order, x, z, times, card, paper, edge, prints, tray, print, chip, pan };
+    return { order, x, z, times, card, paper, reached, edge, prints, tray, print, chip, pan };
   });
 
   // the frame that is moved along the log to stand at a step again
@@ -117,7 +117,7 @@ function log(to: Group, run: Run) {
     fade(title, here);
     const away = win(AT.back - 0.75, AT.back - 0.5, at);
     const back = standing(at);
-    for (const { step, order, x, z, times, card, paper, edge, prints, tray, print, chip, pan } of cards) {
+    for (const { order, x, z, times, card, paper, reached, edge, prints, tray, print, chip, pan } of cards) {
       const waits = print ? ease.back(win(times.writes, times.writes + 0.1, at)) : 0;
       const gone = win(times.keeps - 0.02, times.keeps + 0.05, at);
       tray.visible = waits > 0.01 && gone < 0.99;
@@ -132,11 +132,8 @@ function log(to: Group, run: Run) {
       card.position.set(x, lerp(1.6, 0.62, u) + Math.sin(Math.PI * u) * 1.1, lerp(z + 0.9, LOG_Z, u));
       card.rotation.x = -Math.PI / 2 + LEAN;
       card.scale.setScalar(lerp(0.25, 1, u));
-      const reached = BACK[step.stage];
-      const green = reached === undefined ? 0 : win(reached - 0.03, reached + 0.03, at) * (1 - away);
-      fade({ visible: true, material: edge }, green);
-      edge.visible = green > 0.01;
-      // the note is not on the way back; and what came after the step we stand at has not happened yet
+      if (edge) fade(edge, win(reached! - 0.03, reached! + 0.03, at) * (1 - away));
+      // quiet: the note, and what came after the step we stand at, which has not happened yet
       const quiet = Math.max(reached === undefined ? win(AT.why - 0.6, AT.why - 0.4, at) * (1 - away) * 0.72 : 0, order > 1 ? back * 0.8 : 0);
       card.position.y -= quiet * 0.35;
       paper.opacity = 1 - quiet;

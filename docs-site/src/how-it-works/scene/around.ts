@@ -29,7 +29,8 @@ function listener(to: Group, run: Run) {
   solid(board, slab(wide, tall, 0.24, { round: 0.3 }), paint);
   words(board, 'Listener', 0.34, [-wide / 2 + 0.45, tall / 2 - 0.5, 0.02], { role: 'dim', weight: 700 });
   words(board, 'narrative()', 0.3, [wide / 2 - 2.6, tall / 2 - 0.5, 0.02], { role: 'dim', mono: true, weight: 500 });
-  const sentences = run.steps.flatMap((step) => step.says.flatMap((text, i) => wrap(text.trim(), 58).map((row, r) => ({
+  const [leaves, left] = [AT.listen + 0.2, AT.listen + 0.4];
+  const sentences = run.steps.filter(({ stage }) => TIMES[stage]!.keeps < left).flatMap((step) => step.says.flatMap((text, i) => wrap(text.trim(), 58).map((row, r) => ({
     when: TIMES[step.stage]!.keeps + i * 0.015 + r * 0.006,
     print: words(board, r ? `   ${row}` : row, 0.31, [-wide / 2 + 0.45, 0, 0.02], { role: i ? 'dim' : 'words', weight: i ? 500 : 650 }),
   }))));
@@ -39,7 +40,7 @@ function listener(to: Group, run: Run) {
   const hears = Object.values(TIMES).map(({ keeps }) => keeps);
   return (at: number) => {
     const here = win(AT.run - 0.8, AT.run - 0.55, at);
-    const away = win(AT.listen + 0.2, AT.listen + 0.4, at);
+    const away = win(leaves, left, at);
     board.visible = here > 0.01 && away < 0.99;
     board.position.y = lerp(-1, 1.75, ease.back(here)) - away * 3;
     board.scale.setScalar(Math.max(0.001, here * (1 - away)));

@@ -18,6 +18,17 @@ import { shine, type Act } from './stage.ts';
 import { talk } from './talk.ts';
 import { walker } from './walk.ts';
 
+/** All that plays on the table. It needs no screen, so a test can play it. */
+export function parts(to: Scene, runs: Runs): Act {
+  const table = put(to, new Group());
+  const there = put(table, new Group(), [OLD, 0, 0]); // the old way counts from here
+  const [dot, cross] = [shine(false), shine(true)];
+  const acts: readonly Act[] = [tangle(there), flow(table, runs), walker(to, dot, runs), sheets(there), strips(there), guesses(there), mind(there), piles(table, there), people(table), talk(table, runs), helper(table), sky(to, dot, cross)];
+  return (t, clock) => {
+    for (const act of acts) act(t, clock);
+  };
+}
+
 export function flowFirst(canvas: HTMLCanvasElement, runs: Runs): Film {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.toneMapping = NeutralToneMapping;
@@ -34,13 +45,10 @@ export function flowFirst(canvas: HTMLCanvasElement, runs: Runs): Film {
   const front = new DirectionalLight('#ffffff', 0.85); // so that faces and boards are not in their own shadow
   scene.add(sun, sun.target, front, front.target, new HemisphereLight('#dfe6ff', '#5b4a8a', 1.3), new AmbientLight('#ffffff', 0.45));
   wear(false); // its words are always light and its sky dark, whatever the theme of the site
-  const table = put(scene, new Group());
-  const there = put(table, new Group(), [OLD, 0, 0]); // the old way counts from here
+  const play = parts(scene, runs);
   const ground = put(scene, new Group());
   paper(ground, 0)(false);
   const lines = (ground.children[0] as LineSegments<BufferGeometry, LineBasicMaterial>).material;
-  const [dot, cross] = [shine(false), shine(true)];
-  const acts: readonly Act[] = [tangle(there), flow(table, runs), walker(scene, dot, runs), sheets(there), strips(there), guesses(there), mind(there), piles(table, there), people(table), talk(table, runs), helper(table), sky(scene, dot, cross)];
   let aspect = 1;
   const [at, to] = [new Vector3(), new Vector3()];
 
@@ -69,7 +77,7 @@ export function flowFirst(canvas: HTMLCanvasElement, runs: Runs): Film {
       const { grid, order } = world(t);
       lines.color.setRGB(grid[0] / 255, grid[1] / 255, grid[2] / 255, 'srgb');
       lines.opacity = order;
-      for (const act of acts) act(t, clock);
+      play(t, clock);
       renderer.render(scene, eye);
     },
   };
@@ -91,8 +99,8 @@ const EYE: readonly Key[] = [
 ];
 const PHONE: readonly Key[] = [
   [0, 20.6, 14, 26, 20.4, 4.8, 0], [T.nod, 20.1, 14.4, 26.4, 19.9, 4.8, 0], above(T.write + 1, 9.4, 33, 27.6, -6), above(T.done, 9.4, 33, 27.6, -6), above(T.done + 0.7, 20, 24, 20, -4.6), above(T.read + 0.9, 20, 24, 20, -4.6),
-  above(T.read + 1.7, 12, 41, 35, -6.4), above(T.asks - 0.2, 12, 40.5, 34.6, -6.4), above(T.asks + 0.6, 20.4, 24, 20, -5), above(T.dig + 0.4, 20.4, 24, 20, -5),
-  above(T.dig + 1.3, 12, 41, 35, -6.4), above(T.snap, 12, 40.5, 34.6, -6.4), above(T.tidy + 0.2, 10.6, 37, 31.6, -6), above(T.first - 0.6, 10.6, 37, 31.6, -6), [T.first + 0.4, 1, 16, 20, 13, 2, -3], [T.first + 1.1, 1.6, 16, 20, 13.4, 2, -3], [T.first + 1.9, 20.4, 15, 26.4, 20, 4, 0], [T.fill - 0.3, 20.2, 15, 26.4, 19.8, 4, 0],
+  above(T.read + 1.7, 12, 41, 35, -6.4), above(T.asks - 0.2, 12, 40.5, 34.6, -6.4), above(T.asks + 0.6, 20.4, 24, 20, -5), above(T.dig + 0.8, 20.4, 24, 20, -5),
+  above(T.dig + 1.5, 8.3, 41, 35, -6.4), above(T.snap - 2.1, 8.3, 40.5, 34.6, -6.4), above(T.snap - 1.2, 20.4, 24, 20, -5), above(T.turn, 20.4, 24, 20, -5), above(T.tidy + 0.2, 10.6, 37, 31.6, -6), above(T.first - 0.6, 10.6, 37, 31.6, -6), [T.first + 0.4, 1, 16, 20, 13, 2, -3], [T.first + 1.1, 1.6, 16, 20, 13.4, 2, -3], [T.first + 1.9, 20.4, 15, 26.4, 20, 4, 0], [T.fill - 0.3, 20.2, 15, 26.4, 19.8, 4, 0],
   above(T.fill + 0.5, 2, 24, 19.5, -4.6), above(T.fill + 1.3, 16, 24, 19.5, -4.6), above(T.drop, 1.5, 22, 18, -4.4), above(T.reset, 12, 22, 18, -4.4), above(T.more, 14, 22, 18, -4.4), above(T.built - 0.2, 19, 22, 18, -4.4),
   above(T.walk + 0.1, -0.4, 17.5, 15, -3.4), above(T.walk + 0.8, 1, 17.5, 15, -3.4), above(T.stood, 22.4, 19, 16.5, -3.6), above(T.call - 0.4, 22.4, 19, 16.5, -3.6),
   above(T.call + 0.7, 17.6, 22, 18.7, -4.4), above(T.trace, 17.6, 22, 18.7, -4.4), above(T.found, 5, 22, 18.7, -4.4), above(T.found + 0.8, 11.6, 21, 17.4, -4.6), above(T.words - 0.2, 11.6, 21, 17.4, -4.6),
