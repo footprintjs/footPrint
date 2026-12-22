@@ -1,0 +1,54 @@
+---
+/** The end of every page: the framework's own footer, who makes this library, and what it belongs to. */
+import Default from '@astrojs/starlight/components/Footer.astro';
+import { AUTHOR, ECOSYSTEM, FAMILY, NAME, ORGANIZATION, REPOSITORY } from '../site.ts';
+---
+
+<Default {...Astro.props} />
+<footer class="maker not-content" data-pagefind-ignore>
+  <div>
+    <p>Created by</p>
+    <p class="name"><a href={AUTHOR.site} rel="author">{AUTHOR.name}</a></p>
+    <p class="row"><a href={AUTHOR.site} rel="me">Website</a><a href={AUTHOR.linkedin} rel="me">LinkedIn</a><a href={AUTHOR.github} rel="me">GitHub</a></p>
+  </div>
+  <div>
+    <p>{NAME} is part of the <a href={ECOSYSTEM}>FootprintJS ecosystem</a>.</p>
+    <ul>{FAMILY.map(([name, href, what]) => <li><a class="name" {href}>{name}</a> {what}</li>)}</ul>
+    <p class="row"><a href={ECOSYSTEM}>All libraries</a><a href={ORGANIZATION}>All code on GitHub</a><a href={`${REPOSITORY}/blob/main/LICENSE`}>Open source, MIT license</a></p>
+  </div>
+</footer>
+
+<style is:global>
+  .maker {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: 2.5rem 5vw;
+    margin-top: 3rem;
+    padding: 2.5rem 0;
+    border-top: 1px solid var(--sl-color-hairline-light);
+    color: var(--sl-color-text);
+  }
+  .maker :is(p, ul) {
+    margin: 0 0 0.5rem;
+    padding: 0;
+    list-style: none;
+  }
+  .maker a {
+    color: var(--sl-color-white);
+    text-underline-offset: 0.2em;
+  }
+  .maker .name {
+    font-weight: 600;
+  }
+  .maker p.name {
+    font-size: 1.4rem;
+  }
+  .maker .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+  }
+  .maker .row a {
+    padding-block: 0.4rem;
+  }
+</style>

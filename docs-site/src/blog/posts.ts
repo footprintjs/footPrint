@@ -1,11 +1,12 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
+import { AUTHOR } from '../site';
 
 export type BlogPost = CollectionEntry<'blog'>;
 export const pageSize = 5;
 export const author = {
-  name: 'Sanjay Krishna Anbalagan',
+  name: AUTHOR.name,
   title: 'Creator of footprintjs',
-  url: 'https://github.com/sanjay1909',
+  url: AUTHOR.site,
   slug: 'sanjay-krishna-anbalagan',
 };
 

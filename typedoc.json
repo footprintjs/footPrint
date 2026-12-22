@@ -33,6 +33,7 @@
   "useFirstParagraphOfCommentAsSummary": true,
   "includeHierarchySummary": false,
   "hideGenerator": true,
+  "customFooterHtml": "Created by <a href=\"https://sanjay1909.github.io/\">Sanjay Krishna Anbalagan</a>. Part of the <a href=\"https://footprintjs.github.io/\">FootprintJS ecosystem</a>.",
   "suppressCommentWarningsInDeclarationFiles": true,
   "categoryOrder": [
     "Quick Start",

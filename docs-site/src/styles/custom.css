@@ -44,23 +44,70 @@
   }
 }
 
-/* ── Hero badge pill ────────────────────────────────────────────────────── */
-.hero .badge {
-  background: var(--sl-color-accent);
-  color: var(--sl-color-white);
-  font-size: 0.75rem;
-  border-radius: 9999px;
-  padding: 0.2rem 0.6rem;
+/* ── Tables on a phone ─────────────────────────────────────────────────── */
+/* A column is as wide as its longest word. What happens to a table that has no room for that: scripts/stacked-tables.mjs. */
+.sl-markdown-content {
+  container: words / inline-size;
 }
-
-/* ── API signature blocks (used in api/ MDX pages) ───────────────────────── */
-.api-sig {
-  background: var(--sl-color-bg-inline-code);
-  border-left: 3px solid var(--sl-color-accent);
-  border-radius: 0 6px 6px 0;
-  padding: 0.75rem 1rem;
-  margin: 1rem 0;
-  font-family: var(--sl-font-mono);
-  font-size: 0.875rem;
-  overflow-x: auto;
+.sl-markdown-content :is(th, td) code {
+  overflow-wrap: break-word;
+}
+/* Two columns: side by side from 30rem on, else one under the other. */
+.sl-markdown-content table.pairs :is(thead, tbody) {
+  display: block;
+}
+.sl-markdown-content table.pairs :is(tbody, tr, th, td) {
+  margin: 0;
+}
+.sl-markdown-content table.pairs tr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 2rem;
+  padding-block: 0.6rem;
+  border-block-end: 1px solid var(--sl-color-gray-5);
+}
+.sl-markdown-content table.pairs :is(th, td) {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.sl-markdown-content table.pairs :is(th, td):last-child {
+  flex-grow: 2;
+}
+.sl-markdown-content table.pairs td:first-child {
+  font-weight: 600;
+}
+/* More columns: each row is a card, and each value has the name of its column. */
+@container words (max-width: 42rem) {
+  .sl-markdown-content table.stacks :is(tbody, tr, td) {
+    display: block;
+    margin: 0;
+  }
+  .sl-markdown-content table.stacks thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sl-markdown-content table.stacks tr {
+    padding-block: 0.75rem;
+    border-block-end: 1px solid var(--sl-color-gray-5);
+  }
+  .sl-markdown-content table.stacks td {
+    padding: 0.35rem 0 0;
+    border: 0;
+    text-align: start !important;
+  }
+  .sl-markdown-content table.stacks td:first-child {
+    font-weight: 600;
+  }
+  .sl-markdown-content table.stacks td:not(:first-child)::before {
+    display: block;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+    content: attr(data-column);
+    content: attr(data-column) / '';
+  }
 }
