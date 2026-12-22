@@ -1,28 +1,31 @@
 ---
-/** After the film: the same chart, live. Without scripts it still shows the film's own run. */
-import './live.css';
-import { GOODS } from './goods.ts';
+/** The same chart, live. Without scripts it still shows the order of the story. */
+import { PRICES } from '../order/story.ts';
 import type { Run } from '../order/record.ts';
+import { GOODS } from './goods.ts';
 import { view } from './view.ts';
 interface Props { run: Run }
 const { run } = Astro.props;
 const last = run.steps.at(-1)!;
+if (GOODS.filter(({ first }) => first).map(({ price }) => price).join() !== PRICES.join()) throw new Error('The basket no longer begins with the order of the story.');
 ---
 
-<section class="live" id="run-it" data-live>
-  <h2>Now run it yourself.</h2>
-  <p class="live-lede">This is the library, running in your browser. Change the basket, then press any step to ask why it came out as it did.</p>
+<section class="live" aria-labelledby="run-it" data-live>
+  <header>
+    <h2 id="run-it">Now run it yourself.</h2>
+    <p>This is the library, running in your browser. Change the basket, then press any step to ask why it came out as it did.</p>
+  </header>
   <fieldset>
     <legend>In the basket</legend>
-    {GOODS.map(({ name, price, inFilm }) => <label><input type="checkbox" data-price={price} checked={inFilm} autocomplete="off" /><span>{name}</span><b>{price}</b></label>)}
+    {GOODS.map(({ name, price, first }) => <label><input type="checkbox" data-price={price} checked={first} autocomplete="off" /><span>{name}</span><b>{price}</b></label>)}
     <p role="status" data-said>It ran {run.steps.length} steps and arrives {last.writes[0]![1]}.</p>
   </fieldset>
   <div class="live-board" data-board set:html={view(run, last.id)} />
+  <script is:inline type="application/json" data-run set:html={JSON.stringify(run).replaceAll('<', '\\u003c')} />
 </section>
 
 <script>
   import { live } from './live.ts';
-  const root = document.querySelector<HTMLElement>('[data-live]');
-  const run = document.querySelector('[data-run]')?.textContent;
-  if (root && run) live(root, JSON.parse(run));
+  const root = document.querySelector<HTMLElement>('[data-live]')!;
+  live(root, JSON.parse(root.querySelector('[data-run]')!.textContent!));
 </script>

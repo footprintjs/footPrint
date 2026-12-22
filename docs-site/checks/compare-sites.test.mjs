@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MOTION_CEILINGS, auditSite } from './site-audit.mjs';
+import { CEILINGS, auditSite } from './site-audit.mjs';
 import { compareSites } from './compare-sites.mjs';
 
 const html = `<!doctype html><html><head><title>A post</title><meta property="og:type" content="article"><meta name="description" content="Summary"><link rel="stylesheet" href="/footPrint/_astro/site.a123.css"></head><body><nav><a href="/footPrint/blog/">Blog</a></nav><main><div class="sl-markdown-content"><div class="sl-blog-metadata astro-abc123"><time datetime="2026-10-11">11 October 2026</time><a href="https://example.org">Author</a></div><p class="authored astro-abc123">Original <strong>post</strong>.</p><a href="#target">Jump</a><h2 id="target">Target</h2><div class="sl-blog-post-footer"><a href="/footPrint/blog/">Back</a></div></div></main><script type="module" src="/footPrint/_astro/app.abc123.js"></script></body></html>`;
@@ -362,69 +362,60 @@ test('refuses JavaScript growth on a page whatever its CSS does, and CSS growth 
   );
 });
 
-const FILM = '<section class="film flow-first"></section>';
-const PICTURE = '<article class="tile" data-picture></article>';
-const motionPage = (body = FILM) =>
-  `<!doctype html><html><head><title>It moves</title></head><body><main>${body}</main><script type="module" src="/footPrint/_astro/motion.js"></script></body></html>`;
+const MODEL = '<div data-model></div>';
+const ownPage = (body = MODEL) =>
+  `<!doctype html><html><head><title>Its own design</title></head><body><main>${body}</main><script type="module" src="/footPrint/_astro/own.js"></script></body></html>`;
 
-for (const [what, body] of [
-  ['a film', FILM],
-  ['a moving picture', PICTURE],
-]) {
-  test(`a named page with ${what} has a ceiling in place of zero growth, and its own files stay out of the total`, async (t) => {
-    const root = await homeFixture(t);
-    const before = await auditSite(root);
-    const most = MOTION_CEILINGS['index.html'].js;
-    await writeFile(join(root, 'index.html'), motionPage(body));
-    await writeFile(join(root, '_astro/motion.js'), ' '.repeat(most));
-    const report = compareSites(before, await auditSite(root));
-    assert.deepEqual(report.failures, []);
-    assert.deepEqual(report.budgets.after.motionPages, ['index.html']);
-    assert.deepEqual(Object.keys(report.budgets.after.motionOnly), ['_astro/motion.js']);
-
-    await writeFile(join(root, '_astro/motion.js'), ' '.repeat(most + 1));
-    assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
-      `Page over its js ceiling: index.html ${most + 1} > ${most}`,
-    ]);
-  });
-}
-
-test('the numbers of a moving picture in a page count as its JavaScript', async (t) => {
+test('a named page with its own design has a ceiling in place of zero growth, and its own files stay out of the total', async (t) => {
   const root = await homeFixture(t);
   const before = await auditSite(root);
-  const most = MOTION_CEILINGS['index.html'].js;
-  const frames = `<script type="application/json" data-frames>${' '.repeat(most + 1)}</script>`;
-  await writeFile(join(root, 'index.html'), motionPage(PICTURE + frames));
-  await writeFile(join(root, '_astro/motion.js'), '');
+  const most = CEILINGS['index.html'].js;
+  await writeFile(join(root, 'index.html'), ownPage());
+  await writeFile(join(root, '_astro/own.js'), ' '.repeat(most));
+  const report = compareSites(before, await auditSite(root));
+  assert.deepEqual(report.failures, []);
+  assert.deepEqual(report.budgets.after.ownPages, ['index.html']);
+  assert.deepEqual(Object.keys(report.budgets.after.ownOnly), ['_astro/own.js']);
+
+  await writeFile(join(root, '_astro/own.js'), ' '.repeat(most + 1));
   assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
     `Page over its js ceiling: index.html ${most + 1} > ${most}`,
   ]);
 });
 
-test('holds a new page that moves to its ceiling, though it has no baseline', async (t) => {
+test('data in such a page counts as its JavaScript', async (t) => {
+  const root = await homeFixture(t);
+  const before = await auditSite(root);
+  const most = CEILINGS['index.html'].js;
+  const data = `<script type="application/json">${' '.repeat(most + 1)}</script>`;
+  await writeFile(join(root, 'index.html'), ownPage(MODEL + data));
+  await writeFile(join(root, '_astro/own.js'), '');
+  assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
+    `Page over its js ceiling: index.html ${most + 1} > ${most}`,
+  ]);
+});
+
+test('holds such a page to its ceiling on its first build too, though it has no baseline', async (t) => {
   const root = await fixture(t);
   const before = await auditSite(root);
-  const most = MOTION_CEILINGS['how-it-works/index.html'].css;
+  const most = CEILINGS['how-it-works/index.html'].css;
   await mkdir(join(root, 'how-it-works'));
-  await writeFile(join(root, '_astro/motion.js'), '');
-  await writeFile(
-    join(root, 'how-it-works/index.html'),
-    motionPage(`${FILM}<style>${' '.repeat(most + 1)}</style>`),
-  );
+  await writeFile(join(root, '_astro/own.js'), '');
+  await writeFile(join(root, 'how-it-works/index.html'), ownPage(`${MODEL}<style>${' '.repeat(most + 1)}</style>`));
   assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
     `Page over its css ceiling: how-it-works/index.html ${most + 1} > ${most}`,
   ]);
 });
 
-test('refuses files of a page that moves when another page loads them as well', async (t) => {
+test('refuses files of such a page when another page loads them as well', async (t) => {
   const root = await fixture(t);
   const before = await auditSite(root);
-  await writeFile(join(root, 'index.html'), motionPage());
-  await writeFile(join(root, '_astro/motion.js'), 'motion');
+  await writeFile(join(root, 'index.html'), ownPage());
+  await writeFile(join(root, '_astro/own.js'), 'own');
   assert.deepEqual(compareSites(before, await auditSite(root)).failures, []);
   await writeFile(
     join(root, 'blog/index.html'),
-    html.replace('</body>', '<script src="/footPrint/_astro/motion.js"></script></body>'),
+    html.replace('</body>', '<script src="/footPrint/_astro/own.js"></script></body>'),
   );
   assert.deepEqual(
     compareSites(before, await auditSite(root)).budgetGrowth.map((growth) => [growth.scope, growth.kind]),
@@ -436,17 +427,16 @@ test('refuses files of a page that moves when another page loads them as well', 
 });
 
 for (const [label, page, body] of [
-  ['a page with a film that is not named', 'guide', FILM],
-  ['a page with a moving picture that is not named', 'guide', PICTURE],
-  ['a named page without a film or a picture', 'how-it-works', '<p class="film picture">Nothing moves</p>'],
+  ['a page with that design that is not named', 'guide', MODEL],
+  ['a named page without that design', 'how-it-works', '<p class="data-model">An ordinary page</p>'],
 ]) {
   test(`gives no ceiling to ${label}`, async (t) => {
     const root = await fixture(t);
     await mkdir(join(root, page));
     await writeFile(join(root, `${page}/index.html`), plainPage('Before'));
     const before = await auditSite(root);
-    await writeFile(join(root, `${page}/index.html`), motionPage(body));
-    await writeFile(join(root, '_astro/motion.js'), 'motion');
+    await writeFile(join(root, `${page}/index.html`), ownPage(body));
+    await writeFile(join(root, '_astro/own.js'), 'own');
     assert.deepEqual(
       compareSites(before, await auditSite(root)).budgetGrowth.map((growth) => [growth.scope, growth.kind]),
       [

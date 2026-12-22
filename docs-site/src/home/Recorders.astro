@@ -1,0 +1,23 @@
+---
+/** What a recorder is, and what four of them wrote about one run. */
+import Script from '../model/Script.astro';
+import { region } from '../model/region.ts';
+import mine from '../recorders/mine.ts?raw';
+import { plugged } from '../recorders/plugged.ts';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { story, counts, reasons, mine: texts } = await plugged(149);
+---
+
+<section class="recorders" aria-labelledby="recorders">
+  <header>
+    <h2 id="recorders">Plug in a recorder. It writes while the flow runs.</h2>
+    <p>A recorder is a small object with hooks. The flow calls a hook each time something happens, so nothing has to be worked out afterwards. If a recorder breaks, the run goes on.</p>
+  </header>
+  <ul>
+    <li><h3>The story</h3><code>narrative()</code>{story.map((text) => <p>{text}</p>)}</li>
+    <li><h3>The reasons</h3><code>controlDepRecorder()</code>{reasons.map((text) => <p>{text}</p>)}</li>
+    <li><h3>The counts</h3><code>metrics()</code><dl>{Object.entries(counts).map(([name, count]) => <div><dt>{name}</dt><dd>{count}</dd></div>)}</dl></li>
+    <li><h3>Your own</h3><Script code={region(mine, 'mine')} />{texts.map((text) => <p class="sent">{text}</p>)}</li>
+  </ul>
+  <p class="more"><a href={`${base}/features/#recorders`}>All recorders, and everything they can hear</a></p>
+</section>

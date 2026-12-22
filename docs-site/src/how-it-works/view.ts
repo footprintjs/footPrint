@@ -41,7 +41,7 @@ export function view(run: Run, picked: string): string {
   <ol class="live-why">${joins.map((join) => `<li>${says(join)}</li>`).join('')}${gaps.join('') || '<li>It read nothing, so nothing before it had a part in this.</li>'}</ol>
   <h3>The state after this step</h3>
   <dl>${step.state.map(([key, value]) => `<div><dt>${safe(key)}</dt><dd>${safe(value)}</dd></div>`).join('')}</dl>
-  <h3>What the listener wrote</h3>
+  <h3>What the narrative says</h3>
   <p class="live-says">${step.says.map((text) => safe(text.trim())).join('<br>')}</p>
 </div>`;
 }

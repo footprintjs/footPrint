@@ -1,7 +1,0 @@
----
-/** A call as code. In a narrow place it breaks after a bracket, and not in the middle of a name. */
-interface Props { call: string }
-const { call } = Astro.props;
----
-
-<code>{call.split(/(?<=\()/).map((bit) => <>{bit}<wbr /></>)}</code>

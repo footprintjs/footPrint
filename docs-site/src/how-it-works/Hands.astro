@@ -1,0 +1,44 @@
+---
+/** Who has the one thread of JavaScript when: the same flow with the same slow recorder, attached in three ways. */
+import { COST, race, type Way } from '../recorders/race.ts';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const WAYS: readonly { way: Way; name: string; call: string; what: string }[] = [
+  { way: 'inline', name: 'Inside the step', call: 'attachCombinedRecorder(recorder)', what: 'The usual way. The recorder writes, and then the step goes on. Right for a quick one.' },
+  { way: 'deferred', name: 'One beat behind', call: "attachCombinedRecorder(recorder, { delivery: 'deferred' })", what: 'Each event is copied into a queue. The recorder writes while the step waits for the bank. A long queue still keeps timers and answers from the network waiting.' },
+  { way: 'worker', name: 'On its own thread', call: 'attachCombinedRecorder(workerRecorder({ … }))', what: 'A worker brings a second pair of hands. The step hands the event over, and the result waits for no recorder.' },
+];
+const races = await Promise.all(WAYS.map(async (one) => ({ ...one, ...(await race(one.way)) })));
+const end = Math.max(...races.map(({ done, noted }) => Math.max(done, noted)));
+const part = (ms: number) => `${((ms / end) * 100).toFixed(2)}%`;
+const SAYS = { step: 'the step works', wait: 'it waits for the bank', note: 'the recorder writes' } as const;
+---
+
+<section class="hands" aria-labelledby="hands">
+  <header>
+    <h2 id="hands">JavaScript has one pair of hands.</h2>
+    <p>Your step needs them, and so does a slow recorder. You choose who waits.</p>
+  </header>
+  <ul>
+    {races.map(({ name, call, what, spans, done }) => {
+      const rows = [['Step', spans.filter((span) => span.what !== 'note')], ['Recorder', spans.filter((span) => span.what === 'note')]] as const;
+      return (
+        <li>
+          <div>
+            <h3>{name}</h3>
+            <p>{what}</p>
+            <code>{call.split(/(?<=\()/).map((bit) => <>{bit}<wbr /></>)}</code>
+          </div>
+          <div class="busy" role="img" aria-label={`Who is busy when. ${rows.map(([who, all]) => `${who}: ${all.map((span) => `${span.from} to ${span.to} ms, ${SAYS[span.what]}`).join('; ')}`).join('. ')}. The result is there at ${done} ms.`}>
+            {rows.map(([who, all]) => (
+              <b>{who}</b>
+              <div class="row">{all.map((span) => <i class={span.what} style={`left:${part(span.from)};width:${part(span.to - span.from)}`} title={`${span.from} to ${span.to} ms: ${SAYS[span.what]}`}></i>)}</div>
+            ))}
+            <div class="axis"><u style={done > end / 2 ? `margin-inline-end:${part(end - done)}` : `margin-inline-start:${part(done)}`} class:list={{ late: done > end / 2 }}>result at {done} ms</u></div>
+          </div>
+        </li>
+      );
+    })}
+  </ul>
+  <p class="key" aria-hidden="true"><span><i class="step"></i>the step works</span><span><i class="wait"></i>it waits for the bank</span><span><i class="note"></i>the recorder writes</span></p>
+  <p>This is the real library, run on a slow clock: here the recorder takes {COST.note} ms for each event, and the bank {COST.bank} ms. <a href={`${base}/guides/features/recorders/#when-a-recorder-gets-its-turn`}>When a recorder gets its turn</a></p>
+</section>

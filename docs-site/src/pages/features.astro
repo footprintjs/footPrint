@@ -1,44 +1,31 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
-import Shared from '../motion/Shared.astro';
-import Books from '../features/Books.astro';
-import Box from '../features/Box.astro';
+import '../model/wide-page.css';
+import '../model/model.css';
+import '../features/features.css';
+import Extras from '../features/Extras.astro';
 import Kinds from '../features/Kinds.astro';
-import Score from '../features/Score.astro';
-import Turns from '../features/Turns.astro';
+import Recorders from '../features/Recorders.astro';
 import Start from '../home/Start.astro';
-import Street from '../street/Street.astro';
-import '../film/page.css';
+
+const NEXT = [
+  ['Quick start', '/getting-started/quick-start/', 'Your first flow in a few minutes.'],
+  ['How it works', '/how-it-works/', 'One run, step by step, and a flow that you can run on the page.'],
+  ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change a flow in the browser, and watch it run.'],
+] as const;
 ---
 
 <StarlightPage frontmatter={{
   title: 'Features',
-  description: 'Every kind of flow in footprintjs with its code and a real run, all the hooks a recorder can hear, and when a recorder gets its turn.',
+  description: 'The eleven kinds of steps in footprintjs, each with a recorded run and its code, the recorders and what they write, and what else a flow can do.',
   template: 'splash',
   prev: false,
   next: false,
 }}>
-  <div class="not-content" data-wide-page>
-    <Shared />
-    <Street />
+  <div class="not-content" data-model data-wide-page>
     <Kinds />
-    <Score />
-    <Books />
-    <Turns />
-    <Box />
-    <Start
-      title="Now draw yours."
-      next={[
-        ['Quick start', '/getting-started/quick-start/', 'Your first flow in five minutes.'],
-        ['Guides', '/guides/building-blocks/stages/', 'Each part in depth, with more code.'],
-        ['How it works', '/how-it-works/', 'Watch one run, and walk back from its result.'],
-        ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change the examples in the browser.'],
-      ]}
-    />
+    <Recorders />
+    <Extras />
+    <Start title="Now draw yours." next={NEXT} />
   </div>
 </StarlightPage>
-
-<script>
-  import { playPictures } from '../motion/play.ts';
-  playPictures();
-</script>

@@ -1,0 +1,356 @@
+/* The page "How it works", on the table of ../model/model.css. */
+[data-model] :is(.one, .idea, .built) > div > p,
+[data-model] .hands p,
+.one dt,
+:is(.chart, .built) dd {
+  color: var(--soft);
+}
+[data-model] :is(.one, .idea) p,
+[data-model] :is(.one, .idea) :is(.printed, .script, details) {
+  margin-top: 1rem;
+}
+:is(.one, .idea) p {
+  max-width: 34rem;
+}
+.one h1 + p {
+  font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
+}
+.one,
+.idea {
+  display: grid;
+  gap: 2rem clamp(2rem, 5vw, 5rem);
+  align-items: center;
+}
+:is(.one, .idea) > * {
+  min-width: 0;
+}
+@media (min-width: 60rem) {
+  .one,
+  .idea {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .idea.other > .shot {
+    order: -1;
+  }
+}
+.one dl {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--hair);
+}
+.one dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  justify-content: space-between;
+  max-width: 34rem;
+  padding-block: 0.7rem;
+  border-bottom: 1px solid var(--hair);
+}
+.one dl {
+  max-width: 34rem;
+}
+[data-model] .one dd code {
+  color: var(--amber);
+  font-size: 0.9375rem;
+}
+.one .big picture {
+  mask: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent) intersect, linear-gradient(transparent, #000 5%, #000 95%, transparent);
+}
+.idea .tall {
+  width: min(100%, 38rem);
+  justify-self: center;
+}
+
+/* ---- The live part. */
+.live fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  border: 0;
+}
+.live legend {
+  float: left;
+  margin-inline-end: 0.4rem;
+  padding: 0;
+  color: var(--soft);
+}
+.live label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border: 1px solid var(--ink);
+  border-radius: 99rem;
+  cursor: pointer;
+}
+.live label:has(:checked) {
+  background: var(--ink);
+  color: var(--table);
+}
+.live label:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.live input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--amber);
+}
+.live label b {
+  font-weight: 500;
+}
+.live [data-said] {
+  margin-inline-start: 0.5rem;
+}
+.live-board {
+  display: grid;
+  gap: 2rem clamp(2rem, 5vw, 5rem);
+  margin-top: 2rem;
+}
+.live-board > * {
+  min-width: 0;
+}
+@media (min-width: 60rem) {
+  .live-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.live h3 {
+  margin-bottom: 0.7rem;
+  font-size: 1.125rem;
+}
+.live-step h3:not(:first-child) {
+  margin-top: 1.9rem;
+}
+.live-log button {
+  display: grid;
+  grid-template-columns: 6.6rem minmax(0, 1fr) auto;
+  gap: 0.1rem 0.9rem;
+  align-items: baseline;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.75rem 0.9rem;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  background: none;
+  color: var(--soft);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.live-log li:last-child button {
+  border-bottom: 1px solid var(--hair);
+}
+/* on the way back from the step that was pressed */
+.live-log button[data-on-the-way] {
+  box-shadow: inset 3px 0 var(--amber);
+  color: var(--ink);
+}
+.live-log button:hover,
+.live-log button[aria-pressed='true'] {
+  background: var(--sheet);
+}
+.live-log button:focus-visible {
+  outline-offset: -2px;
+}
+.live-log span {
+  overflow-wrap: break-word;
+}
+.live-why li {
+  position: relative;
+  padding: 0 0 0.8rem 1.4rem;
+  color: var(--soft);
+}
+.live-why li::before {
+  content: '';
+  position: absolute;
+  top: 0.55em;
+  left: 0;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.live-why .gap::before {
+  border: 2px solid var(--amber);
+  background: none;
+}
+.live-why b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.live-step dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.6rem;
+}
+.live-step dl div {
+  display: flex;
+  gap: 0.5rem;
+}
+.live-step dt,
+.live-says {
+  color: var(--soft);
+}
+.live-step dd {
+  font-weight: 600;
+}
+@media (max-width: 40rem) {
+  .live [data-said] {
+    flex-basis: 100%;
+    margin: 0.25rem 0 0;
+  }
+  .live-log button {
+    grid-template-columns: 5.6rem minmax(0, 1fr);
+  }
+  .live-log button > :last-child {
+    grid-column: 2;
+  }
+}
+
+/* ---- Who has the one thread. */
+.hands ul {
+  margin-top: 2.5rem;
+}
+.hands li {
+  display: grid;
+  gap: 1.25rem clamp(2rem, 5vw, 5rem);
+  align-items: center;
+  padding-block: 1.75rem;
+  border-top: 1px solid var(--hair);
+}
+.hands li > div {
+  min-width: 0;
+}
+@media (min-width: 60rem) {
+  .hands li {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}
+.hands li p {
+  margin-block: 0.4rem 0.6rem;
+}
+.busy {
+  --bar: 1.5rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.4rem 0.9rem;
+  align-items: center;
+}
+.busy b {
+  color: var(--soft);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.busy .row {
+  position: relative;
+  height: var(--bar);
+}
+.busy i {
+  position: absolute;
+  inset-block: 0;
+}
+.hands i {
+  border-radius: 3px;
+}
+/* a small gap, so that two pieces of work are two */
+.busy i::before {
+  content: '';
+  position: absolute;
+  inset: 0 1px;
+  border-radius: 3px;
+}
+.busy .step::before,
+.key .step {
+  background: var(--ink);
+}
+.busy .note::before,
+.key .note {
+  background: var(--mark);
+}
+.busy .wait::before,
+.key .wait {
+  border: 1px dashed var(--soft);
+}
+.busy .axis {
+  grid-column: 2;
+}
+.busy u {
+  display: block;
+  width: fit-content;
+  padding-inline: 0.5rem;
+  border-inline-start: 2px solid var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.busy .late {
+  margin-inline-start: auto;
+  border-inline: 0 solid var(--ink);
+  border-inline-end-width: 2px;
+  text-align: end;
+}
+.hands .key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  padding-block: 1.25rem 0.5rem;
+  border-top: 1px solid var(--hair);
+  font-size: 0.9375rem;
+}
+.key i {
+  display: inline-block;
+  width: 1.4rem;
+  height: 0.8rem;
+  margin-inline-end: 0.5rem;
+}
+.hands > p:last-child {
+  max-width: 46rem;
+}
+
+/* ---- The code, and who builds on it. */
+.chart > div {
+  display: grid;
+  gap: 2.5rem clamp(2rem, 5vw, 5rem);
+  align-items: start;
+  margin-top: 2.5rem;
+}
+.chart > div > * {
+  min-width: 0;
+}
+.paper {
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  border-radius: 1rem;
+  background: var(--sheet);
+}
+@media (min-width: 72rem) {
+  .chart > div {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  }
+}
+:is(.chart, .built) dl div {
+  padding-block: 0.8rem;
+  border-top: 1px solid var(--hair);
+}
+:is(.chart, .built) dt {
+  font-weight: 600;
+}
+.built dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 0 clamp(2rem, 5vw, 5rem);
+  margin-top: 2rem;
+}
+.built .on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-top: 2.5rem;
+  font-weight: 500;
+}

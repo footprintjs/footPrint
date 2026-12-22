@@ -1,28 +1,35 @@
 ---
 title: footprintjs
-description: TypeScript workflow engine that records each run's stages, state changes and decision evidence, so AI agents and people can explain and debug what happened.
+description: Vibe code the steps, own the flow. A TypeScript library for code as a flowchart. Every run leaves footprints, so that people and AI agents can ask why.
+head:
+  - tag: title
+    content: 'footprintjs: vibe code the steps, own the flow'
 template: splash
 ---
 
-import FlowFirst from '../../flow-first/FlowFirst.astro';
+import '../../model/wide-page.css';
+import '../../model/model.css';
+import '../../home/home.css';
 import First from '../../home/First.astro';
-import Hands from '../../home/Hands.astro';
-import Listen from '../../home/Listen.astro';
-import Shapes from '../../home/Shapes.astro';
+import Kinds from '../../home/Kinds.astro';
+import Moments from '../../home/Moments.astro';
+import Opening from '../../home/Opening.astro';
+import Recorders from '../../home/Recorders.astro';
 import Start from '../../home/Start.astro';
-import '../../film/page.css';
 
-<FlowFirst />
-<Shapes />
-<Listen />
-<Hands />
-<First />
-<Start
-  title="Take the first step."
-  next={[
-    ['How it works', '/how-it-works/', 'Watch one run, and walk back from its result.'],
-    ['Features', '/features/', 'Every kind of flow, and all a recorder can hear.'],
-    ['Quick start', '/getting-started/quick-start/', 'Your first flow in five minutes.'],
-    ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change the examples in the browser.'],
-  ]}
-/>
+<div class="not-content" data-model data-wide-page>
+  <Opening />
+  <Moments />
+  <Kinds />
+  <First />
+  <Recorders />
+  <Start
+    title="Take the first step."
+    next={[
+      ['Quick start', '/getting-started/quick-start/', 'Your first flow in five minutes.'],
+      ['How it works', '/how-it-works/', 'One run, step by step. Try it with your own values.'],
+      ['Features', '/features/', 'Every kind of flow, and all that a recorder can hear.'],
+      ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change the examples in the browser.'],
+    ]}
+  />
+</div>

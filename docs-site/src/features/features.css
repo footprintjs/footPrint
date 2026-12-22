@@ -1,124 +1,205 @@
-/* The kinds of flow, one below the other. Each has its own colours. */
-.kinds-all {
-  display: grid;
-  gap: 16px;
-}
-.kind {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: min(1320px, 100% - 48px);
-  margin-inline: auto;
-  border-radius: 20px;
-  background: radial-gradient(58% 74% at 27% 56%, var(--near), transparent 100%), var(--far);
-  scroll-margin-top: calc(var(--sl-nav-height) + 14px);
-}
-.kind-run {
+/* The page "Features", on the table of ../model/model.css. */
+.names-of-all {
   display: flex;
-  flex-direction: column;
-  overflow: clip;
-  padding: 38px 36px 32px;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-top: 1.75rem !important;
 }
-/* The words stay clear when night falls in the picture. */
-.kind-run > :not(.view) {
-  position: relative;
-  z-index: 1;
+.names-of-all a {
+  display: inline-block;
+  padding-block: 0.55rem;
 }
-.kind h3 {
-  margin: 0;
-  color: #fff;
-  font-size: clamp(2.1rem, 3.7vw, 3.3rem);
-  font-weight: 700;
-  line-height: 1.04;
-  letter-spacing: -0.04em;
+[data-model] :is(.grid, .listen, .extras) p {
+  color: var(--soft);
 }
-.kind-what {
-  max-width: 44ch;
-  margin: 0.8rem 0 0;
-  color: rgb(255 255 255 / 0.9);
-  font-size: 1.14rem;
-  line-height: 1.5;
-  text-wrap: pretty;
+[data-model] .call {
+  margin-top: 0.6rem;
 }
-.kind .view {
-  margin: auto -12px;
+[data-model] :is(.call, .notes summary) code {
+  color: var(--ink);
+  font-size: 0.875rem;
 }
-.kind-also {
-  max-width: 58ch;
-  margin: 0;
-  color: rgb(255 255 255 / 0.86);
-  font-size: 0.98rem;
-  line-height: 1.6;
+
+/* ---- The kinds of flow. */
+.grid {
+  display: grid;
+  gap: clamp(3rem, 6vw, 5.5rem) clamp(2rem, 5vw, 5rem);
+  margin-top: clamp(2.5rem, 5vw, 4rem);
 }
-.kind-also code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: rgb(0 0 0 / 0.32);
-  color: #fff;
-  font: 500 0.88em/1.5 var(--sl-font-mono);
+.grid > *,
+.grid article > *,
+:is(.two, .notes, .hooks) > * {
+  min-width: 0;
 }
-.kind-also a {
-  display: block;
-  width: fit-content;
-  margin-top: 0.5rem;
-  color: #ffd970;
+.grid article {
+  scroll-margin-top: 6rem;
+}
+/* room for the names of the lowest steps */
+.grid .shot {
+  margin-bottom: 1.5rem;
+}
+[data-model] .grid h2 {
+  margin-bottom: 0.4rem;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.grid details > * + * {
+  margin-top: 1rem;
+}
+.lines {
+  padding-inline-start: 1rem !important;
+  border-inline-start: 3px solid var(--mark);
+  color: var(--ink);
+  font-size: 0.9375rem;
+}
+.lines li + li {
+  margin-top: 0.35rem !important;
+}
+@media (min-width: 60rem) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* eleven of them: the first one has a row of its own */
+  .grid article:first-child {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+}
+
+/* ---- The recorders. */
+.listen,
+.extras {
+  scroll-margin-top: 3rem;
+}
+.two {
+  display: grid;
+  gap: 2.5rem clamp(2rem, 5vw, 5rem);
+  margin-top: 2.5rem;
+}
+@media (min-width: 60rem) {
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.own p {
+  margin-block: 0.4rem 1rem;
+}
+.over {
+  margin-top: clamp(3rem, 6vw, 4.5rem) !important;
+}
+.over + p {
+  margin-top: 0.4rem;
+}
+.notes {
+  margin-top: 1.25rem;
+}
+.notes details {
+  border-top: 1px solid var(--hair);
+}
+.notes details:last-child {
+  border-bottom: 1px solid var(--hair);
+}
+[data-model] .notes summary {
+  width: auto;
+  padding-block: 0.85rem;
+  color: var(--soft);
+  font-weight: 400;
+}
+.notes summary code {
+  display: inline-block;
+  min-width: 13.5rem;
   font-weight: 600;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
 }
-.kind-code {
-  display: flex;
-  flex-direction: column;
-  background: rgb(2 4 14 / 0.62);
+/* On a phone the name has the first line for itself. */
+@media (max-width: 40rem) {
+  .notes summary code {
+    min-width: calc(100% - 1.5rem);
+  }
 }
-.kind-code .lit-code {
-  flex: 1;
-  font-size: 0.81rem;
+/* Beside the name, a second line begins where the first one does. */
+@media (min-width: 40.01rem) {
+  [data-model] .notes summary {
+    padding-inline-start: 15rem;
+    text-indent: -15rem;
+  }
+  .notes summary code {
+    text-indent: 0;
+  }
 }
-.kind-code .line {
-  padding: 0 22px;
+.notes details > div {
+  padding: 0.25rem 0 1.5rem 1.15rem;
 }
-.kind-said {
-  padding: 15px 22px 18px;
-  background: rgb(2 4 14 / 0.5);
+.notes details p {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
 }
-.kind-said b {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--edge);
-  font-size: 0.86rem;
+.listen .more {
+  max-width: 60rem;
+  margin-top: 1.5rem;
+}
+.hooks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 2rem clamp(2rem, 5vw, 4rem);
+  margin-top: 2rem;
+}
+.hooks h4 {
+  margin: 0 0 0.5rem;
+  color: inherit;
+  font-size: 1rem;
   font-weight: 600;
 }
-.kind-said p {
-  margin: 0;
-  color: #fff;
-  font: 400 0.8rem/1.6 var(--sl-font-mono);
-  overflow-wrap: anywhere;
+.hooks dl div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 1rem;
+  padding-block: 0.45rem;
+  border-top: 1px solid var(--hair);
 }
-.kind-said p + p {
-  margin-top: 4px;
+.hooks dd {
+  color: var(--soft);
+  font-size: 0.9375rem;
 }
-@media (max-width: 1080px) {
-  .kind {
-    grid-template-columns: minmax(0, 1fr);
-    background: radial-gradient(90% 420px at 50% 300px, var(--near), transparent 100%), var(--far);
-  }
-  .kind-run {
-    padding: 28px 28px 22px;
-  }
+.hooks dt,
+.hooks dd:not(.count) {
+  grid-column: 1;
 }
-@media (max-width: 700px) {
-  .kind {
-    width: calc(100% - 24px);
-    border-radius: 16px;
-  }
-  .kind-run {
-    padding: 24px 18px 18px;
-  }
-  .kind .view {
-    margin: 8px -14px;
-  }
-  .kind-said {
-    padding: 14px 16px 16px;
-  }
+[data-model] .hooks .count {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  color: var(--amber);
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-model] .hooks .never .count {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+/* ---- What else a chart can do. */
+.extras ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 3rem clamp(2rem, 5vw, 5rem);
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+}
+.extras li {
+  min-width: 0;
+}
+.extras h3 + p {
+  margin-top: 0.4rem;
+}
+.extras .printed {
+  margin-top: 1rem;
+  padding: 1rem 1.15rem;
+  border-radius: 0.75rem;
+  background: var(--sheet);
+}
+.extras .small {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
 }
