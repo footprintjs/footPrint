@@ -74,7 +74,7 @@ export const tube = (points: readonly V[], r: number, bits = 48) => new TubeGeom
 
 const SANS = "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 const MONO = "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
-export interface Words extends Mesh<PlaneGeometry, MeshBasicMaterial> { readonly wide: number }
+interface Words extends Mesh<PlaneGeometry, MeshBasicMaterial> { readonly wide: number }
 interface Type { readonly role?: Role; readonly weight?: number; readonly mono?: boolean; readonly from?: 'left' | 'middle' }
 /** Words printed on a plane, in white, so that a role can colour them. `high` is the size of the type on the table. */
 export function words(to: Object3D, text: string, high: number, at: V, { role = 'words', weight = 650, mono = false, from = 'left' }: Type = {}): Words {

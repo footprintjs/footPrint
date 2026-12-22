@@ -4,7 +4,7 @@ import { controlDepRecorder } from 'footprintjs/trace';
 import { causalChain, findLastWriter, flattenCausalDAG, keysReadFromExecutionTree, timeTravel } from 'foottrace';
 import { order } from './order.ts';
 
-export type Pair = readonly [key: string, value: string];
+type Pair = readonly [key: string, value: string];
 export interface Step {
   /** The engine's own name for this execution, such as `add#0`. */
   readonly id: string;

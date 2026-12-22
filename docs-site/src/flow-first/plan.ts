@@ -3,7 +3,7 @@ import { clamp, lerp, rng, through, win } from '../film/math.ts';
 import { T } from './script.ts';
 
 /** The boxes stand in one row, in the order the first run walked them. The other branch stands behind. */
-export const GAP = 4.2;
+const GAP = 4.2;
 export const boxAt = (i: number) => i * GAP;
 export const LAST_X = boxAt(5);
 export const BESIDE = { x: boxAt(4), z: -3.1 } as const;
@@ -43,7 +43,7 @@ export const STRIPS = (() => {
   return LOGS.map((_, i) => ({ x: 7.4 + (i % 5) * 3.5 + (random() - 0.5) * 1.2 + (i > 4 ? 0.8 : 0), z: i < 5 ? -3.7 + random() * 0.9 : 0.6 + random() * 2.4, turn: (random() - 0.5) * 0.7, side: random() < 0.5 ? -1 : 1, at: T.dig + 0.3 + random() * 1.1 }));
 })();
 
-export type Kind = 'file' | 'log';
+type Kind = 'file' | 'log';
 export interface Look { readonly kind: Kind; readonly n: number; readonly at: number; readonly long: number; readonly x: number; readonly z: number }
 const look = (kind: Kind, n: number, at: number, long: number): Look => {
   const { x, z } = (kind === 'file' ? SHEETS : STRIPS)[n]!;
@@ -127,7 +127,7 @@ export const backAt = (x: number) => lerp(T.trace, T.found, clamp((LAST_X - x) /
 type Stop = readonly [number, number, number, number];
 const over = ({ x, z, at, long }: Look): readonly Stop[] => [[at + 0.02, USUAL + x, 2.5, z - 1.5], [at + long - 0.22, USUAL + x, 2.5, z - 1.5]];
 const PATH: readonly Stop[] = [
-  [0, 17.6, 3.6, -5.2], [T.draw, 17.6, 3.6, -5.2], [T.nod - 0.4, 15.4, 3.8, -5.4], [6.2, 15.4, 3.8, -5.4],
+  [0, 17.6, 3.6, -5.2], [T.nod - 0.9, 17.6, 3.6, -5.2], [T.nod, 15.4, 3.8, -5.4], [6.2, 15.4, 3.8, -5.4],
   ...LOOKS.slice(0, 7).flatMap(over),
   [T.forget + 0.15, USUAL + 15.2, 4.2, -6.4], [T.forget + 0.7, USUAL + 15.2, 4.2, -6.4],
   ...LOOKS.slice(7, 12).flatMap(over),

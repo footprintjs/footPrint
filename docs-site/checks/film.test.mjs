@@ -70,10 +70,15 @@ test('each film accepts the run it tells of, and refuses the other one', () => {
   assert.equal(how.agrees(run()).prices.length, 2);
   assert.equal(flow.agrees(runs()).before.prices.length, 2);
   assert.throws(() => how.agrees(run({ express: false })), /the fork matched its rule and took Express/);
+  const { before, after } = runs();
+  const sameDay = after.steps.map((one) => (one.stage === 'day' ? { ...one, writes: before.steps[5].writes } : one));
   for (const wrong of [
     runs({ total: '101' }), // not the order that is exactly 100
     runs({ before: { express: true } }), // the first run is not slow
+    { before: { ...before, why: before.why.slice(1) }, after }, // the path back is shorter
+    { before: { ...before, fork: { ...before.fork, matched: true } }, after }, // a rule matched in the slow run
     runs({ after: { express: false } }), // the fix changes nothing
+    { before, after: { ...after, steps: sameDay } }, // it takes Express and is not faster
   ])
     assert.throws(() => flow.agrees(wrong), /no longer agrees/);
 });

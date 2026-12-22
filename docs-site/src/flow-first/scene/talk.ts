@@ -32,7 +32,7 @@ export function talk(to: Group, there: Group, { before, after }: Runs): Act {
     [board(to, ['Fixed.'], [0, 0, 0], { tail: -0.4, high: 0.54 }), T.shut - 0.1, T.rerun + 0.5, [1.4, 1.9, -0.4]],
   ];
   // the call goes from the helper to the last box, and the path comes back as one short answer
-  const call = board(to, [`causalChain(log, '${slow.id}', …)`], [0, 0, 0], { role: 'panel', high: 0.42, mono: true });
+  const call = board(to, [`causalChain(log, '${slow.id}',`, 'reads, { controlDeps })'], [0, 0, 0], { role: 'panel', high: 0.42, mono: true });
   const rule = before.fork.matched ? before.fork.rule : 'no rule matched';
   const answer = board(to, [[said(slow), 'ink'], [`← ${said(before.steps[4]!)}`, 'ink'], [`← ${rule}`, 'wrote'], [`← ${said(before.steps[1]!)}`, 'ink'], [`← ${said(before.steps[0]!)}`, 'read']], [0, 0, 0], { high: 0.56 });
 
@@ -46,9 +46,9 @@ export function talk(to: Group, there: Group, { before, after }: Runs): Act {
       size(one, pop(t, from, until));
       one.position.set(x + dx, y + dy, z + dz);
     }
-    const goes = ease.inOut(win(T.call + 1.5, T.trace, t));
-    size(call, pop(t, T.call + 0.8, T.trace + 0.1) * lerp(1, 0.4, goes));
-    call.position.set(lerp(x - 1, LAST_X, goes), lerp(y + 1.7, 0.7, goes), lerp(z, 0, goes));
+    const goes = ease.inOut(win(T.call + 1.7, T.trace, t));
+    size(call, pop(t, T.call + 0.4, T.trace + 0.1) * lerp(1, 0.4, goes));
+    call.position.set(lerp(x - 1, LAST_X, goes), lerp(y + 2, 0.7, goes), lerp(z, 0, goes));
     const comes = ease.out(win(T.found, T.found + 0.6, t));
     size(answer, pop(t, T.found, T.open + 0.2) * lerp(0.3, 1, comes));
     answer.position.set(lerp(0, 12.6, comes), lerp(0.6, 3.2, comes), lerp(0, -4.4, comes));

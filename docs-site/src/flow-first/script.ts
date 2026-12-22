@@ -5,7 +5,7 @@ import type { Run } from '../order/record.ts';
 export interface Runs { readonly before: Run; readonly after: Run }
 
 export const T = {
-  say: 0.7, draw: 1.3, nod: 4, // the idea
+  say: 0.7, nod: 1.8, draw: 2.5, // the idea
   read: 6.9, forget: 11.9, // build, the usual way
   fill: 15.5, drop: 17, reset: 19.5, more: 20.5, built: 23, // build, flow first
   walk: 24, stood: 29.6, ask: 29.9, // live
