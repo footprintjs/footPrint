@@ -11,7 +11,7 @@ export const siteRoot = 'https://footprintjs.github.io/footPrint/';
 const API_DATA = /^api\/assets\/(?:search|navigation|hierarchy)\.js$/;
 
 // The pages that move, and the most JavaScript and CSS each may load, in bytes. Zero growth cannot hold for them:
-// a 3D film needs a 3D library, and a moving picture has its keyframes in the page, which count as JavaScript.
+// a 3D film needs a 3D library, and a moving picture has its numbers in the page, which count as JavaScript.
 // How it works also runs footprintjs itself in the browser.
 export const MOTION_CEILINGS = {
   'index.html': { js: 830_000, css: 105_000 },

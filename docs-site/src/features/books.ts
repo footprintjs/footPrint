@@ -87,7 +87,7 @@ export async function books() {
   const [first, second] = all.flatMap((call, i) => (call.hook === 'onAttempt' ? [run.at(i)] : []));
 
   const pay = doors.getBoundaries().filter(({ subflowName }) => subflowName === 'Pay');
-  const shown = (value: unknown) => JSON.stringify(value).replaceAll('"', '').replaceAll(':', ': ').replaceAll(',', ', ').replace(/^\{/, '{ ').replace(/\}$/, ' }');
+  const shown = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '$1: ').replaceAll(',', ', ').replace(/^\{/, '{ ').replace(/\}$/, ' }');
   const through = pay.map(({ phase, payload }) => line(`${phase === 'entry' ? 'in ' : 'out'} ${shown(payload)}`, phase === 'entry' ? 'onSubflowEntry' : 'onSubflowExit', 'pay#22'));
   sure('books', through.length === 2);
 

@@ -136,6 +136,7 @@
 }
 /* a dim row of strokes where the tally marks will stand */
 .book-page > .tally {
+  --name: 3.875rem;
   position: relative;
   display: flex;
   align-items: center;
@@ -143,7 +144,7 @@
   gap: 12px;
 }
 .tally > span {
-  width: 62px;
+  width: var(--name);
 }
 .tally svg {
   display: block;
@@ -158,7 +159,7 @@
 }
 .tally > i {
   position: absolute;
-  left: 74px;
+  left: calc(var(--name) + 12px);
 }
 .tally > i svg + svg {
   position: absolute;
@@ -195,7 +196,7 @@
   stroke: var(--paper);
   stroke-width: 3.5;
   paint-order: stroke;
-  font: 600 10px Inter, system-ui, sans-serif;
+  font: 600 12px Inter, system-ui, sans-serif;
   text-anchor: middle;
 }
 .book-own .book-page pre {
@@ -260,7 +261,7 @@
     padding: 14px 18px;
   }
   .tally svg {
-    width: calc(var(--wide) * 1.1px);
+    width: calc(var(--wide) * min(1.1px, 0.28vw));
   }
 }
 /* no room to keep the tape in sight */

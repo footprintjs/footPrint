@@ -165,8 +165,21 @@
   .tile.wide h3 {
     font-size: 1.5rem;
   }
-  .bento .tile:first-child {
+}
+/* Two in a row. When their number is odd, the first one has a row of its own, with its words beside the picture. */
+@media (min-width: 701px) and (max-width: 1080px) {
+  .bento .tile:first-child:nth-last-child(odd) {
+    display: grid;
     grid-column: 1 / -1;
+    grid-template: auto auto / minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .bento .tile:first-child:nth-last-child(odd) > .view {
+    grid-area: 1 / 1 / 3;
+  }
+  .bento .tile:first-child:nth-last-child(odd) > .tile-words {
+    grid-area: 1 / 2 / 3;
+    padding: 22px 22px 22px 4px;
   }
 }
 @media (max-width: 700px) {

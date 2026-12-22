@@ -1,6 +1,6 @@
 /**
- * What one thing in a picture does over time. The page gets it as a few numbers, and the browser makes keyframes for
- * `Element.animate()` from them. Pure numbers, so a test can ask for any moment.
+ * What one thing in a picture does over time. The page gets it as a few numbers, and the player in play.ts sets the
+ * looks from them. Pure numbers, so a test can ask for any moment.
  */
 
 /**
@@ -24,7 +24,7 @@ export interface Look {
 const REST = { o: 1, x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, line: 1, pan: 0, open: 1, ink: 1 } as const;
 type Name = keyof typeof REST;
 
-/** The ways to get from one look to the next: the four numbers of a CSS cubic-bezier(). */
+/** The ways to get from one look to the next, each as the four numbers of a cubic-bezier() in CSS. */
 const WAYS = {
   even: [0, 0, 1, 1],
   soft: [0.45, 0, 0.25, 1],
@@ -34,7 +34,7 @@ const WAYS = {
 } as const;
 export type Way = keyof typeof WAYS;
 
-/** Where a cubic-bezier() stands after the part `u` of its time. */
+/** Where a way stands after the part `u` of its time. */
 export function ease(way: Way, u: number): number {
   const [x1, y1, x2, y2] = WAYS[way];
   const on = (a: number, b: number, k: number) => 3 * a * k * (1 - k) ** 2 + 3 * b * k ** 2 * (1 - k) + k ** 3;
@@ -47,7 +47,7 @@ export function ease(way: Way, u: number): number {
   return on(y1, y2, (low + high) / 2);
 }
 
-/** The looks that one CSS property holds. Each property keeps its own clock, so a thing can fade while it still moves. */
+/** The looks that each CSS property holds. Every property has its own keys, so a thing can fade while it still moves. */
 const PROPERTIES = {
   opacity: ['o'],
   transform: ['x', 'y', 's', 'sx', 'sy', 'r'],
@@ -63,29 +63,32 @@ const short = (n: number) => String(Math.round(n * 1000) / 1000);
 function css(property: Property, { o, x, y, s, sx, sy, r, line, pan, open, ink }: Record<Name, number>): string | number {
   if (property === 'opacity') return Number(short(o));
   if (property === 'strokeDashoffset') return Number(short(1 - line));
-  if (property === 'translate') return `${short(-pan)}% 0`;
+  if (property === 'translate') return pan ? `${short(-pan)}% 0` : 'none';
   if (property === 'clipPath') return `inset(0 ${short(100 - 100 * open)}% 0 0)`;
   if (property === 'maskPosition') return `${short(100 - 100 * ink)}% 0`;
+  if (!x && !y && !r && s * sx === 1 && s * sy === 1) return 'none';
   return `translate(${short(x)}px,${short(y)}px) rotate(${short(r)}deg) scale(${short(s * sx)},${short(s * sy)})`;
 }
 
 /** One property of a track as numbers: which property, and its keys. A key is its moment in ms, its way, and its values. */
 export type Numbers = readonly [property: number, keys: readonly (readonly number[])[]];
-export type Frames = Record<string, readonly (string | number)[]>;
 const ORDER = Object.keys(PROPERTIES) as readonly Property[];
 const LOOKS = Object.keys(WAYS) as readonly Way[];
 
-/** The numbers of one property as keyframes for the browser, for a picture that is `seconds` long. */
-export function keyframes([nth, keys]: Numbers, seconds: number): Frames {
+/** How one property looks at a moment, and from when until when it stays like that. While it changes, that is no time at all. */
+export interface Moment { readonly property: Property; readonly value: string; readonly from: number; readonly until: number }
+
+/** What the numbers of one property say about the moment `ms`. */
+export function moment([nth, keys]: Numbers, ms: number): Moment {
   const property = ORDER[nth]!;
   const names = PROPERTIES[property];
-  const all = keys.at(-1)![0]! < seconds * 1000 ? [...keys, [seconds * 1000, 0, ...keys.at(-1)!.slice(2)]] : keys;
-  return {
-    [property]: all.map(([, , ...values]) => css(property, { ...REST, ...Object.fromEntries(values.map((value, i) => [names[i]!, value])) })),
-    offset: all.map(([at]) => at! / (seconds * 1000)),
-    // the browser wants to know how it leaves a keyframe; here it is said how it comes to the next one
-    easing: all.map((_, i) => (all[i + 1] ? `cubic-bezier(${WAYS[LOOKS[all[i + 1]![1]!]!].join()})` : 'linear')),
-  };
+  const value = (key: readonly number[], i: number) => key[i + 2] ?? REST[names[i]!];
+  const n = Math.max(0, keys.findLastIndex(([at]) => at! <= ms));
+  const [last, next] = [keys[n]!, keys[n + 1]];
+  const rests = !next || names.every((_, i) => value(last, i) === value(next, i));
+  const u = rests ? 0 : ease(LOOKS[next[1]!]!, (ms - last[0]!) / (next[0]! - last[0]!));
+  const look = Object.fromEntries(names.map((name, i) => [name, value(last, i) + (u && (value(next!, i) - value(last, i)) * u)]));
+  return { property, value: String(css(property, { ...REST, ...look })), from: rests ? last[0]! : ms, until: rests ? next?.[0] ?? Infinity : ms };
 }
 
 export class Track {
@@ -116,8 +119,6 @@ export class Track {
       if (!names.some((name) => look[name] !== undefined)) continue;
       const keys = this.#keys[property];
       const last = keys.at(-1)!;
-      // a browser goes from one product of the two to the next, and that is not the same as going there with each of them
-      if (look.s !== undefined && (look.sx ?? look.sy) !== undefined) throw new Error('A track changes its size with s, or with sx and sy, but not with both in one step.');
       if (at < last.at - 1e-6) throw new Error(`A track goes back in time: ${property} from ${short(last.at)} s to ${short(at)} s.`);
       if (at > last.at) keys.push({ at, look: last.look, way: 'even' });
       keys.push({ at: at + long, look: { ...last.look, ...look }, way });

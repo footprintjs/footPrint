@@ -9,12 +9,28 @@
 .view {
   position: relative;
 }
+/* A picture is as wide as its place, but never higher than the window. */
 .view svg {
   position: relative;
   display: block;
   width: 100%;
   height: auto;
+  max-height: calc(100svh - var(--sl-nav-height) - 16px);
   overflow: visible;
+}
+/* Far from the window a drawing is not painted (see play.ts), and nobody scrolls the code. All of it keeps its place and
+   its words for a screen reader. */
+@media screen {
+  [data-far] svg > * {
+    visibility: hidden;
+  }
+  [data-far] .lit-code {
+    overflow: hidden;
+  }
+  /* What plays is one layer. Then the browser does not paint the colours behind it again for every frame. */
+  [data-plays] .view {
+    will-change: transform;
+  }
 }
 /* The ground lies below on its own. It never moves, and it ends softly. */
 .view .ground {

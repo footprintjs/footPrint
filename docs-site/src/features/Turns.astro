@@ -4,6 +4,7 @@ import '../home/home.css';
 import '../motion/picture.css';
 import './turns.css';
 import { DEFAULT_MAX_QUEUE } from '../../../src/lib/observer-queue/index.ts';
+import Call from '../home/Call.astro';
 import { colours, Sheet } from '../motion/frames.ts';
 import View from '../motion/View.astro';
 import { line } from '../turns/line.ts';
@@ -68,7 +69,7 @@ const WAYS = [
   </div>
   <p class="more turns-small">The real library, and the real order. Only the times are ours: a step takes {COST.step} ms, a note {COST.note} ms, and each turn of the other request {COST.other} ms.</p>
   <div class="turns-ways">
-    {WAYS.map(([name, code, text]) => <article><h3>{name}</h3><code>{code}</code><p>{text}</p></article>)}
+    {WAYS.map(([name, code, text]) => <article><h3>{name}</h3><Call call={code} /><p>{text}</p></article>)}
   </div>
   <p class="more"><a href={`${base}/guides/features/recorders/#when-a-recorder-gets-its-turn`}>Guide: When a recorder gets its turn</a></p>
   <script is:inline type="application/json" data-frames set:html={sheet.data} />

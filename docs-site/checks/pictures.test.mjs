@@ -5,9 +5,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { beats } from '../src/flow-first/script.ts';
 import { Sheet } from '../src/motion/frames.ts';
 import { Scene, drawing, seen, stay, under } from '../src/motion/iso.ts';
-import { plays } from '../src/motion/play.ts';
+import { playPictures, plays } from '../src/motion/play.ts';
 import { around, region } from '../src/motion/regions.ts';
-import { Track, keyframes } from '../src/motion/track.ts';
+import { Track, ease, moment } from '../src/motion/track.ts';
 import { runs } from './film-run.mjs';
 
 const WORLD = { near: '#111', far: '#222', top: '#333', left: '#444', right: '#555', edge: '#666' };
@@ -16,57 +16,65 @@ const dice = (seed) => () => {
   seed = (seed * 1664525 + 1013904223) % 4294967296;
   return seed / 4294967296;
 };
-const numbers = (css) => String(css).match(/-?\d+(?:\.\d+)?/g).map(Number);
+const ways = ['even', 'soft', 'out', 'in', 'back'];
 
-/** What a browser shows at the moment `t`, read from the keyframes and from nothing else. */
-function shown(frames, seconds, t) {
-  const { offset, easing, ...rest } = frames;
-  const [[property, values]] = Object.entries(rest);
-  const u = t / seconds;
-  const next = Math.max(1, offset.findIndex((at) => at >= u - 1e-12));
-  const [from, to] = [offset[next - 1], offset[next]];
-  let k = to > from ? (u - from) / (to - from) : 1;
-  const curve = easing[next - 1].match(/^cubic-bezier\((.*)\)$/);
-  if (curve && k > 0 && k < 1) {
-    const [x1, y1, x2, y2] = curve[1].split(',').map(Number);
-    const on = (a, b, s) => 3 * a * s * (1 - s) ** 2 + 3 * b * s ** 2 * (1 - s) + s ** 3;
-    let s = 0.5;
-    for (let step = 0.25; step > 1e-9; step /= 2) s += on(x1, x2, s) < k ? step : -step;
-    k = on(y1, y2, s);
+/** A track that changes a few of its looks one after the other. */
+function wanders(seed) {
+  const looks = ['o', 'x', 'y', 's', 'sx', 'sy', 'r', 'line', 'pan', 'open', 'ink'];
+  const roll = dice(seed);
+  const pick = (list) => list[Math.floor(roll() * list.length)];
+  const track = new Track({ [pick(looks)]: Math.round(roll() * 100) / 100 });
+  for (let at = 0, i = 0; i < 6; i += 1) {
+    at = Math.round((at + roll()) * 10) / 10;
+    const long = Math.round(1 + roll() * 9) / 10;
+    track.to(at, long, { [pick(looks)]: Math.round(roll() * 100) / 100, [pick(looks)]: 1 }, pick(ways));
+    at = Math.round((at + long) * 10) / 10;
   }
-  const [a, b] = [numbers(values[next - 1]), numbers(values[next])];
-  return { property, values: a.map((one, i) => one + (b[i] - one) * k) };
+  return { track, seconds: Math.ceil(track.end) + 1 };
 }
-const styleOf = (track, t) =>
-  Object.fromEntries(
-    track.style(t).split(';').map((one) => {
-      const [name, value] = one.split(':');
-      return [name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), numbers(value)];
-    }),
-  );
 
-test('a browser shows a track as the track says it looks, at every moment', () => {
-  const looks = ['o', 'x', 'y', 'sx', 'sy', 'r', 'line', 'pan', 'open', 'ink'];
-  const ways = ['even', 'soft', 'out', 'in', 'back'];
-  for (let seed = 1; seed <= 60; seed += 1) {
-    const roll = dice(seed);
-    const pick = (list) => list[Math.floor(roll() * list.length)];
-    const track = new Track({ [pick(looks)]: Math.round(roll() * 100) / 100 });
-    for (let at = 0, i = 0; i < 6; i += 1) {
-      at = Math.round((at + roll()) * 10) / 10;
-      const long = Math.round(1 + roll() * 9) / 10;
-      track.to(at, long, { [pick(looks)]: Math.round(roll() * 100) / 100, [pick(looks)]: 1 }, pick(ways));
-      at = Math.round((at + long) * 10) / 10;
+test('a way goes as cubic-bezier() goes in CSS', () => {
+  const CSS = { even: [0, 0, 1, 1], soft: [0.45, 0, 0.25, 1], out: [0.16, 1, 0.3, 1], in: [0.7, 0, 0.84, 0], back: [0.34, 1.56, 0.64, 1] };
+  for (const way of ways) {
+    const [x1, y1, x2, y2] = CSS[way];
+    // a point of the curve for each part of its length, without looking for one
+    for (let k = 0; k <= 1; k += 0.01) {
+      const on = (a, b) => 3 * a * k * (1 - k) ** 2 + 3 * b * k ** 2 * (1 - k) + k ** 3;
+      assert.ok(Math.abs(ease(way, on(x1, x2)) - on(y1, y2)) < 1e-4, `${way} at ${on(x1, x2)}`);
     }
-    const seconds = Math.ceil(track.end) + 1;
-    const all = track.numbers(seconds).map((one) => keyframes(one, seconds));
+  }
+});
+
+test('the player shows a track as the track says it looks, at every moment', () => {
+  const PLAIN = { transform: [0, 0, 0, 1, 1], translate: [0, 0] };
+  const numbers = (property, css) => (css === 'none' ? PLAIN[property] : String(css).match(/-?\d+(?:\.\d+)?/g).map(Number));
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const { track, seconds } = wanders(seed);
+    const all = track.numbers(seconds);
     assert.ok(all.length > 0);
     for (let t = 0; t <= seconds; t += 0.05) {
-      for (const frames of all) {
-        const { property, values } = shown(frames, seconds, t);
-        const said = styleOf(track, t)[property];
-        values.forEach((value, i) => assert.ok(Math.abs(value - said[i]) < 0.02, `${property} at ${t.toFixed(2)}: ${value}, not ${said[i]}`));
+      const said = Object.fromEntries(track.style(t).split(';').map((one) => one.split(':')).map(([name, css]) => [name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), css]));
+      for (const one of all) {
+        const { property, value } = moment(one, t * 1000);
+        const should = numbers(property, said[property]);
+        numbers(property, value).forEach((n, i) => assert.ok(Math.abs(n - should[i]) < 0.02, `seed ${seed}, ${property} at ${t.toFixed(2)}: ${value}, not ${said[property]}`));
       }
+    }
+  }
+});
+
+test('the player knows how long a thing stays as it is', () => {
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const { track, seconds } = wanders(seed);
+    for (const one of track.numbers(seconds)) {
+      for (let ms = 0; ms <= seconds * 1000; ms += 70) {
+        const { value, from, until } = moment(one, ms);
+        if (from === until) continue; // it changes just now
+        assert.ok(from <= ms && ms < until);
+        const end = Math.min(until, seconds * 1000);
+        for (const part of [0, 0.3, 0.999]) assert.equal(moment(one, from + (end - from) * part).value, value, `seed ${seed}, from ${from} to ${until}`);
+      }
+      assert.equal(moment(one, seconds * 1000).until, Infinity);
     }
   }
 });
@@ -75,12 +83,6 @@ test('a track never goes back in time, and ends before its picture does', () => 
   assert.throws(() => new Track().to(2, 1, { x: 5 }).to(2.5, 1, { y: 5 }), /goes back in time: transform from 3 s to 2\.5 s/);
   assert.doesNotThrow(() => new Track().to(2, 1, { x: 5 }).to(2.5, 1, { o: 0 }));
   assert.throws(() => new Track().to(2, 1, { x: 5 }).numbers(2.9), /ends at 3 s, after its picture \(2\.9 s\)/);
-});
-
-test('a track refuses a step that a browser would show in another way', () => {
-  assert.throws(() => new Track().to(1, 1, { s: 2, sx: 3 }), /not with both in one step/);
-  assert.throws(() => new Track().to(1, 1, { s: 2, sy: 3 }), /not with both in one step/);
-  assert.doesNotThrow(() => new Track().to(1, 1, { sx: 2, sy: 3 }).to(2, 1, { s: 2 }));
 });
 
 test('a light is on in its times and off between them, and times that touch become one', () => {
@@ -154,12 +156,12 @@ test('all that moves in a part has its own number, also in a second drawing and 
 test('lines come one after the other, and only one of them can be read at a time', () => {
   const sheet = new Sheet(wave(9, 1), 4);
   sheet.lines([[0.5, 'one'], [3, 'two'], [6, 'three']]);
-  const all = JSON.parse(sheet.data).frames.slice(1).map((one) => keyframes(one[0], 9));
+  const all = JSON.parse(sheet.data).frames.slice(1).map(([opacity]) => (t) => Number(moment(opacity, t * 1000).value));
   for (let t = 0; t <= 9; t += 0.05) {
-    const read = all.map((frames) => shown(frames, 9, t).values[0]);
+    const read = all.map((one) => one(t));
     assert.ok(read.filter((o) => o > 0.1).length <= 1, `at ${t.toFixed(2)}: ${read}`);
   }
-  assert.deepEqual([1, 4, 7].map((t) => all.findIndex((frames) => shown(frames, 9, t).values[0] === 1)), [0, 1, 2]);
+  assert.deepEqual([1, 4, 7].map((t) => all.findIndex((one) => one(t) === 1)), [0, 1, 2]);
 });
 
 test('a line can be read before anything moves, or the build stops', () => {
@@ -189,6 +191,129 @@ test('a picture plays once enough of it is in the window, also one that is highe
   assert.equal(plays(90, 600, 900), true);
   assert.equal(plays(350, 5000, 900), false);
   assert.equal(plays(360, 5000, 900), true); // 7% of it, and 40% of the window
+});
+
+/** As much of a browser as the player needs. The test says what is in the window, and when a frame is drawn. */
+function browser(t, pictures, { calm = false } = {}) {
+  const frames = [];
+  const watchers = [];
+  let now = 1000;
+  const thing = (m, still) => {
+    const css = { cssText: still };
+    const set = [];
+    return { css, set, dataset: { m: String(m) }, style: new Proxy(css, { set: (_, name, value) => (set.push(name), (css[name] = value), true) }) };
+  };
+  const roots = pictures.map(({ seconds, tracks }) => {
+    const things = tracks.map((track, m) => thing(m, `still ${m}`));
+    const marks = new Set();
+    return Object.assign(new EventTarget(), {
+      things, marks,
+      querySelector: () => ({ textContent: JSON.stringify({ seconds, frames: tracks.map((track) => track.numbers(seconds)) }) }),
+      querySelectorAll: () => things,
+      toggleAttribute: (name, on) => (on ? marks.add(name) : marks.delete(name)),
+    });
+  });
+  const button = Object.assign(new EventTarget(), { hidden: true, dataset: {}, lastElementChild: { textContent: '' } });
+  const globals = {
+    document: { querySelectorAll: (what) => (what === '[data-picture]' ? roots : [button]) },
+    matchMedia: () => ({ matches: calm }),
+    requestAnimationFrame: (draw) => frames.push(draw),
+    IntersectionObserver: class {
+      constructor(say, { rootMargin }) { watchers.push({ say, far: rootMargin !== undefined }); }
+      observe() {}
+    },
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    t.after(() => (before ? Object.defineProperty(globalThis, name, before) : delete globalThis[name]));
+  }
+  playPictures();
+  return {
+    roots, button, frames,
+    press: () => button.dispatchEvent(new Event('click')),
+    /** So much of a picture that is 500 high is in a window of 900. */
+    scroll: (root, seen) => watchers.find(({ far }) => !far).say([{ target: root, intersectionRect: { height: seen }, boundingClientRect: { height: 500 }, rootBounds: { height: 900 } }]),
+    comes: (root, isIntersecting) => watchers.find(({ far }) => far).say([{ target: root, isIntersecting }]),
+    draw: (ms) => { now += ms; for (const one of frames.splice(0)) one(now); },
+  };
+}
+const fades = (at) => new Track({ o: 0 }).to(at, 1, { o: 1 }, 'even');
+
+test('a picture plays while it is in the window, and only what changes just now is touched', (t) => {
+  const page = browser(t, [{ seconds: 5, tracks: [fades(1), fades(3)] }]);
+  const [{ things: [first, second] }] = page.roots;
+  assert.equal(page.frames.length, 0, 'nothing runs before a picture is in the window');
+  page.scroll(page.roots[0], 500);
+  page.draw(0);
+  assert.deepEqual([first.css.opacity, second.css.opacity], ['0', '0']);
+  assert.deepEqual([...page.roots[0].marks], ['data-plays']);
+  for (const one of [first, second]) one.set.length = 0;
+  page.draw(600);
+  assert.deepEqual([first.set.length, second.set.length], [0, 0], 'both rest');
+  for (let i = 0; i < 9; i += 1) page.draw(100);
+  assert.equal(first.css.opacity, '0.5');
+  assert.equal(second.set.length, 0, 'the second one still rests');
+  page.draw(1000);
+  const touched = first.set.length;
+  page.draw(500);
+  assert.deepEqual([first.css.opacity, first.set.length], ['1', touched], 'the first one rests again');
+  page.draw(2000);
+  assert.deepEqual([first.css.opacity, second.css.opacity], ['0', '0'], 'after its end it begins again');
+  page.scroll(page.roots[0], 20);
+  assert.deepEqual([first.css.cssText, second.css.cssText], ['still 0', 'still 1']);
+  assert.deepEqual([...page.roots[0].marks], []);
+  page.draw(100);
+  assert.equal(page.frames.length, 0, 'nothing runs when no picture is in the window');
+});
+
+test('the button stops and starts all pictures, and there is only one clock', (t) => {
+  const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }, { seconds: 7, tracks: [fades(2)] }]);
+  const o = () => page.roots.map(({ things: [one] }) => one.css.opacity);
+  assert.deepEqual([page.button.hidden, page.button.dataset.state], [false, 'playing']);
+  for (const root of page.roots) page.scroll(root, 500);
+  page.draw(0);
+  page.draw(1500);
+  assert.deepEqual(o(), ['0.5', '0']);
+  page.press();
+  page.press();
+  page.press();
+  assert.equal(page.frames.length, 1);
+  page.draw(10);
+  assert.deepEqual([page.frames.length, page.button.dataset.state], [0, 'paused']);
+  const stands = o();
+  page.press();
+  page.draw(60000);
+  assert.deepEqual(o(), stands, 'they go on where they stood');
+  page.draw(1000);
+  assert.deepEqual(o(), ['1', '0.51']);
+  assert.equal(page.frames.length, 1);
+});
+
+test('a reader who asked for less motion sees the still moment until they press the button', (t) => {
+  const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }], { calm: true });
+  page.scroll(page.roots[0], 500);
+  assert.deepEqual([page.frames.length, page.button.dataset.state, page.roots[0].things[0].css.cssText], [0, 'paused', 'still 0']);
+  page.press();
+  assert.equal(page.frames.length, 1);
+});
+
+test('a picture far from the window has a mark, so that nobody has to paint it', (t) => {
+  const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }]);
+  page.comes(page.roots[0], false);
+  assert.deepEqual([...page.roots[0].marks], ['data-far']);
+  page.comes(page.roots[0], true);
+  assert.deepEqual([...page.roots[0].marks], []);
+  assert.match(readFileSync(new URL('../src/motion/picture.css', import.meta.url), 'utf8'), /@media screen \{\s+\[data-far\] svg > \*/);
+});
+
+test('one moment of a picture stays, for a closer look', (t) => {
+  const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }]);
+  page.scroll(page.roots[0], 500);
+  page.roots[0].dispatchEvent(new CustomEvent('picture:to', { detail: 1.25 }));
+  page.draw(100);
+  page.draw(100);
+  assert.equal(page.roots[0].things[0].css.opacity, '0.25');
 });
 
 test('no part below the film has a class name that a card of the film has', () => {

@@ -80,7 +80,7 @@ const short = long.map((text, i) => ({ text, moves: add(written(run.at(0) + i * 
     <Book call="topologyRecorder()" what="Draws the map of the way that the run really took." door="footprintjs/trace">
       <svg class="book-map" viewBox={`0 0 ${12 + map.length * STEP} 138`} role="img" aria-label="A map of the run. It splits into three, two and three branches, goes back once, pays with a second try, and ends at Express.">
         <path class="road faint" d={places.map(({ d }) => d).join('')} />
-        {places.map(({ d, spots, moves }) => <><path class="road" d={d} {...moves} />{spots.map(({ name, x, y, ink, again, moves: comes }) => <g transform={`translate(${x} ${y})`}><g style={ink}><g {...comes}>{again && <path class="round" d="M-4 -6A8 8 0 1 1 4 -6M4 -6l5 -1M4 -6l1 -5" />}<circle r="5.500" /><text y="18">{name}</text></g></g></g>)}</>)}
+        {places.map(({ d, spots, moves }) => <><path class="road" d={d} {...moves} />{spots.map(({ name, x, y, ink, again, moves: comes }) => <g transform={`translate(${x} ${y})`}><g style={ink}><g {...comes}>{again && <path class="round" d="M-4 -6A8 8 0 1 1 4 -6M4 -6l5 -1M4 -6l1 -5" />}<circle r="5.500" /><text y="19.5">{name}</text></g></g></g>)}</>)}
       </svg>
     </Book>
     <Book call="controlDepRecorder()" what="Keeps the reason for each turn: the rule, and the value that it saw." door="footprintjs/trace">

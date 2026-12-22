@@ -389,7 +389,7 @@ for (const [what, body] of [
   });
 }
 
-test('the keyframes written into a page count as its JavaScript', async (t) => {
+test('the numbers of a moving picture in a page count as its JavaScript', async (t) => {
   const root = await homeFixture(t);
   const before = await auditSite(root);
   const most = MOTION_CEILINGS['index.html'].js;

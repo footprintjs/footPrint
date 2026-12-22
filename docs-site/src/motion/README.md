@@ -2,14 +2,14 @@
 
 The home page (below its film) and the Features page show flows as small worlds seen from above. Each picture is drawn
 as SVG when the site is built, from a run that was recorded in that build. The page gets the drawing and a list of
-numbers, and a small player turns the numbers into keyframes for the browser. There is no animation library.
+numbers, and a small player sets the looks from these numbers. There is no animation library.
 
 | Folder | What it holds |
 |---|---|
 | `track.ts` | What one thing does over time. Pure numbers, so a test can ask for any moment. |
 | `iso.ts`, `person.ts` | The world: blocks, ways, footprints, signs, people. `Scene.walk()` lets somebody walk, and says when they are where. |
 | `frames.ts` | `Sheet`: all that moves in one part of a page, the words around the picture too. Each thing has a number (`data-m`). |
-| `play.ts` | The player. A picture plays while it is in the window. |
+| `play.ts` | The player. A picture plays while it is in the window, and only what changes just now is touched. |
 | `View.astro`, `Shared.astro`, `LitCode.astro`, `regions.ts` | A picture on the page, what all pictures share, and code that lights up while it works. |
 | `../shapes/` | The kinds of flow. `charts.ts` is the code that runs and that the page shows. Each kind has a file for its picture. |
 | `../shapes/tape.ts`, `clock.ts` | Runs a chart and keeps what its recorders heard. The clock is ours, the order of things is the library's. |
@@ -37,7 +37,12 @@ numbers, and a small player turns the numbers into keyframes for the browser. Th
 - **A part has class names of its own.** The cards of the film have the names of its chapters as classes (`start`,
   `title`), so a rule for one of these would change the film. `pictures.test.mjs` checks the names.
 - **Look at it with its real letters**, as the film's notes say (`../film/README.md`).
-- **The keyframes are in the page**, so a longer picture makes it heavier. See "Links and size" in `../../checks/README.md`.
+- **What rests costs nothing.** A browser sorts everything that it paints with an opacity or a transform of its own again
+  for each frame. So at rest there is no transform, and a drawing far from the window is not painted (`data-far`). One
+  layer for the whole drawing is right while it plays (`data-plays`), but a layer for each thing in it is not: with
+  `Element.animate()` or `will-change` on every one of them, seven pictures side by side fell from 118 frames a second to
+  22. Look at a new part in the browser's performance view, with a CPU that is four times slower.
+- **The numbers are in the page**, so a longer picture makes it heavier. See "Links and size" in `../../checks/README.md`.
 
 To look at one moment of a picture, run this in the browser console (seconds):
 

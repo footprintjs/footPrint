@@ -71,6 +71,17 @@
 .hands .tile-words {
   padding-top: 0;
 }
+@media (min-width: 701px) and (max-width: 1080px) {
+  .bento .hands:first-child .busy {
+    grid-area: 1 / 2;
+    align-self: end;
+    margin: 22px 22px 0 4px;
+  }
+  .bento .tile.hands:first-child:nth-last-child(odd) > .tile-words {
+    grid-area: 2 / 2;
+    align-self: start;
+  }
+}
 
 /* The run, its events on a tape, and the recorders that hear them. */
 .listen {
@@ -82,30 +93,32 @@
   display: none;
 }
 .listen-tape {
+  --cell: 9.875rem;
   position: relative;
-  height: 74px;
+  height: 4.625rem;
   overflow: hidden;
   background: #0d0626;
 }
 .listen-tape ol {
   position: absolute;
-  left: calc(50% - 79px);
+  left: calc(50% - var(--cell) / 2);
   display: flex;
+  width: max-content;
   height: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
   /* the holes of the tape move with it */
   background:
-    radial-gradient(circle 3px, rgb(201 178 255 / 0.4) 97%, transparent) 0 -28px / 15.8px 74px,
-    radial-gradient(circle 3px, rgb(201 178 255 / 0.4) 97%, transparent) 0 28px / 15.8px 74px;
+    radial-gradient(circle 3px, rgb(201 178 255 / 0.4) 97%, transparent) 0 -1.75rem / calc(var(--cell) / 10) 4.625rem,
+    radial-gradient(circle 3px, rgb(201 178 255 / 0.4) 97%, transparent) 0 1.75rem / calc(var(--cell) / 10) 4.625rem;
 }
 .listen-tape li {
   display: flex;
   flex: none;
   flex-direction: column;
   justify-content: center;
-  width: 158px;
+  width: var(--cell);
   margin: 0;
   color: #fff;
   font: 400 0.75rem/1.5 var(--sl-font-mono);
@@ -122,10 +135,10 @@
 }
 .listen-tape i {
   position: absolute;
-  inset-block: 15px;
-  left: calc(50% - 77px);
+  inset-block: 0.9375rem;
+  left: calc(50% - var(--cell) / 2 + 2px);
   box-sizing: border-box;
-  width: 154px;
+  width: calc(var(--cell) - 4px);
   border: 1.5px solid #ffc83a;
   border-radius: 8px;
 }

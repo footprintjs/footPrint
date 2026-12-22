@@ -4,17 +4,19 @@
   background: #050818;
 }
 .street > header {
-  padding: clamp(36px, 6vh, 72px) 0 clamp(16px, 3vh, 30px);
+  padding: clamp(36px, 6vh, 72px) 0 0;
 }
+/* The street has room above it, so that the highest sign stands below the dark edge. */
 .street-window {
   --scale: 1.16;
+  --above: 32px;
   position: relative;
   overflow: hidden;
-  height: calc(var(--high) * var(--scale) * 1px + 52px);
+  height: calc(var(--high) * var(--scale) * 1px + var(--above) + 52px);
 }
 .street-pan {
   position: absolute;
-  top: 0;
+  top: var(--above);
   left: 36%;
   width: calc(var(--wide) * var(--scale) * 1px);
   will-change: translate;
@@ -22,6 +24,7 @@
 .street .view svg {
   width: calc(var(--wide) * var(--scale) * 1px);
   height: calc(var(--high) * var(--scale) * 1px);
+  max-height: none;
 }
 .street .view .ground {
   overflow: visible;
@@ -33,7 +36,7 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(#050818, transparent 15% 78%, #050818),
+    linear-gradient(#050818, transparent calc(var(--above) + 12px) 80%, #050818),
     linear-gradient(90deg, #050818, transparent 9% 91%, #050818);
   content: '';
   pointer-events: none;
@@ -111,6 +114,11 @@
     min-height: 44px;
     padding: 0 12px;
     font-size: 0.93rem;
+  }
+}
+@media (max-height: 480px) {
+  .street-window {
+    --scale: 0.8;
   }
 }
 /* A wide window does not need the camera to come closer. */

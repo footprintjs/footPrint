@@ -103,7 +103,7 @@ Three named exceptions, the first and third for every budget and the second for 
   sheet. The whole-site totals get no such room: site JavaScript and site CSS
   must each not grow, and no page's JavaScript may grow.
 - The three pages that move: the home page, How it works and Features. A 3D film
-  needs a 3D library, and a moving picture has its keyframes in the page, where they
+  needs a 3D library, and a moving picture has its numbers in the page, where they
   count as JavaScript. These pages have a fixed ceiling in place of zero growth:
   `MOTION_CEILINGS` in `site-audit.mjs`, in raw bytes for each page. How it works
   also runs footprintjs itself in the browser, so its ceiling leaves room for the
