@@ -15,6 +15,7 @@
  * through a serialized checkpoint) · Scenario (subflow-nested interrupt) ·
  * Security (payload is carried verbatim, not interpreted; a swallowed signal
  * cannot silently continue past a pause) · Regression (invoker + counter).
+ * One stage that asks more than once: interrupt-asks-again.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -161,33 +162,6 @@ describe('interrupt — checkpoint round trip', () => {
     expect(state.approved).toBe(true);
     expect(state.approver).toBe('Ada');
     expect(state.done).toBe(true);
-  });
-
-  it('a second interrupt in the same stage pauses AGAIN — one question, one answer', async () => {
-    let asks = 0;
-    const chart = flowChart<RefundState>(
-      'Two questions',
-      (scope) => {
-        const first = interrupt<string>(scope, { reason: `q${(asks += 1)}` });
-        scope.trail = [...(scope.trail ?? []), first];
-        const second = interrupt<string>(scope, { reason: 'q2' });
-        scope.trail = [...(scope.trail ?? []), second];
-      },
-      'ask',
-    ).build();
-
-    const executor = new FlowChartExecutor(chart);
-    const first = await executor.run();
-    expect(isPaused(first)).toBe(true);
-
-    const second = await executor.resume((first as { checkpoint: FlowchartCheckpoint }).checkpoint, 'answer-1');
-    // The FIRST interrupt consumed the answer; the second one asked its own.
-    expect(isPaused(second)).toBe(true);
-    expect((second as { checkpoint: FlowchartCheckpoint }).checkpoint.pauseData).toEqual({ reason: 'q2' });
-
-    await executor.resume((second as { checkpoint: FlowchartCheckpoint }).checkpoint, 'answer-2');
-    // The body re-ran from the top each time, so trail holds the LAST pass.
-    expect((executor.getSnapshot().sharedState as RefundState).trail).toEqual(['answer-1', 'answer-2']);
   });
 });
 

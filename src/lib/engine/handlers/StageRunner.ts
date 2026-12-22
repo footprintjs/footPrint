@@ -154,7 +154,9 @@ export class StageRunner<TOut = any, TScope = any> {
             : undefined);
         if (refusal !== undefined) throw new Error(`[footprint] stage '${node.id}' ${refusal}`);
         runtime.target.notifyPause?.(servedPause(context, error.payload));
-        throw stampedPause(new PauseSignal(error.payload, node.id, 'interrupt'), context, attempt);
+        const pause = new PauseSignal(error.payload, node.id, 'interrupt');
+        pause.answeredQuestions = error.answeredQuestions ?? [];
+        throw stampedPause(pause, context, attempt);
       }
       const paused = isPauseSignal(error);
       if (paused && error instanceof PauseSignal) stampedPause(error, context, attempt);

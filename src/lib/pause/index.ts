@@ -1,3 +1,4 @@
+export type { AnsweredQuestion } from './answers.js';
 export type { InterruptPayload } from './interrupt.js';
 export { interrupt, InterruptSignal, isInterruptSignal, provideInterruptAnswer } from './interrupt.js';
 export type {

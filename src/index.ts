@@ -452,6 +452,7 @@ export { CompositeRecorder } from './lib/recorder/index.js';
 
 /** @category Pause/Resume */
 export type {
+  AnsweredQuestion,
   FlowchartCheckpoint,
   PausableHandler,
   PausedExecution,
@@ -462,7 +463,7 @@ export type {
 /**
  * @category Pause/Resume
  *
- * `interrupt(scope, { reason, expects? })` — stop mid-stage to ask a question,
+ * `interrupt(scope, { reason, expects?, id? })` — stop mid-stage to ask a question,
  * and get the answer back at the same call site when the run resumes. Resume
  * re-enters the stage from its TOP (stages are atomic), so keep the half
  * before the call idempotent.

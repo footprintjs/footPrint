@@ -338,7 +338,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * DETACHED from engine state (`checkpoint.ts`): mutating or persisting it
    * cannot affect the executor, nor a later resume a checkpoint you stored.
    * LEAN: what `resume()` reads and the pause's own record — its size is the
-   * state's, never the run's length. The run's history (execution tree,
+   * state's (and the earlier answers' of a stage that asks more than once),
+   * never the run's length. The run's history (execution tree,
    * commit log, subflow results) is {@link getSnapshot}'s.
    *
    * @example
