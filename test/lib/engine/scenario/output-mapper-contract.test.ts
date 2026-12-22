@@ -4,6 +4,7 @@
  * It is handed what `run()` gives for the child chart alone. A chart that gives nothing hands over its final state.
  */
 import { inspect } from 'node:util';
+import { runInNewContext } from 'node:vm';
 
 import { commitValueAt } from 'foottrace';
 
@@ -132,9 +133,10 @@ describe('what an outputMapper is handed', () => {
 /** Run a mount whose mapper returns `output`, in a parent whose `box` holds `before`. */
 async function run(
   before: unknown,
-  output: () => Loose,
+  output: (out: Loose) => Loose,
   commitValues: 'full' | 'delta',
   prepare?: (executor: FlowChartExecutor) => void,
+  child: Chart = seed().build(),
 ): Promise<FlowChartExecutor> {
   const chart = flowChart(
     'Parent',
@@ -143,7 +145,7 @@ async function run(
     },
     'parent',
   )
-    .addSubFlowChartNext('m', seed().build(), 'M', { outputMapper: output })
+    .addSubFlowChartNext('m', child, 'M', { outputMapper: output })
     .build();
   const executor = new FlowChartExecutor(chart, { commitValues });
   prepare?.(executor);
@@ -249,5 +251,27 @@ describe.each(['full', 'delta'] as const)('what becomes of the value it returns 
   it('fields still merge into the object that is there', async () => {
     const { box } = await merged({ a: 1, in: { b: 1 } }, () => ({ box: { c: 1, in: { d: 1 } } }), mode);
     expect(box).toEqual({ a: 1, c: 1, in: { b: 1, d: 1 } });
+  });
+
+  // Jest and `vm` contexts: `structuredClone` is the outer realm's, so committed objects have its prototype.
+  it('fields still merge when committed objects come from another realm', async () => {
+    const parse = runInNewContext('(text) => JSON.parse(text)') as (text: string) => unknown;
+    const clone = vi.fn((value: unknown) => (value === undefined ? value : parse(JSON.stringify(value))));
+    vi.stubGlobal('structuredClone', clone);
+    try {
+      const child = flowChart(
+        'C',
+        (scope: Loose) => {
+          scope.r = { d: 1 };
+        },
+        'c',
+      ).build();
+      const output = (out: Loose) => ({ box: { c: 1, in: out.r } });
+      const { box } = await merged({ a: 1, in: { b: 1 } }, output, mode, undefined, child);
+      expect(clone).toHaveBeenCalled();
+      expect(JSON.stringify(box)).toBe('{"a":1,"in":{"b":1,"d":1},"c":1}');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
