@@ -347,7 +347,7 @@ describe('the dev-mode warning', () => {
 
     expect(warnings(warn)).toEqual([
       '[footprint] Decider \'Route\' (route): decide() chose "agian", which names no branch (branches: again, done). ' +
-        "The chart's default ran instead: Again. Correct the id in the rule or the default, or add the branch.",
+        "The chart's default ran instead: Again. Correct the id, or add the branch.",
     ]);
   });
 

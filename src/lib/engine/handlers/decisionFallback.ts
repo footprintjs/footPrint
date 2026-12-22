@@ -49,6 +49,6 @@ export function warnUnknownBranch(
   console.warn(
     `[footprint] Decider '${node.name}' (${decider.join('/')}): decide() chose ${unknownBranchText(fallback)} ` +
       `(branches: ${branches.join(', ')}). The chart's default ran instead: ${chosenName}. ` +
-      'Correct the id in the rule or the default, or add the branch.',
+      'Correct the id, or add the branch.',
   );
 }
