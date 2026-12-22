@@ -174,7 +174,7 @@ export class StageContext {
    */
   public tags?: readonly string[];
   /** The step's `catchError`, set by the traverser beside {@link tags} on every visit. Never inherited. */
-  public catchError?: CatchErrorConfig;
+  declare catchError?: CatchErrorConfig;
   /**
    * The run this frame belongs to — its identity on every event, and the run
    * namespace it reads and writes in ({@link runAddress}), read once, when the
