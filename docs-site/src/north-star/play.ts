@@ -73,8 +73,8 @@ export function play(root: HTMLElement, run: Run, open: (canvas: HTMLCanvasEleme
   }).observe(root);
   button.addEventListener('click', () => (t >= T.end ? go(0, true) : go(t, !playing)));
   stops.forEach((stop, i) => stop.addEventListener('click', () => {
-    const { from, to } = all[i]!;
-    go(still ? Math.min(T.end, from + (Math.min(to, T.end) - from) * 0.85) : from);
+    const { from, to, still: moment } = all[i]!;
+    go(still ? moment ?? from + (Math.min(to, T.end) - from) * 0.85 : from);
   }));
   // a link that has the focus must not leave while it is about to be pressed
   root.querySelector('.film-cards')!.addEventListener('focusin', () => go(t, false));

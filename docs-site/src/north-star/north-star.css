@@ -164,3 +164,9 @@
     display: none;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .north.is-live .film-cards h2 span {
+    transform: none;
+    transition: none;
+  }
+}

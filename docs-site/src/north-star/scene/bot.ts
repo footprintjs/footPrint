@@ -2,7 +2,7 @@
 import { AdditiveBlending, ConeGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
 import { colour, fade, glow, matter, patch, put, slab, solid, tube, words, type V } from '../../film/look.ts';
 import { clamp, ease, lerp, rng, win } from '../../film/math.ts';
-import { FILLS, SHEETS, againAt, filledAt, floats, readAt, reading } from '../plan.ts';
+import { FILLS, NODES, SHEETS, againAt, filledAt, floats, readAt, reading } from '../plan.ts';
 import { T } from '../script.ts';
 import type { Act } from './stage.ts';
 
@@ -30,7 +30,7 @@ export function helper(to: Group): Act {
     const now = floats(t);
     const soon = floats(t + 0.12);
     const [dx, dz] = [soon.x - now.x, soon.z - now.z];
-    const sheet = reading(t);
+    const read = reading(t);
     const looksUp = win(T.rise + 0.8, T.rise + 2.4, t);
     // it kicks back a little with each sheet it throws, and with each box it fills
     const kicks = [...SHEETS.map(({ at }) => at), ...FILLS.map((box) => filledAt(box) - 0.1)];
@@ -39,30 +39,27 @@ export function helper(to: Group): Act {
     one.scale.setScalar(SIZE * lerp(1, 1.25, looksUp));
     const lost = win(T.forget, T.forget + 0.15, t) * (1 - win(T.forget + 1.1, T.forget + 1.35, t));
     const puzzled = win(T.guess, T.guess + 0.3, t) * (1 - win(T.wind, T.wind + 0.4, t));
-    const down = sheet >= 0 ? 0.55 : win(T.drop - 0.3, T.drop, t) * (1 - win(T.built, T.built + 0.3, t)) * 0.4;
+    const down = read ? 0.55 : win(T.drop - 0.3, T.drop, t) * (1 - win(T.built, T.built + 0.3, t)) * 0.4;
     one.rotation.set(lerp(-0.42 + down, -0.95, looksUp), clamp(dx * 0.45, -0.65, 0.65) + lost * Math.sin(clock * 22) * 0.12, clamp(-dx * 0.16, -0.3, 0.3) + puzzled * Math.sin(clock * 2.6) * 0.16);
     const blink = Math.abs(((clock * 0.31) % 1) - 0.5) < 0.018 ? 0.12 : 1;
     const wide = 1 - lost * 0.85;
     eyes.forEach((eye, i) => {
-      eye.position.x = (i ? 0.24 : -0.24) + clamp(dx * 0.1, -0.09, 0.09) + (sheet >= 0 ? Math.sin(t * 9) * 0.07 : 0);
+      eye.position.x = (i ? 0.24 : -0.24) + clamp(dx * 0.1, -0.09, 0.09) + (read ? Math.sin(t * 9) * 0.07 : 0);
       eye.position.y = clamp(-dz * 0.06, -0.06, 0.06) + looksUp * 0.09 - down * 0.08;
       eye.scale.y = blink * wide * (puzzled > 0.5 && i ? 0.6 : 1);
     });
     tip.scale.setScalar(1 + Math.sin(clock * 5) * 0.14 + kick * 0.8);
 
-    const reads = sheet >= 0 ? SHEETS[sheet]! : undefined;
-    const lit = beam.material as MeshBasicMaterial;
-    lit.opacity += ((reads ? 0.17 : 0) - lit.opacity) * 0.3;
-    beam.visible = lit.opacity > 0.01;
+    beam.visible = read !== undefined;
+    (beam.material as MeshBasicMaterial).opacity = (read?.lit ?? 0) * 0.17;
     beam.position.copy(one.position);
-    if (reads) beam.rotation.x = -Math.atan2(reads.z - now.z, now.y) * 0.8;
+    if (read) beam.rotation.x = -Math.atan2(SHEETS[read.sheet]!.z - now.z, now.y) * 0.8;
     under.position.set(now.x, 0.03, now.z + 0.4);
     fade(under, 0.34 * (1 - win(T.rise, T.rise + 0.8, t)));
   };
 }
 
 /** The flow in its head: a box for each sheet it has read, some of them only a guess. Then the session ends, and it is empty again. */
-const NODES: readonly (readonly [text: string, x: number, y: number, fork?: true])[] = [['total', -4, 0], ['tier', -2.45, 0], ['note?', -0.9, 0], ['pick', 0.68, 0, true], ['express', 2.35, 0.62], ['standard?', 2.35, -0.62], ['day?', 4, 0]];
 const LINKS = [[0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [4, 6], [5, 6]] as const;
 export function mind(to: Group): Act {
   const one = put(to, new Group(), [19.6, 4.2, -7.9]);

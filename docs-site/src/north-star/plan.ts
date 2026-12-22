@@ -1,5 +1,5 @@
 /** Where everything in the home page film stands, and when. Numbers only, so it can be tested without 3D. */
-import { clamp, lerp, rng, through } from '../film/math.ts';
+import { clamp, lerp, rng, through, win } from '../film/math.ts';
 import { T } from './script.ts';
 
 /** The boxes stand in one row, in the order the run walked them. The branch it did not take stands behind. */
@@ -47,22 +47,24 @@ export const READ_FOR = 0.88;
 export const readAt = (n: number) => T.read + 0.5 + n * READ_FOR;
 /** After it forgot, it begins again with the first sheet. */
 export const againAt = (n: number) => T.forget + 1.35 + n * READ_FOR;
-/** The first sheet it stands over at this moment, or -1. */
-export const reading = (t: number) => {
-  const first = Math.floor((t - readAt(0)) / READ_FOR);
-  if (first >= 0 && first < READS.length) return READS[first]!;
-  const again = Math.floor((t - againAt(0)) / READ_FOR);
-  return again >= 0 && again < 2 ? READS[again]! : -1;
-};
+const READING = [...READS.map((sheet, n) => ({ sheet, at: readAt(n) })), ...[0, 1].map((n) => ({ sheet: READS[n]!, at: againAt(n) }))];
+/** The sheet it stands over at this moment, and how bright its light is. */
+export function reading(t: number): { readonly sheet: number; readonly lit: number } | undefined {
+  const one = READING.find(({ at }) => t >= at && t < at + READ_FOR);
+  return one && { sheet: one.sheet, lit: win(one.at, one.at + 0.15, t) * (1 - win(one.at + READ_FOR - 0.2, one.at + READ_FOR, t)) };
+}
 
 /** The joins it tries, from a line the run printed to a sheet of code. Each is drawn in `DRAWN` seconds, and none of them holds. */
 export const DRAWN = 0.5;
 export const GUESSES = ([[1, 7], [4, 13], [7, 10], [0, 11], [5, 3]] as const).map(([strip, sheet], i) => ({ from: STRIPS[strip]!, to: SHEETS[sheet]!, at: T.guess + i * 0.76 }));
 
-/** The first words of each step, as they stand in order.ts. A test compares them with that file. */
+/** The line of each step that counts, as it stands in order.ts. A test compares them with that file. */
 export const CODE: Readonly<Record<string, string>> = {
   add: 'scope.total = …', tier: 'scope.tier = …', note: 'scope.note = …', pick: 'decide(scope, …)', express: "scope.ship = 'express'", standard: "scope.ship = 'standard'", day: 'scope.arrives = …',
 };
+
+/** The flow it builds in its head from what it read. Invented too: a name with `?` is one it is not sure of. */
+export const NODES: readonly (readonly [text: string, x: number, y: number, fork?: true])[] = [['total', -4, 0], ['tier', -2.45, 0], ['note?', -0.9, 0], ['pick', 0.68, 0, true], ['express', 2.35, 0.62], ['standard?', 2.35, -0.62], ['day?', 4, 0]];
 
 /** Seven boxes to fill: the six of the row, and the branch beside them, in the order it fills them. */
 export const FILLS = [0, 1, 2, 3, 6, 4, 5] as const;

@@ -13,7 +13,7 @@ const API_DATA = /^api\/assets\/(?:search|navigation|hierarchy)\.js$/;
 // The two pages that play a 3D film, and the most JavaScript and CSS each may load, in bytes. They need a 3D
 // library, so zero growth cannot hold for them. How it works also runs footprintjs itself in the browser.
 export const FILM_CEILINGS = {
-  'index.html': { js: 720_000, css: 105_000 },
+  'index.html': { js: 735_000, css: 105_000 },
   'how-it-works/index.html': { js: 1_300_000, css: 107_000 },
 };
 

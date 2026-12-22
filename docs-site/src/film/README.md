@@ -15,9 +15,10 @@ The home page plays a timed film (`../north-star`). How it works plays one that 
 
 ## Rules
 
-- **A value on screen comes from a run.** The site build records it, and the words are filled in from it. The
-  only invented text is the loose code and log lines at the start of the home page film: `FILES` and `LOGS` in
-  `../north-star/plan.ts`. They show code without a flow. No run made them.
+- **A value on screen comes from a run.** The site build records it, and the words are filled in from it. Only the
+  start of the home page film is invented, because it shows code without a flow: the sheets of code (`FILES`), the
+  log lines (`LOGS`) and the flow the helper builds in its head (`NODES`), all in `../north-star/plan.ts`. The film
+  says "example code" beside them.
 - **The film does not say that AI needs fewer tokens.** We measured it once and the saving was not shown
   (`bench/agent-debug`). The film shows why there is less to put together, and gives no number.
 - **Say who keeps what.** The commit log has what each step wrote. What it read is in the snapshot's execution

@@ -56,6 +56,10 @@ test('the words of both films take their values from the run', () => {
     words(north.beats(run({ express: false, total: '61' }))),
     /arrives in 5 days because.*because the total was 61\./,
   );
+  const other = run({ express: false });
+  other.steps[1].writes = [['tier', 'basic']];
+  other.steps[4].writes = [['ship', 'by boat']];
+  assert.match(words(north.beats(other)), /it went by boat, because no rule matched a basic tier/);
 });
 
 test('each film accepts the run it tells of, and refuses the other one', () => {
@@ -99,15 +103,29 @@ test('the live part writes recorded text as text, never as markup', () => {
   assert.match(html, /&lt;img src=x&gt;&quot;&amp;/);
 });
 
-test('the code shown in each box of the home page film is in the chart that ran', () => {
+test('the code shown in each box of the home page film is in that step of the chart', () => {
   const source = readFileSync(new URL('../src/order/order.ts', import.meta.url), 'utf8');
+  const calls = source.split(/(?=\.add|flowChart<)/);
   const ids = Object.keys(plan.CODE);
   assert.equal(ids.length, plan.FILLS.length);
   for (const id of ids) {
-    assert.ok(source.includes(`'${id}'`), `order.ts has no step ${id}`);
+    const call =
+      calls.find((one) => one.startsWith(`.addFunctionBranch('${id}'`)) ??
+      calls.find((one) => one.includes(`, '${id}')`));
+    assert.ok(call, `order.ts has no step ${id}`);
     const [shown] = plan.CODE[id].split('…');
-    assert.ok(source.includes(shown), `order.ts does not say ${shown}`);
+    assert.ok(call.includes(shown), `${id} does not say ${shown}`);
   }
+});
+
+test('the light of the helper is on one sheet at a time, and goes on and off softly', () => {
+  assert.equal(plan.reading(north.T.read), undefined);
+  plan.READS.forEach((sheet, n) => {
+    const middle = plan.reading(plan.readAt(n) + plan.READ_FOR / 2);
+    assert.deepEqual(middle, { sheet, lit: 1 });
+    assert.equal(plan.reading(plan.readAt(n) + 0.0001).lit < 0.01, true);
+  });
+  assert.equal(plan.reading(plan.againAt(1) + 0.4).sheet, plan.READS[1]);
 });
 
 test('the helper of the home page film is only ever sent forward in time', () => {

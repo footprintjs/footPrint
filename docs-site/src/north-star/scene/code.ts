@@ -1,6 +1,6 @@
 /** Sheets of code in many files, the lines a run of them prints, and the joins somebody guesses between them. */
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, type Object3D, type TubeGeometry } from 'three';
-import { colour, glow, matter, put, slab, solid, tube, words } from '../../film/look.ts';
+import { colour, fade, glow, matter, put, slab, solid, tube, words } from '../../film/look.ts';
 import { ease, lerp, win } from '../../film/math.ts';
 import { DRAWN, FILES, GUESSES, LOGS, SHEETS, STRIPS, reading } from '../plan.ts';
 import { T } from '../script.ts';
@@ -60,8 +60,12 @@ export function sheets(to: Group): Act {
     solid(flat, shape, sheet);
     return { one, sheet, ...SHEETS[i]! };
   });
+  const label = put(to, new Group(), [15.4, 0.03, 3.45]);
+  label.rotation.x = -Math.PI / 2;
+  const says = words(label, 'example code', 0.42, [0, 0, 0], { role: 'dim', weight: 600, from: 'middle' });
   return (t) => {
     const now = reading(t);
+    fade(says, win(T.read, T.read + 0.6, t) * (1 - win(T.wind, T.wind + 0.4, t)));
     all.forEach(({ one, sheet, at, ...lie }, i) => {
       const out = win(at, at + 0.95, t);
       const gone = blown(t, i);
@@ -75,7 +79,7 @@ export function sheets(to: Group): Act {
         one.rotation.set((1 - flown) * 1.1 + high * lie.side * 0.5, lie.turn + (1 - flown) * lie.side * 2.4, high * lie.side * 0.4);
       }
       one.scale.setScalar(lerp(0.25, 1, ease.out(win(0, 0.5, out))));
-      sheet.emissiveIntensity += ((i === now ? 0.42 : 0) - sheet.emissiveIntensity) * 0.25;
+      sheet.emissiveIntensity = i === now?.sheet ? now.lit * 0.42 : 0;
     });
   };
 }
