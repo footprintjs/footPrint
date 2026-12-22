@@ -87,6 +87,7 @@ import {
 } from './redactionValues.js';
 import { RUN_NAMESPACE } from './runAddress.js';
 import type { FoundSelected, SameContent, SelectedObjects, SelectedRule, ShownObjects } from './selectedObjects.js';
+import { entriesOf } from './selectedObjects.js';
 import {
   errorOriginMemo,
   isWeakKey,
@@ -1815,7 +1816,7 @@ export class MapperTaint {
     return paths.length === 0 ? CLEAR : { kind: 'fields', key: '', paths };
   }
 
-  /** Does a value the mapper BUILT embed, by reference, a selected record it read or was handed? */
+  /** Does a value the mapper BUILT embed, by reference, a selected record it read or was handed? Also in a Map, a Set or an Error. */
   #embedsSelected(value: unknown, seen: WeakSet<object>): boolean {
     if (value === null || typeof value !== 'object' || seen.has(value)) return false;
     seen.add(value);
@@ -1824,8 +1825,7 @@ export class MapperTaint {
     if (record) return this.#selectedFieldsOf(record).kind !== 'clear';
     const known = this.sources.get(value);
     if (known !== undefined && known.kind !== 'clear') return true;
-    for (const child of Object.values(value)) if (this.#embedsSelected(child, seen)) return true;
-    return false;
+    return (entriesOf(value) ?? Object.values(value)).some((child) => this.#embedsSelected(child, seen));
   }
 }
 

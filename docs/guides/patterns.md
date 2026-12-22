@@ -177,6 +177,20 @@ mainChart = flowChart('Router', routerFn, 'router')
   .build();
 ```
 
+The `outputMapper` is handed what `run()` gives for the child chart. A chart that gives nothing hands over its final state:
+
+| The child chart ends with | What the `outputMapper` is handed |
+|---|---|
+| a stage or a branch that returns nothing (or `null`) | The child's **final state**: every key it holds. |
+| a stage or a branch that returns a value | That **value**, not the state. |
+| a fork or a selector | The **table of its branches**: `{ '<mount id>/<branch id>': { id, result, isError } }`. It is `{}` when the selector picked none. |
+| a `parallelForEach` | The **list of results**. |
+| a subflow | What that subflow gives, by this table. When it gives nothing: the final state of the child chart itself. |
+
+A chart that stops on `$break` ends at that stage: the value the stage returned is handed over (for a decider, the branch id), or the final state when it returned nothing.
+
+A state key read from a value or a table is `undefined`, with no error. To hand over the state of a chart that ends with a fork, end it with an empty stage: `.addFunction('Join', () => {}, 'join')`.
+
 A mapper only reads. It is handed a view of the state: pick values from it and return what the other side should get. Do not change a value in place:
 
 ```typescript
@@ -193,10 +207,10 @@ To change the parent's state, return the change from the `outputMapper`. What it
 | The `outputMapper` returns, under a key | What happens to the parent's value |
 |---|---|
 | a list: `({ list: [item] })` | The items are **added** to the list that is there. Return only the new items. With `arrayMerge: ArrayMergeMode.Replace` on the mount (the enum is on `footprintjs/advanced`) the list **replaces** the one that is there. |
-| an object: `({ profile: { name: 'changed' } })` | It is **merged** into the object that is there: each field is written into it. A field that holds a list is added to the list there; a field that holds an object is merged into the object there (its fields replace the ones of the same name). |
+| an object: `({ profile: { name: 'changed' } })` | It is **merged** into the object that is there: each field is written into it. A field that holds a list is added to the list there; a field that holds an object is merged into the object there (its fields replace the ones of the same name). When what is there is not an object with fields (a list, a `Map`, a text), the object replaces it. |
 | anything deeper than that | It **replaces** what is there. To change `profile.address.geo.lat`, return `geo` whole: `({ profile: { address: { geo: { ...parent.profile.address.geo, lat: 1 } } } })`. |
 | a text, a number, `null` | It replaces what is there. |
-| a `Map`, a `Set`, a `Date`, a class instance | It is not merged: it **replaces** what is there. Return the whole new value: `({ seen: new Set([...parent.seen, id]) })`. |
+| a `Map`, a `Set`, a `Date`, a class instance, under a key or as a field | It is not merged: it **replaces** what is there. Return the whole new value: `({ seen: new Set([...parent.seen, id]) })`. |
 | `undefined`, under a key or as a field | The key stays and holds `undefined`. |
 
 Nothing can be removed this way: a field that is not handed back stays, and one handed back as `undefined` keeps its key. To remove something, or to change an item of a list inside an object, use a stage after the mount.

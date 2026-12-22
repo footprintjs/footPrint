@@ -53,6 +53,11 @@
  * (a subflow with a non-empty seed, under reads-prefix), in their
  * subflowResults / redactedSubflows digests only (39 digests); nothing else.
  *
+ * A MERGE-BACK KEEPS A DATE. A `Date` as a field of what an `outputMapper` returns was made `{}`, and an object
+ * returned over a `Date` or a list was written onto it. Both are corrected, so both are kept out of the programs
+ * (fixture · `keepOffDates`), and the corpus was regenerated once from the 9.28.0 baseline with that guard: 6 chart
+ * entries moved (4, 29, 48, 60, 85, 106; 20 digests); nothing else, and every ADMITTED index is unchanged.
+ *
  * Regenerate ONLY from the 9.28.0 baseline, never from the new code:
  *   npx tsx -e "Promise.all([import('./test/lib/memory/scenario/copy-on-write-corpus.ts'),
  *     import('./test/lib/memory/property/copy-on-write-fixture.ts')])

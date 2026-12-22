@@ -96,6 +96,19 @@ describe('MapperTaint', () => {
     expect(rule.retain(['wrap'], {})).toBe(MASK);
   });
 
+  it.each<[string, (record: unknown) => unknown]>([
+    ['a Map value', (record) => new Map([['r', record]])],
+    ['a Map key', (record) => new Map([[record, 1]])],
+    ['a Set', (record) => new Set([record])],
+    ['the cause of an Error', (record) => new Error('e', { cause: record })],
+    ['a Map in an object', (record) => ({ at: new Map([['r', record]]) })],
+  ])('a selected record in %s makes the new key whole', (_name, wrap) => {
+    const rule = new RedactionRule({ fields: { profile: ['ssn'] } });
+    map(rule, { profile: { ssn: '1', name: 'A' } }, (p) => ({ copy: wrap(p.profile), n: 1 }));
+    expect(rule.retain(['copy'], {})).toBe(MASK);
+    expect(rule.retain(['n'], 1)).toBe(1);
+  });
+
   it('a record holding none of its selected fields carries no secret', () => {
     const rule = new RedactionRule({ fields: { profile: ['ssn'] } });
     map(rule, { profile: { name: 'A' } }, (p) => ({ name: p.profile.name }));

@@ -183,6 +183,11 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
   /**
    * Maps subflow output back into parent scope.
    *
+   * `subflowOutput` is what `run()` gives for the child chart: the value its last stage or branch
+   * returned, or the table of branches when the chart ends with a fork or a selector. When that is
+   * `undefined` or `null`, it is the child's final state. To read the state of a chart that ends with
+   * a fork, end it with an empty stage.
+   *
    * **Array merge behavior** is controlled by `arrayMerge`:
    * - `'concat'` (default): `[...existing, ...value]` — return only **delta** items
    * - `'replace'`: overwrites the parent value — return the full array

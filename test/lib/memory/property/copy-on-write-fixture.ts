@@ -113,19 +113,35 @@ export const isObj = (x: unknown): x is Record<string, unknown> =>
   x !== null && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Date);
 
 /**
- * Keeps named behaviour M6 out of the generated families: a plain object an
- * `outputMapper` merges back into a `Date` hangs expandos on it, which 9.29.0
- * keeps in live state (9.28.0's next whole-state clone dropped them) — so
- * every later merge, row and fold through that key differs by design. M6 is
- * pinned on its own (copy-on-write-commit.test.ts); here a mapped key whose
- * parent value is a `Date` is renamed (`b` → `b2`) and lands beside it. The
- * first version guarded one key and missed the others (`b`, `hist`): seed
- * 610000 found both.
+ * Keeps two later corrections of the merge-back out of the generated families, because there this build and
+ * 9.28.0 differ by design. Both are pinned on their own (engine/scenario/output-mapper-contract.test.ts):
+ *   - an object returned for a key where the parent holds a `Date` or a list replaces it. 9.28.0 wrote the
+ *     object's fields onto the `Date` or the list. Such a key is renamed (`b` to `b2`) and lands beside it.
+ *   - a `Date` as a field of a returned object is kept. 9.28.0 made it `{}`. Such a field becomes its text.
+ * The fields are looked at when the engine takes the value, after the mapper has ended: a field read inside a
+ * mapper is the mapper's own, and under a policy it decides what else is masked.
  */
 export function keepOffDates(mapped: Record<string, unknown>, parent: any): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(mapped)) out[isObj(v) && parent?.[k] instanceof Date ? `${k}2` : k] = v;
+  for (const [k, v] of Object.entries(mapped)) {
+    if (!isObj(v)) out[k] = v;
+    else {
+      const held = parent?.[k];
+      let taken: Record<string, unknown> | undefined;
+      Object.defineProperty(out, held instanceof Date || Array.isArray(held) ? `${k}2` : k, {
+        enumerable: true,
+        get: () => (taken ??= withoutDateFields(v)),
+      });
+    }
+  }
   return out;
+}
+
+/** `value` itself when no field of it is a `Date`; else a copy with each such field as text. */
+function withoutDateFields(value: Record<string, unknown>): Record<string, unknown> {
+  const fields = Object.entries(value);
+  if (!fields.some(([, field]) => field instanceof Date)) return value;
+  return Object.fromEntries(fields.map(([f, field]) => [f, field instanceof Date ? field.toJSON() : field]));
 }
 
 // ─── Bytes ───────────────────────────────────────────────────────────────
@@ -420,7 +436,7 @@ export function applyChartOp(s: any, o: ChartOp, errors: string[]): void {
 }
 
 /**
- * The parent state the HARNESS reads inside a mapper — the M6 guard (`keepOffDates`) and the
+ * The parent state the HARNESS reads inside a mapper — the guard (`keepOffDates`) and the
  * seed's `n` — read from the LIVE heap (`live`), not through the mapper's argument. The
  * restored redaction law (owner ruling (a)) selects a key a mapper writes after it READ a
  * selected value (`memory/redaction.ts · MapperTaint` — conservative: anything it computes
@@ -461,8 +477,7 @@ function buildChart(engine: Engine, p: ChartProgram, errors: string[], capture?:
             ? { obj: { x: 1, n: (live?.() ?? parent).b ?? 0 }, list: [1, 2], a: parent.a ?? 'none' }
             : { a: parent.a ?? 'none', list: [1] },
         // A plain-object merge-back writes NESTED rows (obj.y, obj.deep).
-        // Into a `Date` it would hang expandos on it — named behaviour M6,
-        // pinned on its own: never into a `Date` here (`keepOffDates`).
+        // Never into a `Date` or a list here, and never a `Date` among its fields (`keepOffDates`).
         outputMapper: (out: any, parent: any) =>
           keepOffDates(
             sub.mergeObj && (parent?.obj === undefined || isObj(parent.obj))

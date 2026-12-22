@@ -196,7 +196,11 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
       if (fields.length === 0) continue;
       // The fields go INTO what the parent holds under `key`: what comes out is that value with these
       // fields changed, so the mount read it (see the array case below), where its fields are written.
-      parentContext.readOwnView(key);
+      const held = parentContext.readOwnView(key);
+      // A list, a Date or a Map has no fields to change: written into one, they would sit on it as named
+      // properties, which no saved record keeps. The object replaces it, as it replaces a text. Emptied
+      // first and then written field by field, so a redaction rule still decides about each field.
+      if (typeof held === 'object' && held !== null && !isPlainObject(held)) parentContext.setObject([], key, {});
       // And the object is written in pieces, so the write funnel never sees it whole: a selected object
       // the mount read keeps its rule here (the same for each list or object among its fields, which is
       // written as a NEW array or object).
@@ -206,7 +210,9 @@ export function applyOutputMapping<TParentScope, TSubflowOutput>(
         if (typeof nestedValue === 'object' && nestedValue !== null) {
           parentContext.inheritRule(path, nestedKey, nestedValue);
           if (Array.isArray(nestedValue)) parentContext.appendToArray(path, nestedKey, nestedValue);
-          else parentContext.mergeObject(path, nestedKey, nestedValue as Record<string, unknown>);
+          else if (isPlainObject(nestedValue)) parentContext.mergeObject(path, nestedKey, nestedValue);
+          // A Date, a Map or a class instance is a value of its own, here as under a key: it lands whole.
+          else parentContext.setObject(path, nestedKey, nestedValue);
         } else {
           parentContext.setObject(path, nestedKey, nestedValue);
         }

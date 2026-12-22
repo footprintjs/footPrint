@@ -201,19 +201,22 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // A stage that asks twice gets each answer back by its question (`pause/answers.ts`, about half of it; the rest is the
 // checkpoint field, its check and the dev-mode warning). Against e630b22e with the same tools: index 440,181 → 441,938,
 // advanced 254,412 → 254,673, detach 338,460 → 340,251. Only the first two pass their ceilings, so only those move.
+// An `outputMapper` result keeps its Dates, Maps and lists (`SubflowInputMapper.ts`, +87 bytes). Against 4d10893b with the
+// same tools: index 441,938 → 442,025, advanced 254,673 → 254,760. Those two ceilings move, to the next 100 bytes.
 // With `failFast` the first failure stops the other branches (`engine/handlers/stopSignal.ts` and the places that hand its
-// signal to stages, mounts and branch hops). Against 4d10893b with the same tools: index 441,938 → 442,439,
-// advanced 254,673 → 255,168, detach 340,251 → 340,807. Those three ceilings move, to the next 100 bytes.
+// signal to stages, mounts and branch hops; about 500 bytes). Together with the change above, against 4d10893b with the same
+// tools: index 441,938 → 442,627, advanced 254,673 → 255,356, detach 340,251 → 341,000. Those three ceilings move, to the
+// next 100 bytes.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 442_500,
-  advanced: 255_200,
+  index: 442_700,
+  advanced: 255_400,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 340_900,
+  detach: 341_100,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
