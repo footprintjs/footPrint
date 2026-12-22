@@ -84,6 +84,7 @@ export const behaviors = [
         'isDeniedSegment',
         'normaliseStateKey',
         'pathSegments',
+        'STATE_PATH_SEPARATOR',
         'setNestedValue',
         'updateNestedValue',
       ],
@@ -98,6 +99,8 @@ export const behaviors = [
       // A name is one segment unless it holds the record's separator: a dot, a slash or an empty name is one.
       for (const name of ['count', 'nested.count', 'a/b', '']) assert.deepEqual(p.pathSegments(name), [name]);
       assert.deepEqual(p.pathSegments(p.normaliseStateKey(['nested', 'count'])), ['nested', 'count']);
+      // So a name with the separator in it is a path, which is why `catchError` refuses one.
+      assert.deepEqual(p.pathSegments(`nested${p.STATE_PATH_SEPARATOR}count`), ['nested', 'count']);
       p.setNestedValue(bag, [], ['nested'], 'count', 4);
       p.updateNestedValue(bag, [], [], 'rows', ['b']);
       assert.deepEqual(bag, { own: undefined, nested: { count: 4 }, rows: ['a', 'b'] });
