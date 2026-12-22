@@ -38,6 +38,7 @@ Foottrace is a required peer. Install the engine's declared range and keep one c
 
 ## Anti-patterns
 
+- **Don't develop with dev mode off.** Call `enableDevMode()` in tests and local runs. It warns about silent mistakes, such as a rule that names no branch.
 - **Don't walk the tree after a run.** Use a recorder during the run, or a `foottrace` query over the record.
 - **Don't write a retry loop inside a stage.** The record shows one stage and hides the failed tries. Declare `.retry()` or use `scope.$call()`.
 - **Don't leave an SDK retrying unseen.** Turn its retries off and run one loop under `scope.$call()`, or report each try with `scope.$attempt().observed()`.
@@ -60,4 +61,4 @@ Foottrace is a required peer. Install the engine's declared range and keep one c
 - **Don't re-scrub in a recorder.** `setRedactionPolicy()` covers what the library keeps or serves, never live state or the checkpoint. `getSnapshot().sharedState` holds real values; `getSnapshot({ redact: true })` is the scrubbed copy.
 - **Don't expect a policy to search text.** It selects by name, never by content. With `keys: ['token']`, `$debug('token', scope.token)` is masked; `$log('token=' + scope.token)` is not. Keep selected values out of free text
 - **Don't read `threshold: '[REDACTED]'` as a value.** Under a policy it can be a hole, and `thresholdRedacted: true` says so. `matchError` and a `$break` reason can be masked too. A rule's `label` is author text: never build one from a selected value
-- **Don't reach for `footprintjs/advanced` in app code.** It holds engine internals. Of its names, ordinary charts usually need only `ArrayMergeMode`.
+- **Don't reach for `footprintjs/advanced` in app code.** It holds engine internals. Ordinary charts need only its `ArrayMergeMode`.

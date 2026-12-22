@@ -101,7 +101,7 @@ Except for `node_modules`, paths are relative to `https://github.com/footprintjs
 
 ## Three canonical snippets
 
-Each is a real file in `ai-instructions/source/snippets/`. `npm run check:doc-snippets` compiles it. `npm run test:examples` runs it and compares its output with the `// Output:` lines.
+Each is a real file in `ai-instructions/source/snippets/`. CI compiles it, runs it and checks its `// Output:` lines.
 
 ### Decide, then explain
 
@@ -199,8 +199,6 @@ await executor.run({ timeoutMs: 5_000 }); // one deadline for the whole run
 // check-stock stage - 1/1 ok answered
 ```
 
-See the time budget example in `docs/guides/error-handling.md`.
-
 ### Follow a value back
 
 ```typescript
@@ -245,6 +243,7 @@ The rejecting stage reads nothing, so data edges alone would miss the decision. 
 
 ## Anti-patterns
 
+- **Don't develop with dev mode off.** Call `enableDevMode()` in tests and local runs. It warns about silent mistakes, such as a rule that names no branch.
 - **Don't walk the tree after a run.** Use a recorder during the run, or a `foottrace` query over the record.
 - **Don't write a retry loop inside a stage.** The record shows one stage and hides the failed tries. Declare `.retry()` or use `scope.$call()`.
 - **Don't leave an SDK retrying unseen.** Turn its retries off and run one loop under `scope.$call()`, or report each try with `scope.$attempt().observed()`.
@@ -267,4 +266,4 @@ The rejecting stage reads nothing, so data edges alone would miss the decision. 
 - **Don't re-scrub in a recorder.** `setRedactionPolicy()` covers what the library keeps or serves, never live state or the checkpoint. `getSnapshot().sharedState` holds real values; `getSnapshot({ redact: true })` is the scrubbed copy.
 - **Don't expect a policy to search text.** It selects by name, never by content. With `keys: ['token']`, `$debug('token', scope.token)` is masked; `$log('token=' + scope.token)` is not. Keep selected values out of free text
 - **Don't read `threshold: '[REDACTED]'` as a value.** Under a policy it can be a hole, and `thresholdRedacted: true` says so. `matchError` and a `$break` reason can be masked too. A rule's `label` is author text: never build one from a selected value
-- **Don't reach for `footprintjs/advanced` in app code.** It holds engine internals. Of its names, ordinary charts usually need only `ArrayMergeMode`.
+- **Don't reach for `footprintjs/advanced` in app code.** It holds engine internals. Ordinary charts need only its `ArrayMergeMode`.

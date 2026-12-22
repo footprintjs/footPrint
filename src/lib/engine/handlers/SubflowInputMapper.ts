@@ -151,8 +151,10 @@ export function seedSubflowGlobalStore(
 
 /**
  * Apply output mapping after subflow completion.
- * Writes mapped values back to parent scope using merge semantics:
- * arrays are appended, objects are shallow-merged, scalars are replaced.
+ * Writes mapped values back to parent scope using merge semantics, two levels
+ * deep: arrays are appended (`arrayMerge: 'replace'` replaces a top-level one),
+ * objects are merged field by field, scalars are replaced. Anything deeper is
+ * replaced whole (docs/guides/patterns.md has the table).
  *
  * Redaction: every write here goes through `parentContext`'s write funnel,
  * which asks the run's redaction rule — so a policy-redacted or per-call
