@@ -12,7 +12,7 @@
 }
 .film.flow-first.is-live {
   height: calc(100svh - var(--sl-nav-height));
-  min-height: 520px;
+  min-height: 32.5rem;
   max-height: 1000px;
 }
 .flow-first.is-live .film-stage {
@@ -156,18 +156,25 @@
     padding-inline: 0.8rem;
   }
 }
-/* A phone on its side. The words, the links and the play button need this height, and the words lie on the picture, so their ground is dark. */
+/* A phone on its side. The links need this width, and the words, the links and the play button this height. */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
   .film.flow-first.is-live {
-    min-height: 16.5rem;
+    min-height: 17.5rem;
+  }
+  .flow-first.is-live .film-cards li:is(.start, .rest) {
+    width: max(18.5rem, 45vw);
   }
   .flow-first .film-cards :is(.start p, a) {
     margin-top: 0.7rem;
   }
-  .flow-first.is-live .film-stage::after {
-    width: 56%;
-    background: linear-gradient(90deg, var(--sky) 72%, transparent);
-    mask: linear-gradient(#000 64%, transparent);
+  /* The words lie on the picture here. The dark ground is only as large as they are, so that it hides nothing else. */
+  .flow-first.is-live .film-cards li::before {
+    content: '';
+    position: absolute;
+    inset: -40px -100px -14px -60px;
+    z-index: -1;
+    background: linear-gradient(270deg, transparent, var(--sky) 100px);
+    mask: linear-gradient(transparent, #000 28px calc(100% - 28px), transparent);
     opacity: 0.92;
   }
   .flow-first .film-stops span {
