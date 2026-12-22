@@ -168,9 +168,18 @@ function areSettledBranches(value: unknown): boolean {
         isPlainRecord(branch) &&
         typeof branch.id === 'string' &&
         typeof branch.isError === 'boolean' &&
-        (branch.error === undefined || (isPlainRecord(branch.error) && typeof branch.error.message === 'string')) &&
+        (branch.error === undefined || isStoredError(branch.error)) &&
         (branch.table === undefined || areSettledBranches(branch.table)),
     )
+  );
+}
+
+function isStoredError(value: unknown): boolean {
+  if (!isPlainRecord(value) || typeof value.message !== 'string') return false;
+  const { name, code } = value;
+  return (
+    (name === undefined || typeof name === 'string') &&
+    (code === undefined || typeof code === 'string' || typeof code === 'number')
   );
 }
 

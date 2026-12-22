@@ -402,7 +402,11 @@ one branch pauses, the checkpoint also holds what the finished branches gave
 (`settledFanOuts`): they do not run again, and the table is the same as without
 the pause. Real values in full, so a branch's returned value must be JSON-safe
 to store the checkpoint as JSON. A failed branch comes back as an `Error` with
-its name, message and code, without its stack or other fields.
+its name, message and code, without its stack or other fields. An `Error` deeper
+inside a returned value is not rebuilt: JSON turns it into `{}`. This includes a
+failed branch of a fork inside an `addParallelForEach` item. If a branch loops
+back above its own fork or selector, the resume gives the table of the last pass
+only.
 
 A resume runs an interrupted stage from its top, so a stage may ask more than
 one question:

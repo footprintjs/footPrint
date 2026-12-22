@@ -145,6 +145,11 @@ describe.each(EVERY)('a chart that ends in a %s, resumed on the %s executor', (k
     expect(shape(result.c.result)).toEqual(failed);
   });
 
+  it('gives that Error no field a TypeError does not have', async () => {
+    const { result } = await drive(() => endsInFanOut(kind, 'inside'), mode);
+    expect(Object.keys(result.c.result)).toEqual(['code']);
+  });
+
   it('carries nothing when a step follows the fan-out: the table is not its value', async () => {
     const { state, checkpoints } = await drive(() => mounted(endsInFanOut(kind, 'inside', { join: true })), mode);
     expect(checkpoints[0].settledFanOuts).toBeUndefined();
@@ -243,6 +248,116 @@ describe('what the checkpoint holds', () => {
     });
   });
 
+  it('holds what a branch read from its state', async () => {
+    const chart = (ask: boolean) => () =>
+      flowChart(
+        'Seed',
+        (s: S) => {
+          s.items = [{ n: 1 }, { n: 2 }];
+        },
+        'seed',
+      )
+        .addListOfFunction([
+          { id: 'a', name: 'A', fn: (s: S) => (ask ? interrupt(s, 'q') : 'answer 1') },
+          { id: 'b', name: 'B', fn: (s: S) => ({ items: s.items }) },
+        ] as any)
+        .build();
+    const expected = shape((await drive(chart(false), 'cross')).result);
+    expect(expected.b.result).toEqual({ items: [{ n: 1 }, { n: 2 }] });
+    expect(shape((await drive(chart(true), 'cross')).result)).toEqual(expected);
+  });
+
+  it('holds nothing for a fork whose own function names the next step: the table is not its value', async () => {
+    const last = { id: 'last', name: 'Last', fn: () => 'last' };
+    const fork: any = {
+      id: 'fork',
+      name: 'Fork',
+      fn: () => ({ id: 'x', name: 'X', next: last }),
+      children: [
+        { id: 'a', name: 'A', fn: (s: S) => interrupt(s, 'q') },
+        { id: 'b', name: 'B', fn: () => 2 },
+      ],
+    };
+    const executor = new FlowChartExecutor(byHand(fork));
+    await executor.run({});
+    expect(executor.getCheckpoint()!.pausedStageId).toBe('a');
+    expect(executor.getCheckpoint()!.settledFanOuts).toBeUndefined();
+  });
+
+  describe('an Error can hold anything in its fields, and the pause still resumes', () => {
+    const throwing = {
+      get message(): string {
+        throw new Error('no');
+      },
+    };
+    it.each<[string, () => unknown, S]>([
+      [
+        'a message that is a list',
+        () => ({ message: ['email must be an email'] }),
+        { message: 'email must be an email' },
+      ],
+      ['a message that is an object', () => ({ message: { a: 1 } }), { message: '[object Object]' }],
+      ['a message without a text form', () => ({ message: Object.create(null) }), { message: '' }],
+      ['no message', () => ({ message: undefined }), { message: '' }],
+      ['a message that is a function', () => ({ message: Boolean }), { message: String(Boolean) }],
+      ['a name that is a function', () => ({ name: () => 'x' }), {}],
+      ['a name that is a symbol', () => ({ name: Symbol('x') }), {}],
+      ['a number code', () => ({ code: 404 }), { code: 404 }],
+      ['a code JSON cannot hold', () => ({ code: NaN }), {}],
+      ['a code that is an object', () => ({ code: { a: 1 } }), {}],
+      ['a message that throws when read', () => throwing, { message: '' }],
+    ])('%s', async (_name, fields, expected) => {
+      const thrown = Object.defineProperties(new Error('bad request'), Object.getOwnPropertyDescriptors(fields()));
+      const chart = () =>
+        flowChart('Seed', () => undefined, 'seed')
+          .addListOfFunction([
+            { id: 'a', name: 'A', fn: (s: S) => interrupt(s, 'q') },
+            {
+              id: 'b',
+              name: 'B',
+              fn: () => {
+                throw thrown;
+              },
+            },
+          ] as any)
+          .build();
+      const { result } = await drive(chart, 'cross');
+      expect(result.a.result).toBe('answer 1');
+      expect(result.b.result).toBeInstanceOf(Error);
+      expect(shape(result.b.result)).toEqual({ thrown: 'Error', message: 'bad request', code: undefined, ...expected });
+    });
+  });
+
+  it('does not grow with the passes of a branch that loops back above its own selector', async () => {
+    const sizeAfter = async (passes: number) => {
+      let pass = 0;
+      const chart = flowChart(
+        'Seed',
+        () => {
+          pass++;
+        },
+        'seed',
+      )
+        .addSelectorFunction('Pick', () => ['work', 'note'], 'pick')
+        .addFunctionBranch('work', 'Work', (s: S) =>
+          pass === passes
+            ? interrupt(s, 'q')
+            : ({ id: 'again', name: 'Again', next: { id: 'seed', name: 'Seed' } } as any),
+        )
+        .addFunctionBranch('note', 'Note', () => `note ${pass}`)
+        .end()
+        .build();
+      const executor = new FlowChartExecutor(chart);
+      await executor.run({});
+      return executor.getCheckpoint()!.settledFanOuts;
+    };
+    const held = (note: string) => [
+      { fanOutId: 'pick', subflowPath: [], branches: [{ id: 'note', isError: false, result: note }] },
+    ];
+    expect(await sizeAfter(2)).toEqual(held('note 2'));
+    expect(await sizeAfter(6)).toEqual(held('note 6'));
+  });
+
   it.each([
     ['not a list', { a: 1 }],
     ['an entry without an id', [{ subflowPath: [], branches: [] }]],
@@ -257,6 +372,14 @@ describe('what the checkpoint holds', () => {
       'an error without a message',
       [{ fanOutId: 'seed', subflowPath: [], branches: [{ id: 'b', isError: true, error: {} }] }],
     ],
+    [
+      'an error whose name is not text',
+      [{ fanOutId: 'seed', subflowPath: [], branches: [{ id: 'b', isError: true, error: { message: '', name: {} } }] }],
+    ],
+    [
+      'an error whose code is neither text nor a number',
+      [{ fanOutId: 'seed', subflowPath: [], branches: [{ id: 'b', isError: true, error: { message: '', code: {} } }] }],
+    ],
   ])('refuses a damaged record: %s', async (_name, settledFanOuts) => {
     const run = drive(
       () => endsInFanOut('fork', 'inside'),
@@ -264,6 +387,18 @@ describe('what the checkpoint holds', () => {
       (checkpoint) => ({ ...checkpoint, settledFanOuts }),
     );
     await expect(run).rejects.toThrow(/^Invalid checkpoint: settledFanOuts must list fan-outs/);
+  });
+
+  it('uses no record of another place: the resume then gives what an older checkpoint gives', async () => {
+    const { state } = await drive(
+      () => mounted(endsInFanOut('fork', 'inside')),
+      'cross',
+      (checkpoint) => {
+        checkpoint.settledFanOuts[0].subflowPath = ['elsewhere'];
+        return checkpoint;
+      },
+    );
+    expect(state.handed).toBe('a done');
   });
 
   it('takes no branch the chart does not have, and never the resumed branch from the record', async () => {
@@ -285,11 +420,59 @@ describe('what the checkpoint holds', () => {
   });
 });
 
+/**
+ * Forks, selectors and deciders nested in ONE graph. The builder never makes such a chart, a caller can: the level
+ * then has several tables to build, one inside the other.
+ */
+function byHand(root: any): FlowChart {
+  return { root, stageMap: new Map() } as unknown as FlowChart;
+}
+
+describe.each<Mode>(['same', 'cross'])('dispatchers nested in one graph, resumed on the %s executor', (mode) => {
+  const give = (id: string, value: unknown = id) => ({ id, name: id, fn: () => value });
+  const nested = (ask: boolean, middle: S, joinAt?: 'middle' | 'inner') => {
+    const question = (id: string, answer: string) => ({
+      id,
+      name: id,
+      fn: (s: S) => (ask ? interrupt(s, id) : answer),
+    });
+    const after = give('after');
+    const inner = {
+      ...give('inner', undefined),
+      children: [question('a', 'answer 1'), question('b', 'answer 2'), give('c')],
+      ...(joinAt === 'inner' && { next: after }),
+    };
+    const mid = {
+      ...give('mid', undefined),
+      children: [inner, give('m')],
+      ...middle,
+      ...(joinAt === 'middle' && { next: after }),
+    };
+    return byHand({ ...give('outer', undefined), children: [mid, give('r')] });
+  };
+  const entry = (id: string, result: unknown) => ({ [id]: { id, result, isError: false } });
+  const innerTable = { ...entry('a', 'answer 1'), ...entry('b', 'answer 2'), ...entry('c', 'c') };
+
+  it.each<[string, S, 'middle' | 'inner' | undefined, unknown]>([
+    ['three forks', {}, undefined, { ...entry('inner', innerTable), ...entry('m', 'm') }],
+    ['a selector in the middle', { selectorFn: true, fn: () => ['inner'] }, undefined, entry('inner', innerTable)],
+    ['a decider in the middle gives its branch', { deciderFn: true, fn: () => 'inner' }, undefined, innerTable],
+    ['a step after the middle fork gives its own value', {}, 'middle', 'after'],
+    ['a step after the inner fork', {}, 'inner', { ...entry('inner', 'after'), ...entry('m', 'm') }],
+  ])('%s', async (_name, middle, joinAt, midGives) => {
+    const expected = { ...entry('mid', midGives), ...entry('r', 'r') };
+    expect((await drive(() => nested(false, middle, joinAt), mode)).result).toEqual(expected);
+    const resumed = await drive(() => nested(true, middle, joinAt), mode);
+    expect(resumed.checkpoints.map((checkpoint) => checkpoint.pausedStageId)).toEqual(['a', 'b']);
+    expect(resumed.result).toEqual(expected);
+  });
+});
+
 it('a redaction rule still decides about a failed branch after the resume', async () => {
-  const chart = () =>
+  const chart = (ask: boolean) =>
     flowChart('Seed', seedToken, 'seed')
       .addListOfFunction([
-        { id: 'a', name: 'A', fn: (s: S) => interrupt(s, 'q') },
+        { id: 'a', name: 'A', fn: (s: S) => (ask ? interrupt(s, 'q') : 'yes') },
         {
           id: 'b',
           name: 'B',
@@ -299,25 +482,26 @@ it('a redaction rule still decides about a failed branch after the resume', asyn
         },
       ] as any)
       .build();
-  const ends: string[] = [];
-  const build = () => {
-    const executor = new FlowChartExecutor(chart());
+  const seen: string[] = [];
+  const build = (ask: boolean) => {
+    const executor = new FlowChartExecutor(chart(ask));
     executor.setRedactionPolicy({ keys: ['token'], diagnostics: { keys: ['errors'] } } as any);
     executor.attachFlowRecorder({
       id: 'end',
+      // The message itself: `JSON.stringify` leaves an Error's message out, so it can prove nothing here.
       onRunEnd: (event: any) => {
-        ends.push(JSON.stringify(event));
+        seen.push(event.payload.b.result.message);
       },
     });
     return executor;
   };
-  const first = build();
+  await build(false).run({});
+  const first = build(true);
   await first.run({});
-  const result: any = await build().resume(JSON.parse(JSON.stringify(first.getCheckpoint())), 'yes');
-  // The caller gets the real value; an observer never sees the secret.
+  const result: any = await build(true).resume(JSON.parse(JSON.stringify(first.getCheckpoint())), 'yes');
+  // The caller gets the real value; an observer never sees the secret, paused or not.
   expect(result.b.result.message).toBe('refused sk-secret');
-  expect(ends).toHaveLength(1);
-  expect(ends[0]).not.toContain('sk-secret');
+  expect(seen).toEqual(['[REDACTED]', '[REDACTED]']);
 });
 
 // ── Random nested charts ─────────────────────────────────────────────────────

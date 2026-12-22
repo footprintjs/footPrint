@@ -748,7 +748,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       rootTraversalContext(this.runId, this.correlation),
     );
     const next = raiseQueuedPause(waiting);
-    tables?.carryEnded(next, result, context);
+    tables?.carryEnded(next, result);
     throw next;
   }
 
@@ -1800,7 +1800,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
           undefined,
           branchPath,
           traversalContext,
-          hasNext || returnedDynamicNode ? undefined : node.id,
+          hasNext || dynamicNext ? undefined : node.id,
         );
       }
 

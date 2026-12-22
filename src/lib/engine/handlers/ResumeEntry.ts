@@ -69,7 +69,7 @@
 
 import { decodePendingPauses } from '../../pause/record.js';
 import type { PendingPause, SettledFanOut } from '../../pause/types.js';
-import { isPausedExecution, PauseSignal } from '../../pause/types.js';
+import { isPausedExecution, isSameFanOut, PauseSignal } from '../../pause/types.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import { type OpenBranchTable, ResumedBranchTables } from './branchTables.js';
 
@@ -482,7 +482,7 @@ class ChartIndex<TOut, TScope> {
     if (open.length === 0) return undefined;
     const tables: OpenBranchTable[] = [];
     for (const { fanOut, branchId } of open) {
-      const record = settled.find((s) => s.fanOutId === fanOut.id && samePath(s.subflowPath, path));
+      const record = settled.find((s) => isSameFanOut(s, { fanOutId: fanOut.id, subflowPath: path }));
       if (record === undefined) return undefined;
       const branchIds = fanOut.children!.map((child) => child.id);
       tables.push({ fanOutId: fanOut.id, branchId, branchIds, settled: record.branches });
@@ -520,10 +520,6 @@ function branchHolding<TOut, TScope>(
     }
     return false;
   });
-}
-
-function samePath(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((segment, i) => segment === b[i]);
 }
 
 /**

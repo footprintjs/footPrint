@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A run that pauses inside a branch of a fork or a selector with nothing after it now gives the table of its branches after the resume, as it does without a pause. It used to give the resumed branch's own value. The `outputMapper` of such a child chart was then handed the child's state, or that one value, and `resume()` returned it. The checkpoint now carries what the finished branches gave (`settledFanOuts`), because they do not run again. A failed branch comes back as an `Error` with its name, message and code. A value that cannot be copied comes back as `undefined`, and dev mode warns.
+- A run that pauses inside a branch of a fork or a selector with nothing after it now gives the table of its branches after the resume, as it does without a pause. It used to give the resumed branch's own value. The `outputMapper` of such a child chart was then handed the child's state, or that one value, and `resume()` returned it. The checkpoint now carries what the finished branches gave (`settledFanOuts`), because they do not run again. A failed branch comes back as an `Error` with its name, message and code. A value that cannot be copied comes back as `undefined`, and dev mode warns. If a branch loops back above its own fork or selector, the resume gives the table of the last pass only.
 
 ### Changed
 

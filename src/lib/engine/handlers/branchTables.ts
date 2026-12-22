@@ -16,7 +16,6 @@
  * hands it the table.
  */
 import { isDevMode } from '../../devMode.js';
-import { extractErrorInfo } from '../../errors/errorInfo.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import type { PauseSignal, SettledBranch, SettledFanOut } from '../../pause/types.js';
 import { unwrapHandles } from '../../reactive/handles.js';
@@ -43,10 +42,7 @@ export function settledBranches(results: Readonly<Record<string, NodeResultType>
 
 function settledBranch({ id, result, isError }: NodeResultType): SettledBranch {
   const failed = isError === true;
-  if (failed && isErrorObject(result)) {
-    const { message, name, code } = extractErrorInfo(result);
-    return { id, isError: failed, error: { message, ...(name && { name }), ...(code !== undefined && { code }) } };
-  }
+  if (failed && isErrorObject(result)) return { id, isError: failed, error: storedError(result) };
   if (result === undefined) return { id, isError: failed };
   if (isBranchTable(result)) return { id, isError: failed, table: settledBranches(result) };
   try {
@@ -60,6 +56,38 @@ function settledBranch({ id, result, isError }: NodeResultType): SettledBranch {
       );
     }
     return { id, isError: failed };
+  }
+}
+
+/**
+ * An `Error` as data. Its fields can hold anything (an HTTP client may copy a server's answer onto it), and the
+ * checkpoint must hold only what its own decoder accepts, or the paused run is lost.
+ */
+function storedError(thrown: Error): NonNullable<SettledBranch['error']> {
+  const name = fieldOf(thrown, 'name');
+  const code = fieldOf(thrown, 'code');
+  return {
+    message: textOf(fieldOf(thrown, 'message')),
+    ...(typeof name === 'string' && { name }),
+    ...((typeof code === 'string' || Number.isFinite(code)) && { code: code as string | number }),
+  };
+}
+
+/** A field of a thrown value: a getter that throws gives nothing. */
+function fieldOf(thrown: Error, field: string): unknown {
+  try {
+    return (thrown as unknown as Record<string, unknown>)[field];
+  } catch {
+    return undefined;
+  }
+}
+
+function textOf(value: unknown): string {
+  if (value === undefined) return '';
+  try {
+    return String(value);
+  } catch {
+    return '';
   }
 }
 
@@ -87,7 +115,8 @@ function tableEntry(branch: SettledBranch, context: StageContext): NodeResultTyp
 
 function thrownError({ message, name, code }: NonNullable<SettledBranch['error']>): Error {
   const error = new Error(message);
-  if (name !== undefined) error.name = name;
+  // Not enumerable, as on a real `TypeError`.
+  if (name !== undefined) Object.defineProperty(error, 'name', { value: name, configurable: true, writable: true });
   return code === undefined ? error : Object.assign(error, { code });
 }
 
@@ -105,8 +134,8 @@ export interface OpenBranchTable {
 /** The tables one resumed level must still build, innermost first. */
 export class ResumedBranchTables {
   /**
-   * @param waitingAt the fan-out where a sibling still waits to be asked, when there is one. Its own table and
-   *   the ones around it stay open until the last sibling is resumed.
+   * @param waitingAt the fan-out where a sibling still waits to be asked, when there is one: always the one the
+   *   resumed branch hangs off. Its table and the ones around it stay open until the last sibling is resumed.
    */
   constructor(private readonly open: readonly OpenBranchTable[], private readonly waitingAt?: string) {}
 
@@ -121,14 +150,15 @@ export class ResumedBranchTables {
   }
 
   /** The resumed branch ended with `value` and a waiting sibling is asked next: its table gains this branch. */
-  carryEnded(signal: PauseSignal, value: unknown, context: StageContext): void {
-    const at = this.open.findIndex((table) => table.fanOutId === this.waitingAt);
-    if (at < 0) return this.carry(signal);
-    const result = this.open.slice(0, at).reduce((inner, table) => tableOf(table, inner, context), value);
-    const { branchId, settled } = this.open[at];
-    const ended = settledBranches({ [branchId]: { id: branchId, result, isError: false } });
-    signal.addSettledFanOut(stored(this.open[at], [...settled, ...ended]));
-    for (const table of this.open.slice(at + 1)) signal.addSettledFanOut(stored(table, table.settled));
+  carryEnded(signal: PauseSignal, value: unknown): void {
+    const [innermost] = this.open;
+    // A waiting fan-out with a step after it has no table to gain a branch.
+    if (innermost?.fanOutId === this.waitingAt) {
+      const { branchId, settled } = innermost;
+      const ended = settledBranches({ [branchId]: { id: branchId, result: value, isError: false } });
+      signal.addSettledFanOut(stored(innermost, [...settled, ...ended]));
+    }
+    this.carry(signal); // the first entry added for a fan-out stands
   }
 }
 

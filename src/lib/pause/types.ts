@@ -73,7 +73,7 @@ export interface SettledBranch {
   readonly isError: boolean;
   /** What the branch returned, or a thrown value that is not an `Error`. Absent when it gave nothing. */
   readonly result?: unknown;
-  readonly error?: { readonly message: string; readonly name?: string; readonly code?: string };
+  readonly error?: { readonly message: string; readonly name?: string; readonly code?: string | number };
   /** The branch ended in a fork or selector itself, so what it gave is a table of branches, held the same way. */
   readonly table?: readonly SettledBranch[];
 }
@@ -258,9 +258,14 @@ export class PauseSignal extends Error {
     }
   }
 
-  /** This pause left a fan-out whose finished branches gave this. Copied in: the signal owns the entry. */
+  /**
+   * This pause left a fan-out whose finished branches gave this. Copied in: the signal owns the entry.
+   *
+   * One entry per fan-out, the first one added: a branch that loops back above its own fan-out leaves that fan-out
+   * once per pass, and the checkpoint must not grow with the passes. The last pass is innermost, so it is kept.
+   */
   addSettledFanOut(fanOut: SettledFanOut): void {
-    this._settledFanOuts.push(ownFanOut(fanOut));
+    if (!this._settledFanOuts.some((held) => isSameFanOut(held, fanOut))) this._settledFanOuts.push(ownFanOut(fanOut));
   }
 
   /** What the finished branches gave, one entry per fan-out this pause passed through (innermost first). */
@@ -412,6 +417,18 @@ type MutableSettledFanOut = Omit<SettledFanOut, 'subflowPath'> & { subflowPath: 
 
 function ownFanOut(fanOut: SettledFanOut): MutableSettledFanOut {
   return { fanOutId: fanOut.fanOutId, subflowPath: [...fanOut.subflowPath], branches: [...fanOut.branches] };
+}
+
+/** Whether two entries name one fan-out: its id and the way to it. */
+export function isSameFanOut(
+  a: Pick<SettledFanOut, 'fanOutId' | 'subflowPath'>,
+  b: Pick<SettledFanOut, 'fanOutId' | 'subflowPath'>,
+): boolean {
+  return (
+    a.fanOutId === b.fanOutId &&
+    a.subflowPath.length === b.subflowPath.length &&
+    a.subflowPath.every((segment, i) => segment === b.subflowPath[i])
+  );
 }
 
 // ── PauseResult ─────────────────────────────────────────────

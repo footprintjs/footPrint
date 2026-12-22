@@ -411,7 +411,9 @@ a pause inside a LAZY subflow or an `addParallelForEach` branch is refused
 paused parallel-branch STAGE (a plain fork child or selected branch) resumes in
 its dispatcher's context, not its branch's `runs/<branch>` namespace; and the
 resumed child of a fan-out runs outside the fan-out's `allSettled`, so a failure
-after the resume fails the run. Each as in 9.27.0.
+after the resume fails the run. Each as in 9.27.0. And where a branch loops back
+above its own fork or selector, and nothing follows that fan-out, a resume gives
+the table of the last pass, without the tables of the passes around it.
 
 ### Ids and stamps — one owner each (F7, 9.37.0)
 
