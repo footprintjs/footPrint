@@ -69,15 +69,17 @@ import { subflowCaptureFor } from '../../capture/subflowCapability.js';
  *   stage already reported it and the fan-out adopted its ownership
  *   (`ChildrenExecutor`), so this stage commits and passes the error on, as a
  *   subflow mount does for an inner failure. It is not reported a second time
- *   under this stage's name. The other branches have ended by then, so this
- *   stage's bundle is the last of the fan-out.
+ *   under this stage's name, unless the stage keeps it (`catchError`): then it
+ *   is, with the key it is kept under, and the run goes on. The other branches
+ *   have ended by then, so this stage's bundle is the last of the fan-out.
  *   If that commit itself fails (the `items` selector staged a value nothing
  *   can clone), the commit failure is this stage's own: it is reported under
  *   this stage's name and is what the run rejects with (`commitStage`).
  *
  * A branch's pause is control flow and passes through untouched. `interrupt()`
  * inside the `items` selector is refused by name: the selector is not a stage
- * function, so there is no stage for a resume to re-run.
+ * function, so there is no stage for a resume to re-run. `catchError` does not
+ * keep that refusal: a question nobody was asked must not pass for a failure.
  */
 import { buildBranchSegment } from '../../ids/branchSegment.js';
 import { pendingPlace } from '../../memory/markPlaces.js';
@@ -96,7 +98,7 @@ import type { BranchChart, HandlerDeps, NodeResultType, ParallelForEachConfig } 
 import type { ChildrenExecutor } from './ChildrenExecutor.js';
 import { commitStage } from './commitStage.js';
 import { failStage } from './failStage.js';
-import { dropKeptError, keepError, keepsError, tellKeptError } from './keptError.js';
+import { dropKeptError, keepError, keepsError, neverKept, tellKeptError } from './keptError.js';
 
 /**
  * Traverser-owned operations the handler needs. Passed as functions (not the
@@ -315,9 +317,11 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
       // Without this the raw signal would reach the caller of run(): it is converted to a pause only at a
       // stage function's boundary, and this selector is not one.
       if (isInterruptSignal(error)) {
-        throw new Error(
-          `[footprint] parallelForEach '${node.id}': interrupt() cannot be called inside the items selector. ` +
-            'Ask in a stage before the fan-out',
+        throw neverKept(
+          new Error(
+            `[footprint] parallelForEach '${node.id}': interrupt() cannot be called inside the items selector. ` +
+              'Ask in a stage before the fan-out',
+          ),
         );
       }
       throw error;

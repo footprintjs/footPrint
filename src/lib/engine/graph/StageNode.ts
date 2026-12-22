@@ -144,8 +144,9 @@ export type StageNode<TOut = any, TScope = any> = {
 
   /**
    * Keep this step's error in state under `into`, and go on with the next step. A POLICY-like field, as `retry` is.
-   * Lands only through `FlowChartBuilder · applyCatchError`. The traverser stamps it on the step's frame; what it
-   * keeps, and what it never keeps, is `handlers/keptError.ts`. On a mount it is the mount's own, for any failure of
+   * The builder puts it here in one place (`builder/effectDeclarations.ts · applyCatchError`), and a node a step returns
+   * at run time may carry it itself. The traverser stamps it on the step's frame; what it keeps, and what it never
+   * keeps, is `handlers/keptError.ts`. On a mount it is the mount's own, for any failure of
    * the sub-flow. See {@link CatchErrorConfig}.
    */
   catchError?: CatchErrorConfig;

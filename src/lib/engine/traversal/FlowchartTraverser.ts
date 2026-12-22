@@ -38,7 +38,7 @@ import { attemptCeiling, attemptTimeoutMs, retryPolicyProblem } from '../../atte
 import { freezeDeep } from '../../attempt/record.js';
 import { runAttempts } from '../../attempt/runner.js';
 import type { RetryPolicy, RunCorrelation, StageTouches } from '../../attempt/types.js';
-import { catchErrorProblem, catchErrorSite } from '../../errors/caughtError.js';
+import { catchErrorOf, catchErrorProblem, catchErrorSite } from '../../errors/caughtError.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import { refuseReservedId } from '../../ids/reservedIds.js';
 import { nativeMountPort, unavailableMountSettlement } from '../../memory/nativeMountPort.js';
@@ -60,6 +60,7 @@ import { endThrownStage, failStage } from '../handlers/failStage.js';
 import { inTurnProblem } from '../handlers/inTurn.js';
 import { dropKeptError } from '../handlers/keptError.js';
 import { lazyChart } from '../handlers/lazyChart.js';
+import { writeWhereParentDoes } from '../handlers/mountAddress.js';
 import { NodeResolver } from '../handlers/NodeResolver.js';
 import { ParallelForEachHandler } from '../handlers/ParallelForEachHandler.js';
 import type { QueuedPause, ResumeEntry } from '../handlers/ResumeEntry.js';
@@ -70,7 +71,7 @@ import { servedPause } from '../handlers/servedPause.js';
 import { loggableStageError, servedIdempotencyKey, servedStageError } from '../handlers/stageError.js';
 import { StageRunner } from '../handlers/StageRunner.js';
 import { refuseStopped, stopSignalOf } from '../handlers/stopSignal.js';
-import { SubflowExecutor, writeWhereParentDoes } from '../handlers/SubflowExecutor.js';
+import { SubflowExecutor } from '../handlers/SubflowExecutor.js';
 import { TraversalDepthError } from '../handlers/TraversalDepthError.js';
 import type { BreakFlag } from '../handlers/types.js';
 import { FlowRecorderDispatcher } from '../narrative/FlowRecorderDispatcher.js';
@@ -1132,7 +1133,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     };
     if (root.subflowId) refuse(refuseReservedId('dynamic subflow id', root.subflowId, 'segment'));
     // The returned node is the step that returned it: that step's own rule holds, and this one would be ignored.
-    if (root.catchError !== undefined) {
+    if (catchErrorOf(root) !== undefined) {
       refuse(`stage '${root.id}': catchError has no effect on the node a step returns. Declare it on that step.`);
     }
     const seen = new Set<StageNode<TOut, TScope>>();
@@ -1147,8 +1148,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         const problem = inTurnProblem(n.parallelForEach.concurrency);
         if (problem !== undefined) refuse(`stage '${n.id}': ${problem}`);
       }
-      if (n.catchError !== undefined) {
-        const problem = catchErrorProblem(n.catchError, catchErrorSite(n, sideBySide.has(n)));
+      const catchError = catchErrorOf(n);
+      if (catchError !== undefined) {
+        const problem = catchErrorProblem(catchError, catchErrorSite(n, sideBySide.has(n)), n.parallelForEach?.into);
         if (problem !== undefined) refuse(`stage '${n.id}': ${problem}`);
       }
       if (n.retry) {
@@ -1378,7 +1380,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     // them on the first bundle of this execution and releases them.
     context.tags = node.tags;
     // A decider and a selector have no answer to go on without; the builder refuses the rule there, and says so.
-    context.catchError = node.deciderFn || node.selectorFn ? undefined : node.catchError;
+    context.catchError = node.deciderFn || node.selectorFn ? undefined : catchErrorOf(node);
     setDeclaredOutsideInputs(context, readDeclaredOutsideInputs(node));
 
     // RFC-003 D1: runtime parent — the previous execution step's runtimeStageId.

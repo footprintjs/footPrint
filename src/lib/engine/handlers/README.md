@@ -8,7 +8,7 @@ One class per concern, built by the traverser's constructor from `HandlerDeps` (
 | `NodeResolver` | DFS lookup by id (loop targets) and subflow-reference resolution |
 | `ChildrenExecutor`, `SelectorHandler`, `DeciderHandler` | parallel fan-out (`allSettled`, or fail-fast) · filtered multi-choice fan-out · single-choice branching |
 | `failStage` | what happens when a stage throws: its writes are committed, then a pause goes to `onPause` and anything else to `onError` and then the logger (the app's own code: one that throws must not take the event with it). The linear, decider, selector, `parallelForEach` and lazy-mount paths all end here. It answers whether the run goes on |
-| `keptError` | `catchError`: which failures a step keeps, the error it stages on its own frame before its commit, and taking an earlier one away. `failStage` asks it for a step's own failure; `SubflowExecutor` and `ParallelForEachHandler` ask it for one that the work below them has already reported |
+| `keptError` | `catchError`: which failures a step keeps, the error it stages on its own frame before its commit, and taking its own earlier one away (`CaughtError.caughtBy` says whose it is, so steps may share a key). `failStage` asks it for a step's own failure; `SubflowExecutor` and `ParallelForEachHandler` ask it for one that the work below them has already reported |
 | `lazyChart` | asking a lazy mount for its chart: the chart itself, or a promise of it raced with the stop signal |
 | `stopSignal` | what stops the work under a frame: the run's signal, or the stop of the fail-fast fan-out it is in |
 | `ParallelForEachHandler` | dynamic fan-out: one generated subflow branch per item, `<stageId>~<index>` |
@@ -17,6 +17,7 @@ One class per concern, built by the traverser's constructor from `HandlerDeps` (
 | `mapperScope` | what a subflow mapper is handed in place of the parent's state: a view of its root keys whose reads are tracked as the MOUNT's reads (`StageContext · readLiveRoot`). WHY: a mapper handed the state itself left no trace, and the walk back stopped at every mount. WHY a proxy that is closed after the mapper: the view must cost what the mapper reads, not what the state holds, and a view kept past its mapper would be a read on no step's record |
 | `handoff.ts` / `handoff/` | Independent mapped-input and generated fanout observation, with adjacent tests and bounded parent collection metadata; native inventories always remain partial |
 | `mappedInput` | Detach mapped values from parent state and evaluate result getters before the parent view closes; whole helper units moved from the mount executor |
+| `mountAddress` | where a mount writes: at its parent's address |
 | `SubflowExecutor`, `SubflowInputMapper` | the isolation boundary: a fresh `ExecutionRuntime`, `inputMapper` seeds, `outputMapper` merges back; `servedSubflowResults` picks the state a result serves under `getSnapshot({ redact: true })` |
 | `ResumeEntry`, `RuntimeStructureManager` | a resume's one-shot re-entry · the run's structure, and `computeNodeType`, the one flag → node-type mapping |
 

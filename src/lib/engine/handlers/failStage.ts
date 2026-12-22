@@ -63,8 +63,9 @@ export function failStage(
   if (kept) keepError(context, error);
   commitStageWrites(context);
   const served = recordStageError(context, error);
-  const caughtInto: [into?: string] = kept ? [context.catchError!.into] : [];
-  deps.narrativeGenerator.onError(node.name, served.message, served.structuredError, traversalContext, ...caughtInto);
+  const told = [node.name, served.message, served.structuredError, traversalContext] as const;
+  if (kept) deps.narrativeGenerator.onError(...told, context.catchError!.into);
+  else deps.narrativeGenerator.onError(...told);
   deps.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, {
     error: loggableStageError(context, error),
   });

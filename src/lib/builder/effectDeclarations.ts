@@ -85,7 +85,7 @@ export function applyCatchError(
   site: CatchErrorSite,
 ): void {
   if (rule === undefined) return;
-  const problem = catchErrorProblem(rule, site);
+  const problem = catchErrorProblem(rule, site, node.parallelForEach?.into);
   if (problem !== undefined) fail(`${where}: ${problem}`);
   if (node.catchError) fail(`${where}: catchError already declared at '${node.name}' (into '${node.catchError.into}')`);
   const { into } = rule;

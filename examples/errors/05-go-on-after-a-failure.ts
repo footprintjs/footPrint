@@ -10,7 +10,7 @@
  * failed.
  *
  *   - `retry` comes first. The error is kept when no attempt is left.
- *   - A later pass that does not fail takes the error away.
+ *   - A later pass that does not fail takes the step's own error away.
  *   - On a sub-flow it keeps a failure of any step inside.
  *   - A cancelled run, a run out of time and a pause are never kept.
  *

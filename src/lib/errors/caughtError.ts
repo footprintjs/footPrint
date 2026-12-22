@@ -5,15 +5,16 @@
  * chart answers a failure the way it answers anything else: a decider reads the key and picks a branch. That is why
  * there is no second kind of edge for errors. The engine's half is `engine/handlers/keptError.ts`.
  */
-import { isDeniedSegment } from 'foottrace/paths';
+import { isDeniedSegment, STATE_PATH_SEPARATOR } from 'foottrace/paths';
 
 import type { AttemptCategory } from '../attempt/types.js';
 
 /** Keep the step's error in state and go on, instead of failing the run. */
 export interface CatchErrorConfig {
   /**
-   * The state key the error is kept under, as a {@link CaughtError}. The key is the engine's: it holds the error of
-   * the step's last pass, and a pass that does not fail takes it away.
+   * The state key the error is kept under, as a {@link CaughtError}. A later pass of the step that does not fail takes
+   * its own error away again. Steps may share a key: it then holds the last error that was kept, and a step that does
+   * not fail leaves the error of another one alone.
    */
   readonly into: string;
 }
@@ -29,6 +30,20 @@ export interface CaughtError {
   readonly category: AttemptCategory;
   /** The step that failed. For a sub-flow it is the step inside, with its path (`'payment/charge'`). */
   readonly stageId: string;
+  /** The step whose `catchError` kept it: the same step, or the mount or per-item step it failed in (`'payment'`). */
+  readonly caughtBy: string;
+}
+
+/**
+ * The rule a node carries. A mount that a step returns at run time may have it in its mount options, as a built one
+ * was given it. Only a mount: the first step inside one carries the same options, and the rule is not that step's.
+ */
+export function catchErrorOf(node: {
+  catchError?: CatchErrorConfig;
+  isSubflowRoot?: boolean;
+  subflowMountOptions?: { catchError?: CatchErrorConfig };
+}): CatchErrorConfig | undefined {
+  return node.catchError ?? (node.isSubflowRoot ? node.subflowMountOptions?.catchError : undefined);
 }
 
 /** Where a `catchError` is declared. `'parallel function'` is a function that runs as one branch of a fan-out. */
@@ -44,8 +59,11 @@ export function catchErrorSite(
   return sideBySide && !node.isSubflowRoot ? 'parallel function' : 'step';
 }
 
-/** Why this `catchError` is refused there, or `undefined`. The builder and the run-time door for returned nodes ask it. */
-export function catchErrorProblem(rule: unknown, site: CatchErrorSite): string | undefined {
+/**
+ * Why this `catchError` is refused there, or `undefined`. The builder and the run-time door for returned nodes ask it.
+ * `resultsInto` is the key a per-item step puts its results under.
+ */
+export function catchErrorProblem(rule: unknown, site: CatchErrorSite, resultsInto?: string): string | undefined {
   if (site === 'decider' || site === 'selector') {
     return (
       `a ${site} cannot have catchError: without its answer there is no branch to take. Do the work that can fail in ` +
@@ -63,7 +81,10 @@ export function catchErrorProblem(rule: unknown, site: CatchErrorSite): string |
   if (typeof into !== 'string' || into === '') {
     return "catchError needs into, the state key to keep the error under: catchError({ into: 'chargeError' }).";
   }
-  return isDeniedSegment(into)
-    ? `catchError cannot keep the error under '${into}': no state key may have that name.`
+  if (isDeniedSegment(into) || into.includes(STATE_PATH_SEPARATOR)) {
+    return `catchError cannot keep the error under ${JSON.stringify(into)}: no state key may have that name.`;
+  }
+  return into === resultsInto
+    ? `catchError cannot keep the error under '${into}': the step puts its results there. Give the error its own key.`
     : undefined;
 }

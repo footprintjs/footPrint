@@ -624,14 +624,17 @@ The value under `into` is a `CaughtError`. It is plain data:
 | `name`, `code` | The error's class name and its own code, when it has them. |
 | `category` | The same word the attempt records use (see [Failure categories](#failure-categories)). |
 | `stageId` | The step that failed. For a sub-flow it is the step inside, with its path: `payment/charge`. |
+| `caughtBy` | The step whose `catchError` kept it. The same step, or the mount or per-item step it failed in: `payment`. |
 
 **What happens at a step that keeps its error**
 
 - `retry` comes first. The error is kept when no attempt is left, also when the last one ran out of its own `timeoutMs`.
-- What the step wrote before it failed lands, as it always does. The error lands with it, in the same commit.
-- `onError` fires once, with the key in `caughtInto`. The narrative says: *"An error occurred at Charge card: … The error is kept in chargeError, and the run goes on."* `onStageExecuted` does not fire, because the step did not finish.
+- What the step wrote before it failed lands, as it always does. The error lands with it, in the same commit. As with any value, a later pass that fails with an equal error changes nothing, so its commit has no row for the key.
+- `onError` fires with the key in `caughtInto`. The narrative says: *"An error occurred at Charge card: … The error is kept in chargeError, and the run goes on."* `onStageExecuted` does not fire, because the step did not finish.
+- When the failure comes from inside a mount or a `failFast` branch, `onError` fires twice: for the step inside, without `caughtInto`, and then for the mount or the per-item step that keeps it. Those two have had their `onStageExecuted` already, when their work started.
 - The run did not fail: `run()` resolves, `onRunEnd` fires, and `getFailureContext()` is empty.
-- The key belongs to the engine. In a loop, a later pass that does not fail takes the error away, so the key always tells about the last pass.
+- In a loop, a later pass of the step that does not fail takes its error away again.
+- Steps may share a key. It holds the last error that was kept, and only the step in `caughtBy` takes it away. So one decider after three steps can ask "did any of them fail?". Give each step its own key when you need to know about each.
 - A step that called `$break()` before it failed still stops there.
 
 **Where you declare it**
@@ -649,19 +652,22 @@ The builder refuses it, and says what to do, on:
 
 - a decider and a selector. Without an answer there is no branch to take. Do the work that can fail in the step before.
 - a function that runs beside others (`addListOfFunction`, a selector's branch). What it writes stays in its branch, so nobody after it would see the error. Mount a chart there instead.
+- a per-item step whose results go under the same key.
 
 The same holds for a node that a step returns at run time. The returned node itself cannot carry the rule: it is the step that returned it, so declare it there.
 
 **What is never kept**
 
-- a run that was cancelled, or is past its deadline, and a branch that `failFast` stopped;
-- a pause, which is not a failure;
+- a failure after the run was cancelled or its deadline fired, and a branch that `failFast` stopped;
+- a pause, which is not a failure, and an `interrupt()` where nobody can be asked, such as a mapper: the run rejects, so the question is not lost;
 - a step whose own writes cannot be stored (a function in state, for example), because then its error could not be stored with them either;
-- the depth limit.
+- the depth limit. A loop inside a mount that reaches its own limit is a failure like any other, and the mount keeps it.
+
+A step that never gives up the thread holds up the timer of the deadline too. When it throws late, its error is kept, just as its answer would have been.
 
 An `outputMapper` that throws is logged and the run goes on, with or without the rule.
 
-**With redaction.** State holds the real error, so that a branch does not depend on what a rule hides. The record hides the key when the rule names it, and also when the rule hides the error's own text or a field the error carries.
+**With redaction.** State holds the real error, so that a branch does not depend on what a rule hides. The record hides the key when the rule names it, and also when the rule hides the error's own text or a field the error carries. Naming only the key does not hide the text elsewhere: the narrative and `onError` tell the same error. A selector on the error's text covers all of them: `diagnostics: { keys: ['errors.stageExecutionError'] }`.
 
 Runnable: [examples/errors/05-go-on-after-a-failure.ts](../../examples/errors/05-go-on-after-a-failure.ts).
 

@@ -2014,13 +2014,14 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * reads it can be walked back to the step that failed, and a stored recording holds it.
    *
    * `retry` comes first: the error is kept when no attempt is left. What the step wrote before it failed lands, as it
-   * always does. The key is the engine's: a later pass of the step that does not fail takes the error away. Under a
-   * redaction rule the key holds the real text in state, and the record hides what the rule hides.
+   * always does. A later pass of the step that does not fail takes its error away again. Steps may share a key: it holds
+   * the last error that was kept, and `caughtBy` names the step that kept it. Under a redaction rule the key holds the
+   * real text in state, and the record hides what the rule hides.
    *
    * On a mount it keeps any failure of the sub-flow; on `addParallelForEach`, a failure of the fan-out (with
    * `failFast`, of a branch).
    *
-   * Never kept: a pause, a run that was cancelled or is out of time, and a value that cannot be stored.
+   * Never kept: a pause or a question, a run that was cancelled or is out of time, and a value that cannot be stored.
    *
    * Applies to the CURRENT cursor, like `.retry()`. A branch, a fork-child mount and the first step of a chart have
    * the same rule as an option. Refused on a decider, a selector and a function that is a branch of a fan-out.
@@ -2030,11 +2031,13 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     if (this._cursorTail) {
       fail(
         `catchError() cannot follow ${this._cursorTail} — that attaches to '${cur.name}' without moving the cursor, ` +
-          `so the rule would land on '${cur.name}'. Declare it in the mount's own options: { catchError: { into } }.`,
+          `so the rule would land on '${cur.name}'. Declare it in the options of the mount: { catchError: { into } }. A function in a list cannot have it.`,
       );
     }
     if (cur.isLoopRef) fail(`catchError() cannot be applied to the loop reference '${cur.name}'`);
-    applyCatchError(cur, this._needCursorSpec(), rule, `catchError() at '${cur.name}'`, catchErrorSite(cur));
+    // An option may be left out. A call without a rule is a mistake, so it is checked like any other rule.
+    const given = rule ?? ({} as CatchErrorConfig);
+    applyCatchError(cur, this._needCursorSpec(), given, `catchError() at '${cur.name}'`, catchErrorSite(cur));
     return this;
   }
 

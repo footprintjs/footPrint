@@ -13,7 +13,7 @@ export function expectedReadAuthorityKeys(parent: ParentKeys) {
       'declaredInvocationOpen',
       'endDeclaredAttemptInvocation',
       // `catchError` asks whether an earlier pass left an error under its key (`handlers/keptError.ts`).
-      'holds',
+      'peek',
       'useDeclaredWrites',
     ].sort(),
     facadeProto: [...parent.facadeProto, 'declaredFailureOwner'].sort(),

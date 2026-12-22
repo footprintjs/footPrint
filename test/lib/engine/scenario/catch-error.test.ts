@@ -7,7 +7,7 @@ import { formatSlice, keysReadFromExecutionTree, sliceForKey } from 'foottrace';
 import { describe, expect, it } from 'vitest';
 
 import type { CaughtError, FlowChart, FlowErrorEvent, RunOptions } from '../../../../src/index.js';
-import { flowChart, FlowChartExecutor, NarrativeFlowRecorder } from '../../../../src/index.js';
+import { flowChart, FlowChartExecutor, interrupt, NarrativeFlowRecorder } from '../../../../src/index.js';
 import { PauseSignal } from '../../../../src/lib/pause/index.js';
 
 interface State {
@@ -59,12 +59,13 @@ const start = () =>
 const sayAfter = (scope: State) => {
   scope.after = scope.err ? `went on after ${scope.err.stageId}` : 'nothing failed';
 };
-const kept = (stageId: string) => ({
+const kept = (stageId: string, caughtBy = stageId) => ({
   message: 'the bank is down',
   name: 'TypeError',
   code: 'EDOWN',
   category: 'unknown',
   stageId,
+  caughtBy,
 });
 
 describe('a step that fails with catchError', () => {
@@ -359,6 +360,125 @@ describe('in a loop', () => {
   });
 });
 
+describe('steps that share a key', () => {
+  const rule = { catchError: { into: 'err' } } as const;
+  const decided = (chart: any) =>
+    chart
+      .addDeciderFunction('All well?', (scope: State) => (scope.err ? 'stop' : 'ship'), 'decide')
+      .addFunctionBranch('stop', 'Stop', (scope: State) => {
+        scope.after = 'stopped';
+      })
+      .addFunctionBranch('ship', 'Ship', (scope: State) => {
+        scope.after = 'shipped';
+      })
+      .end()
+      .build() as FlowChart<any, any>;
+  const taking = (ms: number, fn: () => void) =>
+    flowChart(
+      'Work',
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        fn();
+      },
+      'work',
+    ).build();
+
+  it('a later step that does not fail leaves the error of an earlier one', async () => {
+    const { state } = await runOf(
+      decided(
+        start()
+          .addFunction('Charge', boom, 'charge')
+          .catchError({ into: 'err' })
+          .addFunction('Mail', quiet, 'mail')
+          .catchError({ into: 'err' }),
+      ),
+    );
+    expect(state.err).toEqual(kept('charge'));
+    expect(state.after).toBe('stopped');
+  });
+
+  it.each([
+    ['last', 20, 1],
+    ['first', 1, 20],
+  ])('side by side, when the one that fails ends %s', async (_name, payMs, mailMs) => {
+    const { state } = await runOf(
+      decided(
+        start()
+          .addSubFlowChart('pay', taking(payMs, boom), 'Pay', rule)
+          .addSubFlowChart('mail', taking(mailMs, quiet), 'Mail', rule),
+      ),
+    );
+    expect(state.err).toEqual(kept('pay/work', 'pay'));
+    expect(state.after).toBe('stopped');
+  });
+
+  it('the last error that was kept is the one it holds', async () => {
+    const { state } = await runOf(
+      start()
+        .addFunction('Charge', boom, 'charge')
+        .catchError({ into: 'err' })
+        .addFunction('Mail', boom, 'mail')
+        .catchError({ into: 'err' })
+        .build(),
+    );
+    expect(state.err).toEqual(kept('mail'));
+  });
+
+  it('each takes only its own error away when it is run again', async () => {
+    const seen: Array<string | undefined> = [];
+    const failsOn = (visit: number) => (scope: State) => {
+      if (scope.visits === visit) boom();
+    };
+    const chart = flowChart<State>(
+      'Count',
+      (scope) => {
+        scope.visits = (scope.visits ?? 0) + 1;
+      },
+      'count',
+    )
+      .addFunction('Charge', failsOn(1), 'charge')
+      .catchError({ into: 'err' })
+      .addFunction('Mail', failsOn(2), 'mail')
+      .catchError({ into: 'err' })
+      .addFunction(
+        'Look',
+        (scope) => {
+          seen.push(scope.err?.caughtBy);
+          if (scope.visits === 3) scope.$break();
+        },
+        'look',
+      )
+      .loopTo('count')
+      .build();
+    await runOf(chart);
+    expect(seen).toEqual(['charge', 'mail', undefined]);
+  });
+
+  it('a value that is no kept error is left as it is', async () => {
+    const child = flowChart('Work', () => ({ answer: 42 }), 'work').build();
+    const outputMapper = () => ({ err: 'written by the mapper' });
+    const mounted = await runOf(
+      start()
+        .addSubFlowChartNext('pay', child, 'Pay', { ...rule, outputMapper })
+        .build(),
+    );
+    expect(mounted.state.err).toBe('written by the mapper');
+    const earlier = await runOf(
+      flowChart<any>(
+        'Start',
+        (scope) => {
+          scope.err = 'from an earlier step';
+        },
+        'start',
+      )
+        .addFunction('Charge', quiet, 'charge')
+        .catchError({ into: 'err' })
+        .build(),
+    );
+    expect(earlier.state.err).toBe('from an earlier step');
+  });
+});
+
 describe('on a mount', () => {
   const failing = () =>
     flowChart<State>('Open', quiet, 'open').addFunction('Charge', boom, 'charge').build() as FlowChart<any, any>;
@@ -404,7 +524,7 @@ describe('on a mount', () => {
   it.each(Object.entries(mounts))('%s keeps the failure of the step inside, by its path', async (_name, build) => {
     const { state, rejected, errors, executor } = await runOf(build());
     expect(rejected).toBeUndefined();
-    expect(state.err).toEqual(kept('pay/charge'));
+    expect(state.err).toEqual(kept('pay/charge', 'pay'));
     expect(state.after).toBe('went on after pay/charge');
     // The step inside tells its failure; the mount tells that it is kept.
     expect(errors.map((event) => [event.stageName, event.caughtInto])).toEqual([
@@ -524,7 +644,7 @@ describe('on a mount', () => {
   it('keeps an error that came up through two sub-flows', async () => {
     const outer = flowChart<State>('Outer', quiet, 'outer').addSubFlowChartNext('pay', failing(), 'Pay').build();
     const { state } = await runOf(start().addSubFlowChartNext('order', outer, 'Order', rule).build());
-    expect(state.err).toEqual(kept('order/pay/charge'));
+    expect(state.err).toEqual(kept('order/pay/charge', 'order'));
   });
 
   it('is kept by the nearest rule', async () => {
@@ -567,7 +687,7 @@ describe('on a per-item step', () => {
     const { state, errors } = await runOf(
       each({ bad: 1, failFast: true }).addFunction('After', sayAfter, 'after').build(),
     );
-    expect(state.err).toMatchObject({ message: 'the bank is down', category: 'unknown' });
+    expect(state.err).toMatchObject({ message: 'the bank is down', category: 'unknown', caughtBy: 'each' });
     expect(state.err!.stageId.startsWith('each')).toBe(true);
     expect(state.err!.stageId.endsWith('one')).toBe(true);
     expect(errors.at(-1)).toMatchObject({ stageName: 'Each', caughtInto: 'err' });
@@ -798,6 +918,45 @@ describe('what is never kept', () => {
     const { executor, state } = await runOf(chart);
     expect(executor.isPaused()).toBe(true);
     expect(state).not.toHaveProperty('err');
+  });
+
+  const asks = (scope: any): any => interrupt(scope, { reason: 'Approve?' });
+  const nobodyIsAsked: Record<string, () => FlowChart<any, any>> = {
+    'an inputMapper': () =>
+      start()
+        .addSubFlowChartNext('pay', flowChart('Charge', quiet, 'charge').build(), 'Pay', {
+          inputMapper: (parent) => ({ ok: asks(parent) }),
+          catchError: { into: 'err' },
+        })
+        .build(),
+    'the loader of a lazy chart': () =>
+      start()
+        .addLazySubFlowChartNext('pay', () => asks({}), 'Pay', { catchError: { into: 'err' } })
+        .build(),
+    'the branch function of a per-item step': () =>
+      start()
+        .addParallelForEach('Each', 'each', { items: () => [1], branch: asks, maxBranches: 1, into: 'rows' })
+        .catchError({ into: 'err' })
+        .build(),
+    'the items function of a per-item step': () =>
+      start()
+        .addParallelForEach('Each', 'each', { items: asks, branch: asks, maxBranches: 1, into: 'rows' })
+        .catchError({ into: 'err' })
+        .build(),
+  };
+
+  it.each(Object.entries(nobodyIsAsked))('a question asked in %s, where nobody can be asked', async (_name, build) => {
+    const alone = await runOf(build());
+    expect((alone.rejected as Error).message).toMatch(/interrupted|interrupt\(\) cannot be called/);
+    expect(alone.state).not.toHaveProperty('err');
+    // Nor by a mount above it.
+    const mounted = await runOf(
+      start()
+        .addSubFlowChartNext('order', build(), 'Order', { catchError: { into: 'err' } })
+        .build(),
+    );
+    expect(mounted.rejected).toBeInstanceOf(Error);
+    expect(mounted.state).not.toHaveProperty('err');
   });
 
   it('a pause', async () => {

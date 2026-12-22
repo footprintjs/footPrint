@@ -47,6 +47,7 @@ import { commitStageWrites } from './commitStage.js';
 import { dropKeptError, keepError, keepsError, tellKeptError } from './keptError.js';
 import { detachMappedInput } from './mappedInput.js';
 import { type MapperScope, mapperScope } from './mapperScope.js';
+import { writeWhereParentDoes } from './mountAddress.js';
 import { propagateMountedBreak } from './mountBreak.js';
 import { mapperChildOutput, OutputHandoff } from './outputHandoff.js';
 import type { ResumeEntry } from './ResumeEntry.js';
@@ -55,14 +56,6 @@ import { recordBoundaryError } from './stageError.js';
 import { stopSignalOf } from './stopSignal.js';
 import { applyOutputMapping, getInitialScopeValues, seedSubflowGlobalStore } from './SubflowInputMapper.js';
 import type { BreakFlag } from './types.js';
-
-/**
- * What a mount writes lands where its parent writes. The frame of a branch or a fork child can have an address of its
- * own, which the steps after the fan-out do not read.
- */
-export function writeWhereParentDoes(mount: StageContext): void {
-  if (mount.branchId && mount.parent) mount.useAddressOf(mount.parent);
-}
 
 export class SubflowExecutor<TOut = any, TScope = any> {
   /**
@@ -579,27 +572,25 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       this.deps.narrativeGenerator.onSubflowExit(subflowName, subflowId, parentTraversalContext, exitState);
 
       const childFailure = nestedRuntime.rootStageContext.failureState;
-      const kept = subflowError && keepsError(parentContext, subflowError.error, this.deps.signal);
       if (parentContext.catchError) writeWhereParentDoes(parentContext);
-      if (kept) {
-        // Ownership first: it names the step inside that failed.
-        parentContext.failureState.adopt(childFailure, subflowError!.error);
-        keepError(parentContext, subflowError!.error);
-      } else if (!subflowError) dropKeptError(parentContext);
-
-      // The mount's EXIT — a continuation of the mount's execution, named as one
+      // Each way out commits the mount's EXIT — a continuation of the mount's execution, named as one
       // on the record (9.39.0) so no reader infers it from the log's shape.
-      commitStageWrites(parentContext, 'exit');
-
-      if (kept) {
-        tellKeptError(this.deps, subflowName, parentContext, parentTraversalContext, subflowError!.error);
-      } else if (subflowError) {
-        parentContext.failureState.adopt(childFailure, subflowError.error);
-        throw subflowError.error;
-      } else {
+      if (!subflowError) {
+        dropKeptError(parentContext);
+        commitStageWrites(parentContext, 'exit');
         childFailure.complete();
         componentEnd = { kind: 'completed' };
         componentOutput = subflowOutput;
+      } else if (keepsError(parentContext, subflowError.error, this.deps.signal)) {
+        // Ownership first: it names the step inside that failed.
+        parentContext.failureState.adopt(childFailure, subflowError.error);
+        keepError(parentContext, subflowError.error);
+        commitStageWrites(parentContext, 'exit');
+        tellKeptError(this.deps, subflowName, parentContext, parentTraversalContext, subflowError.error);
+      } else {
+        commitStageWrites(parentContext, 'exit');
+        parentContext.failureState.adopt(childFailure, subflowError.error);
+        throw subflowError.error;
       }
     } catch (error) {
       escaped = { reason: error };

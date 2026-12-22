@@ -115,14 +115,14 @@ describe('where it is refused, and why', () => {
     ],
     'the modifier after a fork child mount': [
       () => start().addSubFlowChart('pay', sub(), 'Pay').catchError(catchError),
-      /would land on 'Seed'.*mount's own options/,
+      /would land on 'Seed'.*in the options of the mount/,
     ],
     'the modifier after a list': [
       () =>
         start()
           .addListOfFunction([{ id: 'a', name: 'A', fn: noop }])
           .catchError(catchError),
-      /would land on 'Seed'/,
+      /would land on 'Seed'.*A function in a list cannot have it/,
     ],
     'the modifier after a decider': [
       () =>
@@ -154,7 +154,13 @@ describe('where it is refused, and why', () => {
     'an empty key': [() => start().catchError({ into: '' }), /needs into/],
     'a key that is no string': [() => start().catchError({ into: 7 as never }), /needs into/],
     'no rule': [() => start().catchError(null as never), /needs into/],
+    'a call without a rule': [() => start().catchError(undefined as never), /needs into/],
+    'the key of the results': [
+      () => start().addParallelForEach('Each', 'each', items).catchError({ into: 'rows' }),
+      /'rows': the step puts its results there/,
+    ],
     'a key no state may have': [() => start().catchError({ into: '__proto__' }), /no state key may have that name/],
+    'a key that reads as a path': [() => start().catchError({ into: 'a\u001fb' }), /no state key may have that name/],
   };
 
   it.each(Object.entries(refused))('%s', (_name, [build, message]) => {
@@ -177,6 +183,45 @@ describe('on a node a step returns at run time', () => {
   it('is kept as on a built step', async () => {
     const state = await runReturning({ id: 'late', name: 'Late', fn: boom, catchError });
     expect(state.err).toMatchObject({ message: 'down', stageId: 'late' });
+  });
+
+  // A mount put together by hand, with the rule where a built mount is given it.
+  const mount = (into: string) => ({
+    id: 'pay',
+    name: 'Pay',
+    isSubflowRoot: true,
+    subflowId: 'pay',
+    subflowName: 'Pay',
+    subflowDef: flowChart<S>('Charge', boom, 'charge').build(),
+    subflowMountOptions: { catchError: { into } },
+  });
+
+  const mountedSideBySide = (into: string) => {
+    const returned = { id: 'returned', name: 'Returned', children: [mount(into)] };
+    const chart = flowChart<S>('Seed', () => returned as never, 'seed')
+      .addFunction('After', noop, 'after')
+      .build();
+    return new FlowChartExecutor(chart);
+  };
+
+  it('is kept by a returned mount that has it in its options', async () => {
+    const executor = mountedSideBySide('err');
+    await executor.run();
+    expect((executor.getSnapshot().sharedState as S).err).toMatchObject({
+      message: 'down',
+      // The ids of a chart mounted at run time have no path in front of them.
+      stageId: 'charge',
+      caughtBy: 'pay',
+    });
+  });
+
+  it('refuses a mount whose options have a bad key', async () => {
+    await expect(mountedSideBySide('').run()).rejects.toThrow(/'pay'.*needs into/);
+  });
+
+  it('refuses it in the options of a returned mount, which is the step that returned it', async () => {
+    const chart = flowChart<S>('Seed', () => mount('err') as never, 'seed').build();
+    await expect(new FlowChartExecutor(chart).run()).rejects.toThrow(/'pay'.*Declare it on that step/);
   });
 
   it.each([

@@ -680,9 +680,9 @@ export class StageContext {
     return this.addressRunId ?? this.runId;
   }
 
-  /** Does `key` hold a value here? A question of the engine's: not a read of the step's, so it leaves no row. */
-  holds(key: string): boolean {
-    return this.record.peek(this.record.at([], key)) !== undefined;
+  /** What `key` holds here, by reference. A question of the engine's: not a read of the step's, so it leaves no row. */
+  peek(key: string): unknown {
+    return this.record.peek(this.record.at([], key));
   }
 
   // ── Write operations ───────────────────────────────────────────────────
