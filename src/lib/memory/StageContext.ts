@@ -309,7 +309,7 @@ export class StageContext {
    * fails (`engine/handlers/stopSignal.ts · siblingStop`). Inherited by every frame created
    * below; absent outside such a fan-out, where the run's own signal is the only stop.
    */
-  stopSignal?: AbortSignal;
+  declare stopSignal?: AbortSignal;
   /** Every attempt up to this number has ENDED without an answer — its scope is fenced (0 = none). */
   private _endedThrough = 0;
   /** Writes an attempt tried after it ended — dropped at the scope, kept here as names. Lazily allocated. */
