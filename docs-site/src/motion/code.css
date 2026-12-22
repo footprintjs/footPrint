@@ -17,6 +17,11 @@
   font: 400 0.86rem/1.72 var(--sl-font-mono);
   tab-size: 2;
 }
+/* What can scroll is a layer of its own, and the browser has work with every layer in each frame, also with one that is far
+   from the window. There the code does not scroll, and looks the same. (Astro writes `overflow-x` on the box itself.) */
+[data-far] .lit-code {
+  overflow: hidden !important;
+}
 .lit-code code {
   position: relative;
   z-index: 0;

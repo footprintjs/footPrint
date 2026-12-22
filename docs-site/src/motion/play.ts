@@ -4,8 +4,7 @@
  *
  * A picture has up to 400 things that move, but only a few of them at the same time. So the player only touches what
  * changes just now. An `Element.animate()` for each thing is much slower: the browser then keeps a layer for every one
- * of them, also while it rests, and sorts all these layers again for each frame. And because it does the same with
- * everything that is painted on the page, a picture far from the window is not painted at all.
+ * of them, also while it rests, and sorts all these layers again for each frame.
  */
 import { moment, type Numbers } from './track.ts';
 
@@ -51,6 +50,8 @@ class Player {
       if (ms >= part.from && ms < part.until) continue;
       const { property, value, from, until } = moment(part.numbers, ms);
       part.thing.style[property] = value;
+      // As in `Track.style()`. Words of the page are not hidden, or a screen reader would leave them out.
+      if (property === 'opacity' && 'ownerSVGElement' in part.thing) part.thing.style.visibility = value === '0' ? 'hidden' : '';
       [part.from, part.until] = [from, until];
     }
   }
@@ -103,7 +104,7 @@ export function playPictures(): void {
     }
     go();
   }, { threshold: Array.from({ length: PART * 100 + 1 }, (_, i) => i / 100) });
-  // what is further away than half a window; `picture.css` has a rule for it, and one for what plays
+  // what is further away than half a window; `code.css` has a rule for it
   const near = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) target.toggleAttribute('data-far', !isIntersecting);
   }, { rootMargin: '50% 0px' });

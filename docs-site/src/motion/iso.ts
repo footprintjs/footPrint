@@ -18,6 +18,11 @@ const MARKS: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>'
 export const safe = (text: string) => text.replace(/[&<>"]/g, (mark) => MARKS[mark]!);
 const put = (at: At, inner: string) => { const [x, y] = seen(at); return `<g transform="translate(${n(x)} ${n(y)})">${inner}</g>`; };
 
+/** The place [x, y] of a drawing that lies `up` above the floor, as the numbers of a path. */
+const corner = (up: number) => (x: number, y: number) => seen([x, y, up]).map(n).join(' ');
+/** A round corner of it: a circle that lies on the floor is an ellipse in the picture. `turns` is 1 with the clock. */
+const around = (radius: number, turns: 0 | 1) => `A${n(radius * Math.SQRT2 * COS)} ${n(radius * Math.SQRT2 * SIN)} 0 0 ${turns} `;
+
 const sized = (letters: number) => (letters === 1 ? '' : ` scale(${letters})`);
 
 /** A drawing that lies flat at a place, which is its [0, 0]. */
@@ -74,9 +79,23 @@ export class Block {
     return Math.abs(x - this.at[0]) < this.w / 2 && Math.abs(y - this.at[1]) < this.d / 2;
   }
 
+  /**
+   * Its outline, `up` above the floor. The path has its places in the picture, and no transform: a browser has work with
+   * each transform of a page in every frame, also with those far from the window.
+   */
   #face(kind: string, up: number): string {
-    const { w, d } = this;
-    return `<rect class="${kind}" x="${n(-w / 2)}" y="${n(-d / 2)}" width="${n(w)}" height="${n(d)}" rx="${n(this.#round)}" transform="translate(0 ${n(-up)}) ${FLAT}"/>`;
+    const [x, y, r] = [this.w / 2, this.d / 2, this.#round];
+    const [p, turn] = [corner(up), around(r, 1)];
+    return `<path class="${kind}" d="M${p(r - x, -y)}L${p(x - r, -y)}${turn}${p(x, r - y)}L${p(x, y - r)}${turn}${p(x - r, y)}L${p(r - x, y)}${turn}${p(-x, y - r)}L${p(-x, r - y)}${turn}${p(r - x, -y)}Z"/>`;
+  }
+  /** All that is seen below its top. */
+  #sides(): string {
+    const [x, y, r, h] = [this.w / 2, this.d / 2, this.#round, this.h];
+    // how far its outermost point at the left and at the right is from the corner
+    const out = r - r * Math.SQRT1_2;
+    const [p, above, turn] = [corner(0), corner(h), around(r, 0)];
+    return `<path class="left" d="M${p(out - x, y - out)}${turn}${p(r - x, y)}L${p(x - r, y)}${turn}${p(x, y - r)}L${p(x, r - y)}${turn}${p(x - out, out - y)}v${n(-h)}L${above(out - x, y - out)}Z"/>`
+      + `<path class="right" d="M${p(x, y - r)}L${p(x, r - y)}v${n(-h)}L${above(x, y - r)}Z"/>`;
   }
   get #round() { return Math.min(11, this.d / 5, this.w / 5); }
 
@@ -99,17 +118,9 @@ export class Block {
   }
 
   draw(follow: Moves): string {
-    const { w, d, h, name, works } = this;
-    const [x, y, r] = [w / 2, d / 2, this.#round];
-    const wall = (kind: string, a: At, b: At) => {
-      const [[ax, ay], [bx, by]] = [seen(a), seen(b)];
-      return `<path class="${kind}" d="M${n(ax)} ${n(ay)}L${n(bx)} ${n(by)}v${n(-h)}L${n(ax)} ${n(ay - h)}Z"/>`;
-    };
-    const { letters } = this;
+    const { w, d, h, name, works, letters } = this;
     const words = (kind: string) => (name ? `<text class="${kind}" transform="translate(0 ${n(-h)}) ${FLAT}${sized(letters)}" y="${n(4.5 - this.back / letters)}">${safe(name)}</text>` : '');
-    let body = '';
-    for (let up = 0; up < h; up += 2) body += this.#face('side', up);
-    body += wall('left', [r - x, y], [x - r, y]) + wall('right', [x, y - r], [x, r - y]) + this.#face('top', h) + words('name');
+    let body = this.#sides() + this.#face('top', h) + words('name');
     const [lit, rises] = [new Track({ o: 0 }), new Track()];
     const inOrder = [...works].sort((a, b) => a[0] - b[0]);
     inOrder.forEach(([from, to], i) => {
@@ -121,7 +132,7 @@ export class Block {
     if (this.bar) {
       const [from, to] = this.bar;
       const track = new Track({ sx: 0 }).to(from, to - from, { sx: 1 }, 'even').to(to + 1.6, 0.4, { o: 0 });
-      body += `<g transform="translate(0 ${n(-h)}) ${FLAT} translate(${n(9 - x)} ${n(y - 13)})"><rect class="rail" width="${n(w - 18)}" height="5" rx="2.5"/><rect class="fill" width="${n(w - 18)}" height="5" rx="2.5" ${follow(track)}/></g>`;
+      body += `<g transform="translate(0 ${n(-h)}) ${FLAT} translate(${n(9 - w / 2)} ${n(d / 2 - 13)})"><rect class="rail" width="${n(w - 18)}" height="5" rx="2.5"/><rect class="fill" width="${n(w - 18)}" height="5" rx="2.5" ${follow(track)}/></g>`;
     }
     const moves = this.moves ?? (works.length ? rises : undefined);
     return `<g class="block ${this.kind}"${this.world ? ` style="${colours(this.world)}"` : ''}>${moves ? `<g ${follow(moves)}>${body}</g>` : body}</g>`;
@@ -159,7 +170,7 @@ function moving(draw: (follow: Moves) => string, rest: number, long: number): Pi
   const seconds = Math.ceil(Math.max(long, Math.max(...tracks.map(({ end }) => end)) + rest) * 10 - 1e-6) / 10;
   return {
     seconds,
-    at: (t, first = 0) => drawn.replace(/§(\d+)§/g, (_, i) => `data-m="${first + Number(i)}" style="${tracks[Number(i)]!.style(t)}"`),
+    at: (t, first = 0) => drawn.replace(/§(\d+)§/g, (_, i) => `data-m="${first + Number(i)}" style="${tracks[Number(i)]!.style(t, 'drawing')}"`),
     frames: tracks.map((track) => track.numbers(seconds)),
   };
 }
@@ -244,14 +255,13 @@ export class Scene {
       const [{ at: [ax, ay] }, { at: [bx, by], on, long: rest }] = [way[i - 1]!, way[i]!];
       const long = Math.hypot(bx - ax, by - ay);
       const [ux, uy] = [(bx - ax) / long, (by - ay) / long];
-      const turn = (Math.atan2(uy, ux) * 180) / Math.PI + 90;
+      const feet = [foot(1, ux, uy), foot(-1, ux, uy)];
       for (; next <= long; next += stride) {
         const across = count % 2 ? SIDE : -SIDE;
         const [x, y] = [ax + ux * next - uy * across, ay + uy * next + ux * across];
-        const [z, when, side] = [height([x, y]), t + next / speed, count % 2 ? 'r' : 'l'];
+        const [z, when, shape] = [height([x, y]), t + next / speed, feet[count % 2]!];
         const track = new Track({ o: 0 }).to(when, 0.08, { o: 1 }, 'out').to(when + fades, 0.6, { o: 0 });
-        const [sx, sy] = seen([x, y, z]);
-        this.add(z ? 'stands' : 'floor', [x, y], (follow) => `<g transform="translate(${n(sx)} ${n(sy)}) ${FLAT} rotate(${n(turn)})"><use class="${kind}" href="#foot-${side}" ${follow(track)}/></g>`, z ? 90 + z : 0);
+        this.add(z ? 'stands' : 'floor', [x, y], (follow) => `<path class="${kind}" d="M${corner(z)(x, y)}${shape}" ${follow(track)}/>`, z ? 90 + z : 0);
         count += 1;
       }
       next -= long;
@@ -288,15 +298,34 @@ export class Scene {
   }
 }
 
-/** One footprint with its toes up, from the same curves as the footprints of the films. */
-const foot = (side: 1 | -1) => {
-  const k = 14;
-  const p = (x: number, y: number) => `${n(x * side * k)} ${n(-y * k)}`;
-  const toes = ([[0.16, 0.45, 0.085], [0.02, 0.5, 0.06], [-0.095, 0.48, 0.052], [-0.19, 0.43, 0.046], [-0.268, 0.36, 0.04]] as const).map(([x, y, r]) => {
-    const [cx, cy, q] = [x * side * k, -y * k, r * k * 1.15];
-    return `M${n(cx - q)} ${n(cy)}a${n(q)} ${n(q)} 0 1 0 ${n(2 * q)} 0a${n(q)} ${n(q)} 0 1 0 ${n(-2 * q)} 0`;
-  }).join('');
-  return `M${p(-0.02, -0.5)}C${p(-0.2, -0.5)} ${p(-0.2, -0.28)} ${p(-0.17, -0.12)}C${p(-0.14, 0.02)} ${p(-0.27, 0.06)} ${p(-0.25, 0.18)}C${p(-0.22, 0.34)} ${p(0.13, 0.38)} ${p(0.21, 0.27)}C${p(0.29, 0.16)} ${p(0.19, 0.02)} ${p(0.13, -0.1)}C${p(0.1, -0.22)} ${p(0.18, -0.5)} ${p(-0.02, -0.5)}Z${toes}`;
-};
+/** A footprint with its toes up, from the same curves as the footprints of the films: the points of its sole, and its toes with how large they are. */
+const SOLE = [[-0.02, -0.5], [-0.2, -0.5], [-0.2, -0.28], [-0.17, -0.12], [-0.14, 0.02], [-0.27, 0.06], [-0.25, 0.18], [-0.22, 0.34], [0.13, 0.38], [0.21, 0.27], [0.29, 0.16], [0.19, 0.02], [0.13, -0.1], [0.1, -0.22], [0.18, -0.5], [-0.02, -0.5]] as const;
+const TOES = [[0.16, 0.45, 0.085], [0.02, 0.5, 0.06], [-0.095, 0.48, 0.052], [-0.19, 0.43, 0.046], [-0.268, 0.36, 0.04]] as const;
+/**
+ * The footprint of somebody who goes to [ux, uy], as a path from its middle. It has no transform, like the sides of a
+ * block. All of it is in steps from the last point, so the footprints of one way have the same text and pack well.
+ */
+function foot(side: 1 | -1, ux: number, uy: number): string {
+  const size = 14;
+  const place = ([x, y]: readonly [number, number, ...number[]]) => seen([(y * ux - x * side * uy) * size, (y * uy + x * side * ux) * size]);
+  const tight = (numbers: readonly number[]) => numbers.map((value) => String(value).replace(/^(-?)0\./, '$1.')).join(' ').replaceAll(' -', '-');
+  let last = [0, 0];
+  /** The steps from the last point to each of these, and then on from the last of them. */
+  const steps = (points: readonly (readonly [number, number])[]) => {
+    const all = points.map((point) => point.map((value, i) => Math.round((value - last[i]!) * 10) / 10));
+    last = last.map((value, i) => value + all.at(-1)![i]!);
+    return tight(all.flat());
+  };
+  const [start, ...curves] = SOLE.map(place);
+  let path = `m${steps([start!])}`;
+  for (let i = 0; i < curves.length; i += 3) path += `c${steps(curves.slice(i, i + 3))}`;
+  for (const toe of TOES) {
+    const [x, y] = place(toe);
+    const [wide, high] = [COS, SIN].map((part) => Math.round(toe[2] * size * 1.15 * Math.SQRT2 * part * 10) / 10);
+    // from its lowest point all around to a point just beside it
+    path += `m${steps([[x - 0.05, y + high!]])}a${tight([wide!, high!, 0, 1, 1, 0.1, 0])}z`;
+  }
+  return path;
+}
 /** What all pictures of a page share. The page has it once. */
-export const SHARED = `<symbol id="foot-l" overflow="visible"><path d="${foot(1)}"/></symbol><symbol id="foot-r" overflow="visible"><path d="${foot(-1)}"/></symbol><pattern id="lines" width="33" height="33" patternUnits="userSpaceOnUse"><path d="M0 0H33M0 0V33" fill="none" stroke="#fff" stroke-opacity=".08"/></pattern><radialGradient id="light"><stop offset="0" stop-color="#ffc83a" stop-opacity=".55"/><stop offset="1" stop-color="#ffc83a" stop-opacity="0"/></radialGradient>`;
+export const SHARED = `<pattern id="lines" width="33" height="33" patternUnits="userSpaceOnUse"><path d="M0 0H33M0 0V33" fill="none" stroke="#fff" stroke-opacity=".08"/></pattern><radialGradient id="light"><stop offset="0" stop-color="#ffc83a" stop-opacity=".55"/><stop offset="1" stop-color="#ffc83a" stop-opacity="0"/></radialGradient>`;

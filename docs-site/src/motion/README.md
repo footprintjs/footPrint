@@ -37,11 +37,16 @@ numbers, and a small player sets the looks from these numbers. There is no anima
 - **A part has class names of its own.** The cards of the film have the names of its chapters as classes (`start`,
   `title`), so a rule for one of these would change the film. `pictures.test.mjs` checks the names.
 - **Look at it with its real letters**, as the film's notes say (`../film/README.md`).
-- **What rests costs nothing.** A browser sorts everything that it paints with an opacity or a transform of its own again
-  for each frame. So at rest there is no transform, and a drawing far from the window is not painted (`data-far`). One
-  layer for the whole drawing is right while it plays (`data-plays`), but a layer for each thing in it is not: with
-  `Element.animate()` or `will-change` on every one of them, seven pictures side by side fell from 118 frames a second to
-  22. Look at a new part in the browser's performance view, with a CPU that is four times slower.
+- **What rests costs nothing.** In each frame a browser sorts everything on the page again that is painted with a
+  transform or an opacity of its own, also what is far from the window. A few hundred such things are enough to slow a
+  phone down. So the places of a block's sides and of a footprint are in their paths, what rests has no transform, and
+  what cannot be seen in a drawing is hidden. (Words of the page are never hidden, because a screen reader reads them.)
+  One layer for the whole drawing is right while it plays (`data-plays`), but a layer for each thing in it is not: with
+  `Element.animate()` or `will-change` on every one of them, seven pictures side by side fell from 118 frames a second
+  to 22. A box that scrolls is a layer too, so code far from the window does not scroll (`data-far`). Look at a new part
+  in the browser's performance view, with a CPU that is four times slower.
+- **Everything is on the page, all the time.** Do not leave out what is far from the window, not with
+  `content-visibility` either: a picture of the whole page, as phones take it, would show empty places.
 - **The numbers are in the page**, so a longer picture makes it heavier. See "Links and size" in `../../checks/README.md`.
 
 To look at one moment of a picture, run this in the browser console (seconds):

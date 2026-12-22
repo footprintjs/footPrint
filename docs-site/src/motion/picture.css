@@ -18,19 +18,9 @@
   max-height: calc(100svh - var(--sl-nav-height) - 16px);
   overflow: visible;
 }
-/* Far from the window a drawing is not painted (see play.ts), and nobody scrolls the code. All of it keeps its place and
-   its words for a screen reader. */
-@media screen {
-  [data-far] svg > * {
-    visibility: hidden;
-  }
-  [data-far] .lit-code {
-    overflow: hidden;
-  }
-  /* What plays is one layer. Then the browser does not paint the colours behind it again for every frame. */
-  [data-plays] .view {
-    will-change: transform;
-  }
+/* What plays is one layer. Then the browser does not paint the colours behind it again for every frame. */
+[data-plays] .view {
+  will-change: transform;
 }
 /* The ground lies below on its own. It never moves, and it ends softly. */
 .view .ground {
@@ -53,7 +43,7 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.picture :is(.side, .left) {
+.picture .left {
   fill: var(--left);
 }
 .picture .right {
@@ -62,11 +52,12 @@
 .picture .top {
   fill: var(--top);
   stroke: var(--edge);
+  stroke-width: 0.9;
 }
 .picture .lit {
   fill: #ffc83a;
   stroke: #fff0c2;
-  stroke-width: 1.4;
+  stroke-width: 1.25;
 }
 .picture .shade {
   fill: rgb(0 0 0 / 0.3);

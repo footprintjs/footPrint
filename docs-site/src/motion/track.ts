@@ -159,12 +159,16 @@ export class Track {
     });
   }
 
-  /** The look at one moment as a style attribute: what is on the page before anything moves. */
-  style(t: number): string {
+  /**
+   * The look at one moment as a style attribute: what is on the page before anything moves. What cannot be seen in a
+   * drawing is hidden, because then the browser has no work with it.
+   */
+  style(t: number, of: 'page' | 'drawing' = 'page'): string {
     const look = this.look(t);
     return ORDER
       .filter((property) => this.#keys[property].length > 1 || property === 'opacity')
-      .map((property) => `${property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}:${css(property, look)}`)
+      .map((property) => [property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`), css(property, look)] as const)
+      .map(([name, value]) => (of === 'drawing' && name === 'opacity' && value === 0 ? 'visibility:hidden' : `${name}:${value}`))
       .join(';');
   }
 }

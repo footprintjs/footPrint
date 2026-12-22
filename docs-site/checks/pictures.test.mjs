@@ -108,6 +108,57 @@ test('somebody who walks is at each place when it says so, and a block they stay
   assert.deepEqual(block.works.map((span) => span.map((t) => Math.round(t * 100) / 100)), [[2.38, 4]]);
 });
 
+/** The points of a path that has the commands of iso.ts: where each piece of it begins and ends. */
+function points(d) {
+  let [x, y, from] = [0, 0, [0, 0]];
+  return [...d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)].map(([, letter, text]) => {
+    const all = (text.match(/-?(?:\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
+    if (letter === 'z' || letter === 'Z') [x, y] = from;
+    else if (letter === 'v') y += all[0];
+    else [x, y] = letter === letter.toLowerCase() ? [x + all.at(-2), y + all.at(-1)] : all.slice(-2);
+    if (letter === 'm' || letter === 'M') from = [x, y];
+    return { letter, at: [x, y] };
+  });
+}
+
+test('the top of a block is a rectangle on its place, and no side of a block has a transform', () => {
+  const scene = new Scene(WORLD);
+  scene.block([40, 20], 'Pack', { w: 120, d: 60, h: 14 }).works.push([1, 2]);
+  const drawn = scene.done().at(1.5);
+  const sides = [...drawn.matchAll(/<path class="(shade|left|right|top|lit)" ([^>]*)\/>/g)];
+  assert.deepEqual(sides.map(([, kind]) => kind), ['shade', 'left', 'right', 'top', 'lit']);
+  for (const [, kind, rest] of sides) assert.doesNotMatch(rest, /transform/, kind);
+  // the round corners begin and end 11 before the point where two edges would meet
+  const corners = new Set([[49, 30], [60, 19]].flatMap(([x, y]) => [[x, y], [-x, y], [x, -y], [-x, -y]]).map(String));
+  const up = { shade: -7, top: 14, lit: 14 };
+  for (const [, kind, rest] of sides.filter(([, kind]) => kind in up)) {
+    const on = points(/d="([^"]+)"/.exec(rest)[1]).map(({ at: [x, y] }) => under(x, y + up[kind]).map(Math.round));
+    assert.deepEqual(new Set(on.map(String)), corners, kind);
+  }
+});
+
+test('footprints go left and right in turns, with the toes ahead and the big toe inside, whatever the way', () => {
+  for (const [ux, uy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [0.6, 0.8]]) {
+    const scene = new Scene(WORLD);
+    scene.block([-ux * 300, -uy * 300], 'Far');
+    scene.walk([[0, 0], [ux * 100, uy * 100]], 0);
+    /** A point of the picture as somebody on the way sees it: how far ahead, and how far to the right. */
+    const seenFrom = ([x, y]) => { const [fx, fy] = under(x, y); return [fx * ux + fy * uy, fy * ux - fx * uy]; };
+    const feet = [...scene.done().at(0).matchAll(/<path class="foot" d="([^"]+)" data-m/g)].map(([, d]) => points(d)).sort((a, b) => seenFrom(a[0].at)[0] - seenFrom(b[0].at)[0]);
+    assert.equal(feet.length, 6);
+    feet.forEach(([middle, ...rest], i) => {
+      const [ahead, right] = seenFrom(middle.at);
+      assert.ok(Math.abs(ahead - 8.25 - i * 16.5) < 0.05 && Math.abs(right - (i % 2 ? 5.2 : -5.2)) < 0.05, `${ux}, ${uy}: ${i} at ${ahead}, ${right}`);
+      const from = ([x, y]) => { const [a, r] = seenFrom([x, y]); return [a - ahead, r - right]; };
+      const [heel, ...toes] = rest.filter(({ letter }) => letter === 'm').map(({ at }) => from(at));
+      assert.equal(toes.length, 5);
+      assert.ok(heel[0] < -6 && toes.every(([a]) => a > 3 && a < 9), `${ux}, ${uy}: heel ${heel}, toes ${toes}`);
+      const inside = toes.map(([, r]) => (i % 2 ? -r : r));
+      assert.ok(inside.every((r, n) => n === 0 || r < inside[n - 1]), `${ux}, ${uy}: ${inside}`);
+    });
+  }
+});
+
 test('every block and every sign is inside its picture, wherever it stands', () => {
   for (let seed = 1; seed <= 40; seed += 1) {
     const roll = dice(seed);
@@ -164,6 +215,13 @@ test('lines come one after the other, and only one of them can be read at a time
   assert.deepEqual([1, 4, 7].map((t) => all.findIndex((one) => one(t) === 1)), [0, 1, 2]);
 });
 
+test('what cannot be seen in a drawing is hidden, and the words of the page never are', () => {
+  const track = new Track({ o: 0 }).to(1, 1, { o: 1, x: 5 });
+  const { at } = drawing(WORLD, [100, 100], 4, (follow) => `<g ${follow(track)}/>`);
+  assert.deepEqual([0, 1.5, 2].map((t) => /style="([^"]+)"/.exec(at(t))[1].split(';')[0]), ['visibility:hidden', `opacity:${Math.round(ease('soft', 0.5) * 1000) / 1000}`, 'opacity:1']);
+  assert.equal(new Sheet(wave(4, 1), 0).add(track).style, 'opacity:0;transform:none');
+});
+
 test('a line can be read before anything moves, or the build stops', () => {
   const lines = [[1, 'one'], [3, 'two']];
   assert.deepEqual(new Sheet(wave(9, 1), 2).lines(lines).map(({ moves }) => /opacity:1/.test(moves.style)), [true, false]);
@@ -198,13 +256,13 @@ function browser(t, pictures, { calm = false } = {}) {
   const frames = [];
   const watchers = [];
   let now = 1000;
-  const thing = (m, still) => {
+  const thing = (m, still, drawn) => {
     const css = { cssText: still };
     const set = [];
-    return { css, set, dataset: { m: String(m) }, style: new Proxy(css, { set: (_, name, value) => (set.push(name), (css[name] = value), true) }) };
+    return { css, set, dataset: { m: String(m) }, style: new Proxy(css, { set: (_, name, value) => (set.push(name), (css[name] = value), true) }), ...(drawn && { ownerSVGElement: {} }) };
   };
-  const roots = pictures.map(({ seconds, tracks }) => {
-    const things = tracks.map((track, m) => thing(m, `still ${m}`));
+  const roots = pictures.map(({ seconds, tracks, drawn = false }) => {
+    const things = tracks.map((track, m) => thing(m, `still ${m}`, drawn));
     const marks = new Set();
     return Object.assign(new EventTarget(), {
       things, marks,
@@ -267,6 +325,16 @@ test('a picture plays while it is in the window, and only what changes just now 
   assert.equal(page.frames.length, 0, 'nothing runs when no picture is in the window');
 });
 
+test('the player hides what cannot be seen in a drawing, and never hides a word of the page', (t) => {
+  const page = browser(t, [{ seconds: 5, tracks: [fades(1)], drawn: true }, { seconds: 5, tracks: [fades(1)] }]);
+  const now = () => page.roots.map(({ things: [{ css }] }) => [css.opacity, css.visibility]);
+  for (const root of page.roots) page.scroll(root, 500);
+  page.draw(0);
+  assert.deepEqual(now(), [['0', 'hidden'], ['0', undefined]]);
+  page.draw(1500);
+  assert.deepEqual(now(), [['0.5', ''], ['0.5', undefined]]);
+});
+
 test('the button stops and starts all pictures, and there is only one clock', (t) => {
   const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }, { seconds: 7, tracks: [fades(2)] }]);
   const o = () => page.roots.map(({ things: [one] }) => one.css.opacity);
@@ -298,13 +366,13 @@ test('a reader who asked for less motion sees the still moment until they press 
   assert.equal(page.frames.length, 1);
 });
 
-test('a picture far from the window has a mark, so that nobody has to paint it', (t) => {
+test('the code beside a picture that is far from the window does not scroll', (t) => {
   const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }]);
   page.comes(page.roots[0], false);
   assert.deepEqual([...page.roots[0].marks], ['data-far']);
   page.comes(page.roots[0], true);
   assert.deepEqual([...page.roots[0].marks], []);
-  assert.match(readFileSync(new URL('../src/motion/picture.css', import.meta.url), 'utf8'), /@media screen \{\s+\[data-far\] svg > \*/);
+  assert.match(readFileSync(new URL('../src/motion/code.css', import.meta.url), 'utf8'), /\[data-far\] \.lit-code \{\s+overflow: hidden !important;/);
 });
 
 test('one moment of a picture stays, for a closer look', (t) => {

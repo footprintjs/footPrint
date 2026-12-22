@@ -6,7 +6,7 @@ export const CUSTOMER = { shirt: '#ff7f50', hair: '#3a1d14', skin: '#8d5637' } a
 export const SECOND = { shirt: '#8df0ba', hair: '#6b3a1c', skin: '#f0b98d' } as const;
 
 export function person({ shirt, hair, skin, arm = '' }: { shirt: string; hair: string; skin: string; arm?: string }): string {
-  return '<ellipse rx="13" ry="6.5" fill="#000" opacity=".3"/>'
+  return '<ellipse rx="13" ry="6.5" fill="#000" fill-opacity=".3"/>'
     + '<path d="M-5.5 -1V-14M5 1V-13" stroke="#7f90cf" stroke-width="6.5" stroke-linecap="round"/>'
     + `<path d="M-10 -14Q-10.5 -33 -5 -34.5H5Q10.5 -33 10 -14Q0 -9.5 -10 -14Z" fill="${shirt}"/>`
     + `<path d="M-9 -31L-12.5 -18" stroke="${shirt}" stroke-width="5.5" stroke-linecap="round"/>`
