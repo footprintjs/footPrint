@@ -247,7 +247,7 @@ describe('with retry', () => {
 
   it('keeps nothing when a later attempt answers', async () => {
     const { state, errors } = await runOf(chart(2, []));
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
     expect(state.after).toBe('nothing failed');
     expect(errors).toHaveLength(0);
   });
@@ -697,7 +697,7 @@ describe('on a mount', () => {
       .addSubFlowChartNext('pay', failing(), 'Pay', { catchError: { into: 'near' } })
       .build();
     const { state } = await runOf(start().addSubFlowChartNext('order', outer, 'Order', rule).build());
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
   });
 });
 
@@ -740,7 +740,7 @@ describe('on a per-item step', () => {
 
   it('keeps nothing when a branch fails and the fan-out goes on without it', async () => {
     const { state } = await runOf(each({ bad: 1 }).addFunction('After', sayAfter, 'after').build());
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
     expect(state.rows).toHaveLength(3);
   });
 
@@ -840,7 +840,7 @@ describe('what is never kept', () => {
       }),
     );
     expect((rejected as Error).name).toBe('DataCloneError');
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
     expect(state.after).toBeUndefined();
   });
 
@@ -852,7 +852,7 @@ describe('what is never kept', () => {
       }),
     );
     expect((rejected as Error).name).toBe('DataCloneError');
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
   });
 
   it('a run that was cancelled', async () => {
@@ -866,7 +866,7 @@ describe('what is never kept', () => {
       { signal: stop.signal },
     );
     expect(rejected).toBeInstanceOf(Error);
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
     expect(state.after).toBeUndefined();
   });
 
@@ -876,7 +876,7 @@ describe('what is never kept', () => {
       { timeoutMs: 10 },
     );
     expect(rejected).toBeInstanceOf(Error);
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
   });
 
   it('a mount whose run is out of time', async () => {
@@ -888,7 +888,7 @@ describe('what is never kept', () => {
       { timeoutMs: 10 },
     );
     expect(rejected).toBeInstanceOf(Error);
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
   });
 
   it('a mount that was stopped because a branch beside it failed', async () => {
@@ -912,7 +912,7 @@ describe('what is never kept', () => {
     expect(rejected).toBeInstanceOf(TypeError);
     expect(stopped).toBeInstanceOf(TypeError);
     expect(rejected).not.toBe(stopped);
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
   });
 
   it('a mount below the depth limit', async () => {
@@ -922,7 +922,7 @@ describe('what is never kept', () => {
       .build();
     const { rejected, state } = await runOf(chart, { maxDepth: 1 });
     expect((rejected as Error).message).toContain('maximum traversal depth exceeded');
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
   });
 
   it('a sub-flow that goes below the depth limit inside', async () => {
@@ -937,7 +937,7 @@ describe('what is never kept', () => {
       .build();
     const { rejected, state } = await runOf(chart, { maxDepth: 1 });
     expect((rejected as Error).message).toContain('maximum traversal depth exceeded');
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
   });
 
   it('the failure of a decider in a chart put together by hand', async () => {
@@ -945,7 +945,7 @@ describe('what is never kept', () => {
     (chart.root.next as { catchError?: object }).catchError = { into: 'err' };
     const { executor, rejected, state, errors } = await runOf(chart);
     expect(rejected).toBeInstanceOf(TypeError);
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
     expect(errors.map((event) => event.caughtInto)).toEqual([undefined]);
     expect(executor.getFailureContext()?.stage?.runtimeStageId).toMatch(/^pick#/);
   });
@@ -962,7 +962,7 @@ describe('what is never kept', () => {
       .build();
     const { executor, state } = await runOf(chart);
     expect(executor.isPaused()).toBe(true);
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
   });
 
   const asks = (scope: any): any => interrupt(scope, { reason: 'Approve?' });
@@ -1012,7 +1012,7 @@ describe('what is never kept', () => {
       .build();
     const { executor, state } = await runOf(chart);
     expect(executor.isPaused()).toBe(true);
-    expect(state.err).toBeUndefined();
+    expect(state).not.toHaveProperty('err');
   });
 });
 
