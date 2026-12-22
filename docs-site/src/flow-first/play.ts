@@ -1,6 +1,5 @@
 /** Plays the home page film: its clock, its words and its buttons. What is drawn is in scene/. */
-import type { Run } from '../order/record.ts';
-import { T, beats } from './script.ts';
+import { T, beats, type Runs } from './script.ts';
 
 export interface Film {
   resize(width: number, height: number, density: number): void;
@@ -8,23 +7,23 @@ export interface Film {
   draw(t: number, clock: number): void;
 }
 
-export function play(root: HTMLElement, run: Run, open: (canvas: HTMLCanvasElement, run: Run) => Film) {
+export function play(root: HTMLElement, runs: Runs, open: (canvas: HTMLCanvasElement, runs: Runs) => Film) {
   const canvas = root.querySelector('canvas')!;
   const button = root.querySelector<HTMLButtonElement>('[data-play]')!;
   const cards = [...root.querySelectorAll<HTMLElement>('[data-card]')];
   const stops = [...root.querySelectorAll<HTMLButtonElement>('[data-stop]')];
-  const all = beats(run);
+  const all = beats(runs);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let film: Film;
   try {
-    film = open(canvas, run);
+    film = open(canvas, runs);
   } catch {
     root.classList.remove('is-live'); // no 3D here: the words alone
     return;
   }
 
   // when less motion is asked for, it opens on a still and each stop is one
-  let [t, clock, before, frame, seen, playing, now] = [still ? 4 : 0, 0, 0, 0, true, !still, -2];
+  let [t, clock, before, frame, seen, playing, now] = [still ? all[0]!.still ?? 0 : 0, 0, 0, 0, true, !still, -2];
   const say = () => {
     const ended = t >= T.end;
     button.dataset['state'] = playing && !ended ? 'playing' : 'paused';

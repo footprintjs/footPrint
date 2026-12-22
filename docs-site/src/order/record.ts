@@ -37,8 +37,8 @@ export interface Run {
 const RESULT = 'arrives';
 const pairs = (state: object): Pair[] => Object.entries(state).map(([key, value]) => [key, String(value)]);
 
-export async function record(prices: readonly number[]): Promise<Run> {
-  const executor = new FlowChartExecutor(order);
+export async function record(prices: readonly number[], chart = order): Promise<Run> {
+  const executor = new FlowChartExecutor(chart);
   const control = controlDepRecorder();
   const reads = new Map<string, Pair[]>();
   executor.enableNarrative();

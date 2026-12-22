@@ -1,10 +1,10 @@
-/** The AI of the film: a small helper that floats, reads, guesses, builds and walks back. And the flow it keeps in its head. */
+/** The AI of the film: a small helper that floats, reads, builds, and finds out. And the flow it keeps in its head. */
 import { AdditiveBlending, ConeGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
 import { colour, fade, glow, matter, patch, put, slab, solid, tube, words, type V } from '../../film/look.ts';
 import { clamp, ease, lerp, rng, win } from '../../film/math.ts';
-import { FILLS, NODES, SHEETS, againAt, filledAt, floats, readAt, reading } from '../plan.ts';
+import { FILLS, LOOKS, NODES, READS, USUAL, filledAt, floats, reading } from '../plan.ts';
 import { T } from '../script.ts';
-import type { Act } from './stage.ts';
+import { pop, type Act } from './stage.ts';
 
 const SIZE = 1.18;
 
@@ -32,15 +32,17 @@ export function helper(to: Group): Act {
     const [dx, dz] = [soon.x - now.x, soon.z - now.z];
     const read = reading(t);
     const looksUp = win(T.rise + 0.8, T.rise + 2.4, t);
-    // it kicks back a little with each sheet it throws, and with each box it fills
-    const kicks = [...SHEETS.map(({ at }) => at), ...FILLS.map((box) => filledAt(box) - 0.1)];
-    const kick = kicks.reduce((most, at) => Math.max(most, t >= at ? 1 - win(at, at + 0.22, t) : 0), 0);
+    // it kicks back a little with each box it fills
+    const kick = FILLS.reduce<number>((most, box) => Math.max(most, t >= filledAt(box) - 0.1 ? 1 - win(filledAt(box) - 0.1, filledAt(box) + 0.12, t) : 0), 0);
     one.position.set(now.x, now.y + Math.sin(clock * 2.1) * 0.1 + kick * 0.22, now.z);
     one.scale.setScalar(SIZE * lerp(1, 1.25, looksUp));
-    const lost = win(T.forget, T.forget + 0.15, t) * (1 - win(T.forget + 1.1, T.forget + 1.35, t));
-    const puzzled = win(T.guess, T.guess + 0.3, t) * (1 - win(T.wind, T.wind + 0.4, t));
+    // a new session: for a moment it knows nothing
+    const lost = Math.max(...[T.forget, T.reset].map((at) => win(at, at + 0.12, t) * (1 - win(at + 0.5, at + 0.7, t))));
+    const puzzled = win(T.dig + 1, T.dig + 1.3, t) * (1 - win(T.snap, T.snap + 0.4, t));
+    // the eye is low at the start and at the end, so it holds its head up there
+    const low = Math.max(1 - win(T.read - 0.5, T.read, t), win(T.piles - 0.3, T.piles + 0.3, t));
     const down = read ? 0.55 : win(T.drop - 0.3, T.drop, t) * (1 - win(T.built, T.built + 0.3, t)) * 0.4;
-    one.rotation.set(lerp(-0.42 + down, -0.95, looksUp), clamp(dx * 0.45, -0.65, 0.65) + lost * Math.sin(clock * 22) * 0.12, clamp(-dx * 0.16, -0.3, 0.3) + puzzled * Math.sin(clock * 2.6) * 0.16);
+    one.rotation.set(lerp(lerp(-0.42, -0.2, low) + down, -0.95, looksUp), clamp(dx * 0.45, -0.65, 0.65) + lost * Math.sin(clock * 22) * 0.12, clamp(-dx * 0.16, -0.3, 0.3) + puzzled * Math.sin(clock * 2.6) * 0.16);
     const blink = Math.abs(((clock * 0.31) % 1) - 0.5) < 0.018 ? 0.12 : 1;
     const wide = 1 - lost * 0.85;
     eyes.forEach((eye, i) => {
@@ -53,7 +55,7 @@ export function helper(to: Group): Act {
     beam.visible = read !== undefined;
     (beam.material as MeshBasicMaterial).opacity = (read?.lit ?? 0) * 0.17;
     beam.position.copy(one.position);
-    if (read) beam.rotation.x = -Math.atan2(SHEETS[read.sheet]!.z - now.z, now.y) * 0.8;
+    if (read) beam.rotation.x = -Math.atan2(read.z - now.z, now.y) * 0.8;
     under.position.set(now.x, 0.03, now.z + 0.4);
     fade(under, 0.34 * (1 - win(T.rise, T.rise + 0.8, t)));
   };
@@ -87,14 +89,16 @@ export function mind(to: Group): Act {
   const over = words(one, 'new session', 0.62, [0, 0, 0.12], { role: 'dim', weight: 700, from: 'middle' });
   const dots = [0.16, 0.22, 0.3].map((r) => solid(to, new SphereGeometry(r, 20, 14), glow('line', 0.5), [0, 0, 0], false));
 
+  const [once, more] = [LOOKS.slice(0, READS.length), LOOKS.slice(READS.length)];
   return (t) => {
-    const shown = ease.back(win(T.read + 0.3, T.read + 0.8, t)) * (1 - win(T.run - 0.5, T.run - 0.1, t));
+    const shown = pop(t, T.read + 0.2, T.fill + 0.3);
     one.visible = shown > 0.01;
     for (const dot of dots) dot.visible = one.visible;
     if (!one.visible) return;
     one.scale.setScalar(Math.max(0.001, shown));
     base.opacity = 0.9;
-    const { x, y, z } = floats(t);
+    const { y, z, ...now } = floats(t);
+    const x = now.x - USUAL;
     dots.forEach((dot, i) => {
       const far = [0.2, 0.42, 0.66][i]!;
       const end: V = [Math.min(16.6, Math.max(x, 15)), 3.4, -7.4];
@@ -103,8 +107,12 @@ export function mind(to: Group): Act {
     });
     // read once, lost, and read again from the first sheet
     const falls = win(T.forget, T.forget + 0.7, t);
-    const again = t > againAt(0) - 0.3;
-    const known = (n: number) => (again ? win(againAt(n) + 0.35, againAt(n) + 0.6, t) : win(readAt(n) + 0.35, readAt(n) + 0.6, t));
+    const again = t > more[0]!.at - 0.2;
+    // a box for each sheet it has read. It does not come so far the second time
+    const known = (n: number) => {
+      const read = again ? (n < 5 ? more[n]! : undefined) : once[n]!;
+      return read ? win(read.at + read.long * 0.5, read.at + read.long * 0.9, t) : 0;
+    };
     nodes.forEach(({ box, paint, rim, name, x: homeX, y: homeY, spin, late }, n) => {
       const fall = again ? 0 : win(late, 1, falls);
       const much = ease.back(known(n));
@@ -116,6 +124,6 @@ export function mind(to: Group): Act {
       fade(name, 1 - fall);
     });
     for (const { paint, after } of links) paint.opacity = known(after) * (again ? 1 : 1 - win(0, 0.3, falls));
-    fade(over, win(T.forget + 0.45, T.forget + 0.7, t) * (1 - win(T.forget + 1.25, T.forget + 1.5, t)));
+    fade(over, win(T.forget + 0.25, T.forget + 0.45, t) * (1 - win(T.forget + 0.95, T.forget + 1.15, t)));
   };
 }

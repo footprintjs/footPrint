@@ -1,6 +1,6 @@
-/** Sheets of code in many files, the lines a run of them prints, and the joins somebody guesses between them. */
+/** The usual way: sheets of code in many files, the lines a run of them prints, and the joins somebody tries between them. */
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, type Object3D, type TubeGeometry } from 'three';
-import { colour, fade, glow, matter, put, slab, solid, tube, words } from '../../film/look.ts';
+import { colour, glow, matter, put, slab, solid, tube, words } from '../../film/look.ts';
 import { ease, lerp, win } from '../../film/math.ts';
 import { DRAWN, FILES, GUESSES, LOGS, SHEETS, STRIPS, reading } from '../plan.ts';
 import { T } from '../script.ts';
@@ -40,46 +40,25 @@ function print(to: Object3D, [file, ...lines]: readonly string[]) {
   face.renderOrder = 2;
 }
 
-/** How a wind takes a thing that lies on the table. */
-const blown = (t: number, i: number) => win(T.wind + i * 0.022, T.wind + 1.1 + i * 0.022, t);
-function lay(one: Group, { x, z, turn, side }: { readonly x: number; readonly z: number; readonly turn: number; readonly side: number }, y: number, gone: number) {
-  const off = gone * gone;
-  one.position.set(x + off * 34, y + Math.sin(gone * Math.PI) * 3 + off * 5, z + off * side * 6);
-  one.rotation.set(off * 3, turn + off * 4, off * side * 2.5);
-}
-
 export function sheets(to: Group): Act {
   const shape = slab(WIDE, HIGH, 0.06, { round: 0.07 });
   const all = FILES.map((file, i) => {
-    const one = put(to, new Group());
+    const { x, z, turn } = SHEETS[i]!;
+    const one = put(to, new Group(), [x, 0.06 + i * 0.014, z]);
+    one.rotation.y = turn;
     const flat = put(one, new Group());
     flat.rotation.x = -Math.PI / 2;
     print(flat, file);
     const sheet = matter('paper', { roughness: 0.8, metalness: 0 });
     sheet.emissive = colour.blue;
     solid(flat, shape, sheet);
-    return { one, sheet, ...SHEETS[i]! };
+    return { sheet };
   });
-  const label = put(to, new Group(), [15.4, 0.03, 3.45]);
-  label.rotation.x = -Math.PI / 2;
-  const says = words(label, 'example code', 0.42, [0, 0, 0], { role: 'dim', weight: 600, from: 'middle' });
+  words(put(to, new Group(), [15.4, 0.03, 3.45]), 'example code', 0.42, [0, 0, 0], { role: 'dim', weight: 600, from: 'middle' }).rotation.x = -Math.PI / 2;
   return (t) => {
     const now = reading(t);
-    fade(says, win(T.read, T.read + 0.6, t) * (1 - win(T.wind, T.wind + 0.4, t)));
-    all.forEach(({ one, sheet, at, ...lie }, i) => {
-      const out = win(at, at + 0.95, t);
-      const gone = blown(t, i);
-      one.visible = out > 0 && gone < 1;
-      if (!one.visible) return;
-      lay(one, lie, 0.06 + i * 0.014, gone);
-      const [flown, high] = [ease.out(out), Math.sin(Math.PI * out)];
-      if (out < 1) {
-        // out of the hand, up, and down on the table
-        one.position.set(lerp(19, lie.x, flown), lerp(2.6, one.position.y, flown) + high * 2.6, lerp(2, lie.z, flown));
-        one.rotation.set((1 - flown) * 1.1 + high * lie.side * 0.5, lie.turn + (1 - flown) * lie.side * 2.4, high * lie.side * 0.4);
-      }
-      one.scale.setScalar(lerp(0.25, 1, ease.out(win(0, 0.5, out))));
-      sheet.emissiveIntensity = i === now?.sheet ? now.lit * 0.42 : 0;
+    all.forEach(({ sheet }, i) => {
+      sheet.emissiveIntensity = now?.kind === 'file' && i === now.n ? now.lit * 0.42 : 0;
     });
   };
 }
@@ -95,16 +74,12 @@ export function strips(to: Group): Act {
     return { one, ...STRIPS[i]! };
   });
   return (t) => {
-    all.forEach(({ one, at, ...lie }, i) => {
+    all.forEach(({ one, at, x, z, turn, side }, i) => {
       const down = win(at, at + 0.7, t);
-      const gone = blown(t, i + 4);
-      one.visible = down > 0 && gone < 1;
-      if (!one.visible) return;
-      lay(one, lie, 0.36 + i * 0.012, gone);
       const fall = 1 - ease.out(down);
-      one.position.y += fall * 12;
-      one.rotation.y += fall * lie.side * 1.6;
-      one.rotation.z += fall * 0.5;
+      one.visible = down > 0 && t < T.call + 1;
+      one.position.set(x, 0.36 + i * 0.012 + fall * 12, z);
+      one.rotation.set(0, turn + fall * side * 1.6, fall * 0.5);
     });
   };
 }
@@ -124,11 +99,11 @@ export function guesses(to: Group): Act {
   return (t, clock) => {
     all.forEach(({ line, material, mark, at }, i) => {
       const drawn = ease.inOut(win(at, at + DRAWN, t));
-      const lost = win(at + 1.5, at + 1.95, t);
+      const lost = win(at + 1.3, at + 1.75, t);
       line.visible = drawn > 0.01 && lost < 0.99;
       line.geometry.setDrawRange(Math.floor(40 * lost) * 48, Math.floor(40 * (drawn - lost)) * 48);
       material.opacity = 1 - lost * 0.5;
-      const much = ease.back(win(at + DRAWN - 0.1, at + DRAWN + 0.15, t)) * (1 - win(T.snap + 0.3 + i * 0.05, T.snap + 0.7 + i * 0.05, t));
+      const much = ease.back(win(at + DRAWN - 0.1, at + DRAWN + 0.15, t)) * (1 - win(T.snap + 0.3, T.snap + 0.6, t));
       mark.visible = much > 0.01;
       mark.scale.setScalar(Math.max(0.001, much));
       mark.rotation.z = Math.sin(clock * 3 + i) * 0.09;

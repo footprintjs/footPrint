@@ -1,88 +1,90 @@
 /* The home page film is always at night: it ends in the stars. */
-.film.north,
-:root[data-theme='light'] .film.north {
+.film.flow-first,
+:root[data-theme='light'] .film.flow-first {
   --sky: #0a1030;
   --ink: #f2f5ff;
   --soft: #c0caec;
   --gold: #ffc83a;
+  --good: #35e09a;
+  --warn: #ff9d5c;
   --line: rgb(143 160 214 / 0.32);
   --glow: #1a2566;
 }
-.film.north.is-live {
+.film.flow-first.is-live {
   height: calc(100svh - var(--sl-nav-height));
   min-height: 520px;
   max-height: 1000px;
 }
-.north.is-live .film-stage {
+.flow-first.is-live .film-stage {
   position: relative;
   top: 0;
   height: 100%;
   min-height: 0;
 }
-.north .film-cards h2 {
+.flow-first .film-cards h2 {
   font-size: clamp(2rem, 3.5vw, 3.3rem);
   line-height: 1.03;
   letter-spacing: -0.04em;
 }
-.north .film-cards .start h2,
-.north.is-live .film-cards .rest h2 {
+.flow-first .film-cards .start h2,
+.flow-first.is-live .film-cards .rest h2 {
   font-size: clamp(2.6rem, 5.4vw, 5rem);
 }
-.north.is-live .film-cards h2 span {
+.flow-first.is-live .film-cards h2 span {
   display: inline-block;
   opacity: 0;
   transform: translateY(0.45em) rotate(3deg);
   transform-origin: 0 100%;
 }
-.north.is-live .on h2 span {
+.flow-first.is-live .on h2 span {
   opacity: 1;
   transform: none;
   transition: opacity 0.3s, transform 0.55s cubic-bezier(0.2, 1.3, 0.4, 1);
   transition-delay: calc(var(--n) * 60ms);
 }
-.north.is-live .film-cards li {
+.flow-first.is-live .film-cards li {
   width: min(520px, 38vw);
 }
-.north.is-live .film-cards li:is(.start, .star, .rest) {
+.flow-first.is-live .film-cards li.rest {
   top: 50%;
   translate: 0 -56%;
 }
-.north.is-live .film-cards li:is(.start, .rest) {
+.flow-first.is-live .film-cards li:is(.start, .rest) {
   width: min(600px, 45vw);
 }
-.north.is-live .film-stage::after {
+.flow-first.is-live .film-stage::after {
   opacity: 0.8;
 }
-/* The first words stand in the middle, where the sheets land. */
-@media (min-aspect-ratio: 1/1) {
-  .north.is-live .film-stage:has(.start.on)::after {
-    width: 74%;
-    height: 100%;
-    background: linear-gradient(90deg, var(--sky) 60%, transparent);
-    opacity: 0.95;
-  }
+.flow-first .film-cards .flow-first-kind {
+  margin: 0 0 0.55rem;
+  color: var(--good);
+  font-size: 0.86rem;
+  font-weight: 650;
 }
-.north-links {
+.flow-first .film-cards .usual .flow-first-kind {
+  color: var(--warn);
+}
+.flow-first-links {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 0.4rem;
 }
-.north .start p {
+.flow-first .start p {
   margin-top: 1.25rem;
 }
-.north-links a + a {
+.flow-first-links a + a {
   background: none;
   box-shadow: inset 0 0 0 1px var(--soft);
   color: var(--ink);
 }
-.north-links a + a:hover {
+.flow-first-links a + a:hover {
   background: rgb(255 255 255 / 0.1);
 }
-.north-rail {
+.flow-first-rail {
   display: none;
 }
-.is-live .north-rail {
+.is-live .flow-first-rail {
   position: absolute;
   inset: auto clamp(20px, 3.6vw, 60px) 16px;
   z-index: 1;
@@ -90,14 +92,14 @@
   align-items: flex-end;
   gap: 14px;
 }
-.is-live .north-rail .film-stops {
+.is-live .flow-first-rail .film-stops {
   position: static;
   flex: 1;
 }
-.north .film-stops [aria-current]::before {
+.flow-first .film-stops [aria-current]::before {
   background: var(--line);
 }
-.north .film-stops button::after {
+.flow-first .film-stops button::after {
   content: '';
   position: absolute;
   inset: auto 2px 6px;
@@ -107,7 +109,7 @@
   transform: scaleX(var(--done, 0));
   transform-origin: 0 50%;
 }
-.north-play {
+.flow-first-play {
   display: grid;
   place-items: center;
   width: 40px;
@@ -119,53 +121,56 @@
   color: var(--ink);
   cursor: pointer;
 }
-.north-play:hover {
+.flow-first-play:hover {
   background: rgb(255 255 255 / 0.22);
 }
-.north-play:focus-visible {
+.flow-first-play:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
-.north-play i {
+.flow-first-play i {
   width: 12px;
   height: 14px;
   margin-left: 3px;
   background: currentcolor;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
-.north-play[data-state='playing'] i {
+.flow-first-play[data-state='playing'] i {
   margin-left: 0;
   clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 0 100%);
 }
-.north-text {
+.flow-first-text {
   max-width: 67.5rem;
   margin: 0 auto;
   padding: clamp(48px, 9vh, 96px) 24px 24px;
 }
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
-  .film.north.is-live {
+  .film.flow-first.is-live {
     min-height: 0;
+  }
+  .flow-first .film-stops span {
+    display: none;
   }
 }
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
-  .north.is-live .film-cards li,
-  .north.is-live .film-cards li:is(.start, .star, .rest) {
+  .flow-first.is-live .film-cards li,
+  .flow-first.is-live .film-cards li:is(.start, .rest) {
     top: 26px;
     width: auto;
     translate: none;
   }
-  .north.is-live .film-stage::after {
+  .flow-first.is-live .film-stage::after {
     inset: 0 0 auto;
     width: 100%;
     height: 48%;
     background: linear-gradient(var(--sky) 45%, transparent);
   }
-  .north .film-stops span {
+  .flow-first .film-stops span {
     display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .north.is-live .film-cards h2 span {
+  .flow-first.is-live .film-cards h2 span {
     transform: none;
     transition: none;
   }

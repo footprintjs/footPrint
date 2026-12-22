@@ -12,5 +12,5 @@
     "paths": { "footprintjs": ["../src/index.ts"], "footprintjs/trace": ["../src/trace.ts"] }
   },
   "files": [".astro/types.d.ts", "src/env.d.ts"],
-  "include": ["src/film/*.ts", "src/order/*.ts", "src/north-star/**/*.ts", "src/how-it-works/**/*.ts"]
+  "include": ["src/film/*.ts", "src/order/*.ts", "src/flow-first/**/*.ts", "src/how-it-works/**/*.ts"]
 }

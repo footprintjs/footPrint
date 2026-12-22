@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as how from '../src/how-it-works/script.ts';
-import * as north from '../src/north-star/script.ts';
-import * as plan from '../src/north-star/plan.ts';
+import * as flow from '../src/flow-first/script.ts';
+import * as plan from '../src/flow-first/plan.ts';
 import { because, view } from '../src/how-it-works/view.ts';
 
 // The shape `record()` gives, by hand. The site build makes the real ones and puts both through `agrees`.
@@ -49,24 +49,33 @@ const run = ({ express = true, total = '149' } = {}) => {
   };
 };
 const words = (beats) => beats.map(({ h, s, code = '' }) => `${h} ${s} ${code}`).join(' ');
+/** The two runs of the home page film: the same order, before and after the fix. */
+const runs = ({ total = '100', before = {}, after = {} } = {}) => ({
+  before: run({ express: false, total, ...before }),
+  after: run({ total, ...after }),
+});
 
 test('the words of both films take their values from the run', () => {
   assert.match(words(how.beats(run({ total: '777' }))), /adds them up: 777\..*because 777\./);
-  assert.match(
-    words(north.beats(run({ express: false, total: '61' }))),
-    /arrives in 5 days because.*because the total was 61\./,
-  );
-  const other = run({ express: false });
-  other.steps[1].writes = [['tier', 'basic']];
-  other.steps[4].writes = [['ship', 'by boat']];
-  assert.match(words(north.beats(other)), /it went by boat, because no rule matched a basic tier/);
+  const told = words(flow.beats(runs({ total: '61' })));
+  assert.match(told, /in 5 days, because standard, because no rule matched, because the total was 61\./);
+  assert.match(told, /The next order of 61 arrives tomorrow\./);
+  const other = runs();
+  other.before.steps[4].writes = [['ship', 'by boat']];
+  other.before.steps[5].writes = [['arrives', 'in 9 days']];
+  assert.match(words(flow.beats(other)), /Why 9 days\?.*in 9 days, because by boat,/);
 });
 
 test('each film accepts the run it tells of, and refuses the other one', () => {
   assert.equal(how.agrees(run()).prices.length, 2);
-  assert.equal(north.agrees(run({ express: false })).prices.length, 2);
+  assert.equal(flow.agrees(runs()).before.prices.length, 2);
   assert.throws(() => how.agrees(run({ express: false })), /the fork matched its rule and took Express/);
-  assert.throws(() => north.agrees(run()), /no longer agrees/);
+  for (const wrong of [
+    runs({ total: '101' }), // not the order that is exactly 100
+    runs({ before: { express: true } }), // the first run is not slow
+    runs({ after: { express: false } }), // the fix changes nothing
+  ])
+    assert.throws(() => flow.agrees(wrong), /no longer agrees/);
 });
 
 for (const [label, change] of [
@@ -118,39 +127,72 @@ test('the code shown in each box of the home page film is in that step of the ch
   }
 });
 
-test('the light of the helper is on one sheet at a time, and goes on and off softly', () => {
-  assert.equal(plan.reading(north.T.read), undefined);
-  plan.READS.forEach((sheet, n) => {
-    const middle = plan.reading(plan.readAt(n) + plan.READ_FOR / 2);
-    assert.deepEqual(middle, { sheet, lit: 1 });
-    assert.equal(plan.reading(plan.readAt(n) + 0.0001).lit < 0.01, true);
+test('the fix in the home page film is one sign in one step, and nothing else', () => {
+  const [before, after] = ['../src/order/order.ts', '../src/flow-first/fixed.ts'].map((path) => {
+    const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+    return source.slice(source.indexOf('import { decide'));
   });
-  assert.equal(plan.reading(plan.againAt(1) + 0.4).sheet, plan.READS[1]);
+  assert.equal(before.split(plan.CHANGE.before).length, 2);
+  assert.equal(after, before.replace(plan.CHANGE.before, plan.CHANGE.after).replace('const order =', 'const fixed ='));
+});
+
+test('the helper looks at one thing at a time, and all it looked at lands on the pile', () => {
+  assert.equal(plan.reading(flow.T.read), undefined);
+  plan.LOOKS.forEach((look, n) => {
+    assert.ok(n === 0 || look.at >= plan.LOOKS[n - 1].at + plan.LOOKS[n - 1].long - 1e-9, `look ${n}`);
+    assert.equal(plan.reading(look.at + look.long / 2).lit, 1);
+    assert.ok(plan.reading(look.at + 0.0001).lit < 0.01);
+    assert.ok(plan.landsAt(look) > look.at && plan.landsAt(look) < flow.T.call);
+  });
+});
+
+test('the piles hold what the film says they hold', () => {
+  const part = (from, to) => plan.LOOKS.filter(({ at }) => at >= from && at < to).map(({ kind, n }) => `${kind} ${n}`);
+  const { read, forget, dig, call } = flow.T;
+  const [session, next, live] = [part(read, forget), part(forget, dig), part(dig, call)];
+  assert.ok(session.length > 0 && session.every((one) => one.startsWith('file')));
+  assert.deepEqual(next, session.slice(0, next.length)); // the files again
+  assert.ok(live.some((one) => one.startsWith('log')) && live.some((one) => one.startsWith('file')));
+  // the flow once for each session, the path, and the step that was opened
+  assert.deepEqual(plan.FIRST_READ, ['the flow', 'the flow', 'the path', 'Set tier']);
+  assert.equal(plan.FIRST_READ.filter((one) => one === 'the flow').length, plan.SCANS.length);
 });
 
 test('the helper of the home page film is only ever sent forward in time', () => {
   plan.pathTimes.forEach((at, n) => assert.ok(n === 0 || at > plan.pathTimes[n - 1], `stop ${n} at ${at}`));
-  assert.ok(plan.pathTimes.at(-1) <= north.T.end);
+  assert.ok(plan.pathTimes.at(-1) <= flow.T.end);
 });
 
-test('each part of the home page film is over before the next one needs the table', () => {
-  const { T } = north;
-  const last = plan.READS.length - 1;
-  assert.ok(Math.max(...plan.SHEETS.map(({ at }) => at)) < T.read);
-  assert.ok(plan.readAt(last) + plan.READ_FOR <= T.forget);
-  assert.ok(plan.againAt(1) + plan.READ_FOR <= T.run);
-  assert.ok(plan.GUESSES.at(-1).at + plan.DRAWN <= T.snap);
+test('each part of the home page film is over before the next one begins', () => {
+  const { T } = flow;
   for (const box of plan.FILLS) {
     assert.ok(plan.risesAt(box) + 0.55 < plan.filledAt(box), `box ${box} is filled before it stands`);
     assert.ok(plan.filledAt(box) + 0.62 < T.built);
   }
   assert.equal(new Set(plan.FILLS).size, 7);
+  // a new session begins between the fourth box and the fifth, and the flow is read again before it goes on
+  assert.ok(plan.filledAt(plan.FILLS[3]) + 0.62 < plan.SCANS[1] && plan.SCANS[1] < plan.filledAt(plan.FILLS[4]));
+  const last = (which) => plan.reaches(which, 5);
+  assert.ok(last('before') < T.ask && T.ask < T.dig);
+  assert.ok(T.found < T.words && T.fix < T.shut && T.shut < T.rerun && last('after') < T.piles);
 });
 
-test('the walk back goes from the last box to the first, and the beats follow each other', () => {
-  const order = [5, 4, 3, 2, 1, 0].map((box) => plan.backAt(plan.boxAt(box)));
-  order.forEach((at, n) => assert.ok(n === 0 || at > order[n - 1]));
-  assert.equal(order.at(-1), north.T.found);
-  const beats = north.beats(run({ express: false }));
-  beats.forEach((beat, n) => assert.ok(beat.to > beat.from && (n === 0 || beat.from >= beats[n - 1].to), beat.id));
+test('a run stands on its boxes in order, and the first one is walked back from the last box', () => {
+  const rises = (list) => list.forEach((at, n) => assert.ok(n === 0 || at > list[n - 1]));
+  rises([0, 1, 2, 3, 4, 5].map((box) => plan.reaches('before', box)));
+  rises([0, 1, 2, 3, 6, 5].map((box) => plan.reaches('after', box)));
+  const back = [5, 4, 3, 2, 1, 0].map((box) => plan.backAt(plan.boxAt(box)));
+  rises(back);
+  assert.equal(back.at(-1), flow.T.found);
+  const { before, after } = plan.TRAILS;
+  assert.ok(before.every(({ z }) => z === 0) && after.some(({ z }) => z === plan.BESIDE.z));
+});
+
+test('the beats of the home page film follow each other, and each has a still picture', () => {
+  const beats = flow.beats(runs());
+  beats.forEach((beat, n) => {
+    assert.ok(beat.to > beat.from && (n === 0 || beat.from >= beats[n - 1].to), beat.name);
+    assert.ok(beat.still >= beat.from && beat.still <= beat.to, beat.name);
+  });
+  assert.equal(new Set(beats.map(({ name }) => name)).size, beats.length);
 });

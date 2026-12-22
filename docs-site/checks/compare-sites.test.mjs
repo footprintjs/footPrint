@@ -362,7 +362,7 @@ test('refuses JavaScript growth on a page whatever its CSS does, and CSS growth 
   );
 });
 
-const filmPage = (body = '<section class="film north"></section>') =>
+const filmPage = (body = '<section class="film flow-first"></section>') =>
   `<!doctype html><html><head><title>Film</title></head><body><main>${body}</main><script type="module" src="/footPrint/_astro/film.js"></script></body></html>`;
 
 test('a named film page has a ceiling in place of zero growth, and its own files stay out of the total', async (t) => {

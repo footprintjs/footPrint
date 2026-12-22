@@ -1,4 +1,4 @@
-/** The end of the film: the footprints as stars, in the shape of a foot, and the North Star above it. */
+/** The end of the film: the footprints as stars, in the shape of a foot, and one bright star above it. */
 import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, Points, PointsMaterial, Vector3, type CanvasTexture, type Mesh, type Scene, type TubeGeometry } from 'three';
 import { glow, solid, tube } from '../../film/look.ts';
 import { ease, rng, win } from '../../film/math.ts';
