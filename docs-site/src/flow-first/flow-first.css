@@ -150,9 +150,25 @@
   margin: 0 auto;
   padding: clamp(48px, 9vh, 96px) 24px 24px;
 }
+/* On a small screen both links stand on one row. */
+@media (max-width: 760px) {
+  .flow-first .film-cards a {
+    padding-inline: 0.8rem;
+  }
+}
+/* A phone on its side. The words, the links and the play button need this height, and the words lie on the picture, so their ground is dark. */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
   .film.flow-first.is-live {
-    min-height: 0;
+    min-height: 16.5rem;
+  }
+  .flow-first .film-cards :is(.start p, a) {
+    margin-top: 0.7rem;
+  }
+  .flow-first.is-live .film-stage::after {
+    width: 56%;
+    background: linear-gradient(90deg, var(--sky) 72%, transparent);
+    mask: linear-gradient(#000 64%, transparent);
+    opacity: 0.92;
   }
   .flow-first .film-stops span {
     display: none;

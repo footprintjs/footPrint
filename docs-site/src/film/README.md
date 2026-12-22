@@ -37,9 +37,10 @@ chart (`../order`), and both share the parts in this folder.
 - **A frame depends only on its time.** `draw(t)` gives the same picture in any order, so stops, scrolling
   back and screenshots all work. `film-scene.test.mjs` plays both films without a screen to check this, and that
   everything in them is seen at some moment.
-- **The picture makes room for the words.** The style sheet says where the words stand. On a narrow or tall screen they
-  stand above the picture of the home page film. `../flow-first/play.ts` then tells the camera where they end, and the
-  picture begins below them.
+- **The picture makes room for the words, and stays in the window.** The style sheet says where the words stand. On a
+  narrow or tall screen they stand above the picture of the home page film. `../flow-first/play.ts` then tells the
+  camera (`../flow-first/scene/eye.ts`) where they end, and the picture begins below them. It never goes down more than
+  15% of the height. Longer words, or bigger letters, lie on its upper part instead. `film-eye.test.mjs` checks this.
 - **The words work alone.** Without scripts or 3D both films are a plain list. With reduced motion, How it
   works is that list, and the home page film waits on a still picture.
 - **Other pages must not get heavier.** See "Links and size" in `../../checks/README.md`.
