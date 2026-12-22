@@ -399,6 +399,19 @@ test('the pictures stop when the reader asks their computer for less motion, and
   assert.deepEqual([page.frames.length, page.button.dataset.state], [1, 'playing']);
 });
 
+test('pictures that the visitor has paused stay paused when that wish comes and goes', (t) => {
+  const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }]);
+  page.scroll(page.roots[0], 500);
+  page.draw(0);
+  page.press();
+  page.draw(100);
+  page.asks(true);
+  page.asks(false);
+  assert.deepEqual([page.frames.length, page.button.dataset.state], [0, 'paused']);
+  page.press();
+  assert.deepEqual([page.frames.length, page.button.dataset.state], [1, 'playing']);
+});
+
 test('a picture goes on where it was when its page comes back from the background', (t) => {
   const page = browser(t, [{ seconds: 5, tracks: [fades(1)] }]);
   const [{ things: [one] }] = page.roots;

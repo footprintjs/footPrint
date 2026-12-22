@@ -50,10 +50,14 @@ export function street(run: Tape): Street {
     return at;
   };
 
-  /** Steps side by side end in the picture in the same order as in the run. */
-  const asInTheRun = (ends: readonly { readonly id: string; readonly at: number }[]): void => {
-    const drawn = [...ends].sort((a, b) => a.at - b.at).map(({ id }) => id);
+  /**
+   * Ways side by side: their steps are done in the picture in the same order as in the run. `done` is what the picture
+   * shows, not what it was meant to show. The answer is when the last one is `out`.
+   */
+  const asInTheRun = (ways: readonly { readonly id: string; readonly done: number; readonly out: number }[]): number => {
+    const drawn = [...ways].sort((a, b) => a.done - b.done).map(({ id }) => id);
     sure('street', drawn.join() === order(run, 'onWrite').filter((id) => drawn.includes(id)).join());
+    return Math.max(...ways.map(({ out }) => out));
   };
 
   /** The next part of the street. `draw` gives back the moment at which the walk is at the end of it. */
@@ -85,16 +89,15 @@ export function street(run: Tape): Street {
     const [, split] = go([p(0), p(42)], t);
     lines.push([split! - 0.1, sentence(run, 'fork')]);
     const begins = split! + (84 + 82) / SPEED;
-    asInTheRun(lanes.map(([id]) => ({ id, at: TAKES[id]! })));
-    const ends = lanes.map(([id, name, side]) => {
+    const ways = lanes.map(([id, name, side]) => {
       const one = block(p(124, side), name, { w: 74, d: 58 });
       const long = TAKES[id]! * SLOW;
       one.bar = [begins, begins + long];
       const at = go([p(42), ...(side ? [p(42, side)] : []), stay(one, long), p(206, side), ...(side ? [p(206)] : [])], begins - (Math.abs(side) + 82) / SPEED, !side);
       s.sign(one, wrote(run, id, id)[0]!, begins + long, begins + long + 1.5);
-      return at.at(-1)!;
+      return { id, done: one.bar[1], out: at.at(-1)! };
     });
-    return go([p(206), p(256)], Math.max(...ends))[1]!;
+    return go([p(206), p(256)], asInTheRun(ways))[1]!;
   });
 
   part('several', 336, (p, block) => {
@@ -104,17 +107,19 @@ export function street(run: Tape): Street {
     const [, there, split] = go([p(0), stay(pick, 0.9), p(160)], t);
     const said = sentence(run, 'selector');
     lines.push([there! + 0.2, said]);
-    const ends = lanes.map(([id, name, side, key], i) => {
+    const ways = lanes.flatMap(([id, name, side, key], i) => {
       const one = block(p(240, side), name, { w: 92, d: 56 });
       const did = wrote(run, id, key)[0];
       sure('street', said.includes(`${id} "`) === Boolean(did));
       s.sign(p(68, -20, 13 + (2 - i) * 27), `${name.toLowerCase()} ${did ? '✓' : '✗'}`, there! + 0.12 + i * 0.2, there! + 1.7, did ? 'yes' : 'no');
-      if (!did) return 0;
-      const at = go([p(160), ...(side ? [p(160, side)] : []), stay(one, 0.4), p(320, side), ...(side ? [p(320)] : [])], split!, !side);
-      s.sign(one, did, at.at(side ? -3 : -2)! + 0.1, at.at(side ? -3 : -2)! + 1.5);
-      return at.at(-1)!;
+      if (!did) return [];
+      // they begin at the same moment, however long the way to them is
+      const at = go([p(160), ...(side ? [p(160, side)] : []), stay(one, 0.4), p(320, side), ...(side ? [p(320)] : [])], split! + (76 - Math.abs(side)) / SPEED, !side);
+      const done = at.at(side ? -3 : -2)! + 0.1;
+      s.sign(one, did, done, done + 1.4);
+      return [{ id, done, out: at.at(-1)! }];
     });
-    return go([p(320), p(336)], Math.max(...ends))[1]!;
+    return go([p(320), p(336)], asInTheRun(ways))[1]!;
   });
 
   part('each', 346, (p, block) => {
@@ -127,8 +132,7 @@ export function street(run: Tape): Street {
     const begins = split! + (84 + 88) / SPEED;
     const back = begins + 3;
     one.moves = new Track().to(split!, 0.12, { o: 0 }).to(back + 0.5, 0.12, { o: 1 });
-    asInTheRun(items.map((item, i) => ({ id: `each~${i}/pack`, at: TAKES[item]! })));
-    const ends = items.map((item, i) => {
+    const ways = items.map((item, i) => {
       const side = sides[i]!;
       const [[fx, fy], [mx, my]] = [seen(p(196, side)), seen(p(196))];
       const each = block(p(196, side), item, { w: 74, d: 58 });
@@ -139,9 +143,9 @@ export function street(run: Tape): Street {
       const parcel = s.block(p(196, side, 13), '', { w: 28, d: 28, h: 20, kind: 'parcel', over: 80 });
       parcel.moves = new Track({ o: 0, y: -26, s: 0.7 }).to(begins + long, 0.35, { o: 1, y: 0, s: 1 }, 'back').to(back - 0.3, 0.3, { o: 0, y: -14 }, 'in');
       s.sign(p(196, side, 33), wrote(run, `each~${i}/pack`, 'parcel')[0]!, begins + long + 0.1, back - 0.35);
-      return at.at(-1)!;
+      return { id: `each~${i}/pack`, done: each.bar[1], out: at.at(-1)! };
     });
-    return go([p(288), p(346)], Math.max(...ends))[1]!;
+    return go([p(288), p(346)], asInTheRun(ways))[1]!;
   });
 
   part('loop', 306, (p, block) => {

@@ -121,12 +121,12 @@ export function killed({ lines, done, during }: Box['killed']): Drawn {
   const pill = (kind: string) => `<rect class="${kind}" width="104" height="26" rx="7"/>`;
   return {
     still: 7.5,
-    seen: `A program works on its third step. For each finished step there are lines in a file. Then the program is killed, and its window falls. The file still has ${done.join(' and ')}, and no last line.`,
+    seen: `A program works on its third step. For each finished step there are lines in a file. Then the program is killed, and its window falls. The file still has ${done.join(' and ')}, and no closing line.`,
     picture: drawing(WORLDS.stream, SIZE, END, (follow) => '<rect class="screen" x="20" y="112" width="360" height="122" rx="8"/>' + text(36, 134, 'orders.jsonl', 'file')
       + lines.map(({ kind, of, tells }, i) => group(follow(comes(written[i]!, END, -12)), [[36, kind, 'code'], [104, of, 'code strong'], [186, tells, 'code']].map(([x, words, look]) => text(x as number, 157 + i * 21, words as string, look as string)).join(''))).join('')
       + group(follow(says(SAYS)), text(20, 36, 'The program is gone. Its file still says:', 'after'))
       + done.map((name, i) => group(follow(says(SAYS + 0.4 + i * 0.3)), text(20 + i * 86, 61, `${name} ✓`, 'strong ends-good'))).join('')
-      + group(follow(says(SAYS + 1.1)), text(20, 86, 'and no last line, so the run did not end', 'ends-open'))
+      + group(follow(says(SAYS + 1.1)), text(20, 86, 'and no closing line, so the run did not end', 'ends-open'))
       + group(follow(falls), `<rect class="window" x="20" y="16" width="360" height="82" rx="8"/>${text(36, 38, 'node shop.js', 'small')}`
         + [...done, during].map((name, i) => {
           const works = new Track({ o: 0 }).to(BEGIN + i * EACH, 0.12, { o: 1 }).to(i < done.length ? over(i) - 0.1 : END - 0.6, 0.2, { o: 0 });

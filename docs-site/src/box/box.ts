@@ -92,8 +92,8 @@ async function killed() {
   const read = () => readRecordFile(file).entries as unknown as readonly Entry[];
   try {
     let left: readonly Entry[] = [];
-    // the lines are written beside the run, so on a busy computer the last one may need a moment
-    const inShip = async () => { for (let i = 0; i < 2000 && left.filter(({ kind }) => kind === 'commit').length < 2; i += 1) { left = read(); await sleep(5); } };
+    // the lines are written beside the run, so on a busy computer the last of the four may need a moment
+    const inShip = async () => { for (let i = 0; i < 2000 && left.length < 4; i += 1) { left = read(); await sleep(5); } };
     const sink = fileSink(file);
     await new FlowChartExecutor(checkout({ inShip }), { sink }).run({ input: INPUT });
     await sink.close();

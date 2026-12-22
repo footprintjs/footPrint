@@ -70,6 +70,8 @@ export function playPictures(): void {
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-play-pictures]');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let moves = !calm.matches;
+  /** The visitor has pressed Pause. Then only the visitor starts the pictures again. */
+  let paused = false;
   const players = new Map([...document.querySelectorAll<HTMLElement>('[data-picture]')].map((root) => [root, new Player(root)]));
   const inWindow = new Set<Player>();
 
@@ -127,7 +129,10 @@ export function playPictures(): void {
     go();
     say();
   };
-  for (const button of buttons) button.addEventListener('click', () => set(!moves));
-  calm.addEventListener('change', () => set(!calm.matches));
+  for (const button of buttons) button.addEventListener('click', () => {
+    paused = moves;
+    set(!moves);
+  });
+  calm.addEventListener('change', () => set(!calm.matches && !paused));
   say();
 }
