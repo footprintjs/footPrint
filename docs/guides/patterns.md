@@ -67,7 +67,7 @@ When the number of branches comes from the data, use `addParallelForEach`. Each 
 })
 ```
 
-With `concurrency`, the next branch starts when one has ended. A branch that is waiting for its turn has not begun, so a cancelled run or a `failFast` failure means it never does. Runnable: [examples/runtime-features/parallel-for-each/03-a-few-at-a-time.ts](../../examples/runtime-features/parallel-for-each/03-a-few-at-a-time.ts).
+With `concurrency`, the next branch starts when one has ended. A branch that is waiting for its turn has not begun, so a cancelled run, a run out of time or a `failFast` failure means it never does. The run then rejects. Runnable: [examples/runtime-features/parallel-for-each/03-a-few-at-a-time.ts](../../examples/runtime-features/parallel-for-each/03-a-few-at-a-time.ts).
 
 ### Deciding on what a fork wrote
 

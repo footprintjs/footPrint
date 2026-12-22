@@ -187,6 +187,39 @@ describe('concurrency', () => {
     expect(events.filter((event) => /each~[12]/.test(event))).toEqual([]);
   });
 
+  const leaves = () => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new Error('user left')), 20);
+    return { signal: controller.signal };
+  };
+  it.each([
+    ['cancelled', leaves, 'user left'],
+    ['out of time', () => ({ timeoutMs: 20 }), 'Execution timed out after 20ms'],
+  ])(
+    'a run that is %s rejects when a branch never got its turn, as the last step too',
+    async (_how, options, message) => {
+      const chart = flowChart<Loose>('Seed', () => {}, 'seed')
+        .addParallelForEach('Each', 'each', {
+          items: () => [1, 2, 3, 4],
+          branch: (item, index) => branchChart(() => sleep(15), item, index),
+          maxBranches: 4,
+          concurrency: 1,
+          into: 'out',
+        })
+        .build();
+      const { rejected, state } = await run(chart, options());
+      expect((rejected as Error | undefined)?.message).toBe(message);
+      expect(state).not.toHaveProperty('out');
+    },
+  );
+
+  it('refuses a limit of 0 on a node that a step returns at run time, where nothing would ever start', async () => {
+    const each = chartOf([1, 2], () => {}, { concurrency: 1 }).root.next!;
+    const late = { ...each, id: 'late', parallelForEach: { ...each.parallelForEach!, concurrency: 0 } };
+    const chart = flowChart('Seed', () => ({ id: 'r', name: 'R', next: late } as never), 'seed').build();
+    expect(((await run(chart as never)).rejected as Error).message).toMatch(/'late': concurrency is how many.*got 0/);
+  });
+
   it('a branch that asks a question does not hold the others back', async () => {
     const done: number[] = [];
     const work: Work = (scope, item, index) => {

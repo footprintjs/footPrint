@@ -223,6 +223,8 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
       throw raised;
     }
     refuseStopped(context.stopSignal);
+    // A branch that never got its turn left no trace of its own, so a stopped run gives no result with a hole for it.
+    if (childContexts.some((child) => !child.runtimeStageId)) refuseStopped(stop);
 
     return asBranchTable(childrenResults);
   }

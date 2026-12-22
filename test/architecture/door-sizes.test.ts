@@ -213,18 +213,18 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // of a failed branch's error, and one entry per fan-out, adds about 350 more: 447,602, 260,182 and 346,026. Those three
 // ceilings and the minimal app's move, to the next 100 bytes.
 // A lazy mount may load its chart with `import()`: index 447,871, advanced 260,451, detach 346,385. A per-item fan-out may
-// run a few branches at a time (`engine/handlers/inTurn.ts`, the builder's check, the budget's rounds): 448,648, 260,820
-// and 346,787. Those three ceilings move, to the next 100 bytes.
+// run a few branches at a time (`engine/handlers/inTurn.ts`, the builder's check, the budget's rounds): 448,843, 261,163
+// and 347,135. Those three ceilings move, to the next 100 bytes.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 448_700,
-  advanced: 260_900,
+  index: 448_900,
+  advanced: 261_200,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 346_800,
+  detach: 347_200,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,

@@ -17,6 +17,7 @@ import { budgetRefusal, budgetWarning, timeBudget } from '../budget/index.js';
 import { refuseDetachCapture } from '../capture/subflowCapability.js';
 import { isDevMode } from '../devMode.js';
 import { prefixNodeTree } from '../engine/graph/prefixNodeTree.js';
+import { inTurnProblem } from '../engine/handlers/inTurn.js';
 import type { ParallelForEachConfig, RetryPolicy, ScopeFactory, StageTouches } from '../engine/types.js';
 import { type IdPosition, refuseReservedId } from '../ids/reservedIds.js';
 import { nativeMountPort } from '../memory/nativeMountPort.js';
@@ -1659,12 +1660,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
           'could silently overwrite state the chart already owns. See docs/design/execution-control.md.',
       );
     }
-    if (config.concurrency !== undefined && !(Number.isInteger(config.concurrency) && config.concurrency >= 1)) {
-      fail(
-        `${operation}: concurrency is how many branches run at once, a whole number from 1 ` +
-          `(got ${String(config.concurrency)}). Leave it out to run all of them at once.`,
-      );
-    }
+    const limitProblem = config.concurrency === undefined ? undefined : inTurnProblem(config.concurrency);
+    if (limitProblem !== undefined) fail(`${operation}: ${limitProblem}`);
 
     const node: StageNode<TOut, TScope> = {
       name,

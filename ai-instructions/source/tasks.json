@@ -3,7 +3,7 @@
   {"task": "Read and write state, including dynamic keys", "use": "`scope.key`, `$setValue()`, `$update()`, `$batchArray()`, `$getArgs()`, `$getEnv()`", "read": ["src/lib/reactive/README.md", "examples/runtime-features/typed-scope/01-structured-values.ts"]},
   {"task": "Choose branches and keep the evidence", "use": "`decide()`, `.addDeciderFunction()`, `.setDefault()`, `select()`, `.addSelectorFunction()`", "read": ["docs/guides/patterns.md#conditional-decider", "examples/building-blocks/03-decider.ts", "examples/building-blocks/04-selector.ts"]},
   {"task": "Run stages in parallel", "use": "`.addListOfFunction()`, `failFast`", "read": ["docs/guides/patterns.md#parallel-fork", "examples/building-blocks/02-fork.ts"]},
-  {"task": "Fan out one branch per item", "use": "`.addParallelForEach()`, `concurrency`", "read": ["examples/runtime-features/parallel-for-each/01-fan-out-per-item.ts"]},
+  {"task": "Fan out one branch per item", "use": "`.addParallelForEach()`, `concurrency`", "read": ["examples/runtime-features/parallel-for-each/03-a-few-at-a-time.ts"]},
   {"task": "Compose charts", "use": "`.addSubFlowChartNext()`, `.addSubFlowChartBranch()`, `inputMapper`, `outputMapper`", "read": ["docs/guides/patterns.md#subflow-composition", "examples/building-blocks/05-subflow.ts"]},
   {"task": "Loop, or stop early", "use": "`.loopTo()`, `scope.$break()`, `run({ maxIterations })`", "read": ["examples/building-blocks/06-loops.ts", "docs/guides/patterns.md#loops"]},
   {"task": "Stream tokens from a stage", "use": "`.addStreamingFunction()`", "read": ["docs/guides/patterns.md#streaming-llm", "examples/runtime-features/streaming/01-linear.ts"]},
