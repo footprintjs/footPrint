@@ -69,15 +69,17 @@ import { subflowCaptureFor } from '../../capture/subflowCapability.js';
  *   stage already reported it and the fan-out adopted its ownership
  *   (`ChildrenExecutor`), so this stage commits and passes the error on, as a
  *   subflow mount does for an inner failure. It is not reported a second time
- *   under this stage's name. The other branches have ended by then, so this
- *   stage's bundle is the last of the fan-out.
+ *   under this stage's name, unless the stage keeps it (`catchError`): then it
+ *   is, with the key it is kept under, and the run goes on. The other branches
+ *   have ended by then, so this stage's bundle is the last of the fan-out.
  *   If that commit itself fails (the `items` selector staged a value nothing
  *   can clone), the commit failure is this stage's own: it is reported under
  *   this stage's name and is what the run rejects with (`commitStage`).
  *
  * A branch's pause is control flow and passes through untouched. `interrupt()`
  * inside the `items` selector is refused by name: the selector is not a stage
- * function, so there is no stage for a resume to re-run.
+ * function, so there is no stage for a resume to re-run. `catchError` does not
+ * keep that refusal: a question nobody was asked must not pass for a failure.
  */
 import { buildBranchSegment } from '../../ids/branchSegment.js';
 import { pendingPlace } from '../../memory/markPlaces.js';
@@ -96,6 +98,7 @@ import type { BranchChart, HandlerDeps, NodeResultType, ParallelForEachConfig } 
 import type { ChildrenExecutor } from './ChildrenExecutor.js';
 import { commitStage } from './commitStage.js';
 import { failStage } from './failStage.js';
+import { dropKeptError, keepError, keepsError, neverKept, tellKeptError } from './keptError.js';
 
 /**
  * Traverser-owned operations the handler needs. Passed as functions (not the
@@ -122,14 +125,14 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
 
   /**
    * Run the fan-out to completion and commit the ordered results.
-   * Returns the results array (the stage's output).
+   * Returns the results array (the stage's output), or nothing when the stage failed and kept its error (`catchError`).
    */
   async run(
     node: StageNode<TOut, TScope>,
     context: StageContext,
     branchPath: string | undefined,
     traversalContext: TraversalContext,
-  ): Promise<unknown[]> {
+  ): Promise<unknown[] | undefined> {
     const config = node.parallelForEach as ParallelForEachConfig<unknown, TScope>;
 
     const policy = context.getPolicy();
@@ -139,6 +142,8 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
     let branchCount = 0;
     // True while the branches run: what escapes then is a BRANCH's failure, not this stage's own.
     let inBranches = false;
+    /** Ends the hold on the names a selected read marked, once both values have landed or never will. */
+    let releaseNames: (() => void) | undefined;
     try {
       // Same scope construction StageRunner performs, protection included: this
       // stage has no user function, but `items(scope)` IS user code, so its reads
@@ -178,6 +183,10 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
       if (hidden && onItsWay) {
         hidden.mark('item', onItsWay);
         hidden.mark(config.into, onItsWay);
+        releaseNames = () => {
+          hidden.unmark('item', onItsWay);
+          hidden.unmark(config.into, onItsWay);
+        };
       }
       const total = items.length;
       branchCount = Math.min(total, config.maxBranches);
@@ -240,16 +249,15 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
         capture?.close();
       }
       // Both values have landed, and the write funnel noted where: the marks now end with those keys.
-      if (hidden && onItsWay) {
-        hidden.unmark('item', onItsWay);
-        hidden.unmark(config.into, onItsWay);
-      }
+      releaseNames?.();
       runtime.target.notifyStageEnd?.();
     } catch (error: unknown) {
-      this.endFailed(node, context, branchPath, traversalContext, error, inBranches);
-      throw error;
+      if (!this.endFailed(node, context, branchPath, traversalContext, error, inBranches)) throw error;
+      releaseNames?.();
+      return undefined;
     }
 
+    dropKeptError(context);
     commitStage(context, this.deps.narrativeGenerator, node.name, traversalContext);
     if (observer?.fanout) capture?.finish(this.deps.executionRuntime.lastHandoffCommit?.());
     // With branches, ChildrenExecutor fired the stage's onStageExecuted (as a
@@ -263,7 +271,7 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
 
   /**
    * The stage's error path — see "A stage that fails still leaves its bundle"
-   * in the file header. The caller rethrows the original value.
+   * in the file header. Does the run go on? If not, the caller rethrows the original value.
    */
   private endFailed(
     node: StageNode<TOut, TScope>,
@@ -272,16 +280,17 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
     traversalContext: TraversalContext,
     error: unknown,
     fromBranch: boolean,
-  ): void {
+  ): boolean {
     // A branch's pause is control flow: nothing is committed or reported here.
-    if (isPauseSignal(error)) return;
-    if (fromBranch) {
-      // Reported by the branch's own stage, ownership already adopted: commit and pass it on. A commit that
-      // fails here is this stage's own failure, reported as one.
-      commitStage(context, this.deps.narrativeGenerator, node.name, traversalContext);
-      return;
-    }
-    failStage(this.deps, node, context, branchPath, traversalContext, error);
+    if (isPauseSignal(error)) return false;
+    if (!fromBranch) return failStage(this.deps, node, context, branchPath, traversalContext, error);
+    // Reported by the branch's own stage, ownership already adopted: commit and pass it on, or keep it. A commit that
+    // fails here is this stage's own failure, reported as one.
+    const kept = keepsError(context, error, this.deps.signal);
+    if (kept) keepError(context, error);
+    commitStage(context, this.deps.narrativeGenerator, node.name, traversalContext);
+    if (kept) tellKeptError(this.deps, node.name, context, traversalContext, error);
+    return kept;
   }
 
   /**
@@ -308,9 +317,11 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
       // Without this the raw signal would reach the caller of run(): it is converted to a pause only at a
       // stage function's boundary, and this selector is not one.
       if (isInterruptSignal(error)) {
-        throw new Error(
-          `[footprint] parallelForEach '${node.id}': interrupt() cannot be called inside the items selector. ` +
-            'Ask in a stage before the fan-out',
+        throw neverKept(
+          new Error(
+            `[footprint] parallelForEach '${node.id}': interrupt() cannot be called inside the items selector. ` +
+              'Ask in a stage before the fan-out',
+          ),
         );
       }
       throw error;

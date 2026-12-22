@@ -26,6 +26,7 @@ import { defaultRenderDecision, defaultRenderSelected } from './formatting/ruleE
 import {
   attemptSentence,
   breakSentence,
+  caughtSentence,
   errorSentence,
   forkSentence,
   isAttemptTold,
@@ -461,6 +462,7 @@ export class CombinedNarrativeRecorder implements CombinedRecorder {
       stageName: event.stageName,
       message: event.message,
       validationIssues,
+      ...(event.caughtInto !== undefined && { caughtInto: event.caughtInto }),
     };
     const text = this.renderer?.renderError?.(ctx) ?? defaultRenderError(ctx);
     this.store.push(
@@ -836,5 +838,6 @@ function defaultRenderSubflow(ctx: SubflowRenderContext): string {
 function defaultRenderError(ctx: ErrorRenderContext): string {
   let text = errorSentence(ctx);
   if (ctx.validationIssues) text += validationSentence(ctx.validationIssues);
+  if (ctx.caughtInto !== undefined) text += caughtSentence(ctx.caughtInto);
   return `[Error]: ${text}`;
 }

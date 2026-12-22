@@ -109,6 +109,20 @@ export class NativeFailureState {
     return this.#pending !== undefined && Object.is(this.#pending.error, error);
   }
 
+  /** What is known of `error`, while this chain owns it. */
+  known(error: unknown): TerminalFailureContext | undefined {
+    return this.owns(error) ? this.#pending?.context : undefined;
+  }
+
+  /**
+   * The step kept `error` and the run goes on (`catchError`). Let go of it: a later step that throws the same object
+   * is a failure of its own.
+   */
+  release(error: unknown): void {
+    if (this.owns(error)) this.#pending = undefined;
+    if (Object.is(this.#invocation?.error, error)) this.#invocation = undefined;
+  }
+
   adopt(child: NativeFailureState, error: unknown): void {
     if (!this.#sealed) this.#pending = child.owns(error) ? child.#pending : undefined;
     child.complete();

@@ -44,8 +44,10 @@ import type {
   SubflowTraverserHandle,
 } from '../types.js';
 import { commitStageWrites } from './commitStage.js';
+import { dropKeptError, keepError, keepsError, tellKeptError } from './keptError.js';
 import { detachMappedInput } from './mappedInput.js';
 import { type MapperScope, mapperScope } from './mapperScope.js';
+import { writeWhereParentDoes } from './mountAddress.js';
 import { propagateMountedBreak } from './mountBreak.js';
 import { mapperChildOutput, OutputHandoff } from './outputHandoff.js';
 import type { ResumeEntry } from './ResumeEntry.js';
@@ -190,7 +192,12 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           this.deps.logger.error(`Error in inputMapper for subflow (${subflowId}):`, {
             error: retained,
           });
-          throw error;
+          if (!keepsError(parentContext, error, this.deps.signal)) throw error;
+          writeWhereParentDoes(parentContext);
+          keepError(parentContext, error);
+          commitStageWrites(parentContext, 'exit');
+          tellKeptError(this.deps, subflowName, parentContext, parentTraversalContext, error);
+          return undefined;
         } finally {
           parentView.close();
         }
@@ -454,9 +461,10 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           // it committed ON the parent's frame, so the bundle named the stage
           // before the mount, or the branching decider.
           const outputContext = parentContext;
-          if (parentContext.branchId && parentContext.parent) {
-            outputContext.useAddressOf(parentContext.parent);
-          }
+          writeWhereParentDoes(outputContext);
+          // Before the merge: an object is merged into what the key holds, so a result under the key of an old error
+          // would become part of that error, and go away with it.
+          dropKeptError(outputContext);
 
           settledScope = settlement?.prepareSettledScope?.(
             subflowOutput,
@@ -566,19 +574,27 @@ export class SubflowExecutor<TOut = any, TScope = any> {
       });
       this.deps.narrativeGenerator.onSubflowExit(subflowName, subflowId, parentTraversalContext, exitState);
 
-      // The mount's EXIT — a continuation of the mount's execution, named as one
+      const childFailure = nestedRuntime.rootStageContext.failureState;
+      if (parentContext.catchError) writeWhereParentDoes(parentContext);
+      // Each way out commits the mount's EXIT — a continuation of the mount's execution, named as one
       // on the record (9.39.0) so no reader infers it from the log's shape.
-      commitStageWrites(parentContext, 'exit');
-
-      if (subflowError) {
-        parentContext.failureState.adopt(nestedRuntime.rootStageContext.failureState, subflowError.error);
+      if (!subflowError) {
+        dropKeptError(parentContext);
+        commitStageWrites(parentContext, 'exit');
+        childFailure.complete();
+        componentEnd = { kind: 'completed' };
+        componentOutput = subflowOutput;
+      } else if (keepsError(parentContext, subflowError.error, this.deps.signal)) {
+        // Ownership first: it names the step inside that failed.
+        parentContext.failureState.adopt(childFailure, subflowError.error);
+        keepError(parentContext, subflowError.error);
+        commitStageWrites(parentContext, 'exit');
+        tellKeptError(this.deps, subflowName, parentContext, parentTraversalContext, subflowError.error);
+      } else {
+        commitStageWrites(parentContext, 'exit');
+        parentContext.failureState.adopt(childFailure, subflowError.error);
         throw subflowError.error;
       }
-
-      nestedRuntime.rootStageContext.failureState.complete();
-
-      componentEnd = { kind: 'completed' };
-      componentOutput = subflowOutput;
     } catch (error) {
       escaped = { reason: error };
       componentEnd = { kind: isPauseSignal(error) ? 'paused' : 'failed' };

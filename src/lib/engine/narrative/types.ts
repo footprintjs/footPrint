@@ -107,12 +107,14 @@ export interface IControlFlowNarrative {
   /**
    * Called when a stage throws an error, with its SERVED form: for a stage's own failure that is
    * `RedactionRule.retainStageError` (the diagnostic policy applied once), elsewhere `extractErrorInfo`.
+   * `caughtInto` is the state key the step keeps it under, when the run goes on (`catchError`).
    */
   onError(
     stageName: string,
     errorMessage: string,
     structuredError: StructuredErrorInfo,
     traversalContext?: TraversalContext,
+    caughtInto?: string,
   ): void;
 
   /**
@@ -426,6 +428,11 @@ export interface FlowErrorEvent {
   message: string;
   /** Structured error details — preserves field-level issues, error codes, etc. */
   structuredError: StructuredErrorInfo;
+  /**
+   * The state key the step keeps this error under (`catchError`). Present: the run goes on. Absent: this failure goes
+   * up, and ends the run unless a mount above keeps it or a best-effort fan-out goes on without the branch.
+   */
+  caughtInto?: string;
   traversalContext?: TraversalContext;
   /**
    * Explicit channel discriminant — `'flow'` on every engine-dispatched

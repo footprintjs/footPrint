@@ -10,6 +10,7 @@
 
 import { readDeclaredOutsideInputs } from '../../attempt/outsideInputNames.js';
 import { isDevMode } from '../../devMode.js';
+import { catchErrorOf } from '../../errors/caughtError.js';
 import type { StageNode } from '../graph/StageNode.js';
 import type { SerializedPipelineStructure } from '../types.js';
 
@@ -115,6 +116,8 @@ export class RuntimeStructureManager {
     // resolved at run time (a lazy subflow, a dynamic-subflow return) has
     // only THIS builder to advertise it. Absent when the node declares none.
     if (node.tags?.length) structure.tags = [...node.tags];
+    const catchError = catchErrorOf(node);
+    if (catchError) structure.catchError = { into: catchError.into };
     const outsideInputs = readDeclaredOutsideInputs(node);
     if (outsideInputs) structure.outsideInputs = [...outsideInputs];
 

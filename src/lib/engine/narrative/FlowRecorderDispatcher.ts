@@ -197,9 +197,17 @@ export class FlowRecorderDispatcher implements IControlFlowNarrative {
     errorMessage: string,
     structuredError: StructuredErrorInfo,
     traversalContext?: TraversalContext,
+    caughtInto?: string,
   ): void {
     if (!this.#hasRecorders()) return;
-    const event = { stageName, message: errorMessage, structuredError, traversalContext, channel: 'flow' as const };
+    const event = {
+      stageName,
+      message: errorMessage,
+      structuredError,
+      ...(caughtInto !== undefined && { caughtInto }),
+      traversalContext,
+      channel: 'flow' as const,
+    };
     this.#dispatch('onError', event);
   }
 

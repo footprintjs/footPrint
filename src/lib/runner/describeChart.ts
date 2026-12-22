@@ -121,6 +121,7 @@ function stageLine(stage: SerializedPipelineStructure, mount?: ChartMount): stri
     parts.push(`Retry policy allows ${stage.retryAttempts} total attempt${stage.retryAttempts === 1 ? '' : 's'}.`);
   }
   if (stage.timeoutMs !== undefined) parts.push(`Timeout ${stage.timeoutMs} ms per attempt.`);
+  if (stage.catchError) parts.push(`An error is kept in ${code(stage.catchError.into)}, and the run goes on.`);
   return parts.join(' ');
 }
 

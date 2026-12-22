@@ -19,6 +19,7 @@ import { isDevMode } from '../devMode.js';
 import { prefixNodeTree } from '../engine/graph/prefixNodeTree.js';
 import { inTurnProblem } from '../engine/handlers/inTurn.js';
 import type { ParallelForEachConfig, RetryPolicy, ScopeFactory, StageTouches } from '../engine/types.js';
+import { type CatchErrorConfig, type CatchErrorSite, catchErrorSite } from '../errors/caughtError.js';
 import { type IdPosition, refuseReservedId } from '../ids/reservedIds.js';
 import { nativeMountPort } from '../memory/nativeMountPort.js';
 import { assertCompilerBranch, stageCompilerFor } from '../memory/stageCompilerReceiver.js';
@@ -26,7 +27,7 @@ import type { PausableHandler } from '../pause/types.js';
 import type { TypedScope } from '../reactive/types.js';
 import { type RunnableFlowChart, chartToMermaid, makeRunnable } from '../runner/RunnableChart.js';
 import { mergeEagerStageMap, mountEagerSubflow } from './eagerSubflowMount.js';
-import { applyRetryPolicy, applyTouches } from './effectDeclarations.js';
+import { applyCatchError, applyRetryPolicy, applyTouches } from './effectDeclarations.js';
 import { startFlowChart } from './flowChartSeed.js';
 import { applyOutsideInputs, applyTags } from './namedDeclarations.js';
 import type { RetryLoopOptions } from './retryLoop.js';
@@ -61,20 +62,34 @@ const fail = (msg: string): never => {
 
 type StageDeclarationOptions = Pick<FlowChartOptions, 'retry' | 'touches' | 'tags' | 'outsideInputs'>;
 type BranchStageOptions = Readonly<StageDeclarationOptions>;
+/** A step may keep its error. A decider, a selector and a function of a fan-out may not, and are told why. */
+type StepDeclarationOptions = StageDeclarationOptions & Pick<FlowChartOptions, 'catchError'>;
 
 /** Apply in declaration order. A rejected policy must not even read the later options. */
 function applyStageDeclarations(
   node: StageNode,
   spec: SerializedPipelineStructure,
-  options: BranchStageOptions | undefined,
+  options: Readonly<StepDeclarationOptions> | undefined,
   where: string,
+  site: CatchErrorSite,
 ): void {
   applyRetryPolicy(node, spec, options?.retry, where);
   applyTouches(node, spec, options?.touches, where);
+  applyCatchError(node, spec, options?.catchError, where, site);
   applyNamedDeclarations(node, spec, options, where);
 }
 
-/** Mounts carry the names too, but have no stage function to retry. */
+/** A mount has no stage function to retry. It keeps the failure of the chart it runs, and carries the names. */
+function applyMountDeclarations(
+  node: StageNode,
+  spec: SerializedPipelineStructure,
+  options: SubflowMountOptions | undefined,
+  where: string,
+): void {
+  applyCatchError(node, spec, options?.catchError, where, 'step');
+  applyNamedDeclarations(node, spec, options, where);
+}
+
 function applyNamedDeclarations(
   node: StageNode,
   spec: SerializedPipelineStructure,
@@ -185,6 +200,11 @@ class BranchCursor<TOut, TScope> {
     this.branchIds.add(id);
   }
 
+  /** The one branch a decider runs is a step like any other. The branches of a selector run side by side. */
+  private functionSite(): CatchErrorSite {
+    return this.kind === 'decider' ? 'step' : 'parallel function';
+  }
+
   /** Append the branch's node + spec and fire its stage and decision-branch edge. */
   private attach(node: StageNode<TOut, TScope>, spec: SerializedPipelineStructure, id: string): void {
     this.curNode.children = this.curNode.children || [];
@@ -201,7 +221,7 @@ class BranchCursor<TOut, TScope> {
     name: string,
     fn: StageFunction<TOut, TScope> | undefined,
     description: string | undefined,
-    options: BranchStageOptions | undefined,
+    options: Readonly<StepDeclarationOptions> | undefined,
   ): { node: StageNode<TOut, TScope>; spec: SerializedPipelineStructure } {
     this.admit(id, 'stage');
 
@@ -214,7 +234,7 @@ class BranchCursor<TOut, TScope> {
 
     const spec: SerializedPipelineStructure = { name: name ?? id, id, type: 'stage' };
     if (description) spec.description = description;
-    applyStageDeclarations(node, spec, options, `addFunctionBranch('${id}')`);
+    applyStageDeclarations(node, spec, options, `addFunctionBranch('${id}')`, this.functionSite());
 
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id, description });
@@ -226,7 +246,7 @@ class BranchCursor<TOut, TScope> {
     name: string,
     handler: PausableHandler<TScope>,
     description: string | undefined,
-    options: BranchStageOptions | undefined,
+    options: Readonly<StepDeclarationOptions> | undefined,
   ): { node: StageNode<TOut, TScope>; spec: SerializedPipelineStructure } {
     this.admit(id, 'stage');
 
@@ -243,7 +263,7 @@ class BranchCursor<TOut, TScope> {
 
     const spec: SerializedPipelineStructure = { name: name ?? id, id, type: 'stage', isPausable: true };
     if (description) spec.description = description;
-    applyStageDeclarations(node, spec, options, `addPausableFunctionBranch('${id}')`);
+    applyStageDeclarations(node, spec, options, `addPausableFunctionBranch('${id}')`, this.functionSite());
 
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id, description });
@@ -283,7 +303,7 @@ class BranchCursor<TOut, TScope> {
     // Carried on the spec so the edge-firing chokepoint can read it.
     if (options?.convergeAt) spec.convergeAt = options.convergeAt;
 
-    applyNamedDeclarations(node, spec, options, `addSubFlowChartBranch('${id}')`);
+    applyMountDeclarations(node, spec, options, `addSubFlowChartBranch('${id}')`);
 
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id });
@@ -309,7 +329,7 @@ class BranchCursor<TOut, TScope> {
     // internals will be shaped at resolution time.
     const spec = subflowMountSpec(id, subflowName, { isLazy: true });
 
-    applyNamedDeclarations(node, spec, options, `addLazySubFlowChartBranch('${id}')`);
+    applyMountDeclarations(node, spec, options, `addLazySubFlowChartBranch('${id}')`);
 
     this.attach(node, spec, id);
     this.branchDescInfo.push({ id });
@@ -441,8 +461,9 @@ export class DeciderList<TOut = any, TScope = any> {
     /** `{ loopTo }` declares this branch loops back to an already-declared
      *  stage — the loop is SOURCED FROM THIS BRANCH (not the decider).
      *  `{ retry }` gives THIS BRANCH's stage a declarative retry policy;
+     *  `{ catchError }` keeps its error in state and goes on;
      *  `{ tags }` and `{ outsideInputs }` attach names to the branch. */
-    options?: BranchStageOptions & {
+    options?: Readonly<StepDeclarationOptions> & {
       readonly loopTo?: string;
     },
   ): DeciderList<TOut, TScope> {
@@ -468,8 +489,9 @@ export class DeciderList<TOut = any, TScope = any> {
      *  stage — the loop is SOURCED FROM THIS BRANCH (not the decider).
      *  `{ retry }` gives THIS BRANCH's `execute` half a retry policy (the
      *  `resume` half runs without it — a different function, a different
-     *  contract); `{ tags }` and `{ outsideInputs }` attach names to the branch. */
-    options?: BranchStageOptions & {
+     *  contract); `{ catchError }` keeps the error of either half in state and goes on;
+     *  `{ tags }` and `{ outsideInputs }` attach names to the branch. */
+    options?: Readonly<StepDeclarationOptions> & {
       readonly loopTo?: string;
     },
   ): DeciderList<TOut, TScope> {
@@ -1106,7 +1128,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     fn: StageFunction<TOut, TScope> | PausableHandler<TScope>,
     id: string,
     description?: string,
-    options?: StageDeclarationOptions,
+    options?: StepDeclarationOptions,
   ): this {
     const operation = `start('${id}')`;
     this._refuseIfSealed(operation);
@@ -1131,7 +1153,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     const spec: SerializedPipelineStructure = { name, id, type: 'stage' };
     if (isPausable) spec.isPausable = true;
     if (description) spec.description = description;
-    applyStageDeclarations(node, spec, options, operation);
+    applyStageDeclarations(node, spec, options, operation, 'step');
 
     this._installRoot(node, spec, id);
 
@@ -1171,7 +1193,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const spec: SerializedPipelineStructure = { name, id, type: 'stage', hasSelector: true };
     if (description) spec.description = description;
-    applyStageDeclarations(node, spec, options, operation);
+    applyStageDeclarations(node, spec, options, operation, 'selector');
 
     this._installRoot(node, spec, id);
 
@@ -1472,7 +1494,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const spec: SerializedPipelineStructure = { name, id, type: 'stage', hasDecider: true };
     if (description) spec.description = description;
-    applyStageDeclarations(node, spec, options, operation);
+    applyStageDeclarations(node, spec, options, operation, 'decider');
 
     this._appendNext(cur, curSpec, node, spec, id);
 
@@ -1518,7 +1540,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
     const spec: SerializedPipelineStructure = { name, id, type: 'stage', hasSelector: true };
     if (description) spec.description = description;
-    applyStageDeclarations(node, spec, options, operation);
+    applyStageDeclarations(node, spec, options, operation, 'selector');
 
     this._appendNext(cur, curSpec, node, spec, id);
 
@@ -1544,7 +1566,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     curSpec.type = 'fork';
     if (options?.failFast) cur.failFast = true;
 
-    for (const { id, name, fn, retry, touches, tags, outsideInputs } of children) {
+    for (const child of children) {
+      const { id, name, fn } = child;
       if (!id) fail(`child id required under '${cur.name}'`);
       admitId('fork child id', id, 'stage');
       if (cur.children?.some((c) => c.id === id)) {
@@ -1564,7 +1587,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
         isParallelChild: true,
         parallelGroupId: forkId,
       };
-      applyStageDeclarations(node, spec, { retry, touches, tags, outsideInputs }, `addListOfFunction child '${id}'`);
+      applyStageDeclarations(node, spec, child, `addListOfFunction child '${id}'`, 'parallel function');
 
       this._appendForkChild(cur, curSpec, node, spec, id);
       this._fireEdgeAdded(curSpec.id, spec.id, 'fork-branch');
@@ -1710,7 +1733,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
       // The mount's ONLY tag site: the cursor stays on the parent (see
       // `_cursorTail`), so `.tag()` after this call refuses.
-      applyNamedDeclarations(node, spec, options, operation);
+      applyMountDeclarations(node, spec, options, operation);
 
       curSpec.type = 'fork';
       this._appendForkChild(cur, curSpec, node, spec, id);
@@ -1746,7 +1769,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
       isLazy: true,
     });
 
-    applyNamedDeclarations(node, spec, options, operation);
+    applyMountDeclarations(node, spec, options, operation);
 
     curSpec.type = 'fork';
     this._appendForkChild(cur, curSpec, node, spec, id);
@@ -1783,7 +1806,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     // resolution time.
     const spec = subflowMountSpec(id, subflowName, { isLazy: true });
 
-    applyNamedDeclarations(node, spec, options, operation);
+    applyMountDeclarations(node, spec, options, operation);
 
     this._appendNext(cur, curSpec, node, spec, id);
     this._fireSubflowMounted(id, subflowName, id, true);
@@ -1817,7 +1840,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
       // A linear mount moves the cursor, so `.tag()` after it also works —
       // `applyTags` refuses a second declaration if both sites are used.
-      applyNamedDeclarations(node, attachedSpec, options, operation);
+      applyMountDeclarations(node, attachedSpec, options, operation);
 
       this._appendNext(cur, curSpec, node, attachedSpec, id);
       this._fireSubflowMounted(id, subflowName, id, false, subflow.buildTimeStructure);
@@ -1970,6 +1993,51 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
       { system, ...(options?.idempotencyKey !== undefined && { idempotencyKey: options.idempotencyKey }) },
       `touches() at '${cur.name}'`,
     );
+    return this;
+  }
+
+  // ── Failure ──
+
+  /**
+   * Keep the error of the step you JUST added in state and go on, instead of failing the run.
+   *
+   * The next step runs and finds the error under `into`, as a {@link CaughtError}. To take another path, let that
+   * step be a decider that reads the key:
+   *
+   * ```ts
+   * .addFunction('Charge card', chargeFn, 'charge')
+   * .catchError({ into: 'chargeError' })
+   * .addDeciderFunction('Charged?', (scope) => (scope.chargeError ? 'refuse' : 'ship'), 'charged')
+   * ```
+   *
+   * WHY state and not a second kind of edge: the error is then on the record like any other value, so a decision that
+   * reads it can be walked back to the step that failed, and a stored recording holds it.
+   *
+   * `retry` comes first: the error is kept when no attempt is left. What the step wrote before it failed lands, as it
+   * always does. A later pass of the step that does not fail takes its error away again. Steps may share a key: it holds
+   * the last error that was kept, and `caughtBy` names the step that kept it. Under a redaction rule the key holds the
+   * real text in state, and the record hides what the rule hides.
+   *
+   * On a mount it keeps any failure of the sub-flow; on `addParallelForEach`, a failure of the fan-out (with
+   * `failFast`, of a branch).
+   *
+   * Never kept: a pause or a question, a run that was cancelled or is out of time, and a value that cannot be stored.
+   *
+   * Applies to the CURRENT cursor, like `.retry()`. A branch, a fork-child mount and the first step of a chart have
+   * the same rule as an option. Refused on a decider, a selector and a function that is a branch of a fan-out.
+   */
+  catchError(rule: CatchErrorConfig): this {
+    const cur = this._needCursor();
+    if (this._cursorTail) {
+      fail(
+        `catchError() cannot follow ${this._cursorTail} — that attaches to '${cur.name}' without moving the cursor, ` +
+          `so the rule would land on '${cur.name}'. Declare it in the options of the mount: { catchError: { into } }. A function in a list cannot have it.`,
+      );
+    }
+    if (cur.isLoopRef) fail(`catchError() cannot be applied to the loop reference '${cur.name}'`);
+    // An option may be left out. A call without a rule is a mistake, so it is checked like any other rule.
+    const given = rule ?? ({} as CatchErrorConfig);
+    applyCatchError(cur, this._needCursorSpec(), given, `catchError() at '${cur.name}'`, catchErrorSite(cur));
     return this;
   }
 
@@ -2573,9 +2641,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
  * @param name    Human-readable display label for the stage (shown in the narrative/trace).
  * @param fn      The stage's work — a `(scope) => …` function, or a `PausableHandler` for human-in-the-loop pauses.
  * @param id      Stable stage id used in traces, the commit log, and `runtimeStageId`. Keep it unique within the chart.
- * @param options Optional `{ description?, structureRecorders?, retry?, touches?, tags?, outsideInputs?, failFast? }`
- *                (`FlowChartOptions`). `retry`, `touches`, `tags`, and `outsideInputs` apply to this first stage; `failFast` is read
- *                only by `flowChartSelector` and is ignored here.
+ * @param options Optional `{ description?, structureRecorders?, retry?, touches?, catchError?, tags?, outsideInputs?,
+ *                failFast? }` (`FlowChartOptions`). `retry`, `touches`, `catchError`, `tags`, and `outsideInputs` apply to
+ *                this first stage; `failFast` is read only by `flowChartSelector` and is ignored here.
  *
  * @example
  * const chart = flowChart<State>('FetchUser', async (scope) => {
@@ -2644,6 +2712,7 @@ export function flowChartSelector<TOut = any, TScope = any>(
     ...(options?.failFast !== undefined && { failFast: options.failFast }),
     ...(options?.retry && { retry: options.retry }),
     ...(options?.touches && { touches: options.touches }),
+    ...(options?.catchError !== undefined && { catchError: options.catchError }),
     ...(options?.tags && { tags: options.tags }),
     outsideInputs: options?.outsideInputs,
   });

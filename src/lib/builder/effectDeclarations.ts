@@ -1,7 +1,8 @@
-/** Whole existing retry/effect declaration units, shared by builder cursors. */
+/** What a step declares about its failures and its outside effects: `retry`, `touches`, `catchError`. */
 import { touchesProblem } from '../attempt/effect.js';
 import { retryPolicyProblem } from '../attempt/policy.js';
 import type { StageTouches } from '../engine/types.js';
+import { type CatchErrorConfig, type CatchErrorSite, catchErrorProblem } from '../errors/caughtError.js';
 import type { RetryPolicy, SerializedPipelineStructure, StageNode } from './types.js';
 
 const fail = (msg: string): never => {
@@ -70,4 +71,24 @@ export function applyTouches(
   // The node's copy is frozen and holds only the two named fields: nothing else on the caller's object rides along.
   node.touches = Object.freeze(copy as StageTouches);
   spec.touches = system as string;
+}
+
+/**
+ * Attach `catchError` to a stage or mount node + its spec node: the ONE place it lands. The law is
+ * `errors/caughtError.ts · catchErrorProblem`, which the traverser also applies to a StageNode returned at run time.
+ */
+export function applyCatchError(
+  node: StageNode<any, any>,
+  spec: SerializedPipelineStructure,
+  rule: CatchErrorConfig | undefined,
+  where: string,
+  site: CatchErrorSite,
+): void {
+  if (rule === undefined) return;
+  const problem = catchErrorProblem(rule, site, node.parallelForEach?.into);
+  if (problem !== undefined) fail(`${where}: ${problem}`);
+  if (node.catchError) fail(`${where}: catchError already declared at '${node.name}' (into '${node.catchError.into}')`);
+  const { into } = rule;
+  node.catchError = Object.freeze({ into });
+  spec.catchError = { into };
 }

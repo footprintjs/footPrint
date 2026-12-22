@@ -8,6 +8,7 @@
 import type { CommitBundle, LogAddress, LogOutcome, Meta } from 'foottrace';
 import type { SharedMemory } from 'foottrace/write';
 
+import type { CatchErrorConfig } from '../errors/caughtError.js';
 import type { FlowControlType, FlowMessage } from '../memory/frameTypes.js';
 import type { NativeMappingBinding } from '../memory/RunFrame.js';
 import type { StageContext } from '../memory/StageContext.js';
@@ -306,6 +307,14 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
    * @default false
    */
   propagateBreak?: boolean;
+
+  /**
+   * Keep any failure of this mount in the PARENT's state under `into`, and go on with the step after the mount: a step
+   * of the sub-flow that fails, a lazy chart that does not load, an `inputMapper` that throws. The steps inside may
+   * have a `catchError` of their own. This is the only place for a fork-child mount and a branch mount. See
+   * `FlowChartBuilder.catchError`.
+   */
+  catchError?: CatchErrorConfig;
 
   /**
    * Declared tags (9.21.1) for the MOUNT itself — the NAMES the author puts
@@ -704,6 +713,8 @@ export interface SerializedPipelineNode {
    * cannot carry.
    */
   retryAttempts?: number;
+  /** The step keeps its error in state and the run goes on (`FlowChartBuilder.catchError`). Absent when undeclared. */
+  catchError?: CatchErrorConfig;
   /**
    * Declared tags (9.21.0) — the names the author put on this stage at build
    * time, copied as-is. Free strings; footprintjs assigns them no meaning.

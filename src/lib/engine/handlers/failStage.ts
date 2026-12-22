@@ -3,7 +3,8 @@
  *
  * Either way what the stage wrote is committed (a failed stage's writes land). A pause is then told to `onPause`: it
  * is control flow, not an error. Anything else is recorded, served under the run's redaction, and told to `onError`
- * and the logger. The caller rethrows the ORIGINAL value: that is what `run()` rejects with.
+ * and the logger. The caller rethrows the ORIGINAL value: that is what `run()` rejects with. Unless the step keeps its
+ * errors (`catchError`, `keptError.ts`): then the answer here is `true`, and the caller goes on.
  *
  * WHY the event is told before the logger: the logger is the app's own code, and one that throws (a `JSON.stringify` of
  * an error that holds itself) must not take the event, and the narrative's error line, with it.
@@ -15,13 +16,14 @@ import type { StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps } from '../types.js';
 import { commitStageWrites } from './commitStage.js';
+import { keepError, keepsError } from './keptError.js';
 import { servedPause } from './servedPause.js';
 import { captureStageFailure, loggableStageError, recordStageError } from './stageError.js';
 
-type Reporters = Pick<HandlerDeps, 'logger' | 'narrativeGenerator'>;
+type Reporters = Pick<HandlerDeps, 'logger' | 'narrativeGenerator' | 'signal'>;
 type Named = Pick<StageNode, 'id' | 'name'>;
 
-/** A stage function threw: a pause ends as a pause, anything else as a failure. */
+/** A stage function threw: a pause ends as a pause, anything else as a failure. Does the run go on? */
 export function endThrownStage(
   deps: Reporters,
   node: Named,
@@ -29,7 +31,7 @@ export function endThrownStage(
   branchPath: string | undefined,
   traversalContext: TraversalContext | undefined,
   thrown: unknown,
-): void {
+): boolean {
   if (!isPauseSignal(thrown)) return failStage(deps, node, context, branchPath, traversalContext, thrown);
   commitStageWrites(context);
   deps.narrativeGenerator.onPause(
@@ -39,9 +41,13 @@ export function endThrownStage(
     thrown.subflowPath,
     traversalContext,
   );
+  return false;
 }
 
-/** The stage failed. `known` is the failure's category when the caller knows it and the error alone does not say. */
+/**
+ * The stage failed. Does the run go on? `known` is the failure's category when the caller knows it and the error alone
+ * does not say.
+ */
 export function failStage(
   deps: Reporters,
   node: Named,
@@ -50,13 +56,19 @@ export function failStage(
   traversalContext: TraversalContext | undefined,
   error: unknown,
   known?: AttemptCategory,
-): void {
+): boolean {
   // Before the commit: a commit observer must not change what the failure is classed as.
   captureStageFailure(context, error, false, known);
+  const kept = keepsError(context, error, deps.signal);
+  if (kept) keepError(context, error);
   commitStageWrites(context);
   const served = recordStageError(context, error);
-  deps.narrativeGenerator.onError(node.name, served.message, served.structuredError, traversalContext);
+  const told = [node.name, served.message, served.structuredError, traversalContext] as const;
+  if (kept) deps.narrativeGenerator.onError(...told, context.catchError!.into);
+  else deps.narrativeGenerator.onError(...told);
   deps.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, {
     error: loggableStageError(context, error),
   });
+  if (kept) context.failureState.release(error);
+  return kept;
 }
