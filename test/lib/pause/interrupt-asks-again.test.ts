@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FlowChart, FlowchartCheckpoint } from '../../../src/index.js';
 import { disableDevMode, enableDevMode, flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
+import { StageAnswers } from '../../../src/lib/pause/answers.js';
 
 type S = Record<string, any>;
 type Store = (checkpoint: FlowchartCheckpoint) => FlowchartCheckpoint;
@@ -486,6 +487,12 @@ describe('a question whose text repeats or changes', () => {
     expect(warn.mock.calls[0][0]).toContain("stage 'ask'");
     expect(warn.mock.calls[0][0]).not.toContain('secret');
   });
+});
+
+it('two questions that have no JSON text are not taken for the same one', () => {
+  const earlier = [{ question: { n: 1n }, answer: 'one' }];
+  const answers = new StageAnswers({ asked: { id: 'b' }, answer: 'bee', earlier } as never);
+  expect(answers.take({ n: 2n })).toBeUndefined();
 });
 
 describe('a malformed record is refused', () => {
