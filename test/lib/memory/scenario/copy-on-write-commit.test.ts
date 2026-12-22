@@ -719,43 +719,30 @@ describe('M5 (fix) — the caller’s initialContext is detached at construction
 });
 
 describe('M6 (fix) — expandos a nested engine write hangs on a committed Date stay in live state', () => {
-  const make = (e: Engine) => {
-    const inner = (id: string) =>
-      e
-        .flowChart(
-          'In',
-          (s: any) => {
-            s.done = true;
-          },
-          id,
-        )
-        .build();
-    return e
-      .flowChart(
-        'S0',
-        (s: any) => {
-          s.$setValue('when', new Date(0));
-        },
-        's0',
-      )
-      .addSubFlowChart('sub1', inner('in1'), 'Sub1', { outputMapper: () => ({ when: { y: 1 } }) })
-      .addSubFlowChart('sub2', inner('in2'), 'Sub2', { outputMapper: () => ({ when: { z: 2 } }) })
-      .addFunction(
-        'S1',
-        (s: any) => {
-          s.other = 1; // any later commit
-        },
-        's1',
-      )
-      .build();
-  };
+  // `StageContext` itself: a merge-back no longer writes into a Date, it replaces it (output-mapper-contract.test.ts).
+  function drive(engine: Engine, stages: Array<(ctx: any) => void>) {
+    const memory = new engine.SharedMemory(undefined, {});
+    const log = new engine.EventLog(memory.getState());
+    stages.forEach((write, i) => {
+      const ctx = new engine.StageContext('', `S${i}`, `s${i}`, memory, '', log);
+      write(ctx);
+      ctx.commit();
+    });
+    const rows = log.list().map((b: any) => b.trace.map((t: any) => t.path.split('\u001f').join('.')).join(' '));
+    return { state: memory.getState() as any, rows };
+  }
 
-  it('9.28.0 dropped them at the next commit while the record kept them; the build keeps both, as the record does', async () => {
-    const before = await run(BASELINE, make);
-    const after = await run(BUILD, make);
+  it('9.28.0 dropped them at the next commit while the record kept them; the build keeps both, as the record does', () => {
+    const stages = [
+      (ctx: any) => ctx.setObject([], 'when', new Date(0)),
+      (ctx: any) => ctx.setObject(['when'], 'y', 1),
+      (ctx: any) => ctx.setObject(['when'], 'z', 2),
+      (ctx: any) => ctx.setObject([], 'other', 1), // any later commit
+    ];
+    const before = drive(BASELINE, stages);
+    const after = drive(BUILD, stages);
     for (const r of [before, after]) {
-      expect(r.rows.some((row) => row.includes('when.y:set'))).toBe(true);
-      expect(r.rows.some((row) => row.includes('when.z:set'))).toBe(true);
+      expect(r.rows).toEqual(['when', 'when.y', 'when.z', 'other']);
       expect(r.state.when).toBeInstanceOf(Date);
     }
     expect(before.state.when.y).toBeUndefined();
@@ -765,45 +752,17 @@ describe('M6 (fix) — expandos a nested engine write hangs on a committed Date 
     expect(after.state.when.getTime()).toBe(0);
   });
 
-  it('so a LATER identical merge-back records no row: the expando is already in live state (9.28.0 re-recorded it)', async () => {
-    // A loop: each iteration's subflow merges { x: 1 } into `b`, then P sets
-    // `b` to a Date of the same instant (no change after the first time).
-    const loop = (e: Engine) => {
-      const inner = e.flowChart('Inner', () => undefined, 'inner').build();
-      return e
-        .flowChart(
-          'Head',
-          (s: any) => {
-            s.iter = (s.iter ?? 0) + 1;
-          },
-          'head',
-        )
-        .addSubFlowChartNext('sub', inner, 'Sub', {
-          inputMapper: () => ({ obj: { x: 1 } }),
-          outputMapper: (o: any) => ({ b: o.obj }),
-        })
-        .addFunction(
-          'P',
-          (s: any) => {
-            s.b = new Date(1_700_000_000_000);
-          },
-          'p',
-        )
-        .addDeciderFunction('Route', (s: any) => (s.iter < 3 ? 'again' : 'final'), 'route')
-        .addFunctionBranch('again', 'Again', () => undefined, 'again', { loopTo: 'head' })
-        .addFunctionBranch('final', 'Final', () => undefined, 'final')
-        .end()
-        .build();
-    };
-    const mergeBacks = (r: Run) =>
-      r.snap.commitLog
-        .filter((b: any) => b.stage === 'Sub')
-        .map((b: any) => b.trace.map((t: any) => t.path.split('\u001f').join('.')).join(' '))
-        .filter((rows: string) => rows !== '');
-    const before = await run(BASELINE, loop);
-    const after = await run(BUILD, loop);
-    expect(mergeBacks(before)).toEqual(['b.x', 'b.x', 'b.x']); // iteration 3: the clone had dropped it, so it changed again
-    expect(mergeBacks(after)).toEqual(['b.x', 'b.x']); // iteration 3: already there — no change, no row
+  it('so a LATER identical write records no row: the expando is already in live state (9.28.0 re-recorded it)', () => {
+    // Each pass writes `b.x`, then sets `b` to a Date of the same instant (no change after the first time).
+    const pass = [
+      (ctx: any) => ctx.setObject(['b'], 'x', 1),
+      (ctx: any) => ctx.setObject([], 'b', new Date(1_700_000_000_000)),
+    ];
+    const writes = (r: { rows: string[] }) => r.rows.filter((_, i) => i % 2 === 0);
+    const before = drive(BASELINE, [...pass, ...pass, ...pass]);
+    const after = drive(BUILD, [...pass, ...pass, ...pass]);
+    expect(writes(before)).toEqual(['b.x', 'b.x', 'b.x']); // pass 3: the clone had dropped it, so it changed again
+    expect(writes(after)).toEqual(['b.x', 'b.x', '']); // pass 3: already there, so no change and no row
     expect(after.state.b.x).toBe(1);
     expect(before.state.b.x).toBeUndefined();
   });

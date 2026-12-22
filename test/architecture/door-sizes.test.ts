@@ -201,9 +201,11 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // A stage that asks twice gets each answer back by its question (`pause/answers.ts`, about half of it; the rest is the
 // checkpoint field, its check and the dev-mode warning). Against e630b22e with the same tools: index 440,181 → 441,938,
 // advanced 254,412 → 254,673, detach 338,460 → 340,251. Only the first two pass their ceilings, so only those move.
+// An `outputMapper` result keeps its Dates, Maps and lists (`SubflowInputMapper.ts`, +87 bytes). Against 4d10893b with the
+// same tools: index 441,938 → 442,025, advanced 254,673 → 254,760. Those two ceilings move, to the next 100 bytes.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 442_000,
-  advanced: 254_700,
+  index: 442_100,
+  advanced: 254_800,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
