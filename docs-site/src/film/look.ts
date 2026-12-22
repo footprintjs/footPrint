@@ -74,6 +74,15 @@ export const tube = (points: readonly V[], r: number, bits = 48) => new TubeGeom
 
 const SANS = "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 const MONO = "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
+/** What a pen writes on a canvas in one font. When the font comes late, it is all written once more. */
+export function printed(canvas: HTMLCanvasElement, font: string, write: () => void): CanvasTexture {
+  write();
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 8;
+  if (!document.fonts.check(font)) document.fonts.load(font).then(() => { write(); map.needsUpdate = true; }, () => {}); // without it, the letters of the computer stay
+  return map;
+}
 interface Words extends Mesh<PlaneGeometry, MeshBasicMaterial> { readonly wide: number }
 interface Type { readonly role?: Role; readonly weight?: number; readonly mono?: boolean; readonly from?: 'left' | 'middle' }
 /** Words printed on a plane, in white, so that a role can colour them. `high` is the size of the type on the table. */
@@ -85,13 +94,13 @@ export function words(to: Object3D, text: string, high: number, at: V, { role = 
   pen.font = font;
   canvas.width = Math.ceil(pen.measureText(text).width) + 8;
   canvas.height = Math.ceil(px * 1.4);
-  pen.font = font;
-  pen.fillStyle = '#ffffff';
-  pen.textBaseline = 'middle';
-  pen.fillText(text, 4, canvas.height / 2);
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 8;
+  const map = printed(canvas, font, () => {
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.font = font;
+    pen.fillStyle = '#ffffff';
+    pen.textBaseline = 'middle';
+    pen.fillText(text, 4, canvas.height / 2, canvas.width - 8);
+  });
   const wide = (canvas.width * high) / px;
   const plane = new PlaneGeometry(wide, (canvas.height * high) / px);
   if (from === 'left') plane.translate(wide / 2, 0, 0);

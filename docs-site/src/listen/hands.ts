@@ -16,9 +16,9 @@ const SLOW = 0.31;
 export const when = (ms: number) => 0.5 + ms * SLOW;
 
 const WORLDS: Readonly<Record<Way, World>> = {
-  inline: { near: '#7d3a1c', far: '#2a0f07', top: '#b85f33', left: '#5c260f', right: '#83401f', edge: '#ffc29a' },
-  deferred: { near: '#155f8f', far: '#04203a', top: '#2682bd', left: '#0c3f62', right: '#175a87', edge: '#9ad8ff' },
-  worker: { near: '#16713f', far: '#052a18', top: '#259a5b', left: '#0c4a2a', right: '#15703f', edge: '#8df0ba' },
+  inline: { near: '#78381b', far: '#2a0f07', top: '#b15b31', left: '#58240e', right: '#7e3d1d', edge: '#ffc29a' },
+  deferred: { near: '#135885', far: '#04203a', top: '#2379b1', left: '#0a3a5b', right: '#15547e', edge: '#9ad8ff' },
+  worker: { near: '#116035', far: '#052a18', top: '#1e844d', left: '#093f23', right: '#106035', edge: '#8df0ba' },
 };
 const PLACES: Readonly<Record<string, { readonly block: At; readonly stand: At }>> = {
   Charge: { block: [-70, -74], stand: [-46, -126] },

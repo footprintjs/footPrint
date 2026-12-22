@@ -1,8 +1,12 @@
 /* The first flow: its code, its picture and what it prints. */
+#first span {
+  white-space: nowrap;
+}
 .first-parts {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
+  grid-template:
+    'code run' auto
+    'code out' 1fr / minmax(0, 1.36fr) minmax(0, 1fr);
   width: min(1320px, 100% - 48px);
   margin: 0 auto;
   overflow: hidden;
@@ -10,11 +14,22 @@
   background: #031920;
 }
 .first-code {
-  grid-row: 1 / 3;
+  grid-area: code;
+}
+.first-run {
+  grid-area: run;
 }
 .first-out {
+  grid-area: out;
   padding: 20px 24px 22px;
   background: #020e13;
+}
+.first-out h3 {
+  margin: 0 0 10px;
+  color: #7fbdb8;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 .first-out p {
   margin: 0 0 5px;
@@ -22,20 +37,21 @@
   font: 400 0.8rem/1.55 var(--sl-font-mono);
   overflow-wrap: anywhere;
 }
+/* On a tablet what it prints stands beside the picture, and the code below both. */
 @media (max-width: 1080px) {
   .first-parts {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-  }
-  .first-run {
-    order: -1;
-  }
-  .first-code {
-    grid-row: auto;
+    grid-template:
+      'run out' auto
+      'code code' auto / minmax(0, 1.12fr) minmax(0, 1fr);
   }
 }
-/* On a small window the run stays in sight while its code goes by. */
-@media (max-width: 1080px) and (min-height: 640px) {
+@media (max-width: 720px) {
+  .first-parts {
+    grid-template: 'run' 'code' 'out' / minmax(0, 1fr);
+  }
+}
+/* On a phone the run stays in sight while its code goes by. */
+@media (max-width: 720px) and (min-height: 640px) {
   .first-parts {
     overflow: clip;
   }

@@ -12,7 +12,7 @@ import Default from '@astrojs/starlight/components/SiteTitle.astro';
   <a href="/footPrint/features/">Features</a>
   <a href="/footPrint/getting-started/quick-start/">Docs</a>
   <a href="/footPrint/blog/">Blog</a>
-  <a href="https://footprintjs.github.io/footprint-playground/" target="_blank" rel="noopener">Playground</a>
+  <a class="last" href="https://footprintjs.github.io/footprint-playground/" target="_blank" rel="noopener">Playground</a>
 </nav>
 
 <style>
@@ -26,6 +26,12 @@ import Default from '@astrojs/starlight/components/SiteTitle.astro';
   @media (min-width: 51rem) {
     .header-links {
       display: flex;
+    }
+  }
+  /* no room for all of them beside the name of the site */
+  @media (max-width: 57rem) {
+    .header-links .last {
+      display: none;
     }
   }
   .header-links a {

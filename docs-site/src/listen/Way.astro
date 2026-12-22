@@ -31,7 +31,7 @@ const mark = sheet.add(new Track({ o: 0 }).to(when(done), 0.2, { o: 1 }).to(pict
   <div class="tile-words">
     <h3>{name}</h3>
     <p>{what}</p>
-    <code>{call}</code>
+    <code>{call.split(/(?<=\()/).map((bit) => <>{bit}<wbr /></>)}</code>
   </div>
   <script is:inline type="application/json" data-frames set:html={sheet.data} />
 </article>

@@ -47,3 +47,13 @@ test('the parts of a page are the same when they are made at the same time, as t
   const together = await Promise.all(PARTS.map(async ([name, make]) => [name, flat(await make())]));
   for (const [name, made] of together) assert.ok(made === oneByOne.get(name), `${name} is different`);
 });
+
+test('two readers can ask the development server for a page at the same time', async () => {
+  const { now } = performance;
+  const twice = await Promise.all([...PARTS, ...PARTS].map(async ([name, make]) => [name, flat(await make())]));
+  for (const [name, made] of twice) assert.ok(made === oneByOne.get(name), `${name} is different`);
+  assert.equal(performance.now, now, 'the clock of the computer is no longer the one it was');
+  const before = performance.now();
+  await new Promise((done) => setTimeout(done, 5));
+  assert.ok(performance.now() > before, 'the clock of the computer stands still');
+});

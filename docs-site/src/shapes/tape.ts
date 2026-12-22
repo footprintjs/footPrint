@@ -33,11 +33,11 @@ export async function tape(chart: FlowChart<any, any>, { input = {}, answer, oth
   };
   executor.attachCombinedRecorder({ id: 'tape', ...Object.fromEntries(HOOK_NAMES.map((hook) => [hook, listen(hook)])) } as CombinedRecorder);
   for (const other of others) executor.attachCombinedRecorder(other);
-  await time.run(executor.run({ input }));
+  await time.run(() => executor.run({ input }));
   if (!executor.isPaused()) return { heard, said: executor.getNarrativeEntries() };
   // as an app would: the paused run goes away as text, and comes back with the answer
   const kept = JSON.stringify(executor.getCheckpoint());
-  await time.run(executor.resume(JSON.parse(kept), answer));
+  await time.run(() => executor.resume(JSON.parse(kept), answer));
   return { heard, said: executor.getNarrativeEntries(), kept };
 }
 

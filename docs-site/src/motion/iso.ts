@@ -18,6 +18,8 @@ const MARKS: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>'
 export const safe = (text: string) => text.replace(/[&<>"]/g, (mark) => MARKS[mark]!);
 const put = (at: At, inner: string) => { const [x, y] = seen(at); return `<g transform="translate(${n(x)} ${n(y)})">${inner}</g>`; };
 
+const sized = (letters: number) => (letters === 1 ? '' : ` scale(${letters})`);
+
 /** A drawing that lies flat at a place, which is its [0, 0]. */
 export const flat = (at: At, inner: string): string => put(at, `<g transform="${FLAT}">${inner}</g>`);
 
@@ -34,7 +36,7 @@ type Bounds = readonly [number, number, number, number];
 export type Moves = (track: Track) => string;
 
 /** What a block can have besides its place and its name. */
-interface More { readonly w?: number; readonly d?: number; readonly h?: number; readonly kind?: string; readonly back?: number; readonly over?: number; readonly world?: World }
+interface More { readonly w?: number; readonly d?: number; readonly h?: number; readonly kind?: string; readonly back?: number; readonly over?: number; readonly world?: World; readonly letters?: number }
 
 export class Block {
   readonly at: At;
@@ -58,9 +60,11 @@ export class Block {
   readonly over: number;
   /** Its own colours, when it does not have those of the picture. */
   readonly world: World | undefined;
+  /** How much larger than usual its name is written. */
+  readonly letters: number;
 
-  constructor(at: At, name: string, { w = 92, d = 56, h = 13, kind = '', back = 14, over = 0, world }: More = {}) {
-    [this.at, this.name, this.w, this.d, this.h, this.kind, this.back, this.over, this.world] = [at, name, w, d, h, kind, back, over, world];
+  constructor(at: At, name: string, { w = 92, d = 56, h = 13, kind = '', back = 14, over = 0, world, letters = 1 }: More = {}) {
+    [this.at, this.name, this.w, this.d, this.h, this.kind, this.back, this.over, this.world, this.letters] = [at, name, w, d, h, kind, back, over, world, letters];
   }
 
   /** How high its top is. */
@@ -101,7 +105,8 @@ export class Block {
       const [[ax, ay], [bx, by]] = [seen(a), seen(b)];
       return `<path class="${kind}" d="M${n(ax)} ${n(ay)}L${n(bx)} ${n(by)}v${n(-h)}L${n(ax)} ${n(ay - h)}Z"/>`;
     };
-    const words = (kind: string) => (name ? `<text class="${kind}" transform="translate(0 ${n(-h)}) ${FLAT}" y="${n(4.5 - this.back)}">${safe(name)}</text>` : '');
+    const { letters } = this;
+    const words = (kind: string) => (name ? `<text class="${kind}" transform="translate(0 ${n(-h)}) ${FLAT}${sized(letters)}" y="${n(4.5 - this.back / letters)}">${safe(name)}</text>` : '');
     let body = '';
     for (let up = 0; up < h; up += 2) body += this.#face('side', up);
     body += wall('left', [r - x, y], [x - r, y]) + wall('right', [x, y - r], [x, r - y]) + this.#face('top', h) + words('name');
@@ -168,12 +173,14 @@ export class Scene {
   readonly world: World;
   /** A picture that has no size is as large as what is in it. */
   readonly size: readonly [number, number] | null;
+  /** How much larger than usual its names and signs are written, for a picture that becomes small on a phone. */
+  readonly letters: number;
   readonly #parts: { layer: Layer; depth: number; draw: (follow: Moves) => string }[] = [];
   readonly #blocks: Block[] = [];
   readonly #needs: Bounds[] = [];
 
-  constructor(world: World, size: readonly [number, number] | null = [400, 280]) {
-    [this.world, this.size] = [world, size];
+  constructor(world: World, size: readonly [number, number] | null = [400, 280], { letters = 1 }: { letters?: number } = {}) {
+    [this.world, this.size, this.letters] = [world, size, letters];
   }
 
   add(layer: Layer, [x, y]: At, draw: (follow: Moves) => string, depth = 0): void {
@@ -187,7 +194,7 @@ export class Scene {
   }
 
   block(at: At, name: string, more?: More): Block {
-    const block = new Block(at, name, more);
+    const block = new Block(at, name, { letters: this.letters, ...more });
     this.#blocks.push(block);
     this.add('floor', at, (follow) => put([at[0], at[1]], block.shade(follow)), -500);
     this.add('stands', at, (follow) => put(at, block.draw(follow)), block.over);
@@ -210,11 +217,12 @@ export class Scene {
   /** A sign that pops up at the back of a block, or above a place, and goes again. */
   sign(on: At | Block, text: string, from: number, to: number, kind = 'paper', travels?: Track): void {
     const at: At = on instanceof Block ? [on.at[0] - on.w * 0.26, on.at[1] - on.d * 0.26, on.top] : on;
+    const { letters } = this;
     const wide = text.length * 7.3 + 18;
     const [x, y] = seen(at);
-    this.#needs.push([x - wide / 2, y - 42, x + wide / 2, y]);
+    this.#needs.push([x - (wide / 2) * letters, y - 42 * letters, x + (wide / 2) * letters, y]);
     const track = new Track({ o: 0, y: 14, s: 0.6 }).to(from, 0.36, { o: 1, y: 0, s: 1 }, 'back').to(to, 0.22, { o: 0, y: -7 }, 'in');
-    const sign = `<g class="sign ${kind}"><path d="M0 0V-20"/><rect x="${n(-wide / 2)}" y="-42" width="${n(wide)}" height="23" rx="6"/><text y="-26.3">${safe(text)}</text></g>`;
+    const sign = `<g class="sign ${kind}"${letters === 1 ? '' : ` transform="${sized(letters).trim()}"`}><path d="M0 0V-20"/><rect x="${n(-wide / 2)}" y="-42" width="${n(wide)}" height="23" rx="6"/><text y="-26.3">${safe(text)}</text></g>`;
     this.add('air', at, (follow) => put(at, travels ? `<g ${follow(travels)}><g ${follow(track)}>${sign}</g></g>` : `<g ${follow(track)}>${sign}</g>`));
   }
 

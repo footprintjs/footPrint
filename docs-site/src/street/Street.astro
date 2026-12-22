@@ -36,7 +36,7 @@ const [wide, high] = picture.size;
         <View picture={picture} still={still} seen="A long street of blocks. Footprints walk through eleven parts of it, one for each kind of flow, and a camera goes along." />
       </div>
     </div>
-    <div class="street-said" aria-label="What the record says">{said.map(({ text, moves }) => <p {...moves}>{text}</p>)}</div>
+    <div class="street-said" role="group" aria-label="What the record says">{said.map(({ text, moves }) => <p {...moves}>{text}</p>)}</div>
   </div>
   <nav class="kinds" aria-label="The kinds of flow">
     {kinds.map(({ id, name, light }) => <a href={`#${id}`} style={`--edge:${WORLDS[id].edge}`}><i {...light} aria-hidden="true"></i><span>{name}</span></a>)}

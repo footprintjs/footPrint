@@ -21,7 +21,7 @@ export async function loopPicture(): Promise<Shown> {
   scores.forEach((score, i) => s.sign(check, `${score} ${i === 2 ? '✓' : '✗'}`, seen[2 + 4 * i]! + 0.1, seen[2 + 4 * i]! + 1.15, i === 2 ? 'yes' : 'no'));
   return {
     picture: s.done(),
-    still: seen[10]! + 0.4,
+    still: seen[10]! + 0.8,
     lines: [
       ...[0, 1].map((n): [number, string] => [seen[2 + 4 * n]! + 0.5, sentence(run, 'loop', 'check', n)]),
       [seen[10]! + 0.4, sentence(run, 'break')],

@@ -3,7 +3,7 @@ import { Scene, type At, type Picture, type World } from '../motion/iso.ts';
 import { sure } from '../shapes/tape.ts';
 import { first } from './first.ts';
 
-const TEAL: World = { near: '#0e6f74', far: '#03222b', top: '#169a99', left: '#0a474f', right: '#0e6a70', edge: '#8ef0e4' };
+const TEAL: World = { near: '#0a5c60', far: '#03222b', top: '#10807f', left: '#073a41', right: '#0a585d', edge: '#8ef0e4' };
 
 export interface First {
   readonly picture: Picture;
@@ -20,9 +20,9 @@ export async function firstPicture(): Promise<First> {
   await first((line) => void lines.push(line));
   sure('first', lines.length === 7 && lines.some((line) => line.includes('chose Express')) && lines.at(-1)!.includes('by air'));
 
-  const s = new Scene(TEAL, [560, 330]);
-  s.way([[[-250, 0], [72, 0], [72, -74], [300, -74]], [[72, 0], [72, 74], [300, 74]]]);
-  const places: readonly (readonly [string, At])[] = [['Set tier', [-150, 0]], ['Pick shipping', [0, 0]], ['Express', [170, -74]], ['Standard', [170, 74]]];
+  const s = new Scene(TEAL, null, { letters: 1.18 });
+  s.way([[[-250, 0], [70, 0], [70, -53], [300, -53]], [[70, 0], [70, 53], [300, 53]]]);
+  const places: readonly (readonly [string, At])[] = [['Set tier', [-138, 0]], ['Pick shipping', [0, 0]], ['Express', [150, -53]], ['Standard', [150, 53]]];
   const drawn = places.map((_, i) => [0.4 + i * 0.75, 1.1 + i * 0.75] as const);
   const blocks = places.map(([name, at], i) => {
     const block = s.block(at, name, { w: 112, d: 68, h: 15, back: 16 });
@@ -31,7 +31,7 @@ export async function firstPicture(): Promise<First> {
   });
   const runs = drawn.at(-1)![1] + 0.35;
   const [tier, pick, express] = blocks as [typeof blocks[0], typeof blocks[0], typeof blocks[0]];
-  const at = s.walk([[-250, 0], { on: tier!, for: 0.8 }, { on: pick!, for: 0.95 }, [72, 0], [72, -74], { on: express!, for: 0.8 }, [300, -74]], runs + 0.5, { speed: 190 });
+  const at = s.walk([[-250, 0], { on: tier!, for: 0.8 }, { on: pick!, for: 0.95 }, [70, 0], [70, -53], { on: express!, for: 0.8 }, [300, -53]], runs + 0.5, { speed: 190 });
   s.sign(tier!, 'tier = premium', at[1]! + 0.1, at[1]! + 1.3);
   s.sign(pick!, 'premium ✓', at[2]! + 0.15, at[2]! + 1.3, 'yes');
   s.sign(express!, 'ship = by air', at[5]! + 0.1, at[5]! + 1.4);

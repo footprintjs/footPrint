@@ -48,7 +48,8 @@ const output = sheet.lines(printed, { stay: true, at: seconds - 1 });
     <div class="picture first-run">
       <View picture={picture} still={still} seen="Four blocks drop into place. A run walks over Set tier and Pick shipping to Express." />
     </div>
-    <div class="first-out" aria-label="What it prints">
+    <div class="first-out">
+      <h3>It prints</h3>
       {output.map(({ text, moves }) => <p {...moves}>{text}</p>)}
     </div>
   </div>

@@ -36,6 +36,14 @@
   border-color: var(--sl-color-gray-5);
 }
 
+/* ── Cards side by side ─────────────────────────────────────────────────── */
+/* Both get half of the width. Otherwise a long word in one of them makes the page wider than a tablet. */
+@media (min-width: 50rem) {
+  .card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ── Hero badge pill ────────────────────────────────────────────────────── */
 .hero .badge {
   background: var(--sl-color-accent);

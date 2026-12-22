@@ -28,14 +28,19 @@ export class Sheet {
     return { 'data-m': this.#frames.push(track.numbers(this.picture.seconds)) - 1, style: track.style(at) };
   }
 
-  /** Lines that come one after the other. Each one goes when the next one comes, or they all `stay` to the end. */
+  /**
+   * Lines that come one after the other. Each one goes when the next one comes, or they all `stay` to the end. One of
+   * them has to be there at the moment that stands on the page before anything moves.
+   */
   lines(lines: readonly (readonly [at: number, text: string])[], { stay = false, at: still = this.still }: { stay?: boolean; at?: number } = {}): { text: string; moves: Moving }[] {
     const { seconds } = this.picture;
-    return lines.map(([at, text], i) => {
+    const tracks = lines.map(([at], i) => {
       const ends = stay ? undefined : lines[i + 1]?.[0];
       const track = new Track({ o: 0, y: 5 }).to(at, 0.25, { o: 1, y: 0 }, 'out');
-      return { text, moves: this.add(ends ? track.to(ends - 0.2, 0.2, { o: 0 }) : track.to(seconds - 0.25, 0.25, { o: 0 }), still) };
+      return ends ? track.to(ends - 0.2, 0.2, { o: 0 }) : track.to(seconds - 0.25, 0.25, { o: 0 });
     });
+    if (lines.length && !tracks.some((track) => track.look(still).o > 0.99)) throw new Error(`No line can be read at the still moment, ${still} s: ${lines.map(([at, text]) => `${at} ${text}`).join(' | ')}`);
+    return lines.map(([, text], i) => ({ text, moves: this.add(tracks[i]!, still) }));
   }
 
   /** What the player needs. Ask for it last. */

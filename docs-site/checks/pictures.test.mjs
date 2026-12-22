@@ -152,7 +152,7 @@ test('all that moves in a part has its own number, also in a second drawing and 
 });
 
 test('lines come one after the other, and only one of them can be read at a time', () => {
-  const sheet = new Sheet(wave(9, 1), 0);
+  const sheet = new Sheet(wave(9, 1), 4);
   sheet.lines([[0.5, 'one'], [3, 'two'], [6, 'three']]);
   const all = JSON.parse(sheet.data).frames.slice(1).map((one) => keyframes(one[0], 9));
   for (let t = 0; t <= 9; t += 0.05) {
@@ -160,6 +160,12 @@ test('lines come one after the other, and only one of them can be read at a time
     assert.ok(read.filter((o) => o > 0.1).length <= 1, `at ${t.toFixed(2)}: ${read}`);
   }
   assert.deepEqual([1, 4, 7].map((t) => all.findIndex((frames) => shown(frames, 9, t).values[0] === 1)), [0, 1, 2]);
+});
+
+test('a line can be read before anything moves, or the build stops', () => {
+  const lines = [[1, 'one'], [3, 'two']];
+  assert.deepEqual(new Sheet(wave(9, 1), 2).lines(lines).map(({ moves }) => /opacity:1/.test(moves.style)), [true, false]);
+  for (const still of [0.5, 1, 2.9]) assert.throws(() => new Sheet(wave(9, 1), still).lines(lines), /No line can be read at the still moment/);
 });
 
 test('a region is cut from a source file without its indent, and a missing one stops the build', () => {

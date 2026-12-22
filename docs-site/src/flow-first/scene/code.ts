@@ -1,6 +1,6 @@
 /** The old way: sheets of code in many files, the lines a run of them prints, and the joins somebody tries between them. */
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, type Object3D, type TubeGeometry } from 'three';
-import { colour, fade, glow, matter, put, slab, solid, tube, words } from '../../film/look.ts';
+import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, type TubeGeometry } from 'three';
+import { colour, fade, glow, matter, printed, put, slab, solid, tube, words } from '../../film/look.ts';
 import { ease, lerp, win } from '../../film/math.ts';
 import { DRAWN, FILES, FLIES, GUESSES, LOGS, OLD, SHEETS, STRIPS, TIDIES, boxOf, floats, placeOf, reading, risesAt, tidyAt, writtenAt } from '../plan.ts';
 import { T } from '../script.ts';
@@ -13,29 +13,31 @@ function print(to: Object3D, file: string, lines: readonly string[]) {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [670, 430];
   const pen = canvas.getContext('2d')!;
-  pen.textBaseline = 'middle';
-  pen.font = "600 34px 'JetBrains Mono', ui-monospace, Menlo, monospace";
-  pen.fillStyle = `#${colour.soft.getHexString()}`;
-  pen.fillText(file, 40, 56);
-  pen.globalAlpha = 0.3;
-  pen.fillRect(40, 88, 590, 2);
-  pen.globalAlpha = 1;
-  pen.font = "600 38px 'JetBrains Mono', ui-monospace, Menlo, monospace";
-  lines.forEach((line, i) => {
-    let x = 40;
-    for (const [bit, text, key] of line.matchAll(WORD)) {
-      pen.fillStyle = `#${colour[text ? 'wrote' : key ? 'read' : 'ink'].getHexString()}`;
-      pen.fillText(bit, x, 142 + i * 62);
-      x += pen.measureText(bit).width;
-    }
+  const font = (px: number) => `600 ${px}px 'JetBrains Mono', ui-monospace, Menlo, monospace`;
+  const map = printed(canvas, font(38), () => {
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.textBaseline = 'middle';
+    pen.font = font(34);
+    pen.fillStyle = `#${colour.soft.getHexString()}`;
+    pen.globalAlpha = 1;
+    pen.fillText(file, 40, 56);
+    pen.globalAlpha = 0.3;
+    pen.fillRect(40, 88, 590, 2);
+    pen.globalAlpha = 1;
+    pen.font = font(38);
+    lines.forEach((line, i) => {
+      let x = 40;
+      for (const [bit, text, key] of line.matchAll(WORD)) {
+        pen.fillStyle = `#${colour[text ? 'wrote' : key ? 'read' : 'ink'].getHexString()}`;
+        pen.fillText(bit, x, 142 + i * 62);
+        x += pen.measureText(bit).width;
+      }
+    });
+    // what comes after the lines one can read
+    pen.fillStyle = `#${colour.soft.getHexString()}`;
+    pen.globalAlpha = 0.22;
+    for (let i = lines.length; i < 5; i++) pen.fillRect(40 + (i % 2) * 40, 134 + i * 62, 300 - i * 34 + (file.length * 23) % 190, 15);
   });
-  // what comes after the lines one can read
-  pen.fillStyle = `#${colour.soft.getHexString()}`;
-  pen.globalAlpha = 0.22;
-  for (let i = lines.length; i < 5; i++) pen.fillRect(40 + (i % 2) * 40, 134 + i * 62, 300 - i * 34 + (file.length * 23) % 190, 15);
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 8;
   const face = put(to, new Mesh(new PlaneGeometry(WIDE, HIGH), new MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false })), [0, 0, 0.012]);
   face.renderOrder = 2;
 }

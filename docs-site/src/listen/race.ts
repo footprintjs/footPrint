@@ -85,7 +85,7 @@ export async function race(way: Way): Promise<Race> {
   }
 
   let done = 0;
-  await time.run(executor.run().then(() => { done = time.now; }));
+  await time.run(() => executor.run().then(() => { done = time.now; }));
   await executor.drainObservers();
   ends();
   return { way, spans, events, done, noted: Math.max(...spans.filter(({ what }) => what === 'note').map(({ to }) => to)) };

@@ -185,6 +185,7 @@
   left: 2px;
   white-space: nowrap;
   opacity: 0;
+  pointer-events: none; /* a long name lies over the point beside it */
 }
 .film-stops button:nth-last-child(-n + 3) span {
   right: 2px;

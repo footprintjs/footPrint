@@ -54,24 +54,17 @@ export async function takeTurns() {
   executor.attachScopeRecorder({ id: 'count', onWrite: () => { made += 1; } });
   executor.attachScopeRecorder({ id: 'slow', onWrite: () => { noted += 1; turn('notes', COST.note, 1); } }, { delivery: 'deferred' });
 
-  // the queue looks at the clock of the computer to know when its 2 ms are over, so for this run it gets ours
-  const { now } = performance;
-  performance.now = () => time.now;
-  try {
-    const timer = new Promise<void>((done) => setTimeout(() => { turn('timer', COST.timer); done(); }, 0));
-    const other = (async () => {
-      for (let i = 0; i < OTHERS; i += 1) {
-        await null;
-        turn('other', COST.other);
-      }
-    })();
-    await executor.run();
-    const result = time.now;
-    await Promise.all([other, timer]);
-    const { flushes, budgetExhausted, drops } = executor.getSnapshot().observerStats!;
-    sure('turns', noted === 12 && drops === 0);
-    return { turns, result, stats: { flushes, budgetExhausted, drops } };
-  } finally {
-    performance.now = now;
-  }
+  const timer = new Promise<void>((done) => setTimeout(() => { turn('timer', COST.timer); done(); }, 0));
+  const other = (async () => {
+    for (let i = 0; i < OTHERS; i += 1) {
+      await null;
+      turn('other', COST.other);
+    }
+  })();
+  let result = 0;
+  await time.run(() => executor.run().then(() => { result = time.now; }));
+  await Promise.all([other, timer]);
+  const { flushes, budgetExhausted, drops } = executor.getSnapshot().observerStats!;
+  sure('turns', noted === 12 && drops === 0);
+  return { turns, result, stats: { flushes, budgetExhausted, drops } };
 }
