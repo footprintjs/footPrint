@@ -462,6 +462,9 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           // before the mount, or the branching decider.
           const outputContext = parentContext;
           writeWhereParentDoes(outputContext);
+          // Before the merge: an object is merged into what the key holds, so a result under the key of an old error
+          // would become part of that error, and go away with it.
+          dropKeptError(outputContext);
 
           settledScope = settlement?.prepareSettledScope?.(
             subflowOutput,

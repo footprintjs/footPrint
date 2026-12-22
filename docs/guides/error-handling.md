@@ -633,8 +633,8 @@ The value under `into` is a `CaughtError`. It is plain data:
 - `onError` fires with the key in `caughtInto`. The narrative says: *"An error occurred at Charge card: … The error is kept in chargeError, and the run goes on."* `onStageExecuted` does not fire, because the step did not finish.
 - When the failure comes from inside a mount or a `failFast` branch, `onError` fires twice: for the step inside, without `caughtInto`, and then for the mount or the per-item step that keeps it. Those two have had their `onStageExecuted` already, when their work started.
 - The run did not fail: `run()` resolves, `onRunEnd` fires, and `getFailureContext()` is empty.
-- In a loop, a later pass of the step that does not fail takes its error away again.
-- Steps may share a key. It holds the last error that was kept, and only the step in `caughtBy` takes it away. So one decider after three steps can ask "did any of them fail?". Give each step its own key when you need to know about each.
+- In a loop, a later pass of the step that does not fail takes its error away again. A mount may give its result the same key: the old error goes first. A step should assign its result, not add it to the old error with `$update`, because what it adds goes away with that error.
+- Steps may share a key. It holds the last error that was kept, and only the step in `caughtBy` takes it away. So one decider after three steps can ask "did any of them fail?", when all three have run since the last failure. Give each step its own key when you need to know about each, or when the chart can go back to only one of them: that one takes its own error away, and the key no longer says that another failed.
 - A step that called `$break()` before it failed still stops there.
 
 **Where you declare it**
@@ -659,7 +659,7 @@ The same holds for a node that a step returns at run time. The returned node its
 **What is never kept**
 
 - a failure after the run was cancelled or its deadline fired, and a branch that `failFast` stopped;
-- a pause, which is not a failure, and an `interrupt()` where nobody can be asked, such as a mapper: the run rejects, so the question is not lost;
+- a pause, which is not a failure, and an `interrupt()` where nobody can be asked, such as an `inputMapper`: the run rejects, so the question is not lost. Two places do lose it, with or without the rule: a mount beside others without `failFast` (its failure stays in its branch, as any other does), and an `outputMapper`;
 - a step whose own writes cannot be stored (a function in state, for example), because then its error could not be stored with them either;
 - the depth limit. A loop inside a mount that reaches its own limit is a failure like any other, and the mount keeps it.
 
@@ -667,7 +667,7 @@ A step that never gives up the thread holds up the timer of the deadline too. Wh
 
 An `outputMapper` that throws is logged and the run goes on, with or without the rule.
 
-**With redaction.** State holds the real error, so that a branch does not depend on what a rule hides. The record hides the key when the rule names it, and also when the rule hides the error's own text or a field the error carries. Naming only the key does not hide the text elsewhere: the narrative and `onError` tell the same error. A selector on the error's text covers all of them: `diagnostics: { keys: ['errors.stageExecutionError'] }`.
+**With redaction.** State holds the real error, so that a branch does not depend on what a rule hides. The record hides the key when the rule names it, and also when the rule hides the error's own text or a field the error carries. Naming only the key does not hide the text elsewhere: the narrative and `onError` tell the same error. A selector on the error's text covers all of them: `diagnostics: { keys: ['errors.stageExecutionError'] }`. For a mount whose `inputMapper` can fail, add `'errors.inputMapperError'`.
 
 Runnable: [examples/errors/05-go-on-after-a-failure.ts](../../examples/errors/05-go-on-after-a-failure.ts).
 

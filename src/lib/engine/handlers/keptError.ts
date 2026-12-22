@@ -63,7 +63,8 @@ export function keepError(context: StageContext, error: unknown): void {
 
 /**
  * The step did not fail: an error it kept in an earlier pass is no longer true. Another step's error stays, and so does
- * anything else that was put under the key. The caller commits.
+ * anything else that was put under the key. The caller commits. A mount asks this twice: before its `outputMapper`'s
+ * result is merged in, and at its exit for a mount without one.
  */
 export function dropKeptError(context: StageContext): void {
   const into = context.catchError?.into;

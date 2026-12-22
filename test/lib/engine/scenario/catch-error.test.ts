@@ -3,7 +3,7 @@
  *
  * Every kind of step that may have the rule is here, and every failure that is never kept.
  */
-import { formatSlice, keysReadFromExecutionTree, sliceForKey } from 'foottrace';
+import { commitValueAt, formatSlice, keysReadFromExecutionTree, sliceForKey } from 'foottrace';
 import { describe, expect, it } from 'vitest';
 
 import type { CaughtError, FlowChart, FlowErrorEvent, RunOptions } from '../../../../src/index.js';
@@ -247,7 +247,7 @@ describe('with retry', () => {
 
   it('keeps nothing when a later attempt answers', async () => {
     const { state, errors } = await runOf(chart(2, []));
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
     expect(state.after).toBe('nothing failed');
     expect(errors).toHaveLength(0);
   });
@@ -619,6 +619,51 @@ describe('on a mount', () => {
     expect(state.after).toBe('nothing failed');
   });
 
+  describe('that gives its result the key of its error', () => {
+    /** `pay` fails on its first pass and works on its second, where its mapper gives what `result` says. */
+    const twice = (place: 'linear' | 'on a branch' | 'beside others', outputMapper: () => object) => {
+      let calls = 0;
+      const once = flowChart<State>('Charge', () => (++calls === 1 ? boom() : undefined), 'charge').build();
+      const options = { catchError: { into: 'err' }, outputMapper };
+      const count = flowChart<State>(
+        'Count',
+        (scope) => {
+          scope.visits = (scope.visits ?? 0) + 1;
+        },
+        'count',
+      );
+      const mounted =
+        place === 'linear'
+          ? count.addSubFlowChartNext('pay', once, 'Pay', options)
+          : place === 'beside others'
+          ? count
+              .addSubFlowChart('pay', once, 'Pay', options)
+              .addSubFlowChart('mail', flowChart('Mail', quiet, 'send').build(), 'Mail')
+          : count
+              .addDeciderFunction('How?', () => 'pay', 'how')
+              .addSubFlowChartBranch('pay', once, 'Pay', options)
+              .setDefault('pay')
+              .end();
+      return mounted
+        .addFunction('Look', (scope) => (scope.visits === 2 ? scope.$break() : undefined), 'look')
+        .loopTo('count')
+        .build();
+    };
+    const places = ['linear', 'on a branch', 'beside others'] as const;
+
+    it.each(places)('keeps the whole result when an earlier pass failed: %s', async (place) => {
+      const { state, log } = await runOf(twice(place, () => ({ err: { receipt: 7 } })));
+      expect(state.err).toEqual({ receipt: 7 });
+      expect(commitValueAt(log, log.length - 1, 'err')).toEqual({ receipt: 7 });
+    });
+
+    it.each(places)('takes the old error away when the mapper throws: %s', async (place) => {
+      const { state, rejected } = await runOf(twice(place, boom));
+      expect(rejected).toBeUndefined();
+      expect(state.err).toBeUndefined();
+    });
+  });
+
   it('takes the error away when a later pass of the sub-flow does not fail', async () => {
     let calls = 0;
     const once = flowChart<State>(
@@ -652,7 +697,7 @@ describe('on a mount', () => {
       .addSubFlowChartNext('pay', failing(), 'Pay', { catchError: { into: 'near' } })
       .build();
     const { state } = await runOf(start().addSubFlowChartNext('order', outer, 'Order', rule).build());
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
   });
 });
 
@@ -695,7 +740,7 @@ describe('on a per-item step', () => {
 
   it('keeps nothing when a branch fails and the fan-out goes on without it', async () => {
     const { state } = await runOf(each({ bad: 1 }).addFunction('After', sayAfter, 'after').build());
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
     expect(state.rows).toHaveLength(3);
   });
 
@@ -795,7 +840,7 @@ describe('what is never kept', () => {
       }),
     );
     expect((rejected as Error).name).toBe('DataCloneError');
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
     expect(state.after).toBeUndefined();
   });
 
@@ -807,7 +852,7 @@ describe('what is never kept', () => {
       }),
     );
     expect((rejected as Error).name).toBe('DataCloneError');
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
   });
 
   it('a run that was cancelled', async () => {
@@ -821,7 +866,7 @@ describe('what is never kept', () => {
       { signal: stop.signal },
     );
     expect(rejected).toBeInstanceOf(Error);
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
     expect(state.after).toBeUndefined();
   });
 
@@ -831,7 +876,7 @@ describe('what is never kept', () => {
       { timeoutMs: 10 },
     );
     expect(rejected).toBeInstanceOf(Error);
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
   });
 
   it('a mount whose run is out of time', async () => {
@@ -843,7 +888,7 @@ describe('what is never kept', () => {
       { timeoutMs: 10 },
     );
     expect(rejected).toBeInstanceOf(Error);
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
   });
 
   it('a mount that was stopped because a branch beside it failed', async () => {
@@ -867,7 +912,7 @@ describe('what is never kept', () => {
     expect(rejected).toBeInstanceOf(TypeError);
     expect(stopped).toBeInstanceOf(TypeError);
     expect(rejected).not.toBe(stopped);
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
   });
 
   it('a mount below the depth limit', async () => {
@@ -877,7 +922,7 @@ describe('what is never kept', () => {
       .build();
     const { rejected, state } = await runOf(chart, { maxDepth: 1 });
     expect((rejected as Error).message).toContain('maximum traversal depth exceeded');
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
   });
 
   it('a sub-flow that goes below the depth limit inside', async () => {
@@ -892,7 +937,7 @@ describe('what is never kept', () => {
       .build();
     const { rejected, state } = await runOf(chart, { maxDepth: 1 });
     expect((rejected as Error).message).toContain('maximum traversal depth exceeded');
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
   });
 
   it('the failure of a decider in a chart put together by hand', async () => {
@@ -900,7 +945,7 @@ describe('what is never kept', () => {
     (chart.root.next as { catchError?: object }).catchError = { into: 'err' };
     const { executor, rejected, state, errors } = await runOf(chart);
     expect(rejected).toBeInstanceOf(TypeError);
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
     expect(errors.map((event) => event.caughtInto)).toEqual([undefined]);
     expect(executor.getFailureContext()?.stage?.runtimeStageId).toMatch(/^pick#/);
   });
@@ -917,7 +962,7 @@ describe('what is never kept', () => {
       .build();
     const { executor, state } = await runOf(chart);
     expect(executor.isPaused()).toBe(true);
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
   });
 
   const asks = (scope: any): any => interrupt(scope, { reason: 'Approve?' });
@@ -967,7 +1012,7 @@ describe('what is never kept', () => {
       .build();
     const { executor, state } = await runOf(chart);
     expect(executor.isPaused()).toBe(true);
-    expect(state).not.toHaveProperty('err');
+    expect(state.err).toBeUndefined();
   });
 });
 
