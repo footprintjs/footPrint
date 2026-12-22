@@ -21,7 +21,7 @@ export const KINDS: readonly Kind[] = [
   },
   {
     id: 'fork', name: 'Fork', call: 'addDeciderFunction()',
-    what: 'The first rule that matches picks the way. The record keeps the rule, and what it saw.',
+    what: 'The first rule that matches picks the way. A recorder keeps the rule, and what it saw.',
     also: '`decide()` writes down each rule it asked, and the value that the rule saw.',
     guide: ['guides/building-blocks/decisions/#decide--first-match-branching', 'Decisions'],
   },
@@ -57,7 +57,7 @@ export const KINDS: readonly Kind[] = [
   },
   {
     id: 'ask', name: 'Ask a person', call: 'addPausableFunction()',
-    what: 'The flow stops, and all it knows becomes a small piece of JSON. Keep it for a minute or a month.',
+    what: 'The flow stops, and all it knows becomes one piece of JSON. Keep it for a minute or a month.',
     also: '`interrupt(scope, question)` asks in the middle of a step.',
     guide: ['guides/features/pause-resume/', 'Pause and resume'],
   },

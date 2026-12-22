@@ -100,7 +100,7 @@
 }
 
 /* ---- The story of one order. */
-.story h2 span {
+[data-model] h2 > span {
   display: block;
 }
 .moments {

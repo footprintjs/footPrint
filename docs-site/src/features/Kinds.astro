@@ -13,7 +13,7 @@ const kinds = await Promise.all(KINDS.map(async (kind) => ({ ...kind, ...(await 
 <section class="all" aria-labelledby="all">
   <header>
     <h1 id="all">Every way a flow can go.</h1>
-    <p>There are {KINDS.length} kinds of steps, and you put them together as you like. Each picture is a real run: footprintjs ran these flows while this page was built.</p>
+    <p>There are {KINDS.length} kinds of steps, and you put them together as you like. Each picture shows a real run: footprintjs ran these flows while this page was built.</p>
   </header>
   <ul class="names-of-all">{kinds.map(({ id, name }) => <li><a href={`#${id}`}>{name}</a></li>)}<li><a href="#recorders">Recorders</a></li><li><a href="#more">And more</a></li></ul>
   <div class="grid">

@@ -11,7 +11,7 @@ const kinds = await Promise.all(HERE.map(async (id) => ({ ...KINDS.find((kind) =
 <section class="kinds" aria-labelledby="kinds">
   <header>
     <h2 id="kinds">Rules fork, loop and wait. So does your flow.</h2>
-    <p>Each picture is a real run. footprintjs ran these flows while this page was built, and every footprint is a step, or a try, that really happened.</p>
+    <p>Each picture shows a real run. footprintjs ran these flows while this page was built, and every footprint is a step, or a try, that really happened.</p>
   </header>
   <ul>
     {kinds.map(({ id, name, what, scene, labels }) => <li><Shot {scene} {labels} /><h3><a href={`${base}/features/#${id}`}>{name}</a></h3><p>{what}</p></li>)}
