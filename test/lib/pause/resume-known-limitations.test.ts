@@ -21,6 +21,12 @@
  *      `Promise.allSettled`: if it FAILS after the resume, the run fails —
  *      on the run, a failing fork child was contained and the join ran.
  *      (As in 9.27.0.)
+ *   4. A branch that loops back ABOVE its own fork or selector, with nothing
+ *      after that fan-out: each pass is then a table inside the table of the
+ *      pass before. A resume gives the table of the last pass only. (Before
+ *      15.4.1 it gave the resumed branch's own value.) The tables of the
+ *      passes before are not in the checkpoint, so that its size does not
+ *      follow the number of passes.
  *
  * What USED to be here and is fixed in 9.28.0: a paused subflow mounted as a
  * decider branch (its decider's `next` ran inside the subflow) or as a fork
@@ -34,7 +40,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FlowChart } from '../../../src/index.js';
-import { flowChart, FlowChartExecutor } from '../../../src/index.js';
+import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
 import { type ResumeMode, type S, drive } from './resume-real-chart-fixture.js';
 
 function asks(): FlowChart {
@@ -121,5 +127,41 @@ describe.each<ResumeMode>(['same', 'cross'])('KNOWN LIMITATION — %s-executor',
 
     // Healthy: contained, the join runs. Today: the failure reaches the caller.
     await expect(executor.resume(checkpoint, {})).rejects.toThrow('the resumed child failed');
+  });
+
+  it('4: a branch that loops back above its own selector keeps the table of the last pass only', async () => {
+    const run = async (ask: boolean) => {
+      let pass = 0;
+      const build = () =>
+        flowChart(
+          'Seed',
+          () => {
+            pass++;
+          },
+          'seed',
+        )
+          .addSelectorFunction('Pick', () => (pass < 3 ? ['work', 'note'] : ['stop']), 'pick')
+          .addFunctionBranch('work', 'Work', (s: S) => {
+            if (ask && pass === 2) interrupt(s, 'q');
+            return { id: 'again', name: 'Again', next: { id: 'seed', name: 'Seed' } } as never;
+          })
+          .addFunctionBranch('note', 'Note', () => `note ${pass}`)
+          .addFunctionBranch('stop', 'Stop', () => 'stopped')
+          .end()
+          .build();
+      const executor = new FlowChartExecutor(build());
+      const result = await executor.run();
+      if (!ask) return result;
+      const checkpoint = executor.getCheckpoint()!;
+      return mode === 'same'
+        ? executor.resume(checkpoint, 'yes')
+        : new FlowChartExecutor(build()).resume(JSON.parse(JSON.stringify(checkpoint)), 'yes');
+    };
+    const entry = (id: string, result: unknown) => ({ [id]: { id, result, isError: false } });
+    const lastPass = { ...entry('work', entry('stop', 'stopped')), ...entry('note', 'note 2') };
+
+    expect(await run(false)).toEqual({ ...entry('work', lastPass), ...entry('note', 'note 1') });
+    // Healthy: the same. Today: the first pass, with its 'note 1', is gone.
+    expect(await run(true)).toEqual(lastPass);
   });
 });

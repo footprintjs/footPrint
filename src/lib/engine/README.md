@@ -348,6 +348,14 @@ carries every waiting sibling instead (`queueBehind`). The join runs when the
 LAST sibling is resumed. A fail-fast fork waits for its siblings before it
 pauses (a pause is not an error), so none is raced past.
 
+**A fan-out with nothing after it gives the table of its branches.** The resume
+enters at one branch, so the level that re-enters it puts the table together
+(`handlers/branchTables.ts`). What the finished branches gave travels with the
+pause (`PauseSignal.settledFanOuts` → `FlowchartCheckpoint.settledFanOuts`); the
+resumed branch adds its own result, and a sibling asked next carries both. A
+decider without a `next` gives its branch's own value, so the table around it
+still counts; a step after the fan-out gives its own value, so nothing is carried.
+
 ```typescript
 // Pre → [c1, c2] → Join, both children ask.
 await executor.run();          // paused: c1's question; pendingPauses: [c2's]
@@ -373,6 +381,7 @@ for every placement of every subflow on the path):
 | a decider-level `loopTo` continuation | a LOOP edge (`onLoop`, counted toward `maxIterations`) |
 | `interrupt()` inside a decider / selector / fork-parent function | the stage re-runs AND dispatches |
 | several parallel siblings paused | asked in turn; the join after the last |
+| a branch of a fork or selector with nothing after it | the table of its branches, as without the pause |
 | `$getArgs()` inside a re-entered subflow | the inputMapper's result, as on a run |
 | a capture for a subflow OFF the pause path | nothing — only the path's subflows take a seed |
 | an OUTER subflow's capture missing (a degraded checkpoint) | that subflow re-runs from its root with its inputMapper |
@@ -402,7 +411,9 @@ a pause inside a LAZY subflow or an `addParallelForEach` branch is refused
 paused parallel-branch STAGE (a plain fork child or selected branch) resumes in
 its dispatcher's context, not its branch's `runs/<branch>` namespace; and the
 resumed child of a fan-out runs outside the fan-out's `allSettled`, so a failure
-after the resume fails the run. Each as in 9.27.0.
+after the resume fails the run. Each as in 9.27.0. And where a branch loops back
+above its own fork or selector, and nothing follows that fan-out, a resume gives
+the table of the last pass, without the tables of the passes around it.
 
 ### Ids and stamps — one owner each (F7, 9.37.0)
 

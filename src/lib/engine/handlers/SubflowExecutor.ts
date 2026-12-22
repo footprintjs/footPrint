@@ -359,6 +359,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
           // and the sibling pauses it raises once that entry's chain ends.
           ...(resumeHop?.entry && { entry: resumeHop.entry }),
           ...(resumeHop?.pendingPauses && { pendingPauses: resumeHop.pendingPauses }),
+          ...(resumeHop?.branchTables && { branchTables: resumeHop.branchTables }),
           executionRuntime: nestedRuntime,
           readOnlyContext: mappedInput,
           subflowId,

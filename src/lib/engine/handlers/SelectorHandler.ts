@@ -171,6 +171,7 @@ export class SelectorHandler<TOut = any, TScope = any> {
         undefined,
         branchPath,
         traversalContext,
+        node.next ? undefined : node.id,
       );
     } catch (error: unknown) {
       // Stamp invoker context on PauseSignal during bubble-up.

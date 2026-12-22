@@ -15,12 +15,15 @@
  *                   the state (`sharedState`, and `subflowStates` — one capture
  *                   per subflow ON the pause path), the counters
  *                   (`executionCount`, `visitCounts` — one entry per stage id),
- *                   the waiting siblings (`pendingPauses`), the redaction names
+ *                   the waiting siblings (`pendingPauses`), what the finished
+ *                   branches gave where a fork or selector is the last step
+ *                   (`settledFanOuts`), the redaction names
  *                   (`redactionMarks`), the link (`pausedExecution`);
  *   the record      `invokerStageId`, `pausedAt`.
  *
  * So its size is the state's and the chart's (and the earlier answers' of a
- * stage that asks more than once), never the run's length. Format 1
+ * stage that asks more than once, and what finished branches returned), never
+ * the run's length. Format 1
  * also carried the whole execution tree and the finished subflows' results —
  * the run's served record, which no resume read and which grew with every
  * finished iteration (`bench/checkpoint-size.ts`: 19.3 MB after 60 agent
@@ -118,6 +121,8 @@ export function buildPauseCheckpoint(
     // (9.28.0). Absent when only one child paused — the shape every
     // earlier checkpoint has.
     ...(signal.pendingPauses.length > 0 && { pendingPauses: signal.pendingPauses }),
+    // What the finished branches gave, where a fork or selector around the pause has nothing after it.
+    ...(signal.settledFanOuts.length > 0 && { settledFanOuts: signal.settledFanOuts }),
     // HOW the pause was raised. One checkpoint shape, one extra optional
     // field — an interrupt() pause is not a second kind of checkpoint, it is
     // the same checkpoint that resume() re-enters differently (stage top vs

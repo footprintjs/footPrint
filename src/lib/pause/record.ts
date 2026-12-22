@@ -34,7 +34,7 @@
 
 import { readCheckpointCapture, withoutCheckpointCapture } from '../capture/checkpointCapture.js';
 import { idempotencyKeyProblem } from '../ids/idempotencyKey.js';
-import type { FlowchartCheckpoint, PendingPause } from './types.js';
+import type { FlowchartCheckpoint, PendingPause, SettledFanOut } from './types.js';
 import { isPausedExecution } from './types.js';
 
 /** The checkpoint format this release writes (`FlowchartCheckpoint.checkpointVersion`). */
@@ -130,6 +130,11 @@ export function decodePauseRecord(raw: unknown, at = ''): PendingPause {
   if (answered !== undefined && !(Array.isArray(answered) && answered.every(isPlainRecord))) {
     refuse(`${field('answeredQuestions')} must be an array of objects`);
   }
+  // Refused when malformed: these become the value a mapper or the caller is handed.
+  const settled = raw.settledFanOuts;
+  if (settled !== undefined && !(Array.isArray(settled) && settled.every(isSettledFanOut))) {
+    refuse(`${field('settledFanOuts')} must list fan-outs, each with a fanOutId, a subflowPath and its branches`);
+  }
   return {
     pausedStageId: raw.pausedStageId as string,
     subflowPath: subflowPath as string[],
@@ -142,7 +147,40 @@ export function decodePauseRecord(raw: unknown, at = ''): PendingPause {
       pausedExecution: { runId: raw.pausedExecution.runId, runtimeStageId: raw.pausedExecution.runtimeStageId },
     }),
     ...(raw.idempotencyKey !== undefined && { idempotencyKey: raw.idempotencyKey as string }),
+    ...(settled !== undefined && { settledFanOuts: settled as SettledFanOut[] }),
   };
+}
+
+function isSettledFanOut(value: unknown): value is SettledFanOut {
+  return (
+    isPlainRecord(value) &&
+    typeof value.fanOutId === 'string' &&
+    isStrings(value.subflowPath) &&
+    areSettledBranches(value.branches)
+  );
+}
+
+function areSettledBranches(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (branch: unknown) =>
+        isPlainRecord(branch) &&
+        typeof branch.id === 'string' &&
+        typeof branch.isError === 'boolean' &&
+        (branch.error === undefined || isStoredError(branch.error)) &&
+        (branch.table === undefined || areSettledBranches(branch.table)),
+    )
+  );
+}
+
+function isStoredError(value: unknown): boolean {
+  if (!isPlainRecord(value) || typeof value.message !== 'string') return false;
+  const { name, code } = value;
+  return (
+    (name === undefined || typeof name === 'string') &&
+    (code === undefined || typeof code === 'string' || typeof code === 'number')
+  );
 }
 
 /**
