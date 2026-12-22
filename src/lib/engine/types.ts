@@ -189,6 +189,11 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
    *
    * Scalar values are always replaced regardless of `arrayMerge`.
    *
+   * An object is merged into the parent's object, one level further down:
+   * - its list fields are appended, in both modes
+   * - its object fields are merged by field name, and each field given replaces
+   *   the one there. A list at this depth or deeper is replaced, never appended.
+   *
    * @example
    * ```typescript
    * // Delta mode (default) — return only new items, concat appends
@@ -210,8 +215,9 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
   ) => Record<string, unknown>;
   /**
    * Controls how array values from outputMapper are merged into parent scope.
-   * Applies only to top-level array keys. Nested arrays inside objects
-   * always use append (appendToArray) regardless of this setting.
+   * Applies only to top-level array keys. A list that is a direct field of a
+   * returned object is always appended. A list deeper than that is always
+   * replaced, so return it whole.
    *
    * @default ArrayMergeMode.Concat
    */

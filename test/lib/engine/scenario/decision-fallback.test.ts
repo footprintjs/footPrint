@@ -346,12 +346,21 @@ describe('the dev-mode warning', () => {
     await executor.run();
 
     expect(warnings(warn)).toEqual([
-      '[footprint] Decider \'Route\': decide() chose "agian", which names no branch (branches: again, done). ' +
-        "The chart's default ran instead: Again. Correct the id in the rule or the default, or add the branch.",
+      '[footprint] Decider \'Route\' (route): decide() chose "agian", which names no branch (branches: again, done). ' +
+        "The chart's default ran instead: Again. Correct the id, or add the branch.",
     ]);
   });
 
   const misspelled = () => loanChart((scope) => decide(scope, [goodCredit('aprove')], 'reject'));
+  const fanOut = (id: string, items: number, branch: () => ReturnType<typeof loanChart>) =>
+    flowChart<Loose>('Seed', () => undefined, 'seed')
+      .addParallelForEach('Each', id, {
+        items: () => Array.from({ length: items }, (_, i) => i),
+        branch,
+        maxBranches: 8,
+        into: 'results',
+      } as never)
+      .build() as ReturnType<typeof loanChart>;
   it.each<[string, () => ReturnType<typeof loanChart>]>([
     [
       'a chart mounted in a loop',
@@ -371,24 +380,8 @@ describe('the dev-mode warning', () => {
           .end()
           .build() as never,
     ],
-    [
-      'the items of a fan-out',
-      () =>
-        flowChart<Loose>(
-          'Seed',
-          (scope) => {
-            scope.items = [1, 2, 3, 4, 5];
-          },
-          'seed',
-        )
-          .addParallelForEach('Each', 'each', {
-            items: (scope: Loose) => scope.items,
-            branch: misspelled,
-            maxBranches: 8,
-            into: 'results',
-          } as never)
-          .build() as never,
-    ],
+    ['the items of a fan-out', () => fanOut('each', 5, misspelled)],
+    ['a fan-out inside a fan-out', () => fanOut('outer', 2, () => fanOut('inner', 3, misspelled))],
   ])('is said once in %s', async (_name, build) => {
     enableDevMode();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -407,6 +400,38 @@ describe('the dev-mode warning', () => {
     // A new run says it again.
     await executor.run();
     expect(warnings(warn)).toHaveLength(2);
+  });
+
+  it('is said for each of two deciders that share a name', async () => {
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let chart = flowChart<Loose>('Seed', () => undefined, 'seed');
+    // Two stage ids that differ only after a `~`, which only a fan-out's own path parts give a meaning.
+    for (const id of ['route~1', 'route~2']) {
+      chart = chart
+        .addDeciderFunction('Route', ((scope: Loose) => decide(scope, [], 'agian')) as never, id)
+        .addFunctionBranch(`${id}-yes`, 'Yes', () => undefined)
+        .setDefault(`${id}-yes`)
+        .end() as typeof chart;
+    }
+    await new FlowChartExecutor(chart.build()).run();
+
+    expect(warnings(warn)).toHaveLength(2);
+  });
+
+  it('is said for each mount of one chart, and tells which', async () => {
+    enableDevMode();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const chart = flowChart<Loose>('Seed', () => undefined, 'seed')
+      .addSubFlowChartNext('first', misspelled(), 'First')
+      .addSubFlowChartNext('second', misspelled(), 'Second')
+      .build();
+    await new FlowChartExecutor(chart).run();
+
+    const said = warnings(warn);
+    expect(said).toHaveLength(2);
+    expect(said[0]).toContain('(first/');
+    expect(said[1]).toContain('(second/');
   });
 
   it('is silent for a plain function, and outside dev mode', async () => {
