@@ -114,6 +114,8 @@ export type { DecisionFromFacts, DecisionRecord, DecisionVoucher } from './lib/d
 export { decideFromFacts, decisionRecord, fixedRecord } from './lib/decide/index.js';
 
 /** @category Errors */
+export type { CatchErrorConfig, CaughtError } from './lib/errors/caughtError.js';
+/** @category Errors */
 export { RunInFlightError } from './lib/errors/RunInFlightError.js';
 export type { TerminalFailureContext } from './lib/errors/terminalFailure.js';
 export { createRunLifecycle } from './lib/runner/NativeRunLifecycle.js';

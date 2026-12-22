@@ -80,6 +80,11 @@ export function validationSentence(details: string): string {
   return ` Validation issues: ${details}.`;
 }
 
+/** Last after the error's own sentences: the run did not end here (`catchError`). */
+export function caughtSentence(into: string): string {
+  return ` The error is kept in ${into}, and the run goes on.`;
+}
+
 /**
  * Whether the narrative tells an attempt (P1b). A STAGE series of ONE attempt — a stage run on the attempt runner
  * only because of a `timeoutMs` or the run's deadline — that answered or paused says nothing the stage's own line

@@ -22,6 +22,7 @@ export function startFlowChart<TOut, TScope>(
   return builder.start(name, fn, id, options?.description, {
     ...(options?.retry && { retry: options.retry }),
     ...(options?.touches && { touches: options.touches }),
+    ...(options?.catchError !== undefined && { catchError: options.catchError }),
     ...(options?.tags && { tags: options.tags }),
     outsideInputs: options?.outsideInputs,
   });

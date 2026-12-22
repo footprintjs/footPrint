@@ -224,7 +224,8 @@ export const terminalMounts: Pick<NativeMountPort, 'registerEagerBranch' | 'eage
       node.subflowResolver ||
       typeof options.inputMapper !== 'function' ||
       typeof options.outputMapper !== 'function' ||
-      options.propagateBreak !== true
+      options.propagateBreak !== true ||
+      options.catchError
     )
       unavailableMountSettlement();
     const authored = checkedNode(node);

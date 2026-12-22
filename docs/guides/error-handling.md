@@ -9,7 +9,7 @@ FootPrint's error handling is designed around one principle: **the trace must ca
 | Layer | Responsibility |
 |-------|---------------|
 | **Stage function** | Business logic. Throws errors when invariants break. |
-| **Engine** | Infrastructure. Catches errors, commits the trace, records error metadata, then re-throws. |
+| **Engine** | Infrastructure. Catches errors, commits the trace, records error metadata, then re-throws. A step with [`catchError`](#going-on-after-a-failure) keeps its error in state instead, and the run goes on. |
 | **Consumer** | Wraps `executor.run()` in try/catch. Inspects `getSnapshot()` after failure for debugging. |
 
 ---
@@ -592,6 +592,81 @@ Worked examples: [`examples/runtime-features/retry/`](../../examples/runtime-fea
 
 ---
 
+## Going On After a Failure
+
+A step that throws ends the run. With `catchError` it does not. The error is kept in state, and the next step runs:
+
+```typescript
+flowChart<OrderState>('Take order', takeOrder, 'take-order')
+  .addFunction('Charge card', chargeCard, 'charge-card')
+  .retry({ attempts: 2 })
+  .catchError({ into: 'chargeError' })
+  .addDeciderFunction('Charged?', (scope) => (scope.chargeError ? 'hold' : 'ship'), 'charged')
+  .addFunctionBranch('hold', 'Hold order', holdOrder)
+  .addFunctionBranch('ship', 'Ship order', shipOrder)
+  .end()
+  .build();
+```
+
+"If this step fails, go to that step" is a decider that reads the key. There is no second kind of arrow for errors, and that is on purpose. The error is a value like any other: it is in the commit log, a checkpoint carries it, and a walk back from what the chart did about it ends at the step that failed:
+
+```
+SLICE for 'mail' — reads via: execution-tree
+Hold order (hold#3) [wrote: mail]
+  Charge card (charge-card#1) ← via chargeError [wrote: chargeError]
+```
+
+The value under `into` is a `CaughtError`. It is plain data:
+
+| Field | What it holds |
+|---|---|
+| `message` | The error's message. For a thrown value that is no `Error`, its text. |
+| `name`, `code` | The error's class name and its own code, when it has them. |
+| `category` | The same word the attempt records use (see [Failure categories](#failure-categories)). |
+| `stageId` | The step that failed. For a sub-flow it is the step inside, with its path: `payment/charge`. |
+
+**What happens at a step that keeps its error**
+
+- `retry` comes first. The error is kept when no attempt is left, also when the last one ran out of its own `timeoutMs`.
+- What the step wrote before it failed lands, as it always does. The error lands with it, in the same commit.
+- `onError` fires once, with the key in `caughtInto`. The narrative says: *"An error occurred at Charge card: … The error is kept in chargeError, and the run goes on."* `onStageExecuted` does not fire, because the step did not finish.
+- The run did not fail: `run()` resolves, `onRunEnd` fires, and `getFailureContext()` is empty.
+- The key belongs to the engine. In a loop, a later pass that does not fail takes the error away, so the key always tells about the last pass.
+- A step that called `$break()` before it failed still stops there.
+
+**Where you declare it**
+
+| Step | How |
+|---|---|
+| A function, a streaming or pausable function, a per-item step, a linear mount | `.catchError({ into })` after it, or the mount's options |
+| The first step of a chart | `flowChart(name, fn, id, { catchError: { into } })` |
+| A function on a decider's branch | that branch's options |
+| A mount on a branch or beside other branches (`addSubFlowChart`), eager or lazy | the mount's options |
+
+On a mount it keeps the failure of any step inside, of the `inputMapper`, and of loading a lazy chart. The nearest rule wins. The error lands in the state of the chart that holds the mount, also when the mount runs side by side with others. On `addParallelForEach` it keeps the failure of `items` and, with `failFast`, of a branch.
+
+The builder refuses it, and says what to do, on:
+
+- a decider and a selector. Without an answer there is no branch to take. Do the work that can fail in the step before.
+- a function that runs beside others (`addListOfFunction`, a selector's branch). What it writes stays in its branch, so nobody after it would see the error. Mount a chart there instead.
+
+The same holds for a node that a step returns at run time. The returned node itself cannot carry the rule: it is the step that returned it, so declare it there.
+
+**What is never kept**
+
+- a run that was cancelled, or is past its deadline, and a branch that `failFast` stopped;
+- a pause, which is not a failure;
+- a step whose own writes cannot be stored (a function in state, for example), because then its error could not be stored with them either;
+- the depth limit.
+
+An `outputMapper` that throws is logged and the run goes on, with or without the rule.
+
+**With redaction.** State holds the real error, so that a branch does not depend on what a rule hides. The record hides the key when the rule names it, and also when the rule hides the error's own text or a field the error carries.
+
+Runnable: [examples/errors/05-go-on-after-a-failure.ts](../../examples/errors/05-go-on-after-a-failure.ts).
+
+---
+
 ## Error Narrative
 
 A validation pipeline fails. The trace tells the story:
@@ -881,6 +956,7 @@ the run continues after it.
 
 ## What Consumers Can Do After Failure
 
+- **Answer it in the chart** — Keep the error with [`catchError`](#going-on-after-a-failure) and let a decider pick the next step
 - **Retry with modifications** — Inspect the snapshot, fix inputs, re-run
 - **Partial results** — Fork children that succeed still return results (default mode)
 - **Fail-fast** — Opt into `failFast: true` when any child error should abort the whole fork

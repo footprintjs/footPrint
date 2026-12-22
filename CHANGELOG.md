@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `catchError({ into })`: a step that fails keeps its error in state and the run goes on. The next step finds a `CaughtError` under that key (`message`, `name`, `code`, `category`, `stageId`), so a decider can take another branch. Declare it after a step, a linear mount or a per-item step, or in the options of the first step, of a decider's branch and of any mount. On a mount it keeps the failure of any step inside. `retry` comes first, and a later pass that does not fail takes the error away. A cancelled run, a run past its deadline, a pause and a value that cannot be stored are never kept. `onError` carries the key as `caughtInto`, and the narrative says that the run goes on. The builder refuses it on a decider, a selector and a function that runs side by side with others, and says why. Without it nothing changes.
 - `addParallelForEach` takes `concurrency`: how many branches run at once. The next branch starts when one has ended, in the order of the items, and `into` keeps that order. With `failFast`, or when the run is cancelled or out of time, a branch that has not started never does, and the run rejects. `timeBudget()` counts `⌈maxBranches / concurrency⌉` branches one after the other.
 - A lazy child chart can be loaded with `import()`. The resolver of `addLazySubFlowChartNext`, `addLazySubFlowChart` and `addLazySubFlowChartBranch` may give a promise of the chart: `() => import('./refund.js').then((m) => m.refundChart)`. The file is loaded when a run first reaches the mount, and not at all when its branch is not chosen. A cancelled run, a run past its deadline and a branch stopped by `failFast` do not wait for the load. The new type `SubflowResolver` names such a function. A resolver that gives the chart itself is not awaited, so its runs keep their order.
 
@@ -19,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `addLazySubFlowChartNext` and `addLazySubFlowChart` take a child chart of any state type, as `addLazySubFlowChartBranch` and the eager mounts do.
 - A `failFast` fan-out stops its other branches a moment sooner: when the failure is caught, not after it was handed on. A branch beside the one that failed can end a step earlier than before.
 - When a decider, a selector or a per-item step throws, `onError` fires before the logger is called, as it does for a plain step. A logger that throws no longer takes the event and the narrative's error line with it.
+
+### Fixed
+
+- `.loopTo()` right after `.addParallelForEach()` loops. It used to run the target's function once more and end the run, with no iteration count and no `onLoop`.
 
 ## [15.4.1] - 2026-12-22
 

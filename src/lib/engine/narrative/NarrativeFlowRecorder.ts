@@ -12,6 +12,7 @@
 import {
   attemptSentence,
   breakSentence,
+  caughtSentence,
   decisionSentence,
   errorSentence,
   forkSentence,
@@ -125,6 +126,7 @@ export class NarrativeFlowRecorder implements FlowRecorder {
     if (event.structuredError.issues && event.structuredError.issues.length > 0) {
       sentence += validationSentence(validationDetails(event.structuredError.issues));
     }
+    if (event.caughtInto !== undefined) sentence += caughtSentence(event.caughtInto);
 
     this.sentences.push(sentence);
     // A failed stage's attempts go beneath its error sentence, the stop reason last.

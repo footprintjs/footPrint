@@ -195,6 +195,29 @@ it('mounts a lazily loaded child whose state the parent does not have, at every 
   expect(consumerDiagnostics(probe)).toEqual([]);
 }, 60_000);
 
+it('takes catchError at every door that has it, and types the kept error', () => {
+  const probe = `
+    import { flowChart, type CatchErrorConfig, type CaughtError, type FlowErrorEvent } from 'footprintjs';
+    interface State { chargeError?: CaughtError; answer?: string }
+    const catchError: CatchErrorConfig = { into: 'chargeError' };
+    const pay = flowChart<State>('Charge', () => {}, 'charge').build();
+    flowChart<State>('Start', () => {}, 'start', { catchError })
+      .addFunction('Charge', () => {}, 'charge')
+      .catchError(catchError)
+      .addSubFlowChartNext('pay', pay, 'Pay', { catchError })
+      .addLazySubFlowChartNext('later', async () => pay, 'Later', { catchError })
+      .addDeciderFunction('Charged?', (s) => (s.chargeError?.category === 'timeout' ? 'again' : 'ship'), 'charged')
+      .addFunctionBranch('again', 'Again', (s) => { s.answer = s.chargeError?.stageId ?? 'none'; }, undefined, { catchError })
+      .addSubFlowChartBranch('ship', pay, 'Ship', { catchError })
+      .end()
+      .build();
+    export const told = (event: FlowErrorEvent): string | undefined => event.caughtInto;
+    // @ts-expect-error the key to keep the error under is needed
+    flowChart<State>('Start', () => {}, 'start', { catchError: {} });
+  `;
+  expect(consumerDiagnostics(probe)).toEqual([]);
+}, 60_000);
+
 describe('the footprintjs/sinks declarations', () => {
   it('keep the indexed writer types available alongside the published reader', () => {
     const probe = `

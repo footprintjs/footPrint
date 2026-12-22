@@ -146,6 +146,8 @@ export interface ErrorRenderContext {
   stageName: string;
   message: string;
   validationIssues?: string;
+  /** The state key the error is kept under, when the run goes on (`FlowErrorEvent.caughtInto`). */
+  caughtInto?: string;
 }
 
 /**

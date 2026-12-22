@@ -34,6 +34,7 @@ import { SourceReadCounter } from '../capture/sourceReadCounts.js';
 import { subflowCaptureFor } from '../capture/subflowCapability.js';
 import { summarizeReadValue, summarizeWriteValue } from '../capture/summarize.js';
 import { isDevMode, mutationDiagnostics } from '../devMode.js';
+import type { CatchErrorConfig } from '../errors/caughtError.js';
 import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import {
   type SelectedNativeFailure,
@@ -172,6 +173,8 @@ export class StageContext {
    * none — the same once-per-execution law `_untrackedSources` keeps.
    */
   public tags?: readonly string[];
+  /** The step's `catchError`, set by the traverser beside {@link tags} on every visit. Never inherited. */
+  public catchError?: CatchErrorConfig;
   /**
    * The run this frame belongs to — its identity on every event, and the run
    * namespace it reads and writes in ({@link runAddress}), read once, when the
@@ -675,6 +678,11 @@ export class StageContext {
   /** The run namespace writes and reads go to: {@link addressRunId}, else `runId`. */
   private get namespaceId(): string {
     return this.addressRunId ?? this.runId;
+  }
+
+  /** Does `key` hold a value here? A question of the engine's: not a read of the step's, so it leaves no row. */
+  holds(key: string): boolean {
+    return this.record.peek(this.record.at([], key)) !== undefined;
   }
 
   // ── Write operations ───────────────────────────────────────────────────

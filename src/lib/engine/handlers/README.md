@@ -7,7 +7,8 @@ One class per concern, built by the traverser's constructor from `HandlerDeps` (
 | `StageRunner` | running one stage function: scope from the factory, the protection proxy, streaming callbacks |
 | `NodeResolver` | DFS lookup by id (loop targets) and subflow-reference resolution |
 | `ChildrenExecutor`, `SelectorHandler`, `DeciderHandler` | parallel fan-out (`allSettled`, or fail-fast) · filtered multi-choice fan-out · single-choice branching |
-| `failStage` | what happens when a stage throws: its writes are committed, then a pause goes to `onPause` and anything else to `onError` and then the logger (the app's own code: one that throws must not take the event with it). The linear, decider, selector, `parallelForEach` and lazy-mount paths all end here |
+| `failStage` | what happens when a stage throws: its writes are committed, then a pause goes to `onPause` and anything else to `onError` and then the logger (the app's own code: one that throws must not take the event with it). The linear, decider, selector, `parallelForEach` and lazy-mount paths all end here. It answers whether the run goes on |
+| `keptError` | `catchError`: which failures a step keeps, the error it stages on its own frame before its commit, and taking an earlier one away. `failStage` asks it for a step's own failure; `SubflowExecutor` and `ParallelForEachHandler` ask it for one that the work below them has already reported |
 | `lazyChart` | asking a lazy mount for its chart: the chart itself, or a promise of it raced with the stop signal |
 | `stopSignal` | what stops the work under a frame: the run's signal, or the stop of the fail-fast fan-out it is in |
 | `ParallelForEachHandler` | dynamic fan-out: one generated subflow branch per item, `<stageId>~<index>` |

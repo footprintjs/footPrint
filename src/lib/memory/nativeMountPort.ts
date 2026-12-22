@@ -72,7 +72,12 @@ export interface MountNode {
   subflowDef?: object;
   subflowResolver?: object;
   resumeFn?: object;
-  subflowMountOptions?: { inputMapper?: object; outputMapper?: object; propagateBreak?: boolean };
+  subflowMountOptions?: {
+    inputMapper?: object;
+    outputMapper?: object;
+    propagateBreak?: boolean;
+    catchError?: object;
+  };
   next?: MountNode;
   fn?: object;
   deciderFn?: boolean;

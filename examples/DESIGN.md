@@ -116,7 +116,8 @@ examples/
 ├── errors/                       → Error handling patterns
 │   ├── 01-input-validation.ts    → InputValidationError with field-level issues
 │   ├── 02-structured-errors.ts   → FlowRecorder error observation
-│   └── 03-stage-errors.ts        → try/catch in stages, error propagation
+│   ├── 03-stage-errors.ts        → try/catch in stages, error propagation
+│   └── 05-go-on-after-a-failure.ts → catchError: keep the error in state and take another branch
 │
 ├── getting-started/              → First contact (README links here)
 │   ├── quick-start.ts

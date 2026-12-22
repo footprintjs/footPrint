@@ -38,6 +38,7 @@ import { attemptCeiling, attemptTimeoutMs, retryPolicyProblem } from '../../atte
 import { freezeDeep } from '../../attempt/record.js';
 import { runAttempts } from '../../attempt/runner.js';
 import type { RetryPolicy, RunCorrelation, StageTouches } from '../../attempt/types.js';
+import { catchErrorProblem, catchErrorSite } from '../../errors/caughtError.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import { refuseReservedId } from '../../ids/reservedIds.js';
 import { nativeMountPort, unavailableMountSettlement } from '../../memory/nativeMountPort.js';
@@ -57,6 +58,7 @@ import { ContinuationResolver, logDispatchError } from '../handlers/Continuation
 import { DeciderHandler } from '../handlers/DeciderHandler.js';
 import { endThrownStage, failStage } from '../handlers/failStage.js';
 import { inTurnProblem } from '../handlers/inTurn.js';
+import { dropKeptError } from '../handlers/keptError.js';
 import { lazyChart } from '../handlers/lazyChart.js';
 import { NodeResolver } from '../handlers/NodeResolver.js';
 import { ParallelForEachHandler } from '../handlers/ParallelForEachHandler.js';
@@ -68,7 +70,7 @@ import { servedPause } from '../handlers/servedPause.js';
 import { loggableStageError, servedIdempotencyKey, servedStageError } from '../handlers/stageError.js';
 import { StageRunner } from '../handlers/StageRunner.js';
 import { refuseStopped, stopSignalOf } from '../handlers/stopSignal.js';
-import { SubflowExecutor } from '../handlers/SubflowExecutor.js';
+import { SubflowExecutor, writeWhereParentDoes } from '../handlers/SubflowExecutor.js';
 import { TraversalDepthError } from '../handlers/TraversalDepthError.js';
 import type { BreakFlag } from '../handlers/types.js';
 import { FlowRecorderDispatcher } from '../narrative/FlowRecorderDispatcher.js';
@@ -1118,6 +1120,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
    *   - a declared `touches`: `attempt/effect.ts · touchesProblem`, the rule
    *     `FlowChartBuilder · applyTouches` applies at build — a node that
    *     touches an outside system and may retry must declare a key rule.
+   *   - a declared `catchError`: `errors/caughtError.ts · catchErrorProblem`, the rule `effectDeclarations.ts ·
+   *     applyCatchError` applies at build.
    * A subflow definition's own tree is a built chart and is not walked.
    */
   private admitDynamicNodes(output: unknown): void {
@@ -1127,14 +1131,24 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       if (refusal !== undefined) throw new Error(`[footprint] dynamic StageNode: ${refusal}`);
     };
     if (root.subflowId) refuse(refuseReservedId('dynamic subflow id', root.subflowId, 'segment'));
+    // The returned node is the step that returned it: that step's own rule holds, and this one would be ignored.
+    if (root.catchError !== undefined) {
+      refuse(`stage '${root.id}': catchError has no effect on the node a step returns. Declare it on that step.`);
+    }
     const seen = new Set<StageNode<TOut, TScope>>();
     const stack: Array<StageNode<TOut, TScope> | undefined> = [root.next, ...(root.children ?? [])];
+    // The functions that run side by side: the children of anything but a decider.
+    const sideBySide = new Set(root.deciderFn ? [] : root.children);
     while (stack.length > 0) {
       const n = stack.pop();
       if (!n || seen.has(n) || n.isLoopRef) continue;
       seen.add(n);
       if (n.parallelForEach?.concurrency !== undefined) {
         const problem = inTurnProblem(n.parallelForEach.concurrency);
+        if (problem !== undefined) refuse(`stage '${n.id}': ${problem}`);
+      }
+      if (n.catchError !== undefined) {
+        const problem = catchErrorProblem(n.catchError, catchErrorSite(n, sideBySide.has(n)));
         if (problem !== undefined) refuse(`stage '${n.id}': ${problem}`);
       }
       if (n.retry) {
@@ -1153,6 +1167,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         refuse(refusal);
       }
       stack.push(n.next, ...(n.children ?? []));
+      if (!n.deciderFn) for (const child of n.children ?? []) sideBySide.add(child);
     }
   }
 
@@ -1362,6 +1377,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     // leg) never keeps a previous node's names. `StageContext.commit` records
     // them on the first bundle of this execution and releases them.
     context.tags = node.tags;
+    // A decider and a selector have no answer to go on without; the builder refuses the rule there, and says so.
+    context.catchError = node.deciderFn || node.selectorFn ? undefined : node.catchError;
     setDeclaredOutsideInputs(context, readDeclaredOutsideInputs(node));
 
     // RFC-003 D1: runtime parent — the previous execution step's runtimeStageId.
@@ -1412,8 +1429,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         // The mount is the step that failed. Without this a fork went on with no event that said a branch never ran.
         // A load the deadline cut ran out of time, as a stage it cuts does.
         const known = isDeadlineReason(error) ? 'timeout' : undefined;
-        failStage(this.deps, node, context, branchPath, traversalContext, error, known);
-        throw error;
+        if (context.catchError) writeWhereParentDoes(context);
+        if (!failStage(this.deps, node, context, branchPath, traversalContext, error, known)) throw error;
+        return this.hopPast(node, context, branchPath, traversalContext);
       }
     }
 
@@ -1471,12 +1489,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         return this.linearHop(successor as StageNode<TOut, TScope>, context, branchPath);
 
       if (node.next && shouldExecuteContinuation) {
-        // A mount's `next` can be a loop-ref STUB — a subflow mounted as a
-        // decider branch with `{ loopTo }` / `.loopTo()`. Resolve it like
-        // Phase 6 does (iteration counted, `onLoop` fired); hopping into the
-        // bare stub ran the target's function once and ended the run.
-        if (node.next.isLoopRef) return this.loopHop(node.next, node, context, branchPath, traversalContext);
-        return this.linearHop(node.next, context, branchPath, successor);
+        return this.hopPast(node, context, branchPath, traversalContext, successor);
       }
 
       return subflowOutput;
@@ -1494,10 +1507,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       context.captureExtent?.limit('fanout-work-not-attested');
       const results = await this.parallelForEachHandler.run(node, context, branchPath, traversalContext);
 
-      if (node.next) {
-        return this.linearHop(node.next, context, branchPath);
-      }
-      return results;
+      return node.next ? this.hopPast(node, context, branchPath, traversalContext) : results;
     }
 
     const stageFunc = admittedFunction ?? this.getStageFn(node);
@@ -1554,13 +1564,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       // frame or resolve a loop edge for a selector that stopped here.
       if (breakFlag.shouldBreak) return selectorResult;
 
-      if (hasNext) {
-        // A selector's own `loopTo` is a loop edge like any other: resolved
-        // (iteration guard + `onLoop`), never a hop into the bare stub.
-        if (node.next!.isLoopRef === true) return this.loopHop(node.next!, node, context, branchPath, traversalContext);
-        return this.linearHop(node.next!, context, branchPath);
-      }
-      return selectorResult;
+      return hasNext ? this.hopPast(node, context, branchPath, traversalContext) : selectorResult;
     }
 
     // ─── Phase 2b: DECIDER — scope-based single-choice conditional branch ───
@@ -1649,9 +1653,13 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         if (this.boundEager && !breakFlag.shouldBreak && isStageNodeReturn(stageOutput)) unavailableMountSettlement();
         if (!checkedStage && !this.boundEager) this.admitDynamicNodes(stageOutput);
       } catch (error: unknown) {
-        endThrownStage(this.deps, node, context, branchPath, traversalContext, error);
-        throw error;
+        if (!endThrownStage(this.deps, node, context, branchPath, traversalContext, error)) throw error;
+        // The step kept its error: on past its own children to the step after it. A break it asked for still holds.
+        if (breakFlag.shouldBreak) this.narrativeGenerator.onBreak(node.name, traversalContext, breakFlag.reason);
+        else if (hasNext) return this.moveTo(originalNext!, node, context, branchPath, traversalContext);
+        return undefined;
       }
+      dropKeptError(context);
       commitStage(context, this.narrativeGenerator, node.name, traversalContext);
       this.narrativeGenerator.onStageExecuted(node.name, node.description, traversalContext, 'linear');
 
@@ -1800,30 +1808,48 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     // ─── Phase 6: CONTINUE — dynamic next / linear next ───
     if (dynamicNext) return this.loopHop(dynamicNext, node, context, branchPath, traversalContext);
 
-    if (hasNext) {
-      const nextNode = originalNext!;
-
-      // Detect loop reference nodes created by loopTo() — marked with isLoopRef flag.
-      // Route through ContinuationResolver for proper ID resolution, iteration
-      // tracking, and narrative generation. The resolved target comes back
-      // as a hop — loop edges consume no stack, so the iteration limit
-      // (not call-stack depth) is what bounds a loop.
-      const isLoopReference = nextNode.isLoopRef;
-
-      if (isLoopReference) return this.loopHop(nextNode, node, context, branchPath, traversalContext);
-
-      this.narrativeGenerator.onNext(node.name, nextNode.name, nextNode.description, traversalContext);
-      context.addFlowDebugMessage('next', `Moving to ${nextNode.name} stage`, {
-        targetStage: nextNode.name,
-      });
-      return this.linearHop(nextNode, context, branchPath);
-    }
+    if (hasNext) return this.moveTo(originalNext!, node, context, branchPath, traversalContext);
 
     // ─── Phase 7: LEAF — no continuation ───
     return stageOutput;
   }
 
   // ─────────────────────── Private Helpers ───────────────────────
+
+  /**
+   * A linear step's continuation, narrated. A loop reference made by `loopTo()` (the `isLoopRef` flag) goes through the
+   * ContinuationResolver for id resolution, iteration tracking and the loop's own line. The resolved target comes back
+   * as a hop — loop edges consume no stack, so the iteration limit (not call-stack depth) is what bounds a loop.
+   */
+  private moveTo(
+    nextNode: StageNode<TOut, TScope>,
+    node: StageNode<TOut, TScope>,
+    context: StageContext,
+    branchPath: string | undefined,
+    traversalContext: TraversalContext,
+  ): ContinuationHop<TOut, TScope> {
+    if (nextNode.isLoopRef) return this.loopHop(nextNode, node, context, branchPath, traversalContext);
+    this.narrativeGenerator.onNext(node.name, nextNode.name, nextNode.description, traversalContext);
+    context.addFlowDebugMessage('next', `Moving to ${nextNode.name} stage`, { targetStage: nextNode.name });
+    return this.linearHop(nextNode, context, branchPath);
+  }
+
+  /**
+   * The continuation of a mount, a selector or a per-item fan-out: its `next`, not narrated. That can be a loop
+   * reference (`loopTo()`, a branch's `{ loopTo }`), which is resolved as {@link moveTo} does. A hop into the bare
+   * reference ran the target's function once and ended the run.
+   */
+  private hopPast(
+    node: StageNode<TOut, TScope>,
+    context: StageContext,
+    branchPath: string | undefined,
+    traversalContext: TraversalContext,
+    successor?: HopOptions,
+  ): ContinuationHop<TOut, TScope> | undefined {
+    if (!node.next) return undefined;
+    if (node.next.isLoopRef) return this.loopHop(node.next, node, context, branchPath, traversalContext);
+    return this.linearHop(node.next, context, branchPath, successor);
+  }
 
   private captureDynamicChildrenResult(
     node: StageNode<TOut, TScope>,

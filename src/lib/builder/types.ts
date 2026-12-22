@@ -12,6 +12,7 @@
 
 import type { StageNode } from '../engine/graph/StageNode.js';
 import type { ILogger, RetryPolicy, ScopeFactory, StageFunction, StageTouches } from '../engine/types.js';
+import type { CatchErrorConfig } from '../errors/caughtError.js';
 import type { ScopeProtectionMode } from '../scope/protection/types.js';
 import type { StructureRecorder } from './structure/StructureRecorder.js';
 
@@ -125,6 +126,11 @@ export interface SerializedPipelineStructure {
    */
   touches?: string;
   /**
+   * The step keeps its error in state under `into` and the run goes on (`.catchError(…)`). Present only when declared.
+   * Same read-it-from-the-built-spec caveat as `retryAttempts`.
+   */
+  catchError?: CatchErrorConfig;
+  /**
    * Declared tags (9.21.0) — the NAMES the author put on this stage at build
    * time, copied as-is (JSON-safe, free strings; footprintjs owns no
    * vocabulary). The Map advertises what a chart CAN produce; the commit
@@ -184,6 +190,8 @@ export interface FlowChartSpec {
   budgetMs?: number;
   /** The outside system this stage changes, by name (see `SerializedPipelineStructure.touches`). */
   touches?: string;
+  /** Where the step keeps its error (see `SerializedPipelineStructure.catchError`). */
+  catchError?: CatchErrorConfig;
   /** Declared tags on this stage, as-is (see `SerializedPipelineStructure.tags`). */
   tags?: readonly string[];
   /** Public names of outside inputs declared on this stage. */
@@ -233,6 +241,11 @@ export interface FlowChartOptions {
    * option at their own declaration site. See {@link StageTouches}.
    */
   touches?: StageTouches;
+  /**
+   * Keep the error of the chart's FIRST stage in state and go on, instead of failing the run. Later stages use the
+   * `.catchError()` modifier, or the `catchError` option at their own declaration site. Not for a selector.
+   */
+  catchError?: CatchErrorConfig;
   /**
    * Declared tags for the chart's FIRST stage. Later stages use the `.tag()`
    * modifier, or the `tags` option at their own declaration site. A tag is a

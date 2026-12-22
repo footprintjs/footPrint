@@ -215,21 +215,24 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // A lazy mount may load its chart with `import()`: index 447,871, advanced 260,451, detach 346,385. A per-item fan-out may
 // run a few branches at a time (`engine/handlers/inTurn.ts`, the builder's check, the budget's rounds): 448,843, 261,163
 // and 347,135. Those three ceilings move, to the next 100 bytes.
+// A step may keep its error and go on (`errors/caughtError.ts`, 981 bytes, most of it the reasons a rule is refused;
+// `engine/handlers/keptError.ts`, 731; the rest is the builder's doors, the mount's half and the fan-out's): index
+// 452,996, advanced 264,455, detach 350,166 and the minimal app 418,414. Those four ceilings move, to the next 100 bytes.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 448_900,
-  advanced: 261_200,
+  index: 453_000,
+  advanced: 264_500,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 347_200,
+  detach: 350_200,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 415_800;
+const MINIMAL_APP_BUDGET_BYTES = 418_500;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

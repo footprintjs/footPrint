@@ -115,6 +115,7 @@ export class RuntimeStructureManager {
     // resolved at run time (a lazy subflow, a dynamic-subflow return) has
     // only THIS builder to advertise it. Absent when the node declares none.
     if (node.tags?.length) structure.tags = [...node.tags];
+    if (node.catchError) structure.catchError = { into: node.catchError.into };
     const outsideInputs = readDeclaredOutsideInputs(node);
     if (outsideInputs) structure.outsideInputs = [...outsideInputs];
 
