@@ -4,8 +4,7 @@
  */
 import { decide, flowChart, select } from 'footprintjs';
 import { microtaskBatchDriver } from 'footprintjs/detach';
-
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+import { wait } from './clock.ts';
 
 // #region steps
 interface Order { total: number; tier: string; arrives: string }

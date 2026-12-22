@@ -1,0 +1,24 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Shared from '../motion/Shared.astro';
+import Street from '../street/Street.astro';
+import '../film/page.css';
+---
+
+<StarlightPage frontmatter={{
+  title: 'Features',
+  description: 'Every kind of flow in footprintjs with its code and a real run, all the hooks a recorder can hear, and when a recorder gets its turn.',
+  template: 'splash',
+  prev: false,
+  next: false,
+}}>
+  <div class="not-content" data-wide-page>
+    <Shared />
+    <Street />
+  </div>
+</StarlightPage>
+
+<script>
+  import { playPictures } from '../motion/play.ts';
+  playPictures();
+</script>

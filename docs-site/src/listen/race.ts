@@ -1,7 +1,7 @@
 /** The same flow with the same slow recorder, attached in three ways. What it gives back is who was busy when. */
 import { flowChart, FlowChartExecutor } from 'footprintjs';
 import { listenForRecorderEvents, workerRecorder, type RecorderWorkerPort } from 'footprintjs/worker-recorders';
-import { clock } from './clock.ts';
+import { clock } from '../shapes/clock.ts';
 
 /** How long each piece takes, in ms. The page says so beside the picture. */
 export const COST = { note: 4, bank: 10 } as const;

@@ -9,7 +9,7 @@ export async function severalPicture(): Promise<Shown> {
   const run = await tape(several);
   sure('several', order(run, 'onStageStart').join() === 'read,extras,wrap,insure');
 
-  const s = new Scene(WORLDS.teal);
+  const s = new Scene(WORLDS.several);
   const lanes = [['wrap', 'Gift wrap', -74], ['insure', 'Insure', 0], ['cool', 'Cold box', 74]] as const;
   s.way([[[-230, 0], [46, 0]], ...lanes.map(([, , y]): At[] => [[46, 0], [46, y], [236, y]])]);
   const read = s.block([-150, 0], 'Read', { w: 72 });

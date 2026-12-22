@@ -9,7 +9,7 @@ export async function asidePicture(): Promise<Shown> {
   const run = await tape(aside);
   sure('aside', order(run, 'onStageStart').join() === 'take,mail,thanks');
 
-  const s = new Scene(WORLDS.green);
+  const s = new Scene(WORLDS.aside);
   s.way([[[-250, -30], [250, -30]]]);
   s.way([[[-20, -30], [-20, 92], [70, 92], [236, 92]]], 'dots');
   const take = s.block([-150, -30], 'Order', { w: 80 });

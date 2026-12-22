@@ -13,7 +13,7 @@ export async function askPicture(): Promise<Shown> {
   const [refund] = wrote(run, 'pay', 'refund');
   sure('ask', kept.pausedStageId === 'person' && kept.sharedState?.amount === 299 && Boolean(kept.pauseData?.question) && refund === 'sent');
 
-  const s = new Scene(WORLDS.night);
+  const s = new Scene(WORLDS.ask);
   s.way([[[-220, 0], [220, 0]]]);
   const claim = s.block([-142, 0], 'Claim', { w: 80 });
   const asks = s.block([-14, 0], 'Ask', { w: 80 });

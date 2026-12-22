@@ -1,5 +1,5 @@
 /** All that moves in one picture of the page: the drawing, and the words and marks around it. */
-import type { Picture } from './iso.ts';
+import { colours as style, type Picture } from './iso.ts';
 import { Track, type Numbers } from './track.ts';
 
 /** The attributes of a thing that moves: its number, and how it looks before it moves. */
@@ -40,4 +40,4 @@ export class Sheet {
 }
 
 /** The colours of a picture, as a style attribute. */
-export const colours = ({ world }: Picture): string => Object.entries(world).map(([role, colour]) => `--${role}:${colour}`).join(';');
+export const colours = ({ world }: Picture): string => style(world);

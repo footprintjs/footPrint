@@ -3,7 +3,10 @@
  * `Element.animate()` from them. Pure numbers, so a test can ask for any moment.
  */
 
-/** How a thing looks: how much it can be seen, where it is, how large, how far it is turned, how much of a line is drawn. */
+/**
+ * How a thing looks: how much it can be seen, where it is, how large, how far it is turned, how much of a line is drawn,
+ * how far a camera has gone over it (in percent of its width), and how much of it is uncovered from the left.
+ */
 export interface Look {
   readonly o?: number;
   readonly x?: number;
@@ -13,8 +16,10 @@ export interface Look {
   readonly sy?: number;
   readonly r?: number;
   readonly line?: number;
+  readonly pan?: number;
+  readonly open?: number;
 }
-const REST = { o: 1, x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, line: 1 } as const;
+const REST = { o: 1, x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, line: 1, pan: 0, open: 1 } as const;
 type Name = keyof typeof REST;
 
 /** The ways to get from one look to the next: the four numbers of a CSS cubic-bezier(). */
@@ -45,14 +50,18 @@ const PROPERTIES = {
   opacity: ['o'],
   transform: ['x', 'y', 's', 'sx', 'sy', 'r'],
   strokeDashoffset: ['line'],
+  translate: ['pan'],
+  clipPath: ['open'],
 } as const satisfies Record<string, readonly Name[]>;
 type Property = keyof typeof PROPERTIES;
 interface Key { readonly at: number; readonly look: Record<Name, number>; readonly way: Way }
 
 const short = (n: number) => String(Math.round(n * 1000) / 1000);
-function css(property: Property, { o, x, y, s, sx, sy, r, line }: Record<Name, number>): string | number {
+function css(property: Property, { o, x, y, s, sx, sy, r, line, pan, open }: Record<Name, number>): string | number {
   if (property === 'opacity') return Number(short(o));
   if (property === 'strokeDashoffset') return Number(short(1 - line));
+  if (property === 'translate') return `${short(-pan)}% 0`;
+  if (property === 'clipPath') return `inset(0 ${short(100 - 100 * open)}% 0 0)`;
   return `translate(${short(x)}px,${short(y)}px) rotate(${short(r)}deg) scale(${short(s * sx)},${short(s * sy)})`;
 }
 
@@ -80,7 +89,7 @@ export class Track {
 
   constructor(start: Look = {}) {
     const look = { ...REST, ...start };
-    this.#keys = { opacity: [], transform: [], strokeDashoffset: [] };
+    this.#keys = { opacity: [], transform: [], strokeDashoffset: [], translate: [], clipPath: [] };
     for (const property of ORDER) this.#keys[property].push({ at: 0, look, way: 'even' });
   }
 
@@ -135,7 +144,7 @@ export class Track {
     const look = this.look(t);
     return ORDER
       .filter((property) => this.#keys[property].length > 1 || property === 'opacity')
-      .map((property) => `${property === 'strokeDashoffset' ? 'stroke-dashoffset' : property}:${css(property, look)}`)
+      .map((property) => `${property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}:${css(property, look)}`)
       .join(';');
   }
 }

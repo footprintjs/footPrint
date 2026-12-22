@@ -24,6 +24,9 @@ export const flat = (at: At, inner: string): string => put(at, `<g transform="${
 /** The colours of one picture: the light on the floor and the dark around it, and the three sides of a block. */
 export interface World { readonly near: string; readonly far: string; readonly top: string; readonly left: string; readonly right: string; readonly edge: string }
 
+/** The colours as a style attribute. */
+export const colours = (world: World): string => Object.entries(world).map(([role, colour]) => `--${role}:${colour}`).join(';');
+
 /** The ground never moves, so the page has it as a layer of its own. */
 type Layer = 'ground' | 'floor' | 'stands' | 'air';
 /** The place a drawing needs in the picture: left, top, right, bottom. */
@@ -48,9 +51,11 @@ export class Block {
 
   /** Is drawn over blocks that are nearer to the eye, because it stands on them. */
   readonly over: number;
+  /** Its own colours, when it does not have those of the picture. */
+  readonly world: World | undefined;
 
-  constructor(readonly at: At, readonly name: string, { w = 92, d = 56, h = 13, kind = '', back = 14, over = 0 }: { w?: number; d?: number; h?: number; kind?: string; back?: number; over?: number } = {}) {
-    [this.w, this.d, this.h, this.kind, this.back, this.over] = [w, d, h, kind, back, over];
+  constructor(readonly at: At, readonly name: string, { w = 92, d = 56, h = 13, kind = '', back = 14, over = 0, world }: { w?: number; d?: number; h?: number; kind?: string; back?: number; over?: number; world?: World } = {}) {
+    [this.w, this.d, this.h, this.kind, this.back, this.over, this.world] = [w, d, h, kind, back, over, world];
   }
 
   /** How high its top is. */
@@ -109,7 +114,7 @@ export class Block {
       body += `<g transform="translate(0 ${n(-h)}) ${FLAT} translate(${n(9 - x)} ${n(y - 13)})"><rect class="rail" width="${n(w - 18)}" height="5" rx="2.5"/><rect class="fill" width="${n(w - 18)}" height="5" rx="2.5" ${follow(track)}/></g>`;
     }
     const moves = this.moves ?? (works.length ? rises : undefined);
-    return `<g class="block ${this.kind}">${moves ? `<g ${follow(moves)}>${body}</g>` : body}</g>`;
+    return `<g class="block ${this.kind}"${this.world ? ` style="${colours(this.world)}"` : ''}>${moves ? `<g ${follow(moves)}>${body}</g>` : body}</g>`;
   }
 }
 
@@ -128,6 +133,8 @@ export interface Picture {
   readonly scale: number;
   /** The floor and the ways on it. */
   readonly ground: string;
+  /** Where a place of the world is in it. */
+  readonly place: (at: At) => readonly [number, number];
   /** All the rest, as it is at one moment. `first` is the number of its first moving thing in the page. */
   at(t: number, first?: number): string;
   /** What moves, for the browser. The n-th entry belongs to `data-m="n"`, counted from `first`. */
@@ -139,7 +146,8 @@ export class Scene {
   readonly #blocks: Block[] = [];
   readonly #needs: Bounds[] = [];
 
-  constructor(readonly world: World, readonly size: readonly [number, number] = [400, 280]) {}
+  /** A picture that has no size is as large as what is in it. */
+  constructor(readonly world: World, readonly size: readonly [number, number] | null = [400, 280]) {}
 
   add(layer: Layer, [x, y]: At, draw: (follow: Moves) => string, depth = 0): void {
     this.#parts.push({ layer, depth: x + y + depth, draw });
@@ -187,21 +195,22 @@ export class Scene {
    * Somebody walks along a way and leaves footprints, on the floor and over the blocks. Each block is lit while they
    * are on it. The answer is the moment they come to each point.
    */
-  walk(points: readonly Point[], from: number, { speed = 150, fades = 1.6, kind = 'foot' }: { speed?: number; fades?: number; kind?: string } = {}): number[] {
+  walk(points: readonly Point[], from: number, { speed = 150, fades = 1.6, kind = 'foot', stride = STEP }: { speed?: number; fades?: number; kind?: string; stride?: number } = {}): number[] {
     const way = points.map((point) => {
       const { on, for: long } = 'on' in point ? point : { on: point, for: 0 };
       return { at: on instanceof Block ? on.at : on, on: on instanceof Block ? on : undefined, long };
     });
     const height = (at: At) => Math.max(0, ...this.#blocks.filter((block) => block.kind !== 'lid' && block.holds(at)).map(({ top }) => top));
     const reached = [from];
-    const light = new Track({ o: 0, x: seen(way[0]!.at)[0], y: seen(way[0]!.at)[1] }).to(from, 0.2, { o: 1 });
-    let [t, next, count] = [from + way[0]!.long, STEP / 2, 0];
+    const whole = way.slice(1).reduce((sum, { at: [x, y] }, i) => sum + Math.hypot(x - way[i]!.at[0], y - way[i]!.at[1]) / speed, 0);
+    const light = new Track({ o: 0, x: seen(way[0]!.at)[0], y: seen(way[0]!.at)[1] }).to(from, Math.min(0.2, whole), { o: 1 });
+    let [t, next, count] = [from + way[0]!.long, stride / 2, 0];
     for (let i = 1; i < way.length; i += 1) {
       const [{ at: [ax, ay] }, { at: [bx, by], on, long: rest }] = [way[i - 1]!, way[i]!];
       const long = Math.hypot(bx - ax, by - ay);
       const [ux, uy] = [(bx - ax) / long, (by - ay) / long];
       const turn = (Math.atan2(uy, ux) * 180) / Math.PI + 90;
-      for (; next <= long; next += STEP) {
+      for (; next <= long; next += stride) {
         const across = count % 2 ? SIDE : -SIDE;
         const [x, y] = [ax + ux * next - uy * across, ay + uy * next + ux * across];
         const [z, when, side] = [height([x, y]), t + next / speed, count % 2 ? 'r' : 'l'];
@@ -225,10 +234,11 @@ export class Scene {
 
   /** The finished picture, at least `long` seconds, or as long as what happens in it and a short rest. All blocks and signs are inside it. */
   done(rest = 0.5, long = 0): Picture {
-    const { size, world } = this;
-    const [w, h] = size;
+    const { world } = this;
     const needs = [...this.#blocks.map((block) => block.bounds()), ...this.#needs];
     const [left, top, right, bottom] = [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...needs.map((one) => one[i]!))) as unknown as Bounds;
+    const size = this.size ?? [Math.ceil(right - left + 2 * MARGIN), Math.ceil(bottom - top + 2 * MARGIN)] as const;
+    const [w, h] = size;
     const scale = Math.min(1, (w - 2 * MARGIN) / (right - left), (h - 2 * MARGIN) / (bottom - top));
     const middle = [w / 2 - ((left + right) / 2) * scale, h / 2 - ((top + bottom) / 2) * scale] as const;
 
@@ -238,9 +248,11 @@ export class Scene {
     const place = (inner: string) => `<g transform="translate(${middle.map(n).join(' ')}) scale(${n(scale)})">${inner}</g>`;
     const ground = `<rect class="lines" x="${-w}" y="${-w}" width="${2 * w}" height="${2 * w}" transform="translate(${n(w / 2)} ${n(h / 2)}) ${FLAT} scale(1.4)"/>${place(layer('ground'))}`;
     const drawn = place(layer('floor') + layer('stands') + layer('air'));
-    const seconds = Math.max(long, Math.ceil((Math.max(...tracks.map(({ end }) => end)) + rest) * 10) / 10);
+    // a round number, so that no moment lies after it when the moments are rounded to ms
+    const seconds = Math.ceil(Math.max(long, Math.max(...tracks.map(({ end }) => end)) + rest) * 10 - 1e-6) / 10;
     return {
       size, seconds, world, scale, ground,
+      place: (at) => { const [x, y] = seen(at); return [middle[0] + x * scale, middle[1] + y * scale]; },
       at: (t, first = 0) => drawn.replace(/§(\d+)§/g, (_, i) => `data-m="${first + Number(i)}" style="${tracks[Number(i)]!.style(t)}"`),
       frames: tracks.map((track) => track.numbers(seconds)),
     };

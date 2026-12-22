@@ -1,6 +1,8 @@
 /** What the library's recorders heard while a chart ran. The pictures take their names, values and order from here. */
 import { FlowChartExecutor } from 'footprintjs';
 import type { CombinedNarrativeEntry, CombinedRecorder, FlowChart } from 'footprintjs';
+import { HOOK_NAMES } from '../../../src/lib/recorder/hooks.ts';
+import { time } from './clock.ts';
 
 export interface Heard {
   /** The name of the hook, such as `onWrite`. */
@@ -17,10 +19,10 @@ export interface Tape {
   readonly kept?: string;
 }
 
-const HOOKS = ['onStageStart', 'onRead', 'onWrite', 'onStageEnd', 'onCommit', 'onDecision', 'onFork', 'onSelected', 'onSubflowEntry', 'onSubflowExit', 'onLoop', 'onBreak', 'onAttempt', 'onPause', 'onResume'] as const;
 export const written = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value) ?? '');
 
-export async function tape(chart: FlowChart<any, any>, { input = {}, answer }: { input?: object; answer?: object } = {}): Promise<Tape> {
+/** Runs a chart with a recorder on every hook the library has, and with `others` beside it. A pause gets the `answer`. */
+export async function tape(chart: FlowChart<any, any>, { input = {}, answer, others = [] }: { input?: object; answer?: unknown; others?: readonly CombinedRecorder[] } = {}): Promise<Tape> {
   const heard: Heard[] = [];
   const executor = new FlowChartExecutor(chart, {
     streamHandlers: { onToken: (id, value) => void heard.push({ hook: 'onToken', id, value }) },
@@ -29,12 +31,13 @@ export async function tape(chart: FlowChart<any, any>, { input = {}, answer }: {
   const listen = (hook: string) => (event: { runtimeStageId?: string; traversalContext?: { runtimeStageId?: string }; key?: string; value?: unknown }) => {
     heard.push({ hook, id: event.runtimeStageId ?? event.traversalContext?.runtimeStageId ?? '', ...(event.key && { key: event.key, value: written(event.value) }) });
   };
-  executor.attachCombinedRecorder({ id: 'tape', ...Object.fromEntries(HOOKS.map((hook) => [hook, listen(hook)])) } as CombinedRecorder);
-  await executor.run({ input });
+  executor.attachCombinedRecorder({ id: 'tape', ...Object.fromEntries(HOOK_NAMES.map((hook) => [hook, listen(hook)])) } as CombinedRecorder);
+  for (const other of others) executor.attachCombinedRecorder(other);
+  await time.run(executor.run({ input }));
   if (!executor.isPaused()) return { heard, said: executor.getNarrativeEntries() };
   // as an app would: the paused run goes away as text, and comes back with the answer
   const kept = JSON.stringify(executor.getCheckpoint());
-  await executor.resume(JSON.parse(kept), answer);
+  await time.run(executor.resume(JSON.parse(kept), answer));
   return { heard, said: executor.getNarrativeEntries(), kept };
 }
 

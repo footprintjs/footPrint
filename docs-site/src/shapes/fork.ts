@@ -11,7 +11,7 @@ export async function forkPicture(): Promise<Shown> {
   const [[air], [road]] = [wrote(big, 'express', 'ship'), wrote(small, 'standard', 'ship')];
   sure('fork', premium === 'premium' && Boolean(standard && air && road));
 
-  const s = new Scene(WORLDS.blue);
+  const s = new Scene(WORLDS.fork);
   s.way([[[-190, 0], [60, 0], [60, -62], [224, -62]], [[60, 0], [60, 62], [224, 62]]]);
   const tier = s.block([-122, 0], 'Set tier');
   const pick = s.block([-8, 0], 'Pick', { w: 74, d: 74, back: 20 });

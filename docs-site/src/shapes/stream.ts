@@ -13,7 +13,7 @@ export async function streamPicture(): Promise<Shown> {
   const [answer] = wrote(run, 'answer', 'answer');
   sure('stream', words.length === 4 && answer === words.join(' '));
 
-  const s = new Scene(WORLDS.violet);
+  const s = new Scene(WORLDS.stream);
   s.way([[[-250, 0], [-40, 0]]]);
   s.way([[[-40, 0], [190, 0]]], 'belt');
   const read = s.block([-160, 0], 'Read', { w: 76 });

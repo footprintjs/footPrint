@@ -10,7 +10,7 @@ export async function togetherPicture(): Promise<Shown> {
   const ends = order(run, 'onStageEnd');
   sure('together', ends.join() === 'order,stock,address,card,confirm');
 
-  const s = new Scene(WORLDS.teal);
+  const s = new Scene(WORLDS.together);
   const lanes = [['stock', 'Stock', -72, 20], ['card', 'Card', 0, 60], ['address', 'Address', 72, 40]] as const;
   s.way(lanes.map(([, , y]): At[] => [[-104, 0], [-104, y], [82, y], [82, 0]]).concat([[[-214, 0], [-104, 0]], [[82, 0], [222, 0]]]));
   const first = s.block([-158, 0], 'Order', { w: 68, d: 50 });

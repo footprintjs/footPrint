@@ -12,7 +12,7 @@ export async function eachPicture(): Promise<Shown> {
   const labels = items.map((_, i) => wrote(run, `pack~${i}/label`, 'label')[0]!);
   sure('each', items.length === 3 && labels.every(Boolean) && order(run, 'onSubflowExit').join() === 'pack~1,pack~2,pack~0');
 
-  const s = new Scene(WORLDS.plum);
+  const s = new Scene(WORLDS.each);
   const rows = [-68, 0, 68];
   s.way([...rows.map((y): At[] => [[-88, 0], [-88, y], [130, y]]), [[-220, 0], [-88, 0]], [[130, 0], [226, 0]]]);
   const open = s.block([-150, 0], 'Basket', { w: 72 });

@@ -10,7 +10,7 @@ export async function stepsPicture(): Promise<Shown> {
   const [total, tier, arrives] = [wrote(run, 'add', 'total')[0], wrote(run, 'tier', 'tier')[0], wrote(run, 'day', 'arrives')[0]];
   sure('steps', order(run, 'onStageEnd').join() === 'add,tier,day' && Boolean(total && tier && arrives));
 
-  const s = new Scene(WORLDS.blue);
+  const s = new Scene(WORLDS.steps);
   s.way([[[-260, 0], [260, 0]]]);
   const blocks = [s.block([-132, 0], 'Add up'), s.block([0, 0], 'Set tier'), s.block([132, 0], 'Promise', { w: 92 })] as const;
   const seen = s.walk([[-240, 0], ...blocks.map((block) => stay(block, 0.7)), [250, 0]], 0.1);

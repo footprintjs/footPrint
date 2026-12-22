@@ -11,7 +11,7 @@ export async function insidePicture(): Promise<Shown> {
   const [total, card, paid, parcel] = [wrote(run, 'add', 'total')[0], wrote(run, 'pay/check', 'card')[0], wrote(run, 'pay/charge', 'paid')[0], wrote(run, 'send', 'parcel')[0]];
   sure('inside', Boolean(total && card && paid && parcel) && order(run, 'onStageStart').join() === 'add,pay/check,pay/charge,send');
 
-  const s = new Scene(WORLDS.green);
+  const s = new Scene(WORLDS.inside);
   s.way([[[-230, 0], [230, 0]]]);
   const add = s.block([-168, 0], 'Add up', { w: 72 });
   s.block([0, 0], '', { w: 176, d: 108, h: 6, kind: 'tray', over: -80 });

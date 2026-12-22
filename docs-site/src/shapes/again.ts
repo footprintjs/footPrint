@@ -15,7 +15,7 @@ export async function againPicture(): Promise<Shown> {
   }));
   sure('again', order(run, 'onAttempt').length === 3 && order(run, 'onCommit').filter((id) => id === 'charge').length === 1);
 
-  const s = new Scene(WORLDS.ember);
+  const s = new Scene(WORLDS.again);
   s.way([[[-190, 0], [210, 0]]]);
   const line: readonly (readonly At[])[] = [[[-10, 0], [-10, -140]]];
   s.way(line, 'cable');

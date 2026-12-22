@@ -10,7 +10,7 @@ export async function loopPicture(): Promise<Shown> {
   const [rounds, scores] = [wrote(run, 'draft', 'round'), wrote(run, 'check', 'score')];
   sure('loop', rounds.length === 3 && scores.length === 3 && order(run, 'onLoop').length === 2 && order(run, 'onBreak').length === 1);
 
-  const s = new Scene(WORLDS.violet);
+  const s = new Scene(WORLDS.loop);
   s.way([[[-200, -50], [186, -50]], [[70, -50], [70, 54], [-72, 54], [-72, -50]]]);
   const draft = s.block([-72, -50], 'Draft', { w: 78, d: 62 });
   const check = s.block([70, -50], 'Check', { w: 78, d: 62 });
