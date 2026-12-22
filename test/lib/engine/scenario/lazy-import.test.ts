@@ -320,20 +320,6 @@ describe('a run that has to end while a chart loads', () => {
     expect(events).toEqual(['ran a#0', 'error kid#1: Error: the user left']);
   });
 
-  it('does not ask for the chart when it was cancelled before it reached the mount', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const stop = new AbortController();
-    const why = new Error('the user left');
-    const resolver = vi.fn(() => child);
-    const chart = flowChart('A', () => stop.abort(why), 'a')
-      .addLazySubFlowChartNext('kid', resolver)
-      .build();
-    const { rejected, events } = await runOf(chart as any, { signal: stop.signal });
-    expect(rejected).toBe(why);
-    expect(resolver).not.toHaveBeenCalled();
-    expect(events).toEqual(['ran a#0', 'error kid#1: Error: the user left']);
-  });
-
   it('counts a load cut by the deadline as a timeout', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { rejected, executor } = await runOf(

@@ -8,20 +8,17 @@
  * settle, and so the order of the commits, in every chart that has a lazy mount today.
  *
  * WHY the wait is raced with the stop signal: a load can hang. A cancelled run, a run past its deadline and a branch
- * whose fail-fast fan-out has failed must all end, and none of them can stop the load itself. One that has ended
- * before it reaches the mount does not ask at all.
+ * whose fail-fast fan-out has failed must all end, and none of them can stop the load itself.
  */
 import type { StageNode } from '../graph/StageNode.js';
 import type { BranchChart } from '../types.js';
 import { raceAbort } from './StageRunner.js';
-import { refuseStopped } from './stopSignal.js';
 
 /** What a resolver that loads its chart looks like, for the message of one that does not. */
 const EXAMPLE = "() => import('./child.js').then((m) => m.chart)";
 
 /** Ask `node`'s resolver for its chart. A promise only when the resolver gave one. */
 export function lazyChart(node: StageNode, stop: AbortSignal | undefined): BranchChart | Promise<BranchChart> {
-  refuseStopped(stop);
   const answer: unknown = node.subflowResolver!();
   if (!isThenable(answer)) return checkedChart(node, answer);
   const load = Promise.resolve(answer);

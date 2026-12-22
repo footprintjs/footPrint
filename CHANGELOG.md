@@ -15,9 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Check this if a lazy resolver of yours can throw.** The mount is now a failed step: `onError` fires at the mount, the commit log has a stop for it, and `getFailureContext()` names it. Before, no event named the mount. In a fork without `failFast` only the logger and the fork's own result said that a branch never ran. `run()` still rejects with the error you threw.
 - A lazy resolver that gives something else than a chart fails with a message that says what it gave and what to write. It used to fail with `Cannot read properties of undefined` or `stages is not iterable`.
-- A run that is already cancelled when it reaches a lazy mount does not call the resolver. The step that was stopped is the mount.
 - `addLazySubFlowChartNext` and `addLazySubFlowChart` take a child chart of any state type, as `addLazySubFlowChartBranch` and the eager mounts do.
-- When a decider, a selector or a per-item step fails, `onError` fires before the logger is called, as it does for a plain step. A logger that throws no longer takes the event and the narrative's error line with it.
+- When a decider, a selector or a per-item step throws, `onError` fires before the logger is called, as it does for a plain step. A logger that throws no longer takes the event and the narrative's error line with it.
 
 ## [15.4.1] - 2026-12-22
 
