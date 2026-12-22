@@ -963,7 +963,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     breakFn: () => void,
     traversalContext?: TraversalContext,
   ): Promise<TOut> {
-    // runtimeStageId is assigned in executeNode() before traversalContext creation,
+    // runtimeStageId is assigned in stampVisit() before traversalContext creation,
     // ensuring scope events and flow events use the same value. It does NOT
     // change across attempts: attempts are internal to ONE stage execution —
     // one runtimeStageId, one execution index, one final CommitBundle.
@@ -1356,26 +1356,31 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     breakFlag: BreakFlag,
     branchPath?: string,
   ): Promise<any> {
-    const checkedFunction = nativeMountPort.takeSuccessor?.(context)?.(node, this.getPatch(node)) as
-      | StageFunction<TOut, TScope>
-      | undefined;
-    const visit = {
-      node,
-      context,
-      breakFlag,
-      branchPath,
-      traversalContext: this.stampVisit(node, context, branchPath),
-    };
-    // The subflow marks go through the dynamic-patch overlay: a stage that returned a sub-flowchart comes back here,
-    // and is a mount this time, without the shared node ever being changed.
-    if (this.effIsSubflowRoot(node) && this.effSubflowId(node)) return this.mountStep(visit);
-    // Before any check of the node's shape: it has no function, no children and no decider, because its branches do
-    // not exist until `items()` runs.
-    if (node.isDynamicParallel && node.parallelForEach) return this.perItemStep(visit);
-    const stageFunc = checkedFunction ?? this.getStageFn(node);
-    if (node.selectorFn) return this.selectorStep(visit, stageFunc);
-    if (node.deciderFn) return this.deciderStep(visit, stageFunc);
-    return this.stageStep(visit, stageFunc);
+    try {
+      const checkedFunction = nativeMountPort.takeSuccessor?.(context)?.(node, this.getPatch(node)) as
+        | StageFunction<TOut, TScope>
+        | undefined;
+      const visit = {
+        node,
+        context,
+        breakFlag,
+        branchPath,
+        traversalContext: this.stampVisit(node, context, branchPath),
+      };
+      // The subflow marks go through the dynamic-patch overlay: a stage that returned a sub-flowchart comes back here,
+      // and is a mount this time, without the shared node ever being changed.
+      if (this.effIsSubflowRoot(node) && this.effSubflowId(node)) return this.mountStep(visit);
+      // Before any check of the node's shape: it has no function, no children and no decider, because its branches do
+      // not exist until `items()` runs.
+      if (node.isDynamicParallel && node.parallelForEach) return this.perItemStep(visit);
+      const stageFunc = checkedFunction ?? this.getStageFn(node);
+      if (node.selectorFn) return this.selectorStep(visit, stageFunc);
+      if (node.deciderFn) return this.deciderStep(visit, stageFunc);
+      return this.stageStep(visit, stageFunc);
+    } catch (error) {
+      // A visit refused before its step starts rejects, and one that failed inside it does too.
+      return Promise.reject(error);
+    }
   }
 
   /**

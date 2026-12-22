@@ -603,7 +603,7 @@ interface ChainShape {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * The engine's mount test (`FlowchartTraverser` Phase 0 with `NodeResolver · resolveSubflowReference`): a subflow
+ * The engine's mount test (`FlowchartTraverser · mountStep` with `NodeResolver · resolveSubflowReference`): a subflow
  * root with a subflow id runs its subflow — a lazy one always, an eager one when it has no function of its OWN and no
  * children (the resolver never asks the stage map). Anything else is a node like any other.
  */

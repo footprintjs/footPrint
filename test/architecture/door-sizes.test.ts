@@ -220,10 +220,10 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // advanced 265,277, detach 351,017 and the minimal app 419,143. Those four ceilings move, to the next 100 bytes.
 // Three functions of 313 to 534 lines are now files of small steps (`engine/handlers/mount/`, `builder/retryLoop/`, the
 // steps of `FlowchartTraverser`). No behaviour changed: what is new is the functions' own heads and the names they hand
-// on. Index 453,733 → 457,276, advanced 265,284 → 268,126, detach 351,024 → 354,090, the minimal app 419,150 → 422,692.
+// on. Index 453,733 → 457,325, advanced 265,284 → 268,157, detach 351,024 → 354,121, the minimal app 419,150 → 422,741.
 // Those four ceilings move, to the next 100 bytes.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 457_300,
+  index: 457_400,
   advanced: 268_200,
   'declared-attempts': 4_000,
   recorders: 55_000,
@@ -231,12 +231,12 @@ const BUDGET_BYTES: Readonly<Record<string, number>> = {
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 354_100,
+  detach: 354_200,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 422_700;
+const MINIMAL_APP_BUDGET_BYTES = 422_800;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

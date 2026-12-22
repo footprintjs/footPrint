@@ -58,9 +58,9 @@ function retryAfter(plan: RetryLoopPlan<any>, state: RetryLoopState, error: unkn
 }
 
 /** Asks the app what an attempt with an unknown effect did. */
-export const reconcileStep =
-  <TScope>(plan: RetryLoopPlan<TScope>) =>
-  async (scope: TScope): Promise<void> => {
+export const reconcileStep = <TScope>(plan: RetryLoopPlan<TScope>) => {
+  const { reconcile } = plan; // called bare, like every callback of the app: the plan is not its `this`
+  return async (scope: TScope): Promise<void> => {
     const host = hostOf(scope);
     const state = readState(plan, host) as RetryLoopState;
     if (state.effect !== 'unknown') return;
@@ -68,7 +68,7 @@ export const reconcileStep =
     let reconciled = false;
     const result = await callOutside(plan, scope, host, state, 'reconcile', (current, context) => {
       reconciled = true;
-      return plan.reconcile(current, context);
+      return reconcile(current, context);
     });
     const value = reconciled && Object.hasOwn(result, 'value') ? result.value : undefined;
     const valid = isEffect(value);
@@ -83,6 +83,7 @@ export const reconcileStep =
         : {}),
     });
   };
+};
 
 /** Asks the shared rule table whether to go round again, and puts the answer on the record. */
 export const decideStep = <TScope>(plan: RetryLoopPlan<TScope>) => {
