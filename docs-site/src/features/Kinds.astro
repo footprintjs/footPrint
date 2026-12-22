@@ -1,0 +1,12 @@
+---
+/** All kinds of flow, in the order of the street above them. */
+import '../home/home.css';
+import '../motion/picture.css';
+import './features.css';
+import { SHAPES } from '../shapes/shapes.ts';
+import Kind from './Kind.astro';
+---
+
+<section class="home kinds-all not-content" aria-label="Each kind of flow with its code">
+  {SHAPES.map((shape) => <Kind shape={shape} />)}
+</section>

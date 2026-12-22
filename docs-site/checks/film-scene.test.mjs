@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Scene, Texture } from 'three';
 import * as home from '../src/flow-first/scene/scene.ts';
+import { printed } from '../src/film/look.ts';
 import { SOLE, TOES } from '../src/flow-first/scene/sky.ts';
 import { walker } from '../src/flow-first/scene/walk.ts';
 import { TRAILS } from '../src/flow-first/plan.ts';
@@ -20,7 +21,7 @@ const pen = new Proxy(
     set: () => true,
   },
 );
-globalThis.document = { createElement: () => ({ getContext: () => pen }) };
+globalThis.document = { createElement: () => ({ getContext: () => pen }), fonts: { check: () => true } };
 
 const every = (step, end) => Array.from({ length: Math.floor(end / step) + 1 }, (_, n) => n * step);
 /** Each film: the moments to look at, how fast the clock goes meanwhile, and how to put it on a table. */
@@ -99,4 +100,20 @@ test('the prints of a run stay: the first ones until the fix, the last ones unti
   assert.equal(count(T.rise, 'isMesh'), TRAILS.after.length);
   assert.equal(count(T.end, 'isMesh'), 0);
   assert.equal(count(T.end, 'isSprite'), SOLE.length + TOES.length);
+});
+
+test('words are written once, and once more when their font comes late', async () => {
+  const { fonts } = document;
+  const write = async (comes) => {
+    let times = 0;
+    document.fonts = { check: () => comes === 'at once', load: () => (comes === 'late' ? Promise.resolve([]) : Promise.reject(new Error('no network'))) };
+    const map = printed({}, '600 38px Inter', () => { times += 1; });
+    const { version } = map;
+    await new Promise((done) => setTimeout(done, 0));
+    return { times, again: map.version > version };
+  };
+  assert.deepEqual(await write('at once'), { times: 1, again: false });
+  assert.deepEqual(await write('late'), { times: 2, again: true });
+  assert.deepEqual(await write('never'), { times: 1, again: false });
+  document.fonts = fonts;
 });

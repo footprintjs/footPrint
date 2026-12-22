@@ -1,0 +1,12 @@
+---
+/** A picture: its ground, and what moves on it. Before it moves, it shows the moment `still`. */
+import type { Picture } from './iso.ts';
+interface Props { picture: Picture; still: number; seen: string; first?: number; class?: string }
+const { picture, still, seen, first = 0, class: only } = Astro.props;
+const box = `0 0 ${picture.size.join(' ')}`;
+---
+
+<div class:list={['view', only]}>
+  <svg class="ground" viewBox={box} aria-hidden="true" set:html={picture.ground} />
+  <svg viewBox={box} role="img" aria-label={seen} set:html={picture.at(still, first)} />
+</div>

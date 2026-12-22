@@ -1,0 +1,329 @@
+/* Who is busy when: one row for the step, one for the recorder. The colour says whose hands it takes. */
+.busy {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 12px;
+  align-items: center;
+  margin: 0 22px 22px;
+  padding: 14px 14px 12px;
+  border-radius: 9px;
+  background: rgb(0 0 0 / 0.3);
+}
+.busy b {
+  color: rgb(255 255 255 / 0.86);
+  font: 500 0.78rem/1 var(--sl-font-mono);
+}
+.busy > div {
+  position: relative;
+  height: 18px;
+}
+.busy i {
+  position: absolute;
+  inset-block: 0;
+  box-sizing: border-box;
+  padding-right: 2px;
+}
+.busy s {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #ffc83a;
+  transform-origin: 0 50%;
+}
+.busy .hands-2 s {
+  background: #8df0ba;
+}
+.busy .wait s {
+  background: repeating-linear-gradient(115deg, rgb(255 255 255 / 0.3) 0 2px, rgb(255 255 255 / 0.1) 2px 7px);
+}
+.busy span {
+  position: absolute;
+  inset: 0;
+  color: #fff;
+  font: 500 0.72rem/18px var(--sl-font-mono);
+  text-align: center;
+  white-space: nowrap;
+}
+.busy > .busy-axis {
+  grid-column: 2;
+  height: 14px;
+}
+.busy u {
+  position: absolute;
+  top: 0;
+  padding-right: 8px;
+  color: #fff;
+  font: 500 0.78rem/14px var(--sl-font-mono);
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* the moment the result is there */
+.busy u::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  height: 66px;
+  background: #35e09a;
+  content: '';
+}
+.hands .tile-words {
+  padding-top: 0;
+}
+@media (min-width: 701px) and (max-width: 1080px) {
+  .bento .hands:first-child .busy {
+    grid-area: 1 / 2;
+    align-self: end;
+    margin: 22px 22px 0 4px;
+  }
+  .bento .tile.hands:first-child:nth-last-child(odd) > .tile-words {
+    grid-area: 2 / 2;
+    align-self: start;
+  }
+}
+
+/* The run, its events on a tape, and the recorders that hear them. */
+.listen {
+  width: min(1320px, 100% - 48px);
+  margin-inline: auto;
+  border-radius: 18px;
+}
+.listen .narrow-only {
+  display: none;
+}
+.listen-tape {
+  --cell: 9.875rem;
+  position: relative;
+  height: 4.625rem;
+  overflow: hidden;
+  background: #0d0626;
+}
+.listen-tape ol {
+  position: absolute;
+  left: calc(50% - var(--cell) / 2);
+  display: flex;
+  width: max-content;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* the holes of the tape move with it */
+  background:
+    radial-gradient(circle 3px, rgb(201 178 255 / 0.4) 97%, transparent) 0 -1.75rem / calc(var(--cell) / 10) 4.625rem,
+    radial-gradient(circle 3px, rgb(201 178 255 / 0.4) 97%, transparent) 0 1.75rem / calc(var(--cell) / 10) 4.625rem;
+}
+.listen-tape li {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  width: var(--cell);
+  margin: 0;
+  color: #fff;
+  font: 400 0.75rem/1.5 var(--sl-font-mono);
+  text-align: center;
+  white-space: nowrap;
+}
+.listen-tape b {
+  color: #ffc83a;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.listen-tape span {
+  color: rgb(255 255 255 / 0.72);
+}
+.listen-tape i {
+  position: absolute;
+  inset-block: 0.9375rem;
+  left: calc(50% - var(--cell) / 2 + 2px);
+  box-sizing: border-box;
+  width: calc(var(--cell) - 4px);
+  border: 1.5px solid #ffc83a;
+  border-radius: 8px;
+}
+.cables {
+  display: block;
+  width: 100%;
+  height: 46px;
+}
+.cables path {
+  fill: none;
+  stroke: rgb(201 178 255 / 0.5);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.cables .pulse {
+  stroke: #ffc83a;
+  stroke-width: 3;
+}
+.decks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 0 16px 16px;
+}
+.decks article {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  padding: 18px 18px 20px;
+  border: 1px solid rgb(201 178 255 / 0.28);
+  border-radius: 14px;
+  background: #160a3c;
+}
+/* the plug of the cable */
+.decks article::before {
+  position: absolute;
+  top: -8px;
+  left: calc(50% - 14px);
+  width: 28px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--edge);
+  content: '';
+}
+.decks svg {
+  width: 116px;
+  height: auto;
+}
+.decks circle {
+  fill: #f7f1df;
+}
+.decks g path {
+  fill: none;
+  stroke: #2b1763;
+  stroke-width: 4;
+}
+.decks .run-by {
+  fill: none;
+  stroke: #ffa06a;
+  stroke-width: 2.5;
+}
+.decks u {
+  position: absolute;
+  top: 24px;
+  right: 20px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ff5a4d;
+  box-shadow: 0 0 14px 3px rgb(255 90 77 / 0.7);
+}
+.decks h3 {
+  margin: 12px 0 0;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+.decks code {
+  padding: 0;
+  background: none;
+  color: var(--edge);
+  font: 500 0.84rem/1.6 var(--sl-font-mono);
+}
+.notes {
+  width: 100%;
+  margin-top: 14px;
+}
+.notes p {
+  margin: 0 0 7px;
+  color: #fff;
+  font: 400 0.78rem/1.5 var(--sl-font-mono);
+  overflow-wrap: anywhere;
+}
+.decks dl {
+  width: 100%;
+  margin: 10px 0 0;
+}
+.decks dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-top: 1px solid rgb(201 178 255 / 0.2);
+}
+.decks dt {
+  color: rgb(255 255 255 / 0.8);
+  font-size: 1rem;
+}
+.decks dd {
+  display: grid;
+  margin: 0;
+  color: #fff;
+  font-size: 2.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  text-align: right;
+}
+.decks dd span {
+  grid-area: 1 / 1;
+}
+.decks pre {
+  --astro-code-foreground: #e8ddff;
+  --astro-code-background: transparent;
+  --astro-code-token-constant: #ffc83a;
+  --astro-code-token-string: #8df0ba;
+  --astro-code-token-string-expression: #8df0ba;
+  --astro-code-token-comment: #a99bd6;
+  --astro-code-token-keyword: #ff9ec4;
+  --astro-code-token-parameter: #ffd9a8;
+  --astro-code-token-function: #9ad8ff;
+  --astro-code-token-punctuation: #b9a6ee;
+  --astro-code-token-link: #9ad8ff;
+  width: 100%;
+  margin: 8px 0 0;
+  overflow-x: auto;
+  background: none;
+}
+.decks pre code {
+  color: inherit;
+  font-size: 0.76rem;
+}
+.notes.bubble p {
+  width: fit-content;
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 14px 14px 14px 3px;
+  background: #35e09a;
+  color: #04231a;
+  font: 600 0.95rem/1.4 var(--sl-font);
+}
+@media (max-width: 1080px) {
+  .cables,
+  .decks article::before {
+    display: none;
+  }
+  .decks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px;
+  }
+}
+@media (max-width: 700px) {
+  .listen .wide-only {
+    display: none;
+  }
+  .listen .narrow-only {
+    display: block;
+  }
+  .decks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* On a phone the run stays in the window while the recorders go by. */
+@media (max-width: 700px) and (min-height: 640px) {
+  .listen {
+    overflow: clip;
+  }
+  .listen-run {
+    position: sticky;
+    z-index: 1;
+    top: var(--sl-nav-height);
+    background:
+      radial-gradient(72% 82% at 50% 42%, var(--near), transparent 100%),
+      var(--far);
+  }
+}

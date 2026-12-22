@@ -1,0 +1,28 @@
+---
+/** Why a slow recorder can hold up a run, and the two ways around it. */
+import './home.css';
+import '../listen/listen.css';
+import { hands } from '../listen/hands.ts';
+import { COST } from '../listen/race.ts';
+import Way from '../listen/Way.astro';
+const { ways: [inline, deferred, worker], end } = await hands();
+---
+
+<section class="home hands not-content" aria-labelledby="hands">
+  <header>
+    <h2 id="hands">JavaScript has one pair of hands.</h2>
+    <p>Your step needs them, and so does a slow recorder. You choose who waits.</p>
+  </header>
+  <div class="bento">
+    <Way hands={inline!} end={end} name="Inside the step" call="attachCombinedRecorder(recorder)"
+      what="The usual way. The recorder writes, and then the step goes on. Right for a quick one."
+      seen="One person works at a step. For each event they walk to the recorder, write it down and walk back. Only then the step goes on." />
+    <Way hands={deferred!} end={end} name="One beat behind" call="attachCombinedRecorder(recorder, { delivery: 'deferred' })"
+      what="Each event is copied and put in a queue. While the step waits for the bank, the event loop turns to the queue."
+      seen="Each event becomes a slip in a queue. While the step waits for the bank, the same person takes the slips to the recorder." />
+    <Way hands={worker!} end={end} name="On its own thread" call="attachCombinedRecorder(workerRecorder({ … }))"
+      what="A worker brings a second pair of hands. The step hands the event over, and the result waits for no recorder."
+      seen="A second person stands at the recorder and takes the slips from the queue. The first person goes on with the steps." />
+  </div>
+  <p class="more">The real library, run on a slow clock: here the recorder takes {COST.note} ms for each event, and the bank {COST.bank} ms. A second pair of hands on the same clock plays the worker.</p>
+</section>

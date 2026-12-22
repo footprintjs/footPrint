@@ -264,6 +264,44 @@ await executor.run();
   Recorders fire in attachment order. A recorder that throws is caught and isolated — it does not affect other recorders or pipeline execution.
 </Aside>
 
+## When a recorder gets its turn
+
+By default a hook runs inside the step. `scope.total = 149` calls `onWrite`, and the step goes on when the hook is done. That is right for a recorder that only keeps notes in memory. For a slower one there are two other ways:
+
+```ts
+import { FlowChartExecutor, flowChart, type CombinedRecorder } from 'footprintjs';
+
+const audit: CombinedRecorder = {
+  id: 'audit',
+  onWrite({ key, value }) {
+    console.log(key, value); // imagine something slow here
+  },
+};
+const chart = flowChart<{ total: number }>('Add up', (scope) => {
+  scope.total = 149;
+}, 'add').build();
+const executor = new FlowChartExecutor(chart);
+
+// The hook runs from a queue, not inside the step.
+executor.attachCombinedRecorder(audit, { delivery: 'deferred' });
+await executor.run();
+
+console.log(executor.getSnapshot().observerStats?.drops); // 0
+```
+
+With `delivery: 'deferred'`:
+
+- **A step pays for a copy, not for your hook.** Each event is copied with `structuredClone` and put in one queue, which all queued recorders of an executor share.
+- **The notes get short turns.** When the step lets go of the thread, the queue is worked through for up to 2 ms (`flushBudgetMs`). What is left gets its next turn after everything else that is ready, so the next step and other promises come in between.
+- **Nothing is left behind.** The queue is emptied before `run()` gives you the result. If your hooks return promises, `await executor.drainObservers()` waits for them too.
+- **The queue has an end.** It holds 10,000 events (`maxQueue`). When it is full, the oldest ones give way. `overflow` can be `'drop-oldest'`, `'sample'` or `'block'`, and `getSnapshot().observerStats` counts what was dropped.
+
+<Aside type="caution">
+  The queue stands in the line of JavaScript's microtasks. Timers and the network wait until that line is empty, so a long queue of slow notes keeps them waiting. Give really slow work to a worker.
+</Aside>
+
+A worker has a thread of its own. `workerRecorder({ id, worker, hooks })` from `footprintjs/worker-recorders` sends the events there, and `listenForRecorderEvents` receives them on the other side. Every option is in the guide [Deferred observers](https://github.com/footprintjs/footPrint/blob/main/docs/guides/observers-deferred.md).
+
 ## Try it live
 
 See recorders and narrative strategies in action in the browser:

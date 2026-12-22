@@ -1,0 +1,76 @@
+---
+/** When a recorder in the queue gets its turn: one line for all that is ready, as JavaScript has it. */
+import '../home/home.css';
+import '../motion/picture.css';
+import './turns.css';
+import { DEFAULT_MAX_QUEUE } from '../../../src/lib/observer-queue/index.ts';
+import Call from '../home/Call.astro';
+import { colours, Sheet } from '../motion/frames.ts';
+import View from '../motion/View.astro';
+import { line } from '../turns/line.ts';
+import { COST, type Turn } from '../turns/run.ts';
+import Roll from './Roll.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const { picture, still, turns, result, whole, played, head, rules } = await line();
+const sheet = new Sheet(picture, still);
+const [bright, goes] = [sheet.add(played), sheet.add(head)];
+const RULES = [
+  ['An event goes on the pile.', 'The step writes a value. A copy of it goes into the queue, and the step goes on.'],
+  ['Two milliseconds, then back in line.', 'When the step is done, the notes get a turn. After 2 ms they stop and line up again.'],
+  ['So others come in between.', 'Your flow and another request that is ready to go on get their turns between those of the notes. Neither waits for the whole pile.'],
+  ['Nothing is left behind.', 'The queue is emptied before run() gives you the result. If your hooks return promises, drainObservers() waits for them too.'],
+  ['Timers wait for an empty line.', 'So does an answer from the network. That is how JavaScript works, with or without a recorder, and a pile of slow notes makes the line longer. Give really slow work to a worker.'],
+] as const;
+const said = RULES.map(([name, text], i) => ({ name, text, light: sheet.add(rules[i]!) }));
+
+const WHO = { flow: ['the flow', '#8df0ba'], other: ['another request', '#ff8a5c'], notes: ['the notes', '#ffc83a'], timer: ['a timer', '#8ea6ff'] } as const;
+const kinds = Object.entries(WHO) as [Turn['who'], (typeof WHO)[Turn['who']]][];
+// two rows on one line of time, in px from the top: who has a turn, and how many events are left in the queue
+const [HANDS, QUEUE, HIGH] = [[22, 32], [82, 44], 126];
+const most = Math.max(...turns.map(({ left }) => left));
+const box = (x: number, y: number, w: number, h: number) => `M${(x + 0.03).toFixed(2)} ${y}h${(w - 0.06).toFixed(2)}v${h}h${(0.06 - w).toFixed(2)}z`;
+const marks = [
+  ...kinds.map(([who, [, fill]]) => ({ fill, d: turns.filter((turn) => turn.who === who).map(({ from, to }) => box(from, HANDS[0]!, to - from, HANDS[1]!)).join('') })),
+  { fill: '#f7d9c4', d: turns.map(({ from, to, left }) => { const high = Math.round((left / most) * QUEUE[1]!); return left ? box(from, HIGH - high, to - from, high) : ''; }).join('') },
+];
+const part = (ms: number) => `${((ms / whole) * 100).toFixed(2)}%`;
+const names = turns.map(({ who, step, from, to, left }) => ({ name: step ?? { flow: '', other: 'other', notes: 'notes', timer: 'timer' }[who], left, place: `left:${part(from)};width:${part(to - from)}` }));
+const says = turns.map(({ who, step, from, to, left }) => `${from} to ${to} ms: ${step ? `the flow runs ${step}` : WHO[who][0]}, ${left} left in the queue`).join('. ');
+const WAYS = [
+  ['Quick recorder', 'attachCombinedRecorder(recorder)', 'It writes inside the step. This is the default, and right for a recorder that only keeps notes in memory.'],
+  ['Slower recorder', "attachCombinedRecorder(recorder, { delivery: 'deferred' })", `It writes from the queue, in turns of 2 ms, as you see here. There is room for ${DEFAULT_MAX_QUEUE.toLocaleString('en')} events. If it is ever full, the oldest give way, and the snapshot tells you how many.`],
+  ['Heavy work', 'attachCombinedRecorder(workerRecorder({ id, worker, hooks }))', 'It writes on a thread of its own. Your steps and your timers do not wait for it.'],
+] as const;
+---
+
+<section class="home turns not-content" aria-labelledby="turns" style={colours(picture)} data-picture>
+  <header>
+    <h2 id="turns">One line. Everyone gets a turn.</h2>
+    <p>JavaScript does one thing at a time, and all that is ready stands in one line. The notes of a slow recorder can stand there too, so your step does not have to wait for them.</p>
+  </header>
+  <div class="turns-show">
+    <View class="picture" picture={picture} still={still} seen="One person works at a counter with the name JavaScript. In front of it is a line: the flow, another request, and the notes of a recorder on a small cart. Each one gets a short turn and goes back to the end of the line. A timer waits behind a rope until the line is empty." />
+    <ol>
+      {said.map(({ name, text, light }) => <li><i {...light} aria-hidden="true"></i><h3>{name}</h3><p>{text}</p></li>)}
+    </ol>
+  </div>
+  <div class="turns-strip" role="img" aria-label={`Who has a turn. ${says}. The result is there at ${result} ms.`}>
+    <div class="turns-roll" style={`height:${HIGH}px`}>
+      <Roll id="turns-marks" columns={whole} rows={HIGH} marks={marks} played={bright} head={goes}>
+        <Fragment slot="dim">{names.map((one) => <span class="turns-who" style={one.place}>{one.name}</span>)}</Fragment>
+        <Fragment slot="played">{names.map((one) => <span class="turns-who" style={one.place}>{one.name}</span>)}</Fragment>
+      </Roll>
+      <b style="top:0">Who has a turn</b><b style="top:60px">Left in the queue</b>
+      {names.map((one) => <span class="turns-left" style={one.place}>{one.left}</span>)}
+      <i style={`left:${part(result)}`}><u>result at {result} ms</u></i>
+    </div>
+    <p>{kinds.map(([, [name, colour]]) => <span><i style={`background:${colour}`}></i>{name}</span>)}</p>
+  </div>
+  <p class="more turns-small">The real library, and the real order. Only the times are ours: a step takes {COST.step} ms, a note {COST.note} ms, and each turn of the other request {COST.other} ms.</p>
+  <div class="turns-ways">
+    {WAYS.map(([name, code, text]) => <article><h3>{name}</h3><Call call={code} /><p>{text}</p></article>)}
+  </div>
+  <p class="more"><a href={`${base}/guides/features/recorders/#when-a-recorder-gets-its-turn`}>Guide: When a recorder gets its turn</a></p>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</section>

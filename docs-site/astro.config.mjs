@@ -29,7 +29,7 @@ export default defineConfig({
       alias: [
         { find: '@examples', replacement: new URL('../examples', import.meta.url).pathname },
         { find: /^footprintjs$/, replacement: new URL('../src/index.ts', import.meta.url).pathname },
-        { find: /^footprintjs\/trace$/, replacement: new URL('../src/trace.ts', import.meta.url).pathname },
+        { find: /^footprintjs\/(trace|detach|recorders|worker-recorders|sinks)$/, replacement: new URL('../src/$1.ts', import.meta.url).pathname },
       ],
     },
     server: { fs: { allow: ['..'] } },
@@ -137,6 +137,7 @@ export default defineConfig({
         {
           label: 'Features',
           items: [
+            { label: 'All features', link: '/features/' },
             { label: 'Observing with recorders', slug: 'guides/features/recorders' },
             { label: 'The observer architecture', slug: 'guides/features/observer-architecture' },
             { label: 'Recorder storage primitives', slug: 'guides/features/recorder-storage-primitives' },

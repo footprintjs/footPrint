@@ -1,5 +1,7 @@
 # The two films
 
+The pictures below the home page film, and those of the Features page, have [notes of their own](../motion/README.md).
+
 The home page plays a timed film (`../flow-first`): the old way and its problem, then one flowchart, from the idea to
 the live app and back. How it works plays one that moves as you scroll (`../how-it-works`). Both draw one small order
 chart (`../order`), and both share the parts in this folder.

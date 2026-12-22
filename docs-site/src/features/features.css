@@ -1,0 +1,124 @@
+/* The kinds of flow, one below the other. Each has its own colours. */
+.kinds-all {
+  display: grid;
+  gap: 16px;
+}
+.kind {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(1320px, 100% - 48px);
+  margin-inline: auto;
+  border-radius: 20px;
+  background: radial-gradient(58% 74% at 27% 56%, var(--near), transparent 100%), var(--far);
+  scroll-margin-top: calc(var(--sl-nav-height) + 14px);
+}
+.kind-run {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  padding: 38px 36px 32px;
+}
+/* The words stay clear when night falls in the picture. */
+.kind-run > :not(.view) {
+  position: relative;
+  z-index: 1;
+}
+.kind h3 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(2.1rem, 3.7vw, 3.3rem);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+}
+.kind-what {
+  max-width: 44ch;
+  margin: 0.8rem 0 0;
+  color: rgb(255 255 255 / 0.9);
+  font-size: 1.14rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.kind .view {
+  margin: auto -12px;
+}
+.kind-also {
+  max-width: 58ch;
+  margin: 0;
+  color: rgb(255 255 255 / 0.86);
+  font-size: 0.98rem;
+  line-height: 1.6;
+}
+.kind-also code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.32);
+  color: #fff;
+  font: 500 0.88em/1.5 var(--sl-font-mono);
+}
+.kind-also a {
+  display: block;
+  width: fit-content;
+  margin-top: 0.5rem;
+  color: #ffd970;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.kind-code {
+  display: flex;
+  flex-direction: column;
+  background: rgb(2 4 14 / 0.62);
+}
+.kind-code .lit-code {
+  flex: 1;
+  font-size: 0.81rem;
+}
+.kind-code .line {
+  padding: 0 22px;
+}
+.kind-said {
+  padding: 15px 22px 18px;
+  background: rgb(2 4 14 / 0.5);
+}
+.kind-said b {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--edge);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.kind-said p {
+  margin: 0;
+  color: #fff;
+  font: 400 0.8rem/1.6 var(--sl-font-mono);
+  overflow-wrap: anywhere;
+}
+.kind-said p + p {
+  margin-top: 4px;
+}
+@media (max-width: 1080px) {
+  .kind {
+    grid-template-columns: minmax(0, 1fr);
+    background: radial-gradient(90% 420px at 50% 300px, var(--near), transparent 100%), var(--far);
+  }
+  .kind-run {
+    padding: 28px 28px 22px;
+  }
+}
+@media (max-width: 700px) {
+  .kind {
+    width: calc(100% - 24px);
+    border-radius: 16px;
+  }
+  .kind-run {
+    padding: 24px 18px 18px;
+  }
+  .kind .view {
+    margin: 8px -14px;
+  }
+  .kind-said {
+    padding: 14px 16px 16px;
+  }
+}

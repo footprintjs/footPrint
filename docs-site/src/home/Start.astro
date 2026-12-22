@@ -1,0 +1,47 @@
+---
+/** The end of a page with pictures: how to begin, and where to go next. */
+import './home.css';
+import '../motion/picture.css';
+import '../first/start.css';
+import { starts } from '../first/start.ts';
+import { colours, Sheet } from '../motion/frames.ts';
+import View from '../motion/View.astro';
+interface Props {
+  title: string;
+  /** Name, address and what waits there. An address that starts with a slash is a page of this site. */
+  next: readonly (readonly [name: string, href: string, what: string])[];
+}
+const { title, next } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { wide, narrow } = starts();
+const still = 5.6;
+const sheet = new Sheet(wide, still);
+const second = sheet.also(narrow);
+const seen = 'A small helper brings the step that is missing. The owner waves, and footprints walk over all four steps.';
+const INSTALL = 'npm install footprintjs';
+---
+
+<section class="home begin picture not-content" aria-labelledby="begin" style={colours(wide)} data-picture>
+  <h2 id="begin">{title}</h2>
+  <div class="install"><code>{INSTALL}</code><button type="button" data-copy={INSTALL} hidden><span aria-live="polite">Copy</span></button></div>
+  <View class="wide-only" picture={wide} still={still} seen={seen} />
+  <View class="narrow-only" picture={narrow} still={still} seen={seen} first={second} />
+  <nav aria-label="Where to go next">
+    {next.map(([name, href, what]) => <a href={href.startsWith('/') ? base + href : href}><b>{name}</b><span>{what}</span></a>)}
+  </nav>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</section>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    const says = button.firstElementChild!;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      // a browser may refuse: then the text is selected, ready for the keys
+      const copied = await navigator.clipboard?.writeText(button.dataset['copy']!).then(() => true, () => false);
+      if (!copied) getSelection()?.selectAllChildren(button.previousElementSibling!);
+      says.textContent = copied ? 'Copied' : 'Selected';
+      setTimeout(() => { says.textContent = 'Copy'; }, 1800);
+    });
+  }
+</script>

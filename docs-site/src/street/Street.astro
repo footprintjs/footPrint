@@ -1,0 +1,45 @@
+---
+/** The top of the Features page: a street through all kinds of flow, and the way to each of them. */
+import '../home/home.css';
+import '../motion/picture.css';
+import './street.css';
+import { colours, Sheet } from '../motion/frames.ts';
+import { Track } from '../motion/track.ts';
+import View from '../motion/View.astro';
+import { SHAPES } from '../shapes/shapes.ts';
+import { WORLDS } from '../shapes/worlds.ts';
+import { recorded } from './run.ts';
+import { street } from './street.ts';
+
+const { picture, camera, closer, still, spans, lines } = street((await recorded()).run);
+const sheet = new Sheet(picture, still);
+const [pans, comes] = [sheet.add(camera), sheet.add(closer)];
+const said = sheet.lines(lines);
+const kinds = SHAPES.map(({ id, name }) => {
+  const { from, to } = spans.find((span) => span.id === id)!;
+  return { id, name, light: sheet.add(new Track({ o: 0 }).to(from, 0.2, { o: 1 }).to(to, 0.35, { o: 0 })) };
+});
+const [wide, high] = picture.size;
+---
+
+<section class="home street picture not-content" aria-labelledby="features" style={colours(picture)} data-picture>
+  <header>
+    <h2 id="features">Everything a flow can do.</h2>
+    <div>
+      <p>One order walks through all eleven kinds of flow. It is a real run: footprintjs ran it while this page was built.</p>
+      <button type="button" class="play" data-play-pictures hidden><i aria-hidden="true"></i><span>Pause the pictures</span></button>
+    </div>
+  </header>
+  <div class="street-window" style={`--wide:${wide};--high:${high}`}>
+    <div class="street-pan" {...pans}>
+      <div class="street-near" {...comes}>
+        <View picture={picture} still={still} seen="A long street of blocks. Footprints walk through eleven parts of it, one for each kind of flow, and a camera goes along." />
+      </div>
+    </div>
+    <div class="street-said" role="group" aria-label="What the record says">{said.map(({ text, moves }) => <p {...moves}>{text}</p>)}</div>
+  </div>
+  <nav class="kinds" aria-label="The kinds of flow">
+    {kinds.map(({ id, name, light }) => <a href={`#${id}`} style={`--edge:${WORLDS[id].edge}`}><i {...light} aria-hidden="true"></i><span>{name}</span></a>)}
+  </nav>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</section>

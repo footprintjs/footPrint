@@ -73,10 +73,11 @@ export function play(root: HTMLElement, runs: Runs, open: (canvas: HTMLCanvasEle
     draw();
   });
   for (const one of [canvas, ...cards]) sizes.observe(one); // the words can change place when the canvas keeps its size
+  // its last strip under the header of the site is not worth a 3D picture while the pictures below it play
   new IntersectionObserver((entries) => {
     seen = entries.at(-1)!.isIntersecting;
     if (seen && !frame) frame = requestAnimationFrame(tick);
-  }).observe(root);
+  }, { rootMargin: '-90px 0px 0px' }).observe(root);
   button.addEventListener('click', () => (t >= T.end ? go(0, true) : go(t, !playing)));
   stops.forEach((stop, i) => stop.addEventListener('click', () => {
     const { from, still: moment } = all[i]!;

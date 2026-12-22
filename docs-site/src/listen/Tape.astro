@@ -1,0 +1,82 @@
+---
+/** The recorder section in motion: the run, the tape of its events, and what each recorder has at every moment. */
+import { Code } from 'astro:components';
+import { colours, Sheet } from '../motion/frames.ts';
+import { region } from '../motion/regions.ts';
+import { Track } from '../motion/track.ts';
+import View from '../motion/View.astro';
+import source from './mine.ts?raw';
+import { plugged, type Note } from './plugged.ts';
+import { moments, roads } from './road.ts';
+
+const run = await plugged({ total: 149 });
+const { wide, narrow } = roads(run.moments);
+const { at } = moments(run.moments);
+const still = at[run.moments.findIndex(({ hook }) => hook === 'onDecision')]! + 0.4;
+const sheet = new Sheet(wide, still);
+const second = sheet.also(narrow);
+const { seconds } = wide;
+/** What the recorders have written stands complete on the page until something moves. */
+const written = { stay: true, at: seconds - 1 };
+const lines = (notes: readonly Note[]) => notes.map(({ after, text }) => [at[after]! + 0.12, text] as const);
+
+/** One event after the other comes under the head. All of them have the same width. */
+const slides = new Track();
+run.moments.forEach((_, i) => i && slides.to(at[i]! - 0.16, 0.28, { pan: (i / run.moments.length) * 100 }));
+const tape = sheet.add(slides.to(seconds - 0.5, 0.5, { pan: 0 }));
+const events = run.moments.map(({ hook, what }, i) => ({ hook, what, moves: sheet.add(new Track({ o: 0.7 }).to(at[i]! - 0.1, 0.16, { o: 1 }).to(at[i]! + 0.5, 0.4, { o: 0.7 })) }));
+
+const heard = (nth: number) => run.moments.flatMap(({ hears }, i) => (hears[nth] ? [at[i]!] : []));
+const deck = (nth: number, name: string, call: string) => {
+  const [light, turns] = [new Track({ o: 0 }), new Track()];
+  heard(nth).forEach((t, i) => {
+    light.to(t, 0.08, { o: 1 }, 'out').to(t + 0.16, 0.3, { o: 0 });
+    turns.to(t, 0.42, { r: 120 * (i + 1) }, 'out');
+  });
+  return { name, call, light: () => sheet.add(light), turns: () => sheet.add(turns) };
+};
+const [story, counts, reasons, mine] = [deck(0, 'The story', 'narrative()'), deck(1, 'The counts', 'metrics()'), deck(2, 'The reasons', 'controlDepRecorder()'), deck(3, 'Your own', 'five lines')];
+const decks = [story, counts, reasons, mine].map((one) => ({ ...one, cable: one.light(), lamp: one.light(), reels: [one.turns(), one.turns()] }));
+const said = [sheet.lines(lines(run.story), written), [], sheet.lines(lines(run.reasons), written), sheet.lines(lines(run.mine), written)];
+const numbers = (['reads', 'writes', 'commits'] as const).map((name) => ({ name, values: sheet.lines(lines(run.counts[name]), { at: seconds - 1 }) }));
+const code = region(source, 'mine');
+const seen = 'A run walks from Set tier over Pick shipping to Express. Each thing that happens calls a hook of the recorders below.';
+---
+
+<div class="picture listen" style={colours(wide)} data-picture>
+  <div class="listen-run">
+    <View class="wide-only" picture={wide} still={still} seen={seen} />
+    <View class="narrow-only" picture={narrow} still={still} seen={seen} first={second} />
+    <div class="listen-tape">
+      <ol {...tape} aria-label="The hooks this run called, in order">
+        {events.map(({ hook, what, moves }) => <li><b {...moves}>{hook}</b><span>{what}</span></li>)}
+      </ol>
+      <i aria-hidden="true"></i>
+    </div>
+  </div>
+  <svg class="cables" viewBox="0 0 1320 46" preserveAspectRatio="none" aria-hidden="true">
+    {decks.map(({ cable }, i) => {
+      const d = `M660 0V18H${171 + i * 326}V46`;
+      return <><path d={d} /><path class="pulse" d={d} {...cable} /></>;
+    })}
+  </svg>
+  <div class="decks">
+    {decks.map(({ name, call, lamp, reels }, i) => (
+      <article>
+        <svg viewBox="0 0 132 48" aria-hidden="true">
+          <path class="run-by" d="M24 40H108" />
+          {reels.map((moves, side) => (
+            <g transform={`translate(${side ? 108 : 24} 24)`}><g {...moves}><circle r="17" /><path d="M0 -11V11M-9.5 5.5L9.500 -5.500M-9.500 -5.500L9.500 5.500" /></g></g>
+          ))}
+        </svg>
+        <u {...lamp} aria-hidden="true"></u>
+        <h3>{name}</h3>
+        {i < 3 && <code>{call}</code>}
+        {i === 1 && <dl>{numbers.map(({ name: what, values }) => <div><dt>{what}</dt><dd>{values.map(({ text, moves }) => <span {...moves}>{text}</span>)}</dd></div>)}</dl>}
+        {i === 3 && <Code code={code} lang="ts" theme="css-variables" />}
+        {said[i]!.length > 0 && <div class:list={['notes', { bubble: i === 3 }]}>{said[i]!.map(({ text, moves }) => <p {...moves}>{text}</p>)}</div>}
+      </article>
+    ))}
+  </div>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</div>
