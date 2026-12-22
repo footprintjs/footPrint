@@ -3,6 +3,8 @@
  *
  * It is handed what `run()` gives for the child chart alone. A chart that gives nothing hands over its final state.
  */
+import { inspect } from 'node:util';
+
 import { commitValueAt } from 'foottrace';
 
 import { type RedactionPolicy, flowChart, FlowChartExecutor } from '../../../../src';
@@ -214,6 +216,30 @@ describe.each(['full', 'delta'] as const)('what becomes of the value it returns 
       expect(JSON.stringify([served, seen])).not.toContain('SECRET-123');
       expect((executor.getSnapshot().sharedState as Loose).box.ssn).toBe('SECRET-123');
     }
+  });
+
+  it.each<[string, (record: unknown) => unknown]>([
+    ['a Map', (record) => new Map([['r', record]])],
+    ['a Set', (record) => new Set([record])],
+  ])('a record with a hidden field stays hidden inside %s', async (_name, wrap) => {
+    const child = flowChart(
+      'C',
+      (scope: Loose) => {
+        scope.person = { ssn: 'SECRET-123' };
+      },
+      'c',
+    ).build();
+    const chart = flowChart('Parent', nothing, 'parent')
+      .addSubFlowChartNext('m', child, 'M', {
+        outputMapper: (out: Loose) => ({ box: { at: wrap(out.person) }, top: wrap(out.person) }),
+      })
+      .build();
+    const executor = new FlowChartExecutor(chart, { commitValues: mode });
+    executor.setRedactionPolicy({ fields: { person: ['ssn'] } });
+    await executor.run();
+    const served = [executor.getSnapshot().commitLog, executor.getSnapshot({ redact: true }).sharedState];
+    expect(inspect(served, { depth: null })).not.toContain('SECRET-123');
+    expect(inspect(executor.getSnapshot().sharedState, { depth: null })).toContain('SECRET-123');
   });
 
   it('an empty object changes nothing, also over a list', async () => {

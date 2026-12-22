@@ -293,7 +293,7 @@ function covers(named: SelectedRule | undefined, rule: SelectedRule): boolean {
  * `Error` (its cause, its `errors`, its own fields: a copy of the record keeps all three). `undefined`
  * for a list and for any other object. Bytes hold no objects, so a buffer or a view holds nothing.
  */
-function entriesOf(node: object): unknown[] | undefined {
+export function entriesOf(node: object): unknown[] | undefined {
   if (node instanceof Map) return [...node.keys(), ...node.values()];
   if (node instanceof Set) return [...node];
   if (node instanceof Error) return [node.cause, (node as { errors?: unknown }).errors, ...Object.values(node)];
