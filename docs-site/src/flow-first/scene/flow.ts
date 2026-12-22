@@ -58,7 +58,8 @@ export function flow(to: Group, { before, after }: Runs): Act {
       const full = win(filledAt(box) + 0.42, filledAt(box) + 0.62, t);
       const press = Math.sin(Math.PI * win(filledAt(box) + 0.42, filledAt(box) + 0.72, t));
       one.scale.setScalar(Math.max(0.001, ease.back(up)));
-      one.position.y = -leaves * 5 - press * 0.12;
+      const wave = Math.sin(Math.PI * win(T.first + x * 0.03, T.first + x * 0.03 + 0.5, t)); // its first moment on the table
+      one.position.y = -leaves * 5 - press * 0.12 + wave * 0.7;
       const first = box === OTHER ? 0 : win(reaches('before', box) - 0.1, reaches('before', box) + 0.1, t) * reset;
       const second = box === STANDARD ? 0 : win(reaches('after', box) - 0.1, reaches('after', box) + 0.1, t);
       const stood = Math.max(first, second);
@@ -69,7 +70,7 @@ export function flow(to: Group, { before, after }: Runs): Act {
       const changed = box === TIER ? Math.sin(Math.PI * win(T.shut, T.shut + 0.6, t)) : 0;
       rim.color.copy(colour.line).lerp(colour.gold, stood).lerp(colour.green, Math.max(green, changed));
       rim.emissive = rim.color;
-      rim.emissiveIntensity = 0.6 + press * 1.2 + seen * 1.6 + changed * 1.4;
+      rim.emissiveIntensity = 0.6 + press * 1.2 + (seen + wave) * 1.6 + changed * 1.4;
       rim.opacity = 1 - quiet;
       paint.color.copy(colour.slot).lerp(colour.tile, Math.max(full, seen * 0.45)); // dark while it is empty
       paint.opacity = 1 - quiet;

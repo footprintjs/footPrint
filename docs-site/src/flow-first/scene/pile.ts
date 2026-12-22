@@ -18,7 +18,7 @@ export function piles(to: Group, there: Group): Act {
     solid(sheet, shape, paints[kind]).rotation.x = FLAT;
     return sheet;
   };
-  const usual = LOOKS.map((look, i) => ({ look, i, grows: one(there, look.kind), stands: one(to, look.kind), turn: (random() - 0.5) * 0.35, x: (random() - 0.5) * 0.3, z: (random() - 0.5) * 0.24 }));
+  const old = LOOKS.map((look, i) => ({ look, i, grows: one(there, look.kind), stands: one(to, look.kind), turn: (random() - 0.5) * 0.35, x: (random() - 0.5) * 0.3, z: (random() - 0.5) * 0.24 }));
   const first = FIRST_READ.map((text, i) => {
     const sheet = one(to, 'file');
     const print = words(sheet, text, 0.5, [0, 0.012, 0], { role: 'ink', weight: 700, from: 'middle' });
@@ -26,25 +26,29 @@ export function piles(to: Group, there: Group): Act {
     return { i, sheet, turn: (random() - 0.5) * 0.2 };
   });
   const names = [
-    board(to, ['the usual way'], [SIDE_BY_SIDE.usual.x, 0.32, SIDE_BY_SIDE.usual.z + 2.5], { role: 'panel', lean: -0.4 }),
+    board(to, ['the old way'], [SIDE_BY_SIDE.old.x, 0.32, SIDE_BY_SIDE.old.z + 2.5], { role: 'panel', lean: -0.4 }),
     board(to, ['flow first'], [SIDE_BY_SIDE.first.x, 0.32, SIDE_BY_SIDE.first.z + 2.5], { role: 'panel', lean: -0.4 }),
   ];
 
+  const soFar = board(there, ['read so far'], [PILE.x - 0.1, 0.3, PILE.z + 2], { role: 'panel', lean: -0.5, high: 0.42 });
+
   return (t) => {
+    size(soFar, pop(t, landsAt(LOOKS[0]!) + 0.3, T.turn + 0.3));
     const leaves = 1 - win(T.rise + 0.4, T.rise + 0.9, t);
-    for (const { look, i, grows, stands, turn, x, z } of usual) {
+    for (const { look, i, grows, stands, turn, x, z } of old) {
       const [high, from] = [THICK * (i + 1), landsAt(look)];
       // from where it was read to the top of the pile
       const flown = win(from, from + 0.42, t);
-      grows.visible = flown > 0 && t < T.call + 1;
+      const cleared = win(T.turn + 0.3 + (LOOKS.length - i) * 0.02, T.turn + 1.2 + (LOOKS.length - i) * 0.02, t);
+      grows.visible = flown > 0 && cleared < 1;
       const far = ease.inOut(flown);
-      grows.position.set(lerp(look.x, PILE.x + x, far), lerp(0.5, high, far) + Math.sin(Math.PI * flown) * 2.4, lerp(look.z, PILE.z + z, far));
+      grows.position.set(lerp(look.x, PILE.x + x, far), lerp(0.5, high, far) + Math.sin(Math.PI * flown) * 2.4 + cleared ** 2 * 18, lerp(look.z, PILE.z + z, far));
       grows.rotation.y = lerp(0.6, turn, far);
       grows.scale.setScalar(lerp(0.5, 1, far));
       const at = T.piles + 0.35 + i * 0.1;
       const down = win(at, at + 0.35, t);
       size(stands, down > 0 ? leaves : 0);
-      stands.position.set(SIDE_BY_SIDE.usual.x + x, high + (1 - ease.out(down)) * 6, SIDE_BY_SIDE.usual.z + z);
+      stands.position.set(SIDE_BY_SIDE.old.x + x, high + (1 - ease.out(down)) * 6, SIDE_BY_SIDE.old.z + z);
       stands.rotation.y = turn;
     }
     for (const { i, sheet, turn } of first) {

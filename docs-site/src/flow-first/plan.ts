@@ -7,11 +7,11 @@ const GAP = 4.2;
 export const boxAt = (i: number) => i * GAP;
 export const LAST_X = boxAt(5);
 export const BESIDE = { x: boxAt(4), z: -3.1 } as const;
-/** The usual way has its own place on the table, far to the left. What lies there counts from here. */
-export const USUAL = -52;
+/** The old way lies on the same table, before the flow stands there. What lies there counts from here. */
+export const OLD = -7.2;
 /** Where the piles of what AI read stand: the first where it grows, both at the end. */
-export const PILE = { x: 26.2, z: 0.6 } as const;
-export const SIDE_BY_SIDE = { usual: { x: 7.6, z: 9 }, first: { x: 13.6, z: 9 } } as const;
+export const PILE = { x: 27.3, z: 2.2 } as const;
+export const SIDE_BY_SIDE = { old: { x: 7.6, z: 9 }, first: { x: 13.6, z: 9 } } as const;
 
 /** Code as it lies about in many files, and what a run of it prints. These are examples, not a record. */
 export const FILES: readonly (readonly [file: string, ...lines: string[]])[] = [
@@ -40,8 +40,15 @@ export const SHEETS = (() => {
 })();
 export const STRIPS = (() => {
   const random = rng(8);
-  return LOGS.map((_, i) => ({ x: 7.4 + (i % 5) * 3.5 + (random() - 0.5) * 1.2 + (i > 4 ? 0.8 : 0), z: i < 5 ? -3.7 + random() * 0.9 : 0.6 + random() * 2.4, turn: (random() - 0.5) * 0.7, side: random() < 0.5 ? -1 : 1, at: T.dig + 0.3 + random() * 1.1 }));
+  return LOGS.map((_, i) => ({ x: 7.4 + (i % 5) * 3.5 + (random() - 0.5) * 1.2 + (i > 4 ? 0.8 : 0), z: i < 5 ? -3.7 + random() * 0.9 : 0.6 + random() * 2.4, turn: (random() - 0.5) * 0.7, side: random() < 0.5 ? -1 : 1, at: T.dig + 0.1 + random() * 1.1 }));
 })();
+/** When each sheet is written, and how long it flies. */
+export const FLIES = 0.6;
+export const writtenAt = (sheet: number) => T.write + sheet * 0.16;
+/** The turn: the sheets lie in five columns, and each goes to the box that will stand there. The last column has three. */
+export const boxOf = (sheet: number) => (sheet % 5 < 4 ? sheet % 5 : [6, 4, 5][Math.floor(sheet / 5)]!);
+export const TIDIES = 0.85;
+export const tidyAt = (sheet: number) => T.tidy + (sheet % 5) * 0.12 + Math.floor(sheet / 5) * 0.07;
 
 type Kind = 'file' | 'log';
 export interface Look { readonly kind: Kind; readonly n: number; readonly at: number; readonly long: number; readonly x: number; readonly z: number }
@@ -49,13 +56,13 @@ const look = (kind: Kind, n: number, at: number, long: number): Look => {
   const { x, z } = (kind === 'file' ? SHEETS : STRIPS)[n]!;
   return { kind, n, at, long, x, z };
 };
-/** What it reads the usual way: seven files, five of them again in the next session, and later log lines and files in turn. */
+/** What it reads the old way: seven files, five of them again in the next session, and later log lines and files in turn. */
 export const READS = [1, 7, 5, 3, 9, 13, 10] as const;
-const DIGS: readonly (readonly [Kind, number])[] = [['log', 1], ['file', 7], ['log', 4], ['file', 1], ['log', 7], ['file', 13], ['log', 8], ['file', 5]];
+const DIGS: readonly (readonly [Kind, number])[] = [['log', 1], ['file', 5], ['log', 4], ['file', 1], ['log', 7], ['file', 13], ['log', 8], ['file', 10]];
 export const LOOKS: readonly Look[] = [
-  ...READS.map((n, i) => look('file', n, T.read + 0.6 + i * 0.6, 0.6)),
-  ...READS.slice(0, 5).map((n, i) => look('file', n, T.forget + 0.95 + i * 0.42, 0.42)),
-  ...DIGS.map(([kind, n], i) => look(kind, n, T.dig + 1.8 + i * 0.52, 0.52)),
+  ...READS.map((n, i) => look('file', n, T.read + 0.5 + i * 0.52, 0.52)),
+  ...READS.slice(0, 5).map((n, i) => look('file', n, T.forget + 0.8 + i * 0.36, 0.36)),
+  ...DIGS.map(([kind, n], i) => look(kind, n, T.dig + 1.5 + i * 0.52, 0.52)),
 ];
 /** What it looks at just now, and how bright its light is. */
 export function reading(t: number): (Look & { readonly lit: number }) | undefined {
@@ -65,7 +72,7 @@ export function reading(t: number): (Look & { readonly lit: number }) | undefine
 /** Each thing it has read lands on the pile, and the pile never gets smaller. */
 export const landsAt = ({ at, long }: Look) => at + long * 0.55;
 /** What it reads with the flow first: the flow, the flow again in the next session, the path, and one step. */
-export const SCANS = [T.fill + 0.75, T.reset + 0.5] as const;
+export const SCANS = [T.fill + 0.45, T.reset + 0.5] as const;
 export const FIRST_READ = ['the flow', 'the flow', 'the path', 'Set tier'] as const;
 
 /** The joins it tries between a line of the log and a file. None of them holds. */
@@ -85,7 +92,7 @@ export const CHANGE = { before: 'scope.total > 100', after: 'scope.total >= 100'
 /** Seven boxes to fill: the six of the row, and the other branch, in the order it fills them. A new session begins after the fourth. */
 export const FILLS = [0, 1, 2, 3, 6, 4, 5] as const;
 export const placeOf = (box: number) => (box === 6 ? BESIDE : { x: boxAt(box), z: 0 });
-export const risesAt = (box: number) => T.draw + (box === 6 ? 4.4 : box) * 0.36;
+export const risesAt = (box: number) => T.draw + (box === 6 ? 4.2 : box) * 0.2;
 export const filledAt = (box: number) => {
   const n = FILLS.findIndex((one) => one === box);
   return n < 4 ? T.drop + n * 0.6 : T.more + (n - 4) * 0.6;
@@ -125,24 +132,24 @@ export const backAt = (x: number) => lerp(T.trace, T.found, clamp((LAST_X - x) /
 
 /** Where the helper floats: when, x, y, z. */
 type Stop = readonly [number, number, number, number];
-const over = ({ x, z, at, long }: Look): readonly Stop[] => [[at + 0.02, USUAL + x, 2.5, z - 1.5], [at + long - 0.22, USUAL + x, 2.5, z - 1.5]];
-const PATH: readonly Stop[] = [
-  [0, 17.6, 3.6, -5.2], [T.nod - 0.9, 17.6, 3.6, -5.2], [T.nod, 15.4, 3.8, -5.4], [6.2, 15.4, 3.8, -5.4],
+const over = ({ x, z, at, long }: Look): readonly Stop[] => [[at + 0.02, OLD + x, 2.5, z - 1.5], [at + long - 0.2, OLD + x, 2.5, z - 1.5]];
+export const PATH: readonly Stop[] = [
+  [0, 15.4, 3.4, -5.6], [T.nod - 0.6, 15.4, 3.4, -5.6], [T.nod + 0.1, 11.4, 4.6, -6.4], [T.read - 0.1, 11.4, 4.6, -6.4],
   ...LOOKS.slice(0, 7).flatMap(over),
-  [T.forget + 0.15, USUAL + 15.2, 4.2, -6.4], [T.forget + 0.7, USUAL + 15.2, 4.2, -6.4],
+  [T.forget + 0.15, 8, 4.2, -6.4], [T.forget + 0.6, 8, 4.2, -6.4],
   ...LOOKS.slice(7, 12).flatMap(over),
-  [15.2, USUAL + 14, 3.4, -2], [SCANS[0], 0, 3.9, -2.6], [SCANS[0] + 0.45, 12, 3.9, -2.6],
+  [T.asks + 0.5, 14.6, 3.6, -4.6], [T.dig + 1.2, 14.6, 3.6, -4.6],
+  ...LOOKS.slice(12).flatMap(over),
+  [T.turn + 0.3, 9.4, 4.8, -7], [T.draw + 1.6, 9.4, 4.8, -7], [T.first + 0.4, 12.4, 4.4, -5.8], [T.fill - 0.4, 12.4, 4.4, -5.8],
+  [SCANS[0], 0, 3.9, -2.6], [SCANS[0] + 0.45, 12, 3.9, -2.6],
   ...FILLS.flatMap((box, n) => {
     const { x, z } = placeOf(box);
     const stay = n === 3 ? 0.12 + (SCANS[1] - filledAt(box)) : 0.12;
     return [[filledAt(box) - 0.2, x, 3.5, z - 1.7], [filledAt(box) + stay, x, 3.5, z - 1.7]] as const;
   }),
-  [T.built + 0.7, 25, 3.9, -4.6], [T.ask + 1.8, 25, 3.9, -4.6],
-  [T.dig + 0.7, USUAL + 13.6, 4, -5.2], [T.dig + 1.5, USUAL + 13.6, 4, -5.2],
-  ...LOOKS.slice(12).flatMap(over),
-  [T.snap + 0.1, USUAL + 14, 3.4, -2], [T.call + 0.7, 17.2, 4, -2.9], [T.words, 17.2, 4, -2.9],
-  [T.open + 0.3, 8.3, 3, -1.7], [T.shut, 8.3, 3, -1.7], [T.redone - 0.4, 25, 3.9, -4.6], [T.piles - 0.3, 25, 3.9, -4.6],
+  [T.built + 0.7, 19.6, 3.5, -5.6], [T.ask + 1.8, 19.6, 3.5, -5.6],
+  [T.call + 0.7, 17.2, 4, -2.9], [T.words, 17.2, 4, -2.9],
+  [T.open + 0.3, 8.3, 3, -1.7], [T.shut, 8.3, 3, -1.7], [T.redone - 0.4, 19.6, 3.5, -5.6], [T.piles - 0.3, 19.6, 3.5, -5.6],
   [T.piles + 0.5, 13.6, 4.4, 8.4], [T.rise, 13.6, 4.4, 8.4], [T.rise + 2.4, 14, 14.4, 8], [T.end, 14.4, 15, 8],
 ];
 export const floats = (t: number) => ({ x: through(PATH, t, 1), y: through(PATH, t, 2), z: through(PATH, t, 3) });
-export const pathTimes = PATH.map(([at]) => at);

@@ -1,5 +1,6 @@
 /** Plays the home page film: its clock, its words and its buttons. What is drawn is in scene/. */
 import { T, beats, type Runs } from './script.ts';
+import { css, world } from './worlds.ts';
 
 export interface Film {
   resize(width: number, height: number, density: number): void;
@@ -31,6 +32,9 @@ export function play(root: HTMLElement, runs: Runs, open: (canvas: HTMLCanvasEle
   };
   const draw = () => {
     film.draw(t, clock);
+    const { sky, glow } = world(t);
+    root.style.setProperty('--sky', css(sky));
+    root.style.setProperty('--glow', css(glow));
     const beat = all.findLastIndex(({ from }) => t >= from);
     stops.forEach((stop, i) => {
       const { from } = all[i]!;

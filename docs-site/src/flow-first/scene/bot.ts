@@ -2,7 +2,7 @@
 import { AdditiveBlending, ConeGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
 import { colour, fade, glow, matter, patch, put, slab, solid, tube, words, type V } from '../../film/look.ts';
 import { clamp, ease, lerp, rng, win } from '../../film/math.ts';
-import { FILLS, LOOKS, NODES, READS, USUAL, filledAt, floats, reading } from '../plan.ts';
+import { FILES, FILLS, LOOKS, NODES, OLD, READS, filledAt, floats, reading, writtenAt } from '../plan.ts';
 import { T } from '../script.ts';
 import { pop, type Act } from './stage.ts';
 
@@ -15,7 +15,7 @@ export function helper(to: Group): Act {
   const ball = solid(head, new SphereGeometry(0.72, 40, 28), shell);
   ball.scale.set(1.12, 0.94, 0.9);
   const visor = put(head, new Group(), [0, 0.02, 0.7]);
-  solid(visor, slab(1.14, 0.66, 0.3, { round: 0.31 }), matter('slot', { roughness: 0.2, metalness: 0.3 }), [0, 0, 0], false);
+  solid(visor, slab(1.14, 0.66, 0.3, { round: 0.31 }), matter('slot', { roughness: 0.55, metalness: 0.1 }), [0, 0, 0], false);
   const eyes = [-0.24, 0.24].map((x) => solid(visor, slab(0.17, 0.3, 0.04, { round: 0.08 }), glow('blue', 1.1), [x, 0, 0.03], false));
   for (const side of [-1, 1]) solid(head, slab(0.34, 0.34, 0.14, { round: 0.16 }), matter('line'), [side * 0.8, 0, 0]).rotation.y = (side * Math.PI) / 2;
   solid(head, tube([[0, 0.62, 0], [0.02, 0.82, 0], [0.1, 0.98, 0]], 0.035, 8), shell);
@@ -32,17 +32,18 @@ export function helper(to: Group): Act {
     const [dx, dz] = [soon.x - now.x, soon.z - now.z];
     const read = reading(t);
     const looksUp = win(T.rise + 0.8, T.rise + 2.4, t);
-    // it kicks back a little with each box it fills
-    const kick = FILLS.reduce<number>((most, box) => Math.max(most, t >= filledAt(box) - 0.1 ? 1 - win(filledAt(box) - 0.1, filledAt(box) + 0.12, t) : 0), 0);
+    // it kicks back a little with each sheet it writes and each box it fills
+    const kick = [...FILES.map((_, i) => writtenAt(i)), ...FILLS.map(filledAt)].reduce((most, at) => Math.max(most, t >= at - 0.1 ? 1 - win(at - 0.1, at + 0.12, t) : 0), 0);
     one.position.set(now.x, now.y + Math.sin(clock * 2.1) * 0.1 + kick * 0.22, now.z);
     one.scale.setScalar(SIZE * lerp(1, 1.25, looksUp));
     // a new session: for a moment it knows nothing
     const lost = Math.max(...[T.forget, T.reset].map((at) => win(at, at + 0.12, t) * (1 - win(at + 0.5, at + 0.7, t))));
-    const puzzled = win(T.dig + 1, T.dig + 1.3, t) * (1 - win(T.snap, T.snap + 0.4, t));
+    const puzzled = win(T.dig + 1, T.dig + 1.3, t) * (1 - win(T.turn + 0.4, T.turn + 0.8, t));
+    const proud = ease.inOut(win(T.done - 0.1, T.done + 0.6, t)) * Math.PI * 2; // once round, when it has written it all
     // the eye is low at the start and at the end, so it holds its head up there
     const low = Math.max(1 - win(T.read - 0.5, T.read, t), win(T.piles - 0.3, T.piles + 0.3, t));
     const down = read ? 0.55 : win(T.drop - 0.3, T.drop, t) * (1 - win(T.built, T.built + 0.3, t)) * 0.4;
-    one.rotation.set(lerp(lerp(-0.42, -0.2, low) + down, -0.95, looksUp), clamp(dx * 0.45, -0.65, 0.65) + lost * Math.sin(clock * 22) * 0.12, clamp(-dx * 0.16, -0.3, 0.3) + puzzled * Math.sin(clock * 2.6) * 0.16);
+    one.rotation.set(lerp(lerp(-0.42, -0.2, low) + down, -0.95, looksUp), clamp(dx * 0.45, -0.65, 0.65) + lost * Math.sin(clock * 22) * 0.12 + proud, clamp(-dx * 0.16, -0.3, 0.3) + puzzled * Math.sin(clock * 2.6) * 0.16);
     const blink = Math.abs(((clock * 0.31) % 1) - 0.5) < 0.018 ? 0.12 : 1;
     const wide = 1 - lost * 0.85;
     eyes.forEach((eye, i) => {
@@ -64,7 +65,7 @@ export function helper(to: Group): Act {
 /** The flow in its head: a box for each sheet it has read, some of them only a guess. Then the session ends, and it is empty again. */
 const LINKS = [[0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [4, 6], [5, 6]] as const;
 export function mind(to: Group): Act {
-  const one = put(to, new Group(), [19.6, 4.2, -7.9]);
+  const one = put(to, new Group(), [22.3, 4.2, -7.9]);
   one.rotation.x = -0.74;
   const base = matter('panel', { transparent: true, roughness: 0.7 });
   solid(one, slab(10.4, 2.7, 0.1, { round: 0.7 }), base, [0, 0, 0], false);
@@ -91,17 +92,17 @@ export function mind(to: Group): Act {
 
   const [once, more] = [LOOKS.slice(0, READS.length), LOOKS.slice(READS.length)];
   return (t) => {
-    const shown = pop(t, T.read + 0.2, T.fill + 0.3);
+    const shown = pop(t, T.read + 0.2, T.asks);
     one.visible = shown > 0.01;
     for (const dot of dots) dot.visible = one.visible;
     if (!one.visible) return;
     one.scale.setScalar(Math.max(0.001, shown));
     base.opacity = 0.9;
     const { y, z, ...now } = floats(t);
-    const x = now.x - USUAL;
+    const x = now.x - OLD;
     dots.forEach((dot, i) => {
       const far = [0.2, 0.42, 0.66][i]!;
-      const end: V = [Math.min(16.6, Math.max(x, 15)), 3.4, -7.4];
+      const end: V = [Math.min(19.4, Math.max(x, 17.7)), 3.4, -7.4];
       dot.position.set(lerp(x + 0.5, end[0], far), lerp(y + 1.2, end[1], far) + Math.sin(far * Math.PI) * 0.6, lerp(z, end[2], far));
       dot.scale.setScalar(Math.max(0.001, shown));
     });

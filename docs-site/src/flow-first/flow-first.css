@@ -1,4 +1,4 @@
-/* The home page film is always at night: it ends in the stars. */
+/* The home page film has skies of its own (worlds.ts), all of them dark, whatever the theme of the site. */
 .film.flow-first,
 :root[data-theme='light'] .film.flow-first {
   --sky: #0a1030;
@@ -26,9 +26,14 @@
   line-height: 1.03;
   letter-spacing: -0.04em;
 }
-.flow-first .film-cards .start h2,
+.flow-first .film-cards .start h2 {
+  font-size: clamp(2.3rem, 4.1vw, 3.9rem);
+}
 .flow-first.is-live .film-cards .rest h2 {
   font-size: clamp(2.6rem, 5.4vw, 5rem);
+}
+.flow-first.is-live .film-cards .title h2 {
+  font-size: clamp(3.3rem, 7.2vw, 6.6rem);
 }
 .flow-first.is-live .film-cards h2 span {
   display: inline-block;
@@ -49,8 +54,8 @@
   top: 50%;
   translate: 0 -56%;
 }
-.flow-first.is-live .film-cards li:is(.start, .rest) {
-  width: min(600px, 45vw);
+.flow-first.is-live .film-cards li:is(.start, .title, .rest) {
+  width: min(620px, 45vw);
 }
 .flow-first.is-live .film-stage::after {
   opacity: 0.8;
@@ -61,7 +66,7 @@
   font-size: 0.86rem;
   font-weight: 650;
 }
-.flow-first .film-cards .usual .flow-first-kind {
+.flow-first .film-cards .old .flow-first-kind {
   color: var(--warn);
 }
 .flow-first-links {
@@ -154,7 +159,7 @@
 }
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
   .flow-first.is-live .film-cards li,
-  .flow-first.is-live .film-cards li:is(.start, .rest) {
+  .flow-first.is-live .film-cards li:is(.start, .title, .rest) {
     top: 26px;
     width: auto;
     translate: none;
