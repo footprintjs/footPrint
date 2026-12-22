@@ -19,8 +19,10 @@
  *   - a mounted subflow: its chart, walked the same way, under the ids the run gives its stages (`pay/charge`);
  *     a lazy one is unbounded `'lazy-subflow'` unless `assume.lazy[subflowId]` names the chart it resolves to;
  *   - `parallelForEach`: ONE branch — the branches run at once and `maxBranches` truncates, so the item count never
- *     adds time. The branch chart is built at run time, so it is unbounded `'items'` unless
- *     `assume.branches[stageId]` names it (its stages are reported under the first branch, `review~0/score`);
+ *     adds time. With `concurrency` it is ⌈maxBranches / concurrency⌉ branches, one after the other: the next branch
+ *     starts when one has ended, so none starts later than in rounds. The branch chart is built at run time, so it is
+ *     unbounded `'items'` unless `assume.branches[stageId]` names it (its stages are reported under the first branch,
+ *     `review~0/score`);
  *   - a loop is NEVER iterated. `assume.loops[targetId] = n` bounds it: each time the chart reaches the loop, every
  *     stage from the target to the loop's furthest source runs at most `n` times, each at its slowest. A loop whose
  *     target is an `addRetryLoop` helper node is bounded by the passes the helper declares
@@ -89,7 +91,7 @@ export interface BudgetStep {
   readonly backoffMs: number;
   /** `attempts × timeoutMs + backoffMs` — `null` when the stage is unbounded. */
   readonly worstMs: number | null;
-  /** How many times the path runs it — more than 1 only inside an assumed loop. */
+  /** How many times the path runs it — more than 1 only in a loop, or in a `parallelForEach` with `concurrency`. */
   readonly passes: number;
 }
 
@@ -270,7 +272,13 @@ type Inside =
   | { readonly kind: 'none' }
   | { readonly kind: 'unbounded'; readonly why: UnboundedReason; readonly stageId: string }
   /** `boundary`: the chains are another chart (a subflow) — a loop cannot leave them. */
-  | { readonly kind: 'chains'; readonly refs: readonly ChainRef[]; readonly boundary: boolean };
+  | {
+      readonly kind: 'chains';
+      readonly refs: readonly ChainRef[];
+      readonly boundary: boolean;
+      /** How often in a row the node runs them ({@link roundsOf}). Once when absent. */
+      readonly rounds?: number;
+    };
 
 interface StageCost {
   readonly attempts: number;
@@ -286,6 +294,8 @@ interface Position {
   readonly stageId: string;
   readonly cost: StageCost | undefined;
   readonly innerKnown: number;
+  /** How often in a row it runs what is inside it ({@link roundsOf}). */
+  readonly rounds: number;
   /** The slowest chain it runs inside itself — the critical path goes through it. */
   readonly via: Chain | undefined;
   /** Every chain it runs inside itself, in order. */
@@ -404,7 +414,12 @@ class BudgetWalk {
       const chart = own(this.assume.branches, stageId);
       if (chart === undefined) return { kind: 'unbounded', why: 'items', stageId };
       const branch = buildBranchSegment(stageId, 0);
-      return { kind: 'chains', refs: [{ ctx: this.ctxOf(chart, branch), start: chart.root }], boundary: true };
+      return {
+        kind: 'chains',
+        refs: [{ ctx: this.ctxOf(chart, branch), start: chart.root }],
+        boundary: true,
+        rounds: roundsOf(node),
+      };
     }
     if (isMount(node)) return this.mountOf(node, ctx);
     const children = childrenOf(node);
@@ -456,13 +471,15 @@ class BudgetWalk {
       // A mount runs its subflow in place of a function of its own (the engine never asks its stage map).
       const cost = !isMount(node) && hasFunction(node, ctx) ? helperCost(retryLoopBudget(node), node.retry) : undefined;
       if (cost?.why !== undefined) flags.push({ stageId, why: cost.why });
-      const inner = this.innerOf(insides[q], flags);
+      const inside = insides[q];
+      const inner = this.innerOf(inside, flags);
       for (const target of inner.open) jump(target, q);
       if (cost?.worstMs === null || !inner.bounded) bounded = false;
       return {
         stageId,
         cost,
         innerKnown: inner.known,
+        rounds: inside.kind === 'chains' ? inside.rounds ?? 1 : 1,
         via: inner.via,
         deps: inner.deps,
         flags,
@@ -475,7 +492,8 @@ class BudgetWalk {
 
     if (!this.applyLoops(positions, backEdges)) bounded = false;
     let known = 0;
-    for (const p of positions) known = add(known, mul(p.multiplier, add(p.cost?.knownMs ?? 0, p.innerKnown)));
+    for (const p of positions)
+      known = add(known, mul(p.multiplier, add(p.cost?.knownMs ?? 0, mul(p.rounds, p.innerKnown))));
     return { known, bounded, open, positions };
   }
 
@@ -594,6 +612,12 @@ function isMount(node: StageNode): boolean {
   return node.subflowResolver !== undefined || (typeof node.fn !== 'function' && childrenOf(node).length === 0);
 }
 
+/** How many branches of a `parallelForEach` run one after the other at the most: 1 when they all run at once. */
+function roundsOf(node: StageNode): number {
+  const { maxBranches = 1, concurrency = maxBranches } = node.parallelForEach ?? {};
+  return Math.ceil(maxBranches / concurrency);
+}
+
 /** A node's children that are nodes — a hand-built `null` is skipped, never dereferenced. */
 function childrenOf(node: StageNode): StageNode[] {
   return Array.isArray(node.children) ? node.children.filter(isNode) : [];
@@ -672,7 +696,7 @@ function criticalPathOf(root: Chain, computed: readonly Chain[]): BudgetStep[] {
     const count = runs.get(chain);
     if (count === undefined) continue;
     for (const p of chain.positions) {
-      if (p.via !== undefined) runs.set(p.via, add(runs.get(p.via) ?? 0, mul(count, p.multiplier)));
+      if (p.via !== undefined) runs.set(p.via, add(runs.get(p.via) ?? 0, mul(count, mul(p.multiplier, p.rounds))));
     }
   }
 

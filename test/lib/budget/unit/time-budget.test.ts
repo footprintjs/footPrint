@@ -264,6 +264,35 @@ describe('timeBudget — shapes', () => {
     expect(assumed.worstCaseMs).toBe(10 + 620);
     expect(assumed.criticalPath.map((s) => s.stageId)).toEqual(['split', 'review~0/score']);
   });
+
+  it('parallelForEach with concurrency counts the branches that run one after the other', () => {
+    const review = flowChart('Score', noop, 'score', opt(200)).build();
+    const chartOf = (maxBranches: number, concurrency?: number) =>
+      flowChart('Split', noop, 'split', opt(10))
+        .addParallelForEach('Review', 'review', {
+          items: () => [],
+          branch: () => review,
+          maxBranches,
+          into: 'reviews',
+          concurrency,
+        })
+        .addFunction('Check', noop, 'check')
+        .retry(cap(5))
+        .loopTo('review')
+        .build();
+    const rounds = (maxBranches: number, concurrency?: number, loops = 1) => {
+      const report = timeBudget(chartOf(maxBranches, concurrency), {
+        assume: { branches: { review }, loops: { review: loops } },
+      });
+      const step = report.criticalPath.find((s) => s.stageId === 'review~0/score')!;
+      expect(report.worstCaseMs).toBe(10 + step.passes * 200 + loops * 5);
+      return step.passes;
+    };
+
+    expect([rounds(8), rounds(8, 8), rounds(8, 20)]).toEqual([1, 1, 1]);
+    expect([rounds(8, 3), rounds(9, 3), rounds(8, 1)]).toEqual([3, 3, 8]);
+    expect(rounds(8, 3, 4)).toBe(12);
+  });
 });
 
 describe('timeBudget — loops are never iterated', () => {

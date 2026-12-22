@@ -101,6 +101,20 @@ describe('depth cap — a reached cap fails the run loudly', () => {
     expect(errors.length).toBeGreaterThan(0);
   });
 
+  it('under failFast a branch that reaches the cap stops a sibling that waits', async () => {
+    const fork = { id: 'more', name: 'More', children: [{ id: 'p', name: 'P', fn: () => undefined }] };
+    const chart = flowChart<any>('Seed', async () => {}, 'seed')
+      .addListOfFunction(
+        [
+          { id: 'waits', name: 'Waits', fn: () => new Promise<void>(() => undefined) },
+          { id: 'deep', name: 'Deep', fn: () => fork as never },
+        ],
+        { failFast: true },
+      )
+      .build();
+    await expect(new FlowChartExecutor(chart).run({ maxDepth: 2 })).rejects.toThrow(/maximum traversal depth/);
+  });
+
   it('a selector fan-out past the cap rejects too', async () => {
     const ran = new Set<string>();
     const ex = new FlowChartExecutor(wideSelector(ran));

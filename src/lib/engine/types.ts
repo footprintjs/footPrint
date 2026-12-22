@@ -154,6 +154,12 @@ export interface ParallelForEachConfig<TItem = any, TScope = any> {
    * failed branch's slot in the results array is `undefined`).
    */
   failFast?: boolean;
+  /**
+   * How many branches run at once: a whole number, 1 or more. Omitted = all of them. The branches start in ITEMS
+   * order, the next one when one has ended, and the results keep that order. Use it for a service that accepts
+   * only so many calls at a time. `maxBranches` is the other number: how many branches run at all.
+   */
+  concurrency?: number;
 }
 
 // ---------------------------------------------------------------------------

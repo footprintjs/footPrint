@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `addParallelForEach` takes `concurrency`: how many branches run at once. The next branch starts when one has ended, in the order of the items, and `into` keeps that order. With `failFast`, or when the run is cancelled, a branch that has not started never does. `timeBudget()` counts `⌈maxBranches / concurrency⌉` branches one after the other. Without the option nothing changes.
 - A lazy child chart can be loaded with `import()`. The resolver of `addLazySubFlowChartNext`, `addLazySubFlowChart` and `addLazySubFlowChartBranch` may give a promise of the chart: `() => import('./refund.js').then((m) => m.refundChart)`. The file is loaded when a run first reaches the mount, and not at all when its branch is not chosen. A cancelled run, a run past its deadline and a branch stopped by `failFast` do not wait for the load. The new type `SubflowResolver` names such a function. A resolver that gives the chart itself is not awaited, so its runs keep their order.
 
 ### Changed

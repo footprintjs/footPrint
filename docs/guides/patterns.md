@@ -53,6 +53,22 @@ By default, all children run to completion even if some fail (errors captured as
 .addListOfFunction(specs, { failFast: true })
 ```
 
+### One branch per item
+
+When the number of branches comes from the data, use `addParallelForEach`. Each item runs in a child chart of its own, and `into` gets one list with the results in the order of the items:
+
+```typescript
+.addParallelForEach('Ask for each city', 'ask-each', {
+  items: (scope) => scope.cities,
+  branch: () => askWeather,   // a built chart; its scope holds `item` and `index`
+  maxBranches: 20,            // how many branches run at all; items past it do not run
+  concurrency: 2,             // how many of them run at once; leave it out to run all at once
+  into: 'weather',
+})
+```
+
+With `concurrency`, the next branch starts when one has ended. A branch that is waiting for its turn has not begun, so a cancelled run or a `failFast` failure means it never does. Runnable: [examples/runtime-features/parallel-for-each/03-a-few-at-a-time.ts](../../examples/runtime-features/parallel-for-each/03-a-few-at-a-time.ts).
+
 ### Deciding on what a fork wrote
 
 A fork's children write under their own name, `runs/<child id>/`, so two siblings can never overwrite each other's keys. The price: after the fork, a value a child wrote is at the path `runs.html.title`, not at the top-level name `title`.
