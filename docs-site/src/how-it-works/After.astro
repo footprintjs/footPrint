@@ -1,0 +1,39 @@
+---
+/** The chart of the film as code, where to read about each part, and what is built on the record. */
+import { Code } from '@astrojs/starlight/components';
+import source from '../order/order.ts?raw';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const code = source.slice(source.indexOf('import')).trim();
+const PARTS = [
+  ['The chart', 'api/flowchart', 'flowChart() and the builder: steps, forks, loops and charts inside charts.'],
+  ['The run', 'api/executor', 'FlowChartExecutor: run it, pause it, resume it, take the snapshot.'],
+  ['The fork', 'api/decide', 'decide() and select(): the rules, and what each one saw. controlDepRecorder() keeps it for the walk back.'],
+  ['The listener', 'guides/features/recorders', 'The recorders that come with the library, and how to write yours.'],
+  ['The walk back', 'blog/backward-causal-chain', 'causalChain(), from foottrace, the package that reads the record. Give it what controlDepRecorder() kept, or it stops at the fork.'],
+  ['What is hidden', 'guides/features/redaction', 'Name what must stay private, and the record keeps a placeholder.'],
+] as const;
+const OTHERS = [
+  ['AgentFootprint', 'https://agentfootprint.dev/', 'An agent framework. Follow a wrong answer back to the context that led to it.'],
+  ['VizFootprint', 'https://footprintjs.github.io/vizfootprint/', 'Charts that a person and an agent work on together, one recorded step at a time.'],
+  ['HCIFootprint', 'https://footprintjs.github.io/hcifootprint/', 'Web apps an agent can use, with a record of what each action did.'],
+  ['Lens', 'https://github.com/footprintjs/agentfootprint-lens', 'A debugger that opens the record of an agent run.'],
+] as const;
+---
+
+<section class="after">
+  <h2>The same chart, in code.</h2>
+  <p class="after-lede">This is the file the film and the basket both ran.</p>
+  <div class="after-code">
+    <Code code={code} lang="ts" title="order.ts" />
+    <dl>
+      {PARTS.map(([name, page, what]) => <div><dt><a href={`${base}/${page}/`}>{name}</a></dt><dd>{what}</dd></div>)}
+    </dl>
+  </div>
+</section>
+
+<section class="after">
+  <h2>Built on the same record.</h2>
+  <dl class="after-others">
+    {OTHERS.map(([name, href, what]) => <div><dt><a href={href}>{name}</a></dt><dd>{what}</dd></div>)}
+  </dl>
+</section>

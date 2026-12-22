@@ -7,8 +7,8 @@ on:
       - 'docs-site/**'
       - 'examples/**'
       - '.github/workflows/docs-check.yml'
-      # A door can drift from the reference with no change under docs-site.
-      - 'src/*.ts'
+      # A door can drift from the reference, and the films record a run of the engine, with no change under docs-site.
+      - 'src/**'
       - 'package.json'
       - 'typedoc.json'
       - 'scripts/doors.mjs'
@@ -89,6 +89,10 @@ jobs:
       - name: Type-check native blog modules
         working-directory: candidate/docs-site
         run: ../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/pages/blog/rss.xml.ts
+
+      - name: Type-check the films
+        working-directory: candidate/docs-site
+        run: ../node_modules/.bin/tsc -p tsconfig.film.json
 
       - name: Prove the checks reject regressions
         working-directory: candidate/docs-site

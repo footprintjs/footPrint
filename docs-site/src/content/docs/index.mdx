@@ -2,20 +2,15 @@
 title: footprintjs
 description: TypeScript workflow engine that records each run's stages, state changes and decision evidence, so AI agents and people can explain and debug what happened.
 template: splash
-hero:
-  tagline: TypeScript workflow engine that records each run's stages, state changes and decision evidence, so AI agents and people can explain and debug what happened.
-  actions:
-    - text: Quick start
-      link: /footPrint/getting-started/quick-start/
-      icon: right-arrow
-      variant: primary
-    - text: API reference
-      link: /footPrint/api/import-map/
-      icon: right-arrow
-      variant: secondary
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import FlowFirst from '../../flow-first/FlowFirst.astro';
+import '../../film/page.css';
+
+<FlowFirst />
+
+<div class="flow-first-text">
 
 ## The 3-step pattern
 
@@ -69,8 +64,11 @@ console.log(rec.getEntries().map((e) => e.text).join('\n'));
 ## Where to go next
 
 <CardGrid>
+  <LinkCard title="How it works" description="Watch one run walk a chart, then run it yourself." href="/footPrint/how-it-works/" />
   <LinkCard title="Overview" description="What footprintjs is, with a diagram of the chart above." href="/footPrint/overview/" />
   <LinkCard title="Key concepts" description="The flowchart pattern, typed scope and observer channels." href="/footPrint/getting-started/key-concepts/" />
   <LinkCard title="Building blocks" description="Stages, decision branching and subflows." href="/footPrint/guides/building-blocks/stages/" />
   <LinkCard title="Observing with recorders" description="The built-in recorders and how to write your own." href="/footPrint/guides/features/recorders/" />
 </CardGrid>
+
+</div>

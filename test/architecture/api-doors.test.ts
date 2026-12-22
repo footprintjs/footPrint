@@ -260,7 +260,7 @@ describe('wiring', () => {
     expect(workflow).toMatch(
       /npm run docs -- --gitRevision main\n[\s\S]*?continue-on-error: true\n\s+run: npm run check:api-doors/,
     );
-    for (const path of ['src/*.ts', 'package.json', 'typedoc.json', 'scripts/api-doors/**', IMPORT_MAP])
+    for (const path of ['src/**', 'package.json', 'typedoc.json', 'scripts/api-doors/**', IMPORT_MAP])
       expect(workflow).toContain(`- '${path}'`);
   });
 

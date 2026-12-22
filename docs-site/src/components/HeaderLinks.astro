@@ -1,6 +1,6 @@
 ---
 /**
- * Custom SiteTitle override — adds Docs, Blog, Playground links in the header.
+ * Custom SiteTitle override — adds How it works, Docs, Blog, Playground links in the header.
  * Keeps the same navigation on documentation and native blog pages.
  */
 import Default from '@astrojs/starlight/components/SiteTitle.astro';
@@ -8,6 +8,7 @@ import Default from '@astrojs/starlight/components/SiteTitle.astro';
 
 <Default {...Astro.props} />
 <nav class="header-links">
+  <a href="/footPrint/how-it-works/">How it works</a>
   <a href="/footPrint/getting-started/quick-start/">Docs</a>
   <a href="/footPrint/blog/">Blog</a>
   <a href="https://footprintjs.github.io/footprint-playground/" target="_blank" rel="noopener">Playground</a>
@@ -16,13 +17,12 @@ import Default from '@astrojs/starlight/components/SiteTitle.astro';
 <style>
   .header-links {
     display: none;
-    gap: 0.15rem;
-    margin-left: 0.75rem;
-    padding-left: 0.75rem;
+    margin-left: 0.5rem;
+    padding-left: 0.5rem;
     border-left: 1px solid var(--sl-color-gray-5);
     align-items: center;
   }
-  @media (min-width: 50rem) {
+  @media (min-width: 51rem) {
     .header-links {
       display: flex;
     }
@@ -32,7 +32,8 @@ import Default from '@astrojs/starlight/components/SiteTitle.astro';
     text-decoration: none;
     font-size: 0.875rem;
     font-weight: 500;
-    padding: 0.3rem 0.65rem;
+    padding: 0.3rem 0.4rem;
+    white-space: nowrap;
     border-radius: 6px;
     transition: color 0.15s, background 0.15s;
   }
@@ -45,6 +46,5 @@ import Default from '@astrojs/starlight/components/SiteTitle.astro';
   }
   :root[data-theme='light'] .header-links a:hover {
     color: var(--sl-color-text);
-    background: var(--sl-color-gray-6);
   }
 </style>
