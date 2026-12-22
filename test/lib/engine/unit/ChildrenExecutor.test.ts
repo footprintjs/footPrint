@@ -40,6 +40,7 @@ function makeContext(): any {
     commit: vi.fn(),
     updateObject: vi.fn(),
     stageName: 'child-stage',
+    runtimeStageId: 'c1#1', // stamped when a stage starts; a child without one never ran
     getRedactionRule: vi.fn(() => undefined),
     createChild: vi.fn(),
     createNext: vi.fn(),

@@ -7,17 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [15.4.0] - 2026-12-21
+
 ### Added
 
 - The checkout-only `why` command can identify which public Boolean rule selected a branch with `--decision-policy`. A rule position can reveal the result to someone who knows the order. Omit the option for private decisions. Missing or inconsistent evidence and default branches return `unknown`.
+- The checkout-only `why` command prints a short text with `--text`: the last writer, each connection on one line, and a count for each kind of missing evidence. A walk with five connections takes 435 characters where the JSON takes 6,048. Like the JSON, it holds no state values.
 - `onDecision`, the `renderDecision` context and `controlDepRecorder()` decisions carry `fellBack: true` and `returned` when a decider returned an id that names no branch and the `setDefault()` branch ran. Both are absent otherwise. `returned` is cut to 80 characters and follows the break-reason privacy rule: it is `[REDACTED]` when the stage read a selected value or its args hold one, and `logs.returnedBranch` selects it by name.
-- Dev mode warns once per run when a `decide()` rule or default names no branch.
+- Dev mode warns when a `decide()` rule or default chose an id that names no branch: once per run for each decider and id.
 - `compareDelivery` (`footprintjs/testing`) reports `rule: 'none'` for such a decision. It used to report the matched rule or `'default'`. An exhaustive switch over that field needs the new case.
 - The execution-model guide and a runnable example show how to record a list that grows every turn. A conversation of 200 turns that reads the list and adds one 2 KB message each turn saves 122.48 MB with `push` and the default options, and 0.98 MB with three existing options.
 - The AI instructions and the README say to call `enableDevMode()` during development. It is off by default, so its warnings were easy to miss.
 
 ### Fixed
 
+- With `failFast`, a run no longer goes on after it has rejected. The first branch to fail now stops the others, and the run rejects with that first error once they have all ended. Before, the other branches kept committing, and a record sink got their entries after `closed`. A stage that is waiting then ends with a `BranchStoppedError` and fires `onError`. A stopped branch starts no new stage and no retry, and its cleanup is joined before the run rejects. `scope.$attempt().signal` aborts in it. `scope.$getEnv().signal` belongs to the run and does not. A cancelled run now rejects when the cancellation also cut another branch of the fan-out, even if a branch had asked a question. Before, it paused when the cut branch ended in a best-effort fan-out, and rejected otherwise. Fan-outs without `failFast` are unchanged.
+- A `Date`, `Map`, `Set`, class instance or other value without plain fields is kept when an `outputMapper` returns it as a field of an object. It used to be merged as if it had fields, so a `Date` was written as `{}`. It now replaces what is there, as it already did under a key. A class instance keeps its fields and becomes a plain object, also as under a key.
+- An object that an `outputMapper` returns under a key where the parent holds a list or a `Date` now replaces it. Its fields used to be set on the list as named properties, which a saved record does not keep.
+- A record with a hidden field (a `fields` rule) stays hidden when a subflow mapper puts it inside a `Map`, a `Set` or an `Error`. The commit log and the redacted snapshot used to show the field there.
+- The subflow guide and the comment on `outputMapper` say what it is handed for each way a child chart can end. A chart that ends with a fork hands over the table of its branches, not its state. The behavior did not change, and tests now hold it.
 - A decision that fell back to `setDefault()` no longer credits the matched rule with the branch that ran. A rule with `then: 'aprove'` used to read `It evaluated Rule 0 "Good credit": … and chose Reject loan.`, with `[control: Good credit]` on the walk back. Both now name the id that matched no branch and say the chart's default path ran. Such a decision keeps no `ruleLabel` or `defaultLabel` in `controlDepRecorder()`. The label of its control edge is then `default path: returned "aprove", which names no branch`, not a rule label. Routing is unchanged.
 - The comment on `arrayMerge` said that every list inside a returned object is appended. Only a list that is a direct field of the object is. A deeper list is replaced, as the subflow guide says. The behavior did not change, and tests now hold it at each depth.
 - The execution tree's messages about a returned id that names no branch follow the same privacy rule. They kept the raw value under a redaction policy.
@@ -27,7 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Check this if a stage asks again after an answer it refuses.** The first `interrupt()` used to return the newest answer. It now returns its own on every run, so `const x = interrupt(s, q1); if (bad(x)) interrupt(s, q2);` keeps the refused `x`. Use what the second call returns: `let x = interrupt(s, q1); while (bad(x)) x = interrupt(s, q2);`. Or give both calls the same `id`: the first call then keeps its 15.3.0 result.
-- The published JavaScript no longer carries inline source maps. The download goes from 4.97 MB to 1.44 MB and the installed package from 18.74 MB to 7.25 MB, with the same files. A stack trace or a debugger now shows the JavaScript in `dist/`, which keeps its comments and names.
+- **Check this if your `interrupt()` payload already has an `id`.** The `id` now names the question. One that is new on every run, such as a random id, is asked for ever. Use an `id` that stays the same for the same question, or give the field another name.
+- **Check this if an `outputMapper` returns an `Error`, a `Promise` or a `URL` as a field of an object.** The parent now gets an `Error` with its message, and fields you added to it, such as `status` or `code`, are gone. It used to get an object with those fields and no message. An error class of your own arrives as a plain `Error`. Return `{ status, message }` when a later stage needs both. A `Promise`, a `URL`, a `Response` or a similar object now ends the run with a `DataCloneError`. It used to arrive as `{}`. A function already ended the run. Await the promise in the child chart, before its stage returns, because an `async` mapper hands over nothing. For a `URL`, return `url.href`. All of this already held for a value directly under a key.
+- The published JavaScript no longer carries inline source maps. The download goes from 4.97 MB to 1.46 MB and the installed package from 18.74 MB to 7.31 MB. A stack trace or a debugger now shows the JavaScript in `dist/`, which keeps its comments and names.
 
 ## [15.3.0] - 2026-12-20
 

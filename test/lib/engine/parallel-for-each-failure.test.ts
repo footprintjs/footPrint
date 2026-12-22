@@ -180,7 +180,7 @@ describe("parallelForEach — a branch's failure: the branch reports it, the fan
     expect(ran.failedAt()).toBe('fan~1/b#5');
   });
 
-  it('failFast with a slow sibling: the stage commits when the run rejects, the sibling finishes after', async () => {
+  it('failFast with a slow sibling: the sibling is stopped, and the stage commits after it', async () => {
     const ran = await run({
       items: (s: S) => s.list,
       branch: (item: unknown) =>
@@ -198,16 +198,13 @@ describe("parallelForEach — a branch's failure: the branch reports it, the fan
       failFast: true,
     });
     expect((ran.rejected as Error).message).toBe('boom');
+    // Like a mount, which commits after its inner run has ended: every branch's bundle comes before the stage's own.
     const atRejection = ran.commits();
-    expect(atRejection).toContain('fan#1');
-    expect(atRejection).not.toContain('fan~2#6');
+    expect(atRejection.at(-1)).toBe('fan#1');
+    expect(ran.errors()[0]).toBe('error:fan~0/B');
 
     await sleep(60);
-    // The siblings were not cancelled (failFast never did). Unlike a mount, which commits after its inner run
-    // has ended, the fan-out stage commits at the first failure, so the siblings' bundles land after its own.
-    const after = ran.commits();
-    expect(after.indexOf('fan#1')).toBeLessThan(after.indexOf('fan~2#6'));
-    expect(ran.errors()).toEqual(['error:fan~0/B']);
+    expect(ran.commits()).toEqual(atRejection);
   });
 
   it.each([

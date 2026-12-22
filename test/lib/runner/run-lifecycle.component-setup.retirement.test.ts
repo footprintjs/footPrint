@@ -32,7 +32,7 @@ it.each([
   ['selector', 'mount'],
   ['parallelForEach', 'stage'],
   ['parallelForEach', 'mount'],
-] as const)('plain %s %s failFast keeps the unscoped sibling continuation', async (shape, continuation) => {
+] as const)('plain %s %s failFast starts nothing more in a stopped sibling', async (shape, continuation) => {
   let enter!: () => void, release!: () => void;
   const entered = new Promise<void>((resolve) => {
     enter = resolve;
@@ -83,7 +83,7 @@ it.each([
   await expect(new FlowChartExecutor(chart).run()).rejects.toBe(failure);
   release();
   for (let i = 0; i < 200; i++) await Promise.resolve();
-  expect(after).toHaveBeenCalledOnce();
+  expect(after).not.toHaveBeenCalled();
 });
 
 it('does not invoke a new component setup after a failFast leg has retired', async () => {

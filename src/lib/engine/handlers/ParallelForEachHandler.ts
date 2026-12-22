@@ -21,7 +21,7 @@ import { subflowCaptureFor } from '../../capture/subflowCapability.js';
  *   commits with ZERO changes, because the id shape IS the shipped shape.
  * - **The fan-out itself is `ChildrenExecutor`.** That is what makes the
  *   failure policy "Parallel's existing failure policy" rather than a second
- *   one: `failFast` → `Promise.all`, otherwise best-effort `Promise.allSettled`.
+ *   one: `failFast` (the first failure stops the other branches), otherwise best effort.
  *   It also fires `onFork` + `onStageExecuted('fork')` and bubbles a
  *   `PauseSignal` out of a branch, all unchanged.
  *
@@ -65,9 +65,8 @@ import { subflowCaptureFor } from '../../capture/subflowCapability.js';
  *   stage already reported it and the fan-out adopted its ownership
  *   (`ChildrenExecutor`), so this stage commits and passes the error on, as a
  *   subflow mount does for an inner failure. It is not reported a second time
- *   under this stage's name. One difference from a mount: `failFast` rejects
- *   at the FIRST failing branch, so the stage's bundle lands while slower
- *   siblings are still running and their bundles follow it in the log.
+ *   under this stage's name. The other branches have ended by then, so this
+ *   stage's bundle is the last of the fan-out.
  *   If that commit itself fails (the `items` selector staged a value nothing
  *   can clone), the commit failure is this stage's own: it is reported under
  *   this stage's name and is what the run rejects with (`commitStage`).

@@ -149,8 +149,8 @@ export interface ParallelForEachConfig<TItem = any, TScope = any> {
   into: string;
   /**
    * Fan-out error policy — the SAME policy the existing parallel fan-out uses.
-   * `true` = `Promise.all` (the first failing branch rejects the stage);
-   * omitted/false = best-effort `Promise.allSettled` (every branch runs; a
+   * `true` = the first failing branch stops the others and is what the stage
+   * rejects with; omitted/false = best effort (every branch runs; a
    * failed branch's slot in the results array is `undefined`).
    */
   failFast?: boolean;
@@ -182,6 +182,11 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
   inputMapper?: (parentScope: TParentScope, binding?: NativeMappingBinding) => TSubflowInput;
   /**
    * Maps subflow output back into parent scope.
+   *
+   * `subflowOutput` is what `run()` gives for the child chart: the value its last stage or branch
+   * returned, or the table of branches when the chart ends with a fork or a selector. When that is
+   * `undefined` or `null`, it is the child's final state. To read the state of a chart that ends with
+   * a fork, end it with an empty stage.
    *
    * **Array merge behavior** is controlled by `arrayMerge`:
    * - `'concat'` (default): `[...existing, ...value]` — return only **delta** items

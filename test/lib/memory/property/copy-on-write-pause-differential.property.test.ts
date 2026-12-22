@@ -18,8 +18,9 @@
  *      — CLAUDE.md, "A resume re-enters ONCE");
  *   C. no committed generation captured during any leg was edited later.
  *
- * M6 (a `Date` expando kept in live state) is out of this family on purpose:
- * the merge-back never targets a `Date` (`keepOffDates`).
+ * Two later corrections of the merge-back are out of this family on purpose: it
+ * never returns an object over a `Date` or a list, or with a `Date` in it
+ * (`keepOffDates`).
  *
  * THE ADMITTED RECORD (9.30.0) changes the bytes of exactly the commits whose
  * rows did not fold back to what the stage read, 9.28.0's included. So A
@@ -295,7 +296,7 @@ function mergeBackReadsOf(
 const answerFor = (key: string) => ({ key, ok: true, list: [key, { n: key.length }] });
 
 /** Head → [Sub] → Ask (interrupt) → P (pausable) → Route: loop to Head, or Final. */
-/** `live`: the parent heap the harness's M6 guard reads — around the mapper's argument (fixture · `LiveParent`). */
+/** `live`: the parent heap the harness's guard (`keepOffDates`) reads — around the mapper's argument (fixture · `LiveParent`). */
 function buildChart(
   E: Engine,
   p: Prog,

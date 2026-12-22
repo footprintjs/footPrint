@@ -17,6 +17,8 @@ import type { HandlerDeps, NodeResultType } from '../types.js';
 import { commitStageWrites } from './commitStage.js';
 import { selectionProblem } from './selectionProblem.js';
 import { loggableStageError, retainChildResult, servedStageError } from './stageError.js';
+import { raceAbort } from './StageRunner.js';
+import { type SiblingStop, refuseFailedFanOut, refuseStopped, siblingStop, stopSignalOf } from './stopSignal.js';
 import { isTraversalDepthError } from './TraversalDepthError.js';
 import type { ExecuteNodeFn } from './types.js';
 
@@ -48,8 +50,11 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
   constructor(private deps: HandlerDeps<TOut, TScope>, private executeNode: ExecuteNodeFn<TOut, TScope>) {}
 
   /**
-   * Execute all children in parallel. Each child commits on settle.
-   * Uses Promise.allSettled to ensure all children complete even if some fail.
+   * Execute all children in parallel. Each child commits on settle, and the
+   * fan-out settles only once every child has — in either error mode:
+   *   - default: every child runs to its end, a failed one is a result;
+   *   - `failFast`: the first child to fail stops the others (`stopSignal.ts`)
+   *     and is what the fan-out rejects with.
    */
   async executeNodeChildren(
     node: StageNode<TOut, TScope>,
@@ -73,10 +78,14 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
     // to fan out; children are separate stages with their own lifecycles).
     this.deps.narrativeGenerator.onStageExecuted(node.name, node.description, traversalContext, 'fork');
 
+    // One branch has nobody to stop.
+    const siblings: SiblingStop | undefined =
+      node.failFast && totalChildren > 1 ? siblingStop(stopSignalOf(context, this.deps.signal)) : undefined;
     const childContexts: StageContext[] = [];
     const childPromises: Promise<NodeResultType>[] = allChildren.map((child) => {
       const childBranchPath = branchPath || child.id;
       const childContext = context.createChild(childBranchPath as string, child.id as string, child.name, child.id);
+      if (siblings) childContext.stopSignal = siblings.signal;
       childContexts.push(childContext);
       const childBreakFlag = { shouldBreak: false };
       const commitChild = (): void => {
@@ -103,7 +112,8 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
           // A reached depth cap is a RUN failure, never a contained child
           // result: the child never ran, so there is nothing to record.
           if (isPauseSignal(error) || isTraversalDepthError(error)) throw error;
-          commitChild();
+          // The same for a branch stopped before its first stage: it has no execution to name.
+          if (childContext.runtimeStageId) commitChild();
           updateParentBreakFlag();
           this.deps.logger.info(`TREE PIPELINE: executeNodeChildren - Error for id: ${child?.id}`, {
             error: loggableStageError(childContext, error),
@@ -122,40 +132,37 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
     const childrenResults: Record<string, NodeResultType> = {};
     // Every child that paused, by CHILD index (not settle order) — see raisePauses.
     const pausedAt: (PauseSignal | undefined)[] = [];
-    // The first run failure by CHILD index (a reached depth cap) — rethrown
-    // after every child settles, ahead of any pause.
+    // What the fan-out rejects with, ahead of any pause: under `failFast` the
+    // first child to fail (by time), else the first reached depth cap (by index).
     let failure: { error: unknown; index: number } | undefined;
 
     if (node.failFast) {
-      // Promise.all selects the first escaping rejection. A late sibling must
-      // neither replace its identity nor keep a raw failure in the saved tree.
-      let escaped = false;
-      const escape = (index: number, error: unknown): void => {
-        if (!escaped) {
-          escaped = true;
-          context.failureState.adopt(childContexts[index].failureState, error);
-        } else childContexts[index].failureState.complete();
+      const fail = (index: number, error: unknown): undefined => {
+        if (failure) {
+          // A sibling this fan-out stopped, or one that failed as well: it must
+          // neither replace the first failure nor stay raw in the saved tree.
+          childContexts[index].failureState.complete();
+          return undefined;
+        }
+        failure = { error, index };
+        context.failureState.adopt(childContexts[index].failureState, error);
+        siblings?.stop(allChildren[index].name);
+        return undefined;
       };
-      // Fail-fast: first child ERROR rejects immediately (unwrapped). A pause
-      // is not an error: it settles like a result, so the fork waits for its
-      // siblings before it pauses — their writes land before the checkpoint
-      // is taken, and a second pausing sibling is seen, not raced past.
+      // Never rejects: the first failure is raised below, once every sibling
+      // has ended. A pause is not an error and stops nobody: it settles like a
+      // result, so the siblings' writes land before the checkpoint is taken,
+      // and a second pausing sibling is seen, not raced past.
       const results = await Promise.all(
-        allChildren.map((child, i) =>
-          childPromises[i].then(
+        childPromises.map((settling, i) =>
+          settling.then(
             (r) => {
-              if (r.isError) {
-                escape(i, r.result);
-                throw r.result;
-              }
+              if (r.isError) return fail(i, r.result);
               childContexts[i].failureState.complete();
               return r;
             },
             (error: unknown) => {
-              if (!isPauseSignal(error)) {
-                escape(i, error);
-                throw error;
-              }
+              if (!isPauseSignal(error)) return fail(i, error);
               childContexts[i].failureState.complete();
               pausedAt[i] = error;
               return undefined;
@@ -163,8 +170,9 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
           ),
         ),
       );
+      siblings?.release();
       for (const r of results) {
-        if (r === undefined) continue; // a paused child
+        if (r === undefined) continue; // a failed or a paused child
         childrenResults[r.id] = { id: r.id, result: r.result, isError: r.isError ?? false };
       }
     } else {
@@ -186,10 +194,14 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
       for (const child of childContexts) child.failureState.complete();
     }
     if (failure) throw failure.error;
+    // This fan-out ran inside a branch that was stopped meanwhile: its children were cut, so there is no result.
+    // Once a sibling of that branch has failed, a question asked here can never be answered: the branch failed too.
+    refuseFailedFanOut(context.stopSignal);
 
-    // Re-throw after every child has settled.
+    // Re-throw after every child has settled. A cancelled run keeps a question that was already asked.
     const pauses = pausedAt.filter((p): p is PauseSignal => p !== undefined);
     if (pauses.length > 0) throw raisePauses(pauses);
+    refuseStopped(context.stopSignal);
 
     return childrenResults;
   }
@@ -207,7 +219,11 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
     traversalContext?: TraversalContext,
     failFast?: boolean,
   ): Promise<Record<string, NodeResultType>> {
-    const selectorResult = await selector(input);
+    // Inside a branch that a fail-fast fan-out can stop, a selector that never answers must not hold the fan-out.
+    const { stopSignal } = context;
+    const selectorResult = await (stopSignal
+      ? raceAbort(Promise.resolve(selector(input)), stopSignal)
+      : selector(input));
     const selectedIds = Array.isArray(selectorResult) ? selectorResult : [selectorResult];
 
     context.addLog('selectedChildIds', selectedIds);

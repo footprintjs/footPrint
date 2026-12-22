@@ -378,7 +378,7 @@ it('marks child logs, custom scopes, fanout, detach and resumed segments when ob
   expect(paused.getSnapshot().captureExtent?.limitations).toContain('resumed-segment');
 });
 
-it('freezes a pending failFast sibling cut without stopping its existing continuation', async () => {
+it('counts a failFast sibling that was stopped, and nothing moves after the run ended', async () => {
   const entered = gate();
   const held = gate();
   const original = new Error('first');
@@ -409,14 +409,13 @@ it('freezes a pending failFast sibling cut without stopping its existing continu
   const ex = new FlowChartExecutor(chart, enabled);
   await expect(ex.run()).rejects.toBe(original);
   const terminal = ex.getSnapshot().captureExtent!;
-  expect(terminal.invocations).toEqual({ started: 3, settled: 2, pending: 1, abandoned: 0 });
+  expect(terminal.invocations).toEqual({ started: 3, settled: 2, pending: 1, abandoned: 1 });
   expect(terminal.limitations).toContain('fanout-work-not-attested');
   held.resolve();
   await held.promise;
-  // Let the existing child commit/continuation tail settle; the attested counter cut must not move.
   for (let i = 0; i < 30; i++) await Promise.resolve();
   expect(ex.getSnapshot().captureExtent).toBe(terminal);
-  expect(ex.getSnapshot().commitLog.length).toBeGreaterThan(terminal.commits.to);
+  expect(ex.getSnapshot().commitLog).toHaveLength(terminal.commits.to);
 });
 
 it('keeps value-free snapshot identity/count exposure consistent and refuses masked stored protocol fields', async () => {

@@ -786,10 +786,10 @@ README from the built chart after editing its declarations.
 When a stage fans out into several children that run **in parallel**, one child
 throwing has two possible meanings. footprintjs lets you pick which:
 
-| Mode | Underlying primitive | What a child error does | Use when |
+| Mode | The fan-out ends | What a child error does | Use when |
 |------|---------------------|-------------------------|----------|
-| **DEFAULT** (best-effort) | `Promise.allSettled` | Collected, **NOT** rethrown. Every sibling still runs to completion; the run **resolves** and continues past the fan-out. | Children are independent and partial success is acceptable (e.g. best-effort enrichment, parallel tool calls where some may fail). |
-| **`failFast: true`** | `Promise.all` | The **first** error **rejects the whole run** (aborts). Siblings already in flight are abandoned. | Every selected child is **REQUIRED** — if one fails the result is meaningless (e.g. assembling an LLM request from system-prompt + messages + tools slots). |
+| **DEFAULT** (best-effort) | When every child has finished | Collected, **NOT** rethrown. Every sibling still runs to completion; the run **resolves** and continues past the fan-out. | Children are independent and partial success is acceptable (e.g. best-effort enrichment, parallel tool calls where some may fail). |
+| **`failFast: true`** | When every child has finished or was stopped | The **first** error **rejects the whole run**. The other branches are stopped first (below). | Every selected child is **REQUIRED** — if one fails the result is meaningless (e.g. assembling an LLM request from system-prompt + messages + tools slots). |
 
 ### The footgun this prevents
 
@@ -797,6 +797,25 @@ Under the default, a **required** parallel branch that throws is **silently
 swallowed** — the run resolves "successfully" with a half-built result. This is
 easy to miss because the error never surfaces as a rejection. If all selected
 branches must succeed, set `failFast: true` so the failure propagates.
+
+### What `failFast` does to the other branches
+
+The first branch to fail stops the others, the way a cancelled run stops. The run rejects with that first error once
+every branch has ended, so its state, its commit log and its record no longer change after `run()` has settled.
+
+- A stage that is waiting ends at once. Its error is `BranchStoppedError`, with the text
+  `Stopped: parallel branch 'Tools' failed, and this fan-out is failFast`, and `onError` fires for it. What it wrote
+  before the stop is kept, as for any failed stage. A later write is refused. A stage that is waiting for its next
+  retry ends with its own last error instead.
+- No new stage starts in a stopped branch, at any depth: not in its forks and not in its subflows. No retry starts.
+  A branch stopped between two stages ends there, with no `onError`.
+- `scope.$attempt().signal` aborts, so hand it to `fetch` or another client. `scope.$getEnv().signal` does not: it
+  belongs to the whole run. JavaScript cannot stop a function from outside: a call that ignores the signal goes on by
+  itself, and its result is dropped. Its code can still read and `$emit`, and recorders are told.
+- Only a real `Promise` can be left waiting. A stage that returns another object with a `then` method is waited for,
+  as in any run.
+- `getFailureContext()` names the first failure, never a stopped branch.
+- A pause is not a failure and stops nobody.
 
 ### Where to set it
 
@@ -833,7 +852,7 @@ stage is also a stage in its own right, so two different things can fail:
 | What fails | What you get |
 |------------|--------------|
 | The stage's **own** work: the `items` selector throws or does not return an array, `branch()` throws or does not return a built chart, the results cannot be committed | The stage's failure, like any other stage: it commits, `onError` fires under the fan-out stage's name, the run rejects with the value that was thrown, and `getFailureContext()` names the fan-out stage. |
-| One of its **branches**, under `failFast: true` | The branch's own stage reports the error (one `onError`, under the branch stage's name). The fan-out stage commits and passes the error on, as a subflow mount does for a failure inside it. `getFailureContext()` names the branch's stage. The run rejects at the first failing branch, so the fan-out stage's bundle can land before slower siblings finish. |
+| One of its **branches**, under `failFast: true` | The branch's own stage reports the error (one `onError`, under the branch stage's name). The fan-out stage commits and passes the error on, as a subflow mount does for a failure inside it. `getFailureContext()` names the branch's stage. The other branches are stopped, and their bundles land before the fan-out stage's own. |
 | One of its branches, in the default mode | Nothing fails. The branch's slot in the results array is empty and the run continues. |
 
 ```typescript
@@ -849,7 +868,8 @@ builder.addParallelForEach('Score each', 'score-each', {
 `interrupt()` cannot be called inside the `items` selector: it is not a stage function, so a resume would have no
 stage to run again. It is refused with a named error; ask in a stage before the fan-out.
 
-Pinned by `test/lib/engine/parallel-for-each-failure.test.ts`.
+Pinned by `test/lib/engine/parallel-for-each-failure.test.ts` and
+`test/lib/engine/scenario/fail-fast-stops-siblings.test.ts`.
 
 ### Interaction with `$break` propagation
 

@@ -2,9 +2,10 @@ import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { inspectSnapshotKey } from './inspect.mjs';
+import { reportText } from './text.mjs';
 
 const usage =
-  'Usage: npm run --silent why -- <snapshot.json> <key> [--source-links <inventory.json>] [--decision-policy <file>]';
+  'Usage: npm run --silent why -- <snapshot.json> <key> [--text] [--source-links <inventory.json>] [--decision-policy <file>]';
 const maxBytes = 16 * 1024 * 1024;
 
 async function readJson(path) {
@@ -35,7 +36,12 @@ async function readJson(path) {
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { help: { type: 'boolean' }, 'source-links': { type: 'string' }, 'decision-policy': { type: 'string' } },
+    options: {
+      help: { type: 'boolean' },
+      text: { type: 'boolean' },
+      'source-links': { type: 'string' },
+      'decision-policy': { type: 'string' },
+    },
   });
   if (values.help) {
     console.log(usage);
@@ -47,7 +53,8 @@ async function main() {
   const sourceLinks = values['source-links'] === undefined ? undefined : await readJson(values['source-links']);
   const decisionPolicy =
     values['decision-policy'] === undefined ? undefined : await readJson(values['decision-policy']);
-  console.log(JSON.stringify(await inspectSnapshotKey(snapshot, key, sourceLinks, decisionPolicy), null, 2));
+  const report = await inspectSnapshotKey(snapshot, key, sourceLinks, decisionPolicy);
+  console.log(values.text ? reportText(report) : JSON.stringify(report, null, 2));
 }
 
 try {

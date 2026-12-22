@@ -141,6 +141,8 @@ move. The rest move either way.
   review): once live state keeps the expando, a later identical merge-back changes nothing and records no row — a
   loop merging `{ x: 1 }` into a `Date` records `b.x` on all three iterations on 9.28.0, on the first two on the
   build (pinned beside M6).
+  Since the merge-back correction an `outputMapper` no longer reaches this: an object it returns replaces a `Date`,
+  a `Map` or a list. A nested write on `StageContext` still does.
 - **D1 (fix of a 9.28.0 bug that copy-on-write would widen)** — `readonlyInput · createFrozenArgs` deep-freezes a
   subflow's args IN PLACE, and an `inputMapper` that passes a parent object through (`(p) => ({ cfg: p.cfg })`)
   hands it the parent's committed object. The typed scope does not proxy frozen values
