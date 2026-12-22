@@ -1,6 +1,6 @@
 # engine/handlers/ — the specialists the traverser hands each node shape to
 
-One class per concern, built by the traverser's constructor from `HandlerDeps` (`../types.ts`) — `StageRunner`, `NodeResolver`, `ChildrenExecutor`, `SelectorHandler`, `DeciderHandler`, `ContinuationResolver`, `ParallelForEachHandler`, `SubflowExecutor` — beside four helpers that are not built from it (`RuntimeStructureManager`, `ResumeEntry`, and the functions in `SubflowInputMapper` and `servedSubflowResults`). They own what happens *at* a fork, a decider, a loop edge, a subflow mount or a resume entry; the walk itself — the phase chain, the trampoline, `executeStage` and its retry loop — stays in `../traversal/FlowchartTraverser.ts`.
+One class per concern, built by the traverser's constructor from `HandlerDeps` (`../types.ts`) — `StageRunner`, `NodeResolver`, `ChildrenExecutor`, `SelectorHandler`, `DeciderHandler`, `ContinuationResolver`, `ParallelForEachHandler`, `SubflowExecutor` — beside four helpers that are not built from it (`RuntimeStructureManager`, `ResumeEntry`, and the functions in `SubflowInputMapper` and `servedSubflowResults`). They own what happens *at* a fork, a decider, a loop edge, a subflow mount or a resume entry; the walk itself — one step per kind of node, the trampoline, `executeStage` and its retry loop — stays in `../traversal/FlowchartTraverser.ts`.
 
 | File | Owns |
 |---|---|
@@ -18,7 +18,7 @@ One class per concern, built by the traverser's constructor from `HandlerDeps` (
 | `handoff.ts` / `handoff/` | Independent mapped-input and generated fanout observation, with adjacent tests and bounded parent collection metadata; native inventories always remain partial |
 | `mappedInput` | Detach mapped values from parent state and evaluate result getters before the parent view closes; whole helper units moved from the mount executor |
 | `mountAddress` | where a mount writes: at its parent's address |
-| `SubflowExecutor`, `SubflowInputMapper` | the isolation boundary: a fresh `ExecutionRuntime`, `inputMapper` seeds, `outputMapper` merges back; `servedSubflowResults` picks the state a result serves under `getSnapshot({ redact: true })` |
+| `SubflowExecutor`, `mount/`, `SubflowInputMapper` | the isolation boundary: a fresh `ExecutionRuntime`, `inputMapper` seeds, `outputMapper` merges back. `executeSubflow` is the order of the steps; each step is a file of `mount/`: `mount.ts` (what one mount is, `enterMount`), `input.ts`, `child.ts` (the run inside), `output.ts` (the merge-back), `exit.ts` (the break it passes on, the result it files); `servedSubflowResults` picks the state a result serves under `getSnapshot({ redact: true })` |
 | `ResumeEntry`, `RuntimeStructureManager` | a resume's one-shot re-entry · the run's structure, and `computeNodeType`, the one flag → node-type mapping |
 
 **The laws.**

@@ -12,7 +12,7 @@ export const CONTINUE_HOP: unique symbol = Symbol('footprintjs.executeNode.conti
 /**
  * Trampoline driver — pre-order DFS traversal entry point.
  *
- * Runs `executeNodeStep` (one node, all 7 phases) in a flat loop: every
+ * Runs `executeNodeStep` (one node) in a flat loop: every
  * TAIL continuation (linear `next`, loop edge, dynamic next / dynamic
  * re-entry, no-continuation decider dispatch) comes back as a
  * `ContinuationHop` and is followed ITERATIVELY — neither the call stack

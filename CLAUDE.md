@@ -133,7 +133,7 @@ Full cases, historical fixes and pinned limitations:
 - Preserve every type-union/serialization site, structure-event order and hook registry.
   Prefer graph sugar when the existing node shape already fits.
 - Use the [change-impact map](.claude/rules/feature-work/change-impact.md) for
-  write addresses, checkpoints, IDs, subflow prefixing, sinks and traverser phases.
+  write addresses, checkpoints, IDs, subflow prefixing, sinks and traverser steps.
 - [Attempt metrics](.claude/rules/feature-work/attempt-metrics.md) keep only bounded,
   admitted retained facts; unknowns and omissions stay disclosed.
 - [Stage attention](.claude/rules/feature-work/stage-attention.md) copies bounded
