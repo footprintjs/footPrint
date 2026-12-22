@@ -167,6 +167,15 @@ test('the beats of the home page film follow each other, and each has a still pi
   assert.equal(new Set(beats.map(({ name }) => name)).size, beats.length);
 });
 
+test('a headline is cut between its sentences, and keeps every word in its place', () => {
+  const cut = (h) => flow.sentences(h).map((words) => words.map(({ word }) => word).join(' '));
+  assert.deepEqual(cut('One call. The path comes back.'), ['One call.', 'The path comes back.']);
+  for (const { h } of flow.beats(runs())) {
+    assert.equal(cut(h).join(' '), h);
+    assert.deepEqual(flow.sentences(h).flat().map(({ n }) => n), h.split(' ').map((_, i) => i));
+  }
+});
+
 test('the old way comes first, and its own sheets become the boxes of the flow', () => {
   const ids = flow.beats(runs()).map(({ id }) => id);
   assert.ok(ids.lastIndexOf('old') < ids.indexOf('turn') && ids.indexOf('turn') < ids.indexOf('first'));

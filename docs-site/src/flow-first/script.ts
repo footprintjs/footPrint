@@ -52,6 +52,12 @@ export function beats({ before, after }: Runs): readonly Beat[] {
   ];
 }
 
+/** The words of a headline, sentence by sentence, each with its place in the headline. */
+export function sentences(h: string): readonly (readonly { readonly word: string; readonly n: number }[])[] {
+  let n = 0;
+  return h.split(/(?<=[.?]) /).map((one) => one.split(' ').map((word) => ({ word, n: n++ })));
+}
+
 /** The film tells of an order of exactly 100 that was sent the slow way, and of one changed step. If the runs say otherwise, the build stops. */
 export function agrees(runs: Runs): Runs {
   const { before, after } = runs;

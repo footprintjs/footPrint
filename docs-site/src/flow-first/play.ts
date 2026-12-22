@@ -68,7 +68,7 @@ export function play(root: HTMLElement, runs: Runs, open: (canvas: HTMLCanvasEle
   const sizes = new ResizeObserver(() => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height) return;
-    const above = cards[0]!.offsetWidth > width / 2; // the style sheet says where the words stand, and the camera follows
+    const above = Number(getComputedStyle(root).getPropertyValue('--above')); // the style sheet says where the words stand, and the camera follows
     film.resize(width, height, Math.min(devicePixelRatio, 2), above ? Math.max(...cards.map((card) => card.offsetTop + card.offsetHeight)) : 0);
     draw();
   });
