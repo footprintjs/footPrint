@@ -218,7 +218,7 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // A step may keep its error and go on (`errors/caughtError.ts`, most of it the reasons a rule is refused;
 // `engine/handlers/keptError.ts`; the rest is the builder's doors, the mount's half and the fan-out's): index 453,726,
 // advanced 265,277, detach 351,017 and the minimal app 419,143. Those four ceilings move, to the next 100 bytes.
-// Three functions of 390 to 560 lines are now files of small steps (`engine/handlers/mount/`, `builder/retryLoop/`, the
+// Three functions of 313 to 534 lines are now files of small steps (`engine/handlers/mount/`, `builder/retryLoop/`, the
 // steps of `FlowchartTraverser`). No behaviour changed: what is new is the functions' own heads and the names they hand
 // on. Index 453,733 → 457,276, advanced 265,284 → 268,126, detach 351,024 → 354,090, the minimal app 419,150 → 422,692.
 // Those four ceilings move, to the next 100 bytes.
