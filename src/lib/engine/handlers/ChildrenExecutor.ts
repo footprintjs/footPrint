@@ -112,7 +112,8 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
           // A reached depth cap is a RUN failure, never a contained child
           // result: the child never ran, so there is nothing to record.
           if (isPauseSignal(error) || isTraversalDepthError(error)) throw error;
-          commitChild();
+          // The same for a branch stopped before its first stage: it has no execution to name.
+          if (childContext.runtimeStageId) commitChild();
           updateParentBreakFlag();
           this.deps.logger.info(`TREE PIPELINE: executeNodeChildren - Error for id: ${child?.id}`, {
             error: loggableStageError(childContext, error),
@@ -193,12 +194,13 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
       for (const child of childContexts) child.failureState.complete();
     }
     if (failure) throw failure.error;
-    // This fan-out ran inside a branch that was stopped meanwhile: its children were cut, so there is no result.
-    refuseStopped(context.stopSignal);
 
     // Re-throw after every child has settled.
     const pauses = pausedAt.filter((p): p is PauseSignal => p !== undefined);
     if (pauses.length > 0) throw raisePauses(pauses);
+    // This fan-out ran inside a branch that was stopped meanwhile: its children were cut, so there is no result.
+    // Asked after the pauses: a cancelled run keeps a question that was already asked.
+    refuseStopped(context.stopSignal);
 
     return childrenResults;
   }

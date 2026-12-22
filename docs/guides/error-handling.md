@@ -801,14 +801,19 @@ branches must succeed, set `failFast: true` so the failure propagates.
 ### What `failFast` does to the other branches
 
 The first branch to fail stops the others, the way a cancelled run stops. The run rejects with that first error once
-every branch has ended, so nothing changes and nothing is recorded after `run()` has settled.
+every branch has ended, so its state, its commit log and its record no longer change after `run()` has settled.
 
 - A stage that is waiting ends at once. Its error is `BranchStoppedError`, with the text
   `Stopped: parallel branch 'Tools' failed, and this fan-out is failFast`, and `onError` fires for it. What it wrote
-  before the stop is kept, as for any failed stage. A later write is refused.
+  before the stop is kept, as for any failed stage. A later write is refused. A stage that is waiting for its next
+  retry ends with its own last error instead.
 - No new stage starts in a stopped branch, at any depth: not in its forks and not in its subflows. No retry starts.
-- `scope.$attempt().signal` aborts, so hand it to `fetch` or another client. JavaScript cannot stop a function from
-  outside: a call that ignores the signal goes on by itself, and its result is dropped.
+  A branch stopped between two stages ends there, with no `onError`.
+- `scope.$attempt().signal` aborts, so hand it to `fetch` or another client. `scope.$getEnv().signal` does not: it
+  belongs to the whole run. JavaScript cannot stop a function from outside: a call that ignores the signal goes on by
+  itself, and its result is dropped. Its code can still read and `$emit`, and recorders are told.
+- Only a real `Promise` can be left waiting. A stage that returns another object with a `then` method is waited for,
+  as in any run.
 - `getFailureContext()` names the first failure, never a stopped branch.
 - A pause is not a failure and stops nobody.
 

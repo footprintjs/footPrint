@@ -7,7 +7,7 @@
 import { readStoredRecord } from 'foottrace';
 import { memorySink } from 'foottrace/write';
 
-import { flowChart, FlowChartExecutor, FlowRecorder, RunOptions } from '../../../../src';
+import { flowChart, FlowChartExecutor, FlowRecorder, interrupt, RunOptions } from '../../../../src';
 import type { ScopeRecorder } from '../../../../src/lib/scope/types';
 
 type Loose = Record<string, any>;
@@ -240,6 +240,36 @@ describe('a failFast fan-out whose branch fails', () => {
     expect(told.rejected).toBe(boom);
     expect(told.errors).toMatchObject({ P: STOPPED, Q: STOPPED });
     expect(after).not.toHaveBeenCalled();
+  });
+
+  it('stops the branches of a failFast fan-out inside a sibling', async () => {
+    const nested = flowChart('Open', () => undefined, 'open')
+      .addListOfFunction(
+        [
+          { id: 'p', name: 'P', fn: never as never },
+          { id: 'q', name: 'Q', fn: never as never },
+        ],
+        { failFast: true },
+      )
+      .build();
+    const told = await settle(forkWithMount('slow', nested as never));
+
+    expect(told.rejected).toBe(boom);
+    expect(told.errors).toMatchObject({ P: STOPPED, Q: STOPPED });
+  });
+
+  it('records nothing for a branch that is stopped before its first stage', async () => {
+    const controller = new AbortController();
+    const chart = flowChart('Seed', () => controller.abort(new Error('user left')), 'seed')
+      .addListOfFunction(
+        ['a', 'b'].map((id) => ({ id, name: id, fn: (() => id) as never })),
+        { failFast: true },
+      )
+      .build();
+    const told = await settle(chart as never, { signal: controller.signal });
+
+    expect((told.rejected as Error).message).toBe('user left');
+    expect(told.executor.getSnapshot().commitLog.map((bundle) => bundle.runtimeStageId)).toEqual(['seed#0']);
   });
 
   it('maps no output of a stopped subflow, also when it ends with a fan-out', async () => {
@@ -475,6 +505,47 @@ describe('what stays as it was', () => {
     const told = await settle(chart as never);
     expect(told.rejected).toBeUndefined();
     expect(told.state.runs).toEqual({ a: { done: 'a' }, b: { done: 'b' } });
+  });
+
+  it('a branch that pauses stops nobody: its sibling runs to its end first', async () => {
+    const chart = seed()
+      .addListOfFunction(
+        [
+          { id: 'asks', name: 'Asks', fn: ((scope: Loose) => interrupt(scope, 'ok?')) as never },
+          {
+            id: 'slow',
+            name: 'slow',
+            fn: (async (scope: Loose) => {
+              await sleep(10);
+              scope.done = true;
+            }) as never,
+          },
+        ],
+        { failFast: true },
+      )
+      .build();
+    const executor = new FlowChartExecutor(chart as never);
+    await executor.run();
+    expect(executor.isPaused()).toBe(true);
+    expect((executor.getSnapshot().sharedState as Loose).runs.slow).toEqual({ done: true });
+  });
+
+  it('a cancelled run keeps a question that a fan-out inside a branch has asked', async () => {
+    const inner = flowChart('Open', () => undefined, 'open')
+      .addListOfFunction([
+        { id: 'asks', name: 'Asks', fn: ((scope: Loose) => interrupt(scope, 'ok?')) as never },
+        { id: 'waits', name: 'Waits', fn: never as never },
+      ])
+      .build();
+    const controller = new AbortController();
+    const chart = seed()
+      .addListOfFunction([{ id: 'other', name: 'Other', fn: () => undefined }], { failFast: true })
+      .addSubFlowChart('inner', inner as never, 'inner')
+      .build();
+    const executor = new FlowChartExecutor(chart as never);
+    setTimeout(() => controller.abort(new Error('user left')), 5);
+    await executor.run({ signal: controller.signal });
+    expect(executor.isPaused()).toBe(true);
   });
 
   it.each([
