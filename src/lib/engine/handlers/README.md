@@ -11,6 +11,7 @@ One class per concern, built by the traverser's constructor from `HandlerDeps` (
 | `lazyChart` | asking a lazy mount for its chart: the chart itself, or a promise of it raced with the stop signal |
 | `stopSignal` | what stops the work under a frame: the run's signal, or the stop of the fail-fast fan-out it is in |
 | `ParallelForEachHandler` | dynamic fan-out: one generated subflow branch per item, `<stageId>~<index>` |
+| `inTurn` | running pieces of work at most N at a time, in the order given. `ChildrenExecutor` uses it when a `parallelForEach` has `concurrency`: a branch whose turn has not come has not begun, and one that fails stops the others before it gives its place on |
 | `ContinuationResolver` | back-edges and dynamic `next`: iteration counting (`DEFAULT_MAX_ITERATIONS`), `onLoop` |
 | `mapperScope` | what a subflow mapper is handed in place of the parent's state: a view of its root keys whose reads are tracked as the MOUNT's reads (`StageContext · readLiveRoot`). WHY: a mapper handed the state itself left no trace, and the walk back stopped at every mount. WHY a proxy that is closed after the mapper: the view must cost what the mapper reads, not what the state holds, and a view kept past its mapper would be a read on no step's record |
 | `handoff.ts` / `handoff/` | Independent mapped-input and generated fanout observation, with adjacent tests and bounded parent collection metadata; native inventories always remain partial |

@@ -17,6 +17,7 @@ import { budgetRefusal, budgetWarning, timeBudget } from '../budget/index.js';
 import { refuseDetachCapture } from '../capture/subflowCapability.js';
 import { isDevMode } from '../devMode.js';
 import { prefixNodeTree } from '../engine/graph/prefixNodeTree.js';
+import { inTurnProblem } from '../engine/handlers/inTurn.js';
 import type { ParallelForEachConfig, RetryPolicy, ScopeFactory, StageTouches } from '../engine/types.js';
 import { type IdPosition, refuseReservedId } from '../ids/reservedIds.js';
 import { nativeMountPort } from '../memory/nativeMountPort.js';
@@ -1592,7 +1593,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * @param name   Display label for the fan-out stage.
    * @param id     Stable stage id. May not contain `~` (reserved — the branch
    *               segments are built from this id).
-   * @param config `{ items, branch, maxBranches, into, failFast? }`:
+   * @param config `{ items, branch, maxBranches, into, failFast?, concurrency? }`:
    *   - `items(scope)` picks what to fan out over (reads are tracked);
    *   - `branch(item, index)` builds the chart for ONE item (each branch's
    *     scope is also seeded with `item` and `index`, so the input is in the
@@ -1606,7 +1607,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    *   - `failFast` is the same policy the rest of the library's parallelism
    *     uses: with `true` the first failing branch stops the others and rejects
    *     the run, omitted runs them all
-   *     best-effort (a failed branch's slot is `undefined`).
+   *     best-effort (a failed branch's slot is `undefined`);
+   *   - `concurrency` is how many branches run at once. Omitted = all of them. The next
+   *     branch starts when one has ended, and `into` keeps ITEMS order.
    *
    * @example
    * ```ts
@@ -1657,6 +1660,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
           'could silently overwrite state the chart already owns. See docs/design/execution-control.md.',
       );
     }
+    const limitProblem = config.concurrency === undefined ? undefined : inTurnProblem(config.concurrency);
+    if (limitProblem !== undefined) fail(`${operation}: ${limitProblem}`);
 
     const node: StageNode<TOut, TScope> = {
       name,

@@ -2,7 +2,7 @@
  * ChildrenExecutor — Parallel fan-out via Promise.allSettled.
  *
  * Responsibilities:
- * - Execute all children in parallel (fork pattern)
+ * - Execute all children in parallel (fork pattern), or a few at a time when a per-item fan-out says so (`inTurn.ts`)
  * - Execute selected children based on selector output (multi-choice)
  * - Name a child's throttling error as an `onThrottled` flow event (9.39.0)
  * - Aggregate results into { childId: { result, isError } }
@@ -16,6 +16,7 @@ import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps, NodeResultType } from '../types.js';
 import { asBranchTable, settledBranches } from './branchTables.js';
 import { commitStageWrites } from './commitStage.js';
+import { inTurn } from './inTurn.js';
 import { selectionProblem } from './selectionProblem.js';
 import { loggableStageError, retainChildResult, servedStageError } from './stageError.js';
 import { raceAbort } from './StageRunner.js';
@@ -86,11 +87,16 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
     // One branch has nobody to stop.
     const siblings: SiblingStop | undefined =
       node.failFast && totalChildren > 1 ? siblingStop(stopSignalOf(context, this.deps.signal)) : undefined;
+    // Without a limit every child starts at once, here. With one a child starts when its turn comes, and the work may
+    // have been stopped by then: its frame carries that stop, so it is refused before its first stage.
+    const limit = node.parallelForEach?.concurrency ?? totalChildren;
+    const start: ReturnType<typeof inTurn> = limit < totalChildren ? inTurn(limit) : (work) => work();
+    const stop = siblings?.signal ?? (limit < totalChildren ? stopSignalOf(context, this.deps.signal) : undefined);
     const childContexts: StageContext[] = [];
     const childPromises: Promise<NodeResultType>[] = allChildren.map((child) => {
       const childBranchPath = branchPath || child.id;
       const childContext = context.createChild(childBranchPath as string, child.id as string, child.name, child.id);
-      if (siblings) childContext.stopSignal = siblings.signal;
+      if (stop) childContext.stopSignal = stop;
       childContexts.push(childContext);
       const childBreakFlag = { shouldBreak: false };
       const commitChild = (): void => {
@@ -104,34 +110,39 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
         if (parentBreakFlag && breakCount === totalChildren) parentBreakFlag.shouldBreak = true;
       };
 
-      return this.executeNode(child, childContext, childBreakFlag, childBranchPath)
-        .then((result) => {
-          // The fan-out's settle commit is a CONTINUATION of the child's
-          // execution — named on the record (9.39.0), never inferred.
-          commitChild();
-          updateParentBreakFlag();
-          return { id: child.id!, result, isError: false };
-        })
-        .catch((error) => {
-          // PauseSignal is expected control flow — re-throw immediately.
-          // A reached depth cap is a RUN failure, never a contained child
-          // result: the child never ran, so there is nothing to record.
-          if (isPauseSignal(error) || isTraversalDepthError(error)) throw error;
-          // The same for a branch stopped before its first stage: it has no execution to name.
-          if (childContext.runtimeStageId) commitChild();
-          updateParentBreakFlag();
-          this.deps.logger.info(`TREE PIPELINE: executeNodeChildren - Error for id: ${child?.id}`, {
-            error: loggableStageError(childContext, error),
+      const run = () =>
+        this.executeNode(child, childContext, childBreakFlag, childBranchPath)
+          .then((result) => {
+            // The fan-out's settle commit is a CONTINUATION of the child's
+            // execution — named on the record (9.39.0), never inferred.
+            commitChild();
+            updateParentBreakFlag();
+            return { id: child.id!, result, isError: false };
+          })
+          .catch((error) => {
+            // PauseSignal is expected control flow — re-throw immediately.
+            if (isPauseSignal(error)) throw error;
+            // `failFast`: the first failure stops the others, those that still wait for their turn too.
+            siblings?.stop(child.name);
+            // A reached depth cap is a RUN failure, never a contained child
+            // result: the child never ran, so there is nothing to record.
+            if (isTraversalDepthError(error)) throw error;
+            // The same for a branch stopped before its first stage: it has no execution to name.
+            if (childContext.runtimeStageId) commitChild();
+            updateParentBreakFlag();
+            this.deps.logger.info(`TREE PIPELINE: executeNodeChildren - Error for id: ${child?.id}`, {
+              error: loggableStageError(childContext, error),
+            });
+            // Throttling is telemetry (R9): an event, not a state key. Before
+            // 9.39.0 this wrote `monitor.isThrottled` AFTER the child's last
+            // commit, so it landed nowhere.
+            if (this.deps.throttlingErrorChecker && this.deps.throttlingErrorChecker(error)) {
+              const served = servedStageError(childContext, error);
+              this.deps.narrativeGenerator.onThrottled?.(child.name, child.id as string, served, traversalContext);
+            }
+            return { id: child.id!, result: error, isError: true };
           });
-          // Throttling is telemetry (R9): an event, not a state key. Before
-          // 9.39.0 this wrote `monitor.isThrottled` AFTER the child's last
-          // commit, so it landed nowhere.
-          if (this.deps.throttlingErrorChecker && this.deps.throttlingErrorChecker(error)) {
-            const served = servedStageError(childContext, error);
-            this.deps.narrativeGenerator.onThrottled?.(child.name, child.id as string, served, traversalContext);
-          }
-          return { id: child.id!, result: error, isError: true };
-        });
+      return start(run);
     });
 
     const childrenResults: Record<string, NodeResultType> = {};
@@ -151,7 +162,6 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
         }
         failure = { error, index };
         context.failureState.adopt(childContexts[index].failureState, error);
-        siblings?.stop(allChildren[index].name);
         return undefined;
       };
       // Never rejects: the first failure is raised below, once every sibling
@@ -213,6 +223,8 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
       throw raised;
     }
     refuseStopped(context.stopSignal);
+    // A branch that never got its turn left no trace of its own, so a stopped run gives no result with a hole for it.
+    if (childContexts.some((child) => !child.runtimeStageId)) refuseStopped(stop);
 
     return asBranchTable(childrenResults);
   }

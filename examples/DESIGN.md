@@ -30,7 +30,8 @@ examples/
 │   │   └── 10-two-questions-at-once.ts → two parallel reviewers both ask: asked in turn, the join after the last
 │   ├── parallel-for-each/        → dynamic fan-out (branch count from the payload)
 │   │   ├── 01-fan-out-per-item.ts        → ordered results + where branches live in the trace
-│   │   └── 02-bounded-and-failing-branches.ts → maxBranches ceiling + failure policy
+│   │   ├── 02-bounded-and-failing-branches.ts → maxBranches ceiling + failure policy
+│   │   └── 03-a-few-at-a-time.ts         → concurrency: how many branches run at once
 │   ├── retry/                    → declarative per-stage retry, recorded as evidence
 │   │   ├── 01-declare-a-retry.ts         → the policy + the attempt records (onAttempt, the tree) + onStageRetry + in-order narrative
 │   │   ├── 02-attempt-isolation-and-limits.ts → discarded attempts + retryOn + the event arithmetic (a declined stop is recorded)

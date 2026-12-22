@@ -386,7 +386,7 @@ How it counts — the full rules are in [`src/lib/budget/README.md`](../../src/l
 | A stage with no `timeoutMs` | **unbounded** — `why: 'no-timeout'`, counted as 0 and named |
 | A sequence / a decider, selector or fork | the sum / its own stage + the slowest child (fork children run at once) |
 | A mounted subflow | its chart, under the ids the run gives its stages (`pay/charge`) |
-| A lazy subflow / a `parallelForEach` | **unbounded** (`'lazy-subflow'` / `'items'`) unless `assume.lazy` / `assume.branches` names the chart it runs; a `parallelForEach` counts ONE branch — they run at once |
+| A lazy subflow / a `parallelForEach` | **unbounded** (`'lazy-subflow'` / `'items'`) unless `assume.lazy` / `assume.branches` names the chart it runs; a `parallelForEach` counts ONE branch, because they run at once. With `concurrency` it counts `⌈maxBranches / concurrency⌉` branches |
 | A loop | **never iterated**: unbounded (`'loop'`, named by its target) unless `assume.loops[targetId]` bounds its passes |
 
 In the **Retry, and record each try** example, `knownMs` counts only what declares a timeout. `Check stock` declares none, so it adds 0 and `worstCaseMs` is `null`. `timeBudget()` names every stage it cannot bound.
@@ -852,7 +852,7 @@ stage is also a stage in its own right, so two different things can fail:
 | What fails | What you get |
 |------------|--------------|
 | The stage's **own** work: the `items` selector throws or does not return an array, `branch()` throws or does not return a built chart, the results cannot be committed | The stage's failure, like any other stage: it commits, `onError` fires under the fan-out stage's name, the run rejects with the value that was thrown, and `getFailureContext()` names the fan-out stage. |
-| One of its **branches**, under `failFast: true` | The branch's own stage reports the error (one `onError`, under the branch stage's name). The fan-out stage commits and passes the error on, as a subflow mount does for a failure inside it. `getFailureContext()` names the branch's stage. The other branches are stopped, and their bundles land before the fan-out stage's own. |
+| One of its **branches**, under `failFast: true` | The branch's own stage reports the error (one `onError`, under the branch stage's name). The fan-out stage commits and passes the error on, as a subflow mount does for a failure inside it. `getFailureContext()` names the branch's stage. The other branches are stopped, and their bundles land before the fan-out stage's own. With `concurrency`, a branch that has not started never does. |
 | One of its branches, in the default mode | Nothing fails. The branch's slot in the results array is empty and the run continues. |
 
 ```typescript

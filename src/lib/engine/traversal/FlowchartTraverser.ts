@@ -56,6 +56,7 @@ import { commitStage } from '../handlers/commitStage.js';
 import { ContinuationResolver, logDispatchError } from '../handlers/ContinuationResolver.js';
 import { DeciderHandler } from '../handlers/DeciderHandler.js';
 import { endThrownStage, failStage } from '../handlers/failStage.js';
+import { inTurnProblem } from '../handlers/inTurn.js';
 import { lazyChart } from '../handlers/lazyChart.js';
 import { NodeResolver } from '../handlers/NodeResolver.js';
 import { ParallelForEachHandler } from '../handlers/ParallelForEachHandler.js';
@@ -1113,6 +1114,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
    *   - a declared `retry`: `attempt/policy.ts · retryPolicyProblem`, the rule
    *     `FlowChartBuilder · applyRetryPolicy` applies at build — `attempts`
    *     must be a whole number >= 1, never `NaN`, `Infinity` or `0`.
+   *   - a `concurrency`: `handlers/inTurn.ts · inTurnProblem`, as `addParallelForEach` applies at build.
    *   - a declared `touches`: `attempt/effect.ts · touchesProblem`, the rule
    *     `FlowChartBuilder · applyTouches` applies at build — a node that
    *     touches an outside system and may retry must declare a key rule.
@@ -1131,6 +1133,10 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       const n = stack.pop();
       if (!n || seen.has(n) || n.isLoopRef) continue;
       seen.add(n);
+      if (n.parallelForEach?.concurrency !== undefined) {
+        const problem = inTurnProblem(n.parallelForEach.concurrency);
+        if (problem !== undefined) refuse(`stage '${n.id}': ${problem}`);
+      }
       if (n.retry) {
         const problem = retryPolicyProblem(n.retry);
         if (problem !== undefined) refuse(`stage '${n.id}': ${problem}`);

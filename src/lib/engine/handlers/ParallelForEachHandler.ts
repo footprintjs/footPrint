@@ -38,6 +38,10 @@ import { subflowCaptureFor } from '../../capture/subflowCapability.js';
  * The truncation is recorded in the stage's own commit-visible log and as a
  * flow message — bounded execution, stated, never silent.
  *
+ * **concurrency spreads the branches over time.** It never drops one. A branch
+ * whose turn has not come has no memory, no events and no execution id yet;
+ * `ChildrenExecutor` starts it when another has ended (`inTurn.ts`).
+ *
  * **Branch charts are re-registered on EVERY visit.** The generated segments
  * are stable across loop iterations, and subflow registration is normally
  * first-write-wins — which would mean a looping fan-out silently re-executing
@@ -185,6 +189,7 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
         branches: branchCount,
         maxBranches: config.maxBranches,
         truncated,
+        ...(config.concurrency !== undefined && { concurrency: config.concurrency }),
         into: config.into,
       });
       if (truncated) {

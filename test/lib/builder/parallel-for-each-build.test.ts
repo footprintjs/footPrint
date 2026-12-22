@@ -172,6 +172,18 @@ describe('addParallelForEach — build-time refusals', () => {
     ).toThrow(/requires items\(scope\) and branch\(item, index\)/);
   });
 
+  it('refuses a concurrency that is not a whole number from 1, and says what to do for no limit', () => {
+    const build = (concurrency: unknown) =>
+      flowChart('Seed', noop, 'seed').addParallelForEach('Fan out', 'fan-out', {
+        ...validConfig,
+        concurrency,
+      } as never);
+    for (const bad of [0, -1, 1.5, NaN, Infinity, '2', null]) {
+      expect(() => build(bad)).toThrow(`(got ${String(bad)}). Leave it out to run all of them at once.`);
+    }
+    for (const good of [1, 500, undefined]) expect(() => build(good)).not.toThrow();
+  });
+
   it('accepts a complete config and puts the stage in the chain', () => {
     const chart = flowChart('Seed', noop, 'seed')
       .addParallelForEach('Fan out', 'fan-out', validConfig)
