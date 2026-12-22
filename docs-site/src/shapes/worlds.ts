@@ -15,3 +15,6 @@ export const WORLDS = {
   aside: { near: '#a02b4a', far: '#330a17', top: '#cd4b6c', left: '#631a2d', right: '#942a4b', edge: '#ffb0c2' },
   stream: { near: '#3c5b7a', far: '#101c2a', top: '#5b83a9', left: '#253a50', right: '#3b5b7b', edge: '#bcd8f2' },
 } as const satisfies Record<ShapeId, World>;
+
+/** The light colour of a kind of flow, for marks on a dark ground. What belongs to none is white. */
+export const lightOf = (id: ShapeId | undefined): string => (id ? WORLDS[id].edge : '#fff');

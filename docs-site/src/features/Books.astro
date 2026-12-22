@@ -7,7 +7,7 @@ import { Sheet } from '../motion/frames.ts';
 import { region } from '../motion/regions.ts';
 import type { Track } from '../motion/track.ts';
 import type { ShapeId } from '../shapes/shapes.ts';
-import { WORLDS } from '../shapes/worlds.ts';
+import { lightOf, WORLDS } from '../shapes/worlds.ts';
 import bellSource from '../street/bell.ts?raw';
 import Book from './Book.astro';
 import { books, TALLY, type Line } from './books.ts';
@@ -56,7 +56,7 @@ const short = long.map((text, i) => ({ text, moves: add(written(run.at(0) + i * 
     <div class="books-plug"><Code code={region(bookSource, 'plug')} lang="ts" theme="css-variables" /></div>
   </header>
   <div class="books-tape" aria-hidden="true"><div>
-    <Roll id="books-marks" columns={run.columns} rows={1} marks={[...bars].map(([id, d]) => ({ id, d }))} night={run.night} played={bright} head={goes} />
+    <Roll id="books-marks" columns={run.columns} rows={1} marks={[...bars].map(([id, d]) => ({ fill: lightOf(id), d }))} night={run.night} played={bright} head={goes} />
   </div></div>
   <div class="books-desk">
     <Book class="book-story" call="narrative()" what="Tells the run as a story. A person can read it, and so can an AI." door="footprintjs/recorders">

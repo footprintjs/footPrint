@@ -4,7 +4,7 @@ import '../home/home.css';
 import './score.css';
 import { Sheet } from '../motion/frames.ts';
 import { SHAPES } from '../shapes/shapes.ts';
-import { WORLDS } from '../shapes/worlds.ts';
+import { lightOf } from '../shapes/worlds.ts';
 import { recorded } from '../street/run.ts';
 import Roll from './Roll.astro';
 import { GAP, GROUPS, score } from './score.ts';
@@ -14,7 +14,7 @@ const played = score(all);
 const { seconds, still, columns, rows, marks, night, counts, lights, parts } = played;
 const sheet = new Sheet({ seconds, frames: [] }, still);
 const [bright, head, roll] = [sheet.add(played.played), sheet.add(played.head), sheet.add(played.roll)];
-const names = parts.map(({ id, light }) => ({ name: SHAPES.find((shape) => shape.id === id)?.name ?? 'The run', colour: id ? WORLDS[id].edge : '#fff', moves: sheet.add(light) }));
+const names = parts.map(({ id, light }) => ({ name: SHAPES.find((shape) => shape.id === id)?.name ?? 'The run', colour: lightOf(id), moves: sheet.add(light) }));
 const groups = GROUPS.map(({ name, hooks }) => ({ name, hooks: hooks.map(([hook, when]) => ({ hook, when, count: counts.get(hook)!, light: sheet.add(lights.get(hook)!) })) }));
 const code = sheet.lines(played.code);
 ---
@@ -42,7 +42,7 @@ const code = sheet.lines(played.code);
     </div>
     <div class="score-window" aria-hidden="true">
       <div class="score-roll" {...roll}>
-        <Roll id="score-marks" columns={columns} rows={rows} marks={marks} night={night} played={bright} head={head}>
+        <Roll id="score-marks" columns={columns} rows={rows} marks={marks.map(({ id, d }) => ({ fill: lightOf(id), d }))} night={night} played={bright} head={head}>
           <b>{names.map(({ name, colour, moves }) => <span {...moves}><i style={`background:${colour}`}></i>{name}</span>)}</b>
         </Roll>
       </div>
