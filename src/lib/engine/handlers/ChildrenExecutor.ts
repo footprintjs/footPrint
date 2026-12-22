@@ -18,7 +18,7 @@ import { commitStageWrites } from './commitStage.js';
 import { selectionProblem } from './selectionProblem.js';
 import { loggableStageError, retainChildResult, servedStageError } from './stageError.js';
 import { raceAbort } from './StageRunner.js';
-import { type SiblingStop, refuseStopped, siblingStop, stopSignalOf } from './stopSignal.js';
+import { type SiblingStop, refuseFailedFanOut, refuseStopped, siblingStop, stopSignalOf } from './stopSignal.js';
 import { isTraversalDepthError } from './TraversalDepthError.js';
 import type { ExecuteNodeFn } from './types.js';
 
@@ -194,12 +194,13 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
       for (const child of childContexts) child.failureState.complete();
     }
     if (failure) throw failure.error;
+    // This fan-out ran inside a branch that was stopped meanwhile: its children were cut, so there is no result.
+    // Once a sibling of that branch has failed, a question asked here can never be answered: the branch failed too.
+    refuseFailedFanOut(context.stopSignal);
 
-    // Re-throw after every child has settled.
+    // Re-throw after every child has settled. A cancelled run keeps a question that was already asked.
     const pauses = pausedAt.filter((p): p is PauseSignal => p !== undefined);
     if (pauses.length > 0) throw raisePauses(pauses);
-    // This fan-out ran inside a branch that was stopped meanwhile: its children were cut, so there is no result.
-    // Asked after the pauses: a cancelled run keeps a question that was already asked.
     refuseStopped(context.stopSignal);
 
     return childrenResults;

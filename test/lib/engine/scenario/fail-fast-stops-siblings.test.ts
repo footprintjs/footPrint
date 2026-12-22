@@ -7,7 +7,7 @@
 import { readStoredRecord } from 'foottrace';
 import { memorySink } from 'foottrace/write';
 
-import { flowChart, FlowChartExecutor, FlowRecorder, interrupt, RunOptions } from '../../../../src';
+import { createRunLifecycle, flowChart, FlowChartExecutor, FlowRecorder, interrupt, RunOptions } from '../../../../src';
 import type { ScopeRecorder } from '../../../../src/lib/scope/types';
 
 type Loose = Record<string, any>;
@@ -256,6 +256,32 @@ describe('a failFast fan-out whose branch fails', () => {
 
     expect(told.rejected).toBe(boom);
     expect(told.errors).toMatchObject({ P: STOPPED, Q: STOPPED });
+  });
+
+  it('ends a sibling subflow as failed, also when it holds a question', async () => {
+    const ends: string[] = [];
+    const asking = flowChart('Open', () => undefined, 'open')
+      .addListOfFunction([
+        { id: 'asks', name: 'Asks', fn: ((scope: Loose) => interrupt(scope, 'ok?')) as never },
+        { id: 'waits', name: 'Waits', fn: never as never },
+      ])
+      .build();
+    // Held in a variable: the chart keeps only a weak link to it.
+    const lifecycle = createRunLifecycle(asking, {
+      runnerId: 'asking',
+      componentSetup: (component) => {
+        component.onFinalize((end) => {
+          ends.push(end.kind);
+        });
+        return {};
+      },
+    });
+    lifecycle.slot('component');
+    const told = await settle(forkWithMount('slow', asking as never));
+
+    expect(told.rejected).toBe(boom);
+    expect(told.executor.isPaused()).toBe(false);
+    expect(ends).toEqual(['failed']);
   });
 
   it('records nothing for a branch that is stopped before its first stage', async () => {

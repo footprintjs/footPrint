@@ -59,3 +59,8 @@ export function stopReason(signal: AbortSignal): Error {
 export function refuseStopped(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw stopReason(signal);
 }
+
+/** Refuse to go on in a branch whose sibling failed. A cancelled run is not that, and passes. */
+export function refuseFailedFanOut(signal: AbortSignal | undefined): void {
+  if (signal?.reason instanceof BranchStoppedError) throw signal.reason;
+}
