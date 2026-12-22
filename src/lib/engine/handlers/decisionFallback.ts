@@ -38,15 +38,17 @@ export function warnUnknownBranch(
   chosenName: string,
 ): void {
   if (!isDevMode()) return;
-  // `each~3/Route` is the same decider as `each~0/Route`.
-  const decider = node.name.split('/').map((part) => parseBranchSegment(part)?.parentStageId ?? part);
+  // `each~3/route` is the same decider as `each~0/route`. The last part is the stage's own id, and may hold a `~`.
+  const decider = node.id
+    .split('/')
+    .map((part, at, path) => (path[at + 1] && parseBranchSegment(part)?.parentStageId) || part);
   const rule = context.getRedactionRule();
   if (rule && !firstTimeThisRun(rule, JSON.stringify(['unknown-branch', decider, fallback.returned]))) return;
   const branches = children.map((child) => child.branchId ?? child.id).filter((id) => id !== 'default');
   // eslint-disable-next-line no-console
   console.warn(
-    `[footprint] Decider '${node.name}': decide() chose ${unknownBranchText(fallback)} ` +
+    `[footprint] Decider '${node.name}' (${decider.join('/')}): decide() chose ${unknownBranchText(fallback)} ` +
       `(branches: ${branches.join(', ')}). The chart's default ran instead: ${chosenName}. ` +
-      'Correct the id in the rule or the default, or add the branch.',
+      'Correct the id, or add the branch.',
   );
 }
