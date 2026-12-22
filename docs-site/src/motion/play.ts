@@ -6,6 +6,9 @@ import { keyframes, type Numbers } from './track.ts';
 
 interface Kept { readonly seconds: number; readonly frames: readonly (readonly Numbers[])[] }
 
+/** A picture plays once this part of it is in the window, or once it fills this part of the window. */
+const [PART, WINDOW] = [0.15, 0.4];
+
 class Player {
   #running: Animation[] = [];
   readonly #kept: Kept;
@@ -49,9 +52,9 @@ export function playPictures(): void {
     }
   };
   const window = new IntersectionObserver((entries) => {
-    for (const { target, isIntersecting } of entries) {
+    for (const { target, intersectionRect: seen, boundingClientRect: whole, rootBounds } of entries) {
       const player = players.get(target as HTMLElement)!;
-      if (isIntersecting) {
+      if (seen.height > 0 && seen.height >= Math.min(whole.height * PART, (rootBounds?.height ?? Infinity) * WINDOW)) {
         inWindow.add(player);
         if (moves) player.start(true);
       } else {
@@ -59,7 +62,7 @@ export function playPictures(): void {
         player.stop();
       }
     }
-  }, { threshold: 0.15 });
+  }, { threshold: Array.from({ length: PART * 100 + 1 }, (_, i) => i / 100) });
   for (const root of players.keys()) window.observe(root);
   for (const button of buttons) button.addEventListener('click', () => {
     moves = !moves;

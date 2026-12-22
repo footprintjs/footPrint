@@ -24,6 +24,7 @@ export async function againPicture(): Promise<Shown> {
   const tries = [0, 1.5, 3.5] as const; // the waits are 1 and 2 parts long, as in the chart
   const [, there] = s.walk([[-190, 0], stay(charge, 4.3), [206, 0]], 0.1);
   const shake = new Track();
+  const waits: [number, number][] = [];
   tries.forEach((after, i) => {
     const [at, ok] = [there! + 0.1 + after, i === 2];
     const beam = new Track({ line: 0 }).to(at, 0.35, { line: 1 }, 'out').to(at + 0.45, 0.01, { line: 1 }).to(at + 0.46, 0.2, { o: 0 });
@@ -33,6 +34,7 @@ export async function againPicture(): Promise<Shown> {
     if (ok) return;
     const wait: readonly (readonly At[])[] = [[[-66, 50], [[-24, 18][i]!, 50]]];
     const [from, to] = [at + 0.5, at + [1.4, 1.9][i]!];
+    waits.push([from, to]);
     s.way(wait, 'waits', new Track({ o: 0 }).to(from, 0.1, { o: 1 }).to(to, 0.15, { o: 0 }));
     s.way(wait, 'wait', new Track({ line: 0 }).to(from, to - from, { line: 1 }, 'even').to(to, 0.15, { o: 0 }));
   });
@@ -41,5 +43,6 @@ export async function againPicture(): Promise<Shown> {
     picture: s.done(),
     still: there! + 0.1 + tries[1] + 0.8,
     lines: tries.map((after, i) => [there! + 0.5 + after, sentence(run, 'attempt', 'charge', i).replace(/ in \d+ms(?= \(|\.)/, '')]),
+    lit: [["'Charge the card'", charge.works], ['bank(scope', tries.map((after) => [there! + 0.1 + after, there! + 0.55 + after] as const)], ['.retry(', waits]],
   };
 }

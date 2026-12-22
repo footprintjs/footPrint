@@ -18,6 +18,8 @@ export interface Shown {
   /** The moment to show when nothing moves. */
   readonly still: number;
   readonly lines: readonly (readonly [at: number, text: string])[];
+  /** When which part of the chart's code is at work: a text in that part, and from when to when. */
+  readonly lit: readonly (readonly [text: string, spans: readonly (readonly [from: number, to: number])[]])[];
 }
 export type ShapeId = 'steps' | 'together' | 'several' | 'each' | 'loop' | 'ask' | 'inside' | 'again' | 'fork' | 'aside' | 'stream';
 export interface Shape {

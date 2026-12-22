@@ -26,5 +26,6 @@ export async function loopPicture(): Promise<Shown> {
       ...[0, 1].map((n): [number, string] => [seen[2 + 4 * n]! + 0.5, sentence(run, 'loop', 'check', n)]),
       [seen[10]! + 0.4, sentence(run, 'break')],
     ],
+    lit: [["'Write a draft'", draft.works], ["'Check it'", check.works], ['.loopTo(', [0, 1].map((n) => [seen[2 + 4 * n]! + 0.6, seen[5 + 4 * n]! - 0.3] as const)]],
   };
 }

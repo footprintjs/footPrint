@@ -1,6 +1,9 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import Shared from '../motion/Shared.astro';
+import Books from '../features/Books.astro';
+import Kinds from '../features/Kinds.astro';
+import Score from '../features/Score.astro';
 import Street from '../street/Street.astro';
 import '../film/page.css';
 ---
@@ -15,6 +18,9 @@ import '../film/page.css';
   <div class="not-content" data-wide-page>
     <Shared />
     <Street />
+    <Kinds />
+    <Score />
+    <Books />
   </div>
 </StarlightPage>
 

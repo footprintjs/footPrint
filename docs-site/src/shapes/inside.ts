@@ -30,5 +30,6 @@ export async function insidePicture(): Promise<Shown> {
     picture: s.done(),
     still: two! + 0.7,
     lines: [[door!, sentence(run, 'subflow', 'pay')], [out!, sentence(run, 'subflow', 'pay', 1)]],
+    lit: [["'Check the card'", check.works], ["'Charge it'", charge.works], ["'Add up'", add.works], ["'Pay'", [[door! - 0.1, out! + 0.2]]], ["'Send it'", send.works]],
   };
 }

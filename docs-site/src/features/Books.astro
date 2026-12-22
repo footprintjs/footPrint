@@ -1,0 +1,102 @@
+---
+/** One run and the notebooks of its recorders. They fill while the run goes by above them. */
+import '../home/home.css';
+import './books.css';
+import { Code } from 'astro:components';
+import { Sheet } from '../motion/frames.ts';
+import { region } from '../motion/regions.ts';
+import type { Track } from '../motion/track.ts';
+import type { ShapeId } from '../shapes/shapes.ts';
+import { WORLDS } from '../shapes/worlds.ts';
+import bellSource from '../street/bell.ts?raw';
+import Book from './Book.astro';
+import { books, TALLY, type Line } from './books.ts';
+import bookSource from './books.ts?raw';
+import Roll from './Roll.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const { seconds, still, run, calls, written, drawn, pops, tallied, played, head, turns, sentences, counted, because, tries, through, map, long, rung } = await books();
+const sheet = new Sheet({ seconds, frames: [] }, still);
+const add = (track: Track) => sheet.add(track);
+const ink = (part: ShapeId | undefined) => `--part:${part ? WORLDS[part].top : '#1b2350'}`;
+const write = (lines: readonly Line[]) => lines.map(({ at, text, part }) => ({ text, ink: ink(part), moves: add(written(at)) }));
+
+const bars = new Map<ShapeId | undefined, string>();
+calls.forEach((_, i) => { const id = run.part(i); bars.set(id, `${bars.get(id) ?? ''}M${run.column(i) + 0.14} 0h.72v1h-.72z`); });
+const [bright, goes] = [add(played), add(head)];
+const [story, reason, pay, rings] = [write(turns), write(because), write(through), write(rung)];
+const tried = [['✗', 'the bank did not answer'], ['✓', 'answered']].map(([mark, text], i) => ({ mark, text, moves: add(written(tries.at[i]!)) }));
+const total = add(written(tries.at[1]! + 0.4));
+
+const { stroke, group, high } = TALLY;
+const tallies = counted.map(([name, { whole, at }]) => {
+  const groups = Math.ceil(whole / 5);
+  const strokes = Array.from({ length: whole }, (_, i) => (i % 5 === 4 ? '' : `M${Math.floor(i / 5) * group + (i % 5) * stroke + 3} ${1 + (i % 3)}l${(i % 2) - 0.5} ${high - 2}`)).join('');
+  const across = Array.from({ length: Math.floor(whole / 5) }, (_, i) => `M${i * group} ${high - 4}l${4 * stroke + 2} ${8 - high}`).join('');
+  return { name, whole, wide: groups * group, strokes, across, moves: [add(tallied(at, false)), add(tallied(at, true))] as const, sum: add(written(at.at(-1)! + 0.1, 0.2)) };
+});
+
+// the map: every group of places hangs between two points of the main way
+const [STEP, LEVEL, MIDDLE] = [55, 45, 66];
+const places = map.map(({ at, x, spots }) => {
+  const [from, to] = [6 + x * STEP, 6 + (x + 1) * STEP];
+  const mid = (from + to) / 2;
+  const d = spots.map(({ y }) => { const top = MIDDLE + y * LEVEL; return `M${from} ${MIDDLE}C${from + 16} ${MIDDLE} ${from + 10} ${top} ${mid} ${top}S${to - 16} ${MIDDLE} ${to} ${MIDDLE}`; }).join('');
+  return { d, moves: add(drawn(at)), spots: spots.map(({ name, y, at: comes, part }) => ({ name, x: mid, y: MIDDLE + y * LEVEL, ink: ink(part), again: part === 'again', moves: add(pops(comes)) })) };
+});
+const short = long.map((text, i) => ({ text, moves: add(written(run.at(0) + i * 0.9)) }));
+---
+
+<section class="home books not-content" aria-labelledby="books" data-picture>
+  <header>
+    <div>
+      <h2 id="books">One run. Many notebooks.</h2>
+      <p>Plug in as many recorders as you like. They all listen to the same run, and each one writes down only what it cares about. When the run ends, the notebooks are full.</p>
+    </div>
+    <div class="books-plug"><Code code={region(bookSource, 'plug')} lang="ts" theme="css-variables" /></div>
+  </header>
+  <div class="books-tape" aria-hidden="true"><div>
+    <Roll id="books-marks" columns={run.columns} rows={1} marks={[...bars].map(([id, d]) => ({ id, d }))} night={run.night} played={bright} head={goes} />
+  </div></div>
+  <div class="books-desk">
+    <Book class="book-story" call="narrative()" what="Tells the run as a story. A person can read it, and so can an AI." door="footprintjs/recorders">
+      {story.map(({ text, ink, moves }) => <p class="part" style={ink}><span class="pencil" {...moves}>{text}</span></p>)}
+      <p class="book-note">These are its turns. The whole story has {sentences} lines.</p>
+    </Book>
+    <Book call="metrics()" what="Counts what each step does, and measures how long it takes." door="footprintjs/recorders">
+      {tallies.map(({ name, whole, wide, strokes, across, moves: [line, cross], sum }) => (
+        <p class="tally"><span>{name}</span>
+          <svg viewBox={`0 0 ${wide} ${high + 2}`} style={`--wide:${wide}`} aria-hidden="true"><g><path d={strokes} /></g></svg>
+          <b class="pencil" {...sum}>{whole}</b>
+          <i style={`--wide:${wide}`} aria-hidden="true"><svg viewBox={`0 0 ${wide} ${high + 2}`} {...line}><path d={strokes} /></svg><svg viewBox={`0 0 ${wide} ${high + 2}`} {...cross}><path d={across} /></svg></i>
+        </p>
+      ))}
+    </Book>
+    <Book call="attempts()" what="Keeps every try to the outside: what came back, how long it took, and who gave up." door="footprintjs/recorders">
+      <p>pay/charge</p>
+      {tried.map(({ mark, text, moves }) => <p><span class="pencil" {...moves}><b class={mark === '✓' ? 'good' : 'bad'}>{mark}</b> {text}</span></p>)}
+      <p><span class="pencil" {...total}>{tries.count} tries, {tries.retries} retry, {tries.gaveUp} gave up</span></p>
+    </Book>
+    <Book call="topologyRecorder()" what="Draws the map of the way that the run really took." door="footprintjs/trace">
+      <svg class="book-map" viewBox={`0 0 ${12 + map.length * STEP} 138`} role="img" aria-label="A map of the run. It splits into three, two and three branches, goes back once, pays with a second try, and ends at Express.">
+        <path class="road faint" d={places.map(({ d }) => d).join('')} />
+        {places.map(({ d, spots, moves }) => <><path class="road" d={d} {...moves} />{spots.map(({ name, x, y, ink, again, moves: comes }) => <g transform={`translate(${x} ${y})`}><g style={ink}><g {...comes}>{again && <path class="round" d="M-4 -6A8 8 0 1 1 4 -6M4 -6l5 -1M4 -6l1 -5" />}<circle r="5.500" /><text y="18">{name}</text></g></g></g>)}</>)}
+      </svg>
+    </Book>
+    <Book call="controlDepRecorder()" what="Keeps the reason for each turn: the rule, and the value that it saw." door="footprintjs/trace">
+      {reason.map(({ text, moves }) => <p><span class="pencil" {...moves}>{text}</span></p>)}
+    </Book>
+    <Book call="inOutRecorder()" what="What went into each inner flow, and what came out of it. This is Pay." door="footprintjs/trace">
+      {pay.map(({ text, moves }) => <p><span class="pencil" {...moves}>{text}</span></p>)}
+    </Book>
+    <Book call="windowed(3)" what="Keeps a long loop short. This one is another run, with 40 rounds." door="footprintjs/recorders">
+      {short.map(({ text, moves }) => <p><span class="pencil" {...moves}>{text}</span></p>)}
+    </Book>
+    <Book class="book-own" call="Your own" what="An object with an id and one hook is a recorder.">
+      <Code code={region(bellSource, 'bell')} lang="ts" theme="css-variables" />
+      {rings.map(({ text, moves }) => <p><span class="pencil" {...moves}>{text}</span></p>)}
+    </Book>
+  </div>
+  <p class="more books-more">Also in the box: <code>debug()</code> writes down everything, <code>manifest()</code> lists the inner flows, <code>milestone()</code> and <code>adaptive()</code> are two more ways to keep a loop short, <code>QualityRecorder</code> gives each step your own score, and <code>CompositeRecorder</code> plugs in several as one. <a href={`${base}/guides/features/recorders/`}>Guide: Recorders</a></p>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</section>

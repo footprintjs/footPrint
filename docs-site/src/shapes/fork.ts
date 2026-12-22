@@ -30,5 +30,6 @@ export async function forkPicture(): Promise<Shown> {
     picture: s.done(),
     still: one[2]! + 0.9,
     lines: [[one[2]! + 0.2, sentence(big, 'condition')], [two[2]! + 0.2, sentence(small, 'condition')]],
+    lit: [["'Set tier'", tier.works], ["'Pick shipping'", pick.works], ["'Express'", express.works], ["'Standard'", slow.works]],
   };
 }

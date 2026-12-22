@@ -1,0 +1,16 @@
+---
+/** The calls of a run as marks on one line or on several. They are dim at first, and bright once the head has gone over them. */
+import './roll.css';
+import type { Moving } from '../motion/frames.ts';
+import type { ShapeId } from '../shapes/shapes.ts';
+import { WORLDS } from '../shapes/worlds.ts';
+interface Props { id: string; columns: number; rows: number; marks: readonly { id: ShapeId | undefined; d: string }[]; night: readonly [number, number]; played: Moving; head: Moving }
+const { id: name, columns, rows, marks, night: [dusk, dawn], played, head } = Astro.props;
+const box = `0 0 ${columns} ${rows}`;
+const part = (from: number, to: number) => `left:${((from / columns) * 100).toFixed(2)}%;width:${(((to - from) / columns) * 100).toFixed(2)}%`;
+---
+
+<div class="roll-night" style={part(dusk, dawn)}><svg viewBox="-20 -20 40 40"><path d="M6 -9A11 11 0 1 0 6 9A9 9 0 0 1 6 -9Z" /></svg></div>
+<svg class="roll-marks" viewBox={box} preserveAspectRatio="none"><g id={name}>{marks.map(({ id, d }) => <path d={d} fill={id ? WORLDS[id].edge : '#fff'} />)}</g></svg>
+<div class="roll-played" {...played}><svg class="roll-marks" viewBox={box} preserveAspectRatio="none"><use href={`#${name}`} /></svg></div>
+<div class="roll-head" {...head}><slot /></div>

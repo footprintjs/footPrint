@@ -1,0 +1,53 @@
+/* Code beside a picture. The part that is at work has a light behind it. */
+.lit-code.lit-code {
+  --astro-code-foreground: #e6f1ff;
+  --astro-code-token-constant: #ffc83a;
+  --astro-code-token-string: #8ef0b8;
+  --astro-code-token-string-expression: #8ef0b8;
+  --astro-code-token-comment: #ffc83a;
+  --astro-code-token-keyword: #ff9ec4;
+  --astro-code-token-parameter: #ffd9a8;
+  --astro-code-token-function: #8edcff;
+  --astro-code-token-punctuation: #b4c6dd;
+  --astro-code-token-link: #8edcff;
+  margin: 0;
+  padding: 26px 0 28px;
+  overflow-x: auto;
+  background: none;
+  font: 400 0.86rem/1.72 var(--sl-font-mono);
+  tab-size: 2;
+}
+.lit-code code {
+  position: relative;
+  z-index: 0;
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+.lit-code .line {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 28px;
+}
+.lit-code i {
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--first) * 1lh);
+  right: 0;
+  left: 0;
+  height: calc(var(--long) * 1lh);
+  border-left: 3px solid #ffc83a;
+  background: rgb(255 200 58 / 0.13);
+}
+@media (max-width: 700px) {
+  .lit-code.lit-code {
+    font-size: 0.78rem;
+  }
+  .lit-code .line {
+    padding: 0 16px;
+  }
+}

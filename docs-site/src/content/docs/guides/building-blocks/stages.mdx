@@ -43,6 +43,58 @@ const chart = flowChart<OrderState>('ReceiveOrder', async (scope) => {
   .build();
 ```
 
+## Many steps at once
+
+`.addListOfFunction(children, options?)` starts several stages together. The next stage waits for the last of them. Each child has an `id`, a `name` and an `fn`.
+
+```ts
+interface OrderState {
+  stock?: string;
+  card?: string;
+  status?: string;
+}
+
+const chart = flowChart<OrderState>('ReceiveOrder', async (scope) => {
+  scope.status = 'received';
+}, 'receive-order')
+  .addListOfFunction([
+    { id: 'stock', name: 'CheckStock', fn: async (scope) => { scope.stock = 'on the shelf'; } },
+    { id: 'card', name: 'CheckCard', fn: async (scope) => { scope.card = 'valid'; } },
+  ])
+  .addFunction('Confirm', async (scope) => {
+    scope.status = `${scope.stock}, card ${scope.card}`;
+  }, 'confirm')
+  .build();
+```
+
+If one of them throws, the others still finish. Pass `{ failFast: true }` when all of them are needed: then the first error ends the run.
+
+## One branch for each item
+
+`.addParallelForEach(name, id, config)` starts one branch for each item of a list that is only known at run time. Every branch is a small flowchart with its own state.
+
+```ts
+interface Parcel { label: string }
+interface BasketState { items: string[]; parcels: Parcel[] }
+
+const chart = flowChart<BasketState>('OpenBasket', async (scope) => {
+  scope.items = ['cup', 'book', 'lamp'];
+}, 'open-basket')
+  .addParallelForEach<string>('PackEachItem', 'pack', {
+    items: (scope) => scope.items,
+    branch: (item, index) => flowChart<Parcel>('Label', async (scope) => {
+      scope.label = `${item} ${index + 1}`;
+    }, 'label').build(),
+    maxBranches: 10,
+    into: 'parcels',
+  })
+  .build();
+```
+
+- `maxBranches` is required. Items beyond it do not run, and the record says so.
+- `into` is required. It is the key that gets the results, in the order of the items, whatever order the branches finished in.
+- `failFast: true` stops the other branches at the first error. Without it, a branch that failed leaves `undefined` in its place.
+
 ## Branching with deciders
 
 `.addDeciderFunction(name, fn, id, description?)` adds a stage whose return value selects the next branch (`id` is required).

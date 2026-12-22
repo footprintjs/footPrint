@@ -19,5 +19,6 @@ export async function stepsPicture(): Promise<Shown> {
     picture: s.done(),
     still: seen[3]! + 0.5,
     lines: [['add', 0], ['tier', 1], ['day', 1]].map(([step, nth], i): [number, string] => [seen[i + 1]! + 0.15, sentence(run, 'step', String(step), Number(nth)).replace(/^Step \d+: /, '')]),
+    lit: ["'Add up'", "'Set tier'", "'Promise a day'"].map((text, i) => [text, blocks[i]!.works] as const),
   };
 }

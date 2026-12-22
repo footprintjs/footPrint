@@ -5,7 +5,8 @@
 
 /**
  * How a thing looks: how much it can be seen, where it is, how large, how far it is turned, how much of a line is drawn,
- * how far a camera has gone over it (in percent of its width), and how much of it is uncovered from the left.
+ * how far a camera has gone over it (in percent of its width), how much of it is uncovered from the left, and how much
+ * of it is written in ink over the pencil (see `.pencil` in features/books.css).
  */
 export interface Look {
   readonly o?: number;
@@ -18,8 +19,9 @@ export interface Look {
   readonly line?: number;
   readonly pan?: number;
   readonly open?: number;
+  readonly ink?: number;
 }
-const REST = { o: 1, x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, line: 1, pan: 0, open: 1 } as const;
+const REST = { o: 1, x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, line: 1, pan: 0, open: 1, ink: 1 } as const;
 type Name = keyof typeof REST;
 
 /** The ways to get from one look to the next: the four numbers of a CSS cubic-bezier(). */
@@ -52,16 +54,18 @@ const PROPERTIES = {
   strokeDashoffset: ['line'],
   translate: ['pan'],
   clipPath: ['open'],
+  maskPosition: ['ink'],
 } as const satisfies Record<string, readonly Name[]>;
 type Property = keyof typeof PROPERTIES;
 interface Key { readonly at: number; readonly look: Record<Name, number>; readonly way: Way }
 
 const short = (n: number) => String(Math.round(n * 1000) / 1000);
-function css(property: Property, { o, x, y, s, sx, sy, r, line, pan, open }: Record<Name, number>): string | number {
+function css(property: Property, { o, x, y, s, sx, sy, r, line, pan, open, ink }: Record<Name, number>): string | number {
   if (property === 'opacity') return Number(short(o));
   if (property === 'strokeDashoffset') return Number(short(1 - line));
   if (property === 'translate') return `${short(-pan)}% 0`;
   if (property === 'clipPath') return `inset(0 ${short(100 - 100 * open)}% 0 0)`;
+  if (property === 'maskPosition') return `${short(100 - 100 * ink)}% 0`;
   return `translate(${short(x)}px,${short(y)}px) rotate(${short(r)}deg) scale(${short(s * sx)},${short(s * sy)})`;
 }
 
@@ -89,8 +93,21 @@ export class Track {
 
   constructor(start: Look = {}) {
     const look = { ...REST, ...start };
-    this.#keys = { opacity: [], transform: [], strokeDashoffset: [], translate: [], clipPath: [] };
+    this.#keys = { opacity: [], transform: [], strokeDashoffset: [], translate: [], clipPath: [], maskPosition: [] };
     for (const property of ORDER) this.#keys[property].push({ at: 0, look, way: 'even' });
+  }
+
+  /** A light that is on in each of these times. Times that touch each other become one. */
+  static spans(spans: readonly (readonly [from: number, to: number])[], { on = 0.15, off = 0.25 } = {}): Track {
+    const light = new Track({ o: 0 });
+    const joined: [number, number][] = [];
+    for (const [from, to] of [...spans].sort((a, b) => a[0] - b[0])) {
+      const last = joined.at(-1);
+      if (last && from < last[1] + off + 0.05) last[1] = Math.max(last[1], to);
+      else joined.push([from, to]);
+    }
+    for (const [from, to] of joined) light.to(from, on, { o: 1 }, 'out').to(Math.max(to, from + on), off, { o: 0 });
+    return light;
   }
 
   /** From `at`, for `long` seconds, it becomes `look`. What `look` does not name stays as it is. */

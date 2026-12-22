@@ -28,5 +28,10 @@ export async function streamPicture(): Promise<Shown> {
   });
   const whole = there! + 0.3 + words.length * 0.55 + 1.35;
   s.sign([206, -6, 42], answer!, whole, whole + 2.2, 'yes');
-  return { picture: s.done(), still: there! + 2.2, lines: [[there! + 0.3, sentence(run, 'stage', 'answer')], [there! + long, sentence(run, 'step', 'answer').replace(/^Step \d+: /, '')]] };
+  return {
+    picture: s.done(),
+    still: there! + 2.2,
+    lines: [[there! + 0.3, sentence(run, 'stage', 'answer')], [there! + long, sentence(run, 'step', 'answer').replace(/^Step \d+: /, '')]],
+    lit: [["'Read the question'", read.works], ["'Answer'", says.works], ['say?.(', words.map((_, i) => [there! + 0.3 + i * 0.55, there! + 0.45 + i * 0.55] as const)]],
+  };
 }

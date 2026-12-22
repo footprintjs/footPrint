@@ -30,17 +30,26 @@ export const fork = flowChart<Shipping>('Set tier', (scope) => {
   scope.tier = total > 100 ? 'premium' : 'standard';
 }, 'tier')
   .addDeciderFunction('Pick shipping', (scope) => decide(scope, [
-    { when: { tier: { eq: 'premium' } }, then: 'express', label: 'Premium order' },
+    { when: { tier: { eq: 'premium' } }, then: 'express', label: 'Premium' },
   ], 'standard'), 'pick')
-    .addFunctionBranch('express', 'Express', (scope) => { scope.ship = 'by air'; })
-    .addFunctionBranch('standard', 'Standard', (scope) => { scope.ship = 'by road'; })
+    .addFunctionBranch('express', 'Express', (scope) => {
+      scope.ship = 'by air';
+    })
+    .addFunctionBranch('standard', 'Standard', (scope) => {
+      scope.ship = 'by road';
+    })
     .setDefault('standard')
     .end()
   .build();
 // #endregion
 
 // #region several
-interface Extras { gift: boolean; value: number; frozen: boolean; done: string }
+interface Extras {
+  gift: boolean;
+  value: number;
+  frozen: boolean;
+  done: string;
+}
 
 export const several = flowChart<Extras>('Read the order', (scope) => {
   scope.gift = true;
@@ -50,25 +59,45 @@ export const several = flowChart<Extras>('Read the order', (scope) => {
   .addSelectorFunction('Pick extras', (scope) => select(scope, [
     { when: { gift: { eq: true } }, then: 'wrap', label: 'It is a gift' },
     { when: { value: { gt: 500 } }, then: 'insure', label: 'Worth a lot' },
-    { when: { frozen: { eq: true } }, then: 'cool', label: 'Must stay cold' },
+    { when: { frozen: { eq: true } }, then: 'cool', label: 'Stay cold' },
   ]), 'extras')
-    .addFunctionBranch('wrap', 'Gift wrap', (scope) => { scope.done = 'wrapped'; })
-    .addFunctionBranch('insure', 'Insure', (scope) => { scope.done = 'insured'; })
-    .addFunctionBranch('cool', 'Cold box', (scope) => { scope.done = 'cooled'; })
+    .addFunctionBranch('wrap', 'Gift wrap', (scope) => {
+      scope.done = 'wrapped';
+    })
+    .addFunctionBranch('insure', 'Insure', (scope) => {
+      scope.done = 'insured';
+    })
+    .addFunctionBranch('cool', 'Cold box', (scope) => {
+      scope.done = 'cooled';
+    })
     .end()
   .build();
 // #endregion
 
 // #region together
-interface Checks { stock: string; card: string; address: string; order: string }
+interface Checks {
+  order: string;
+  stock: string;
+  card: string;
+  address: string;
+}
 
 export const together = flowChart<Checks>('Order comes in', (scope) => {
   scope.order = 'new';
 }, 'order')
   .addListOfFunction([
-    { id: 'stock', name: 'Stock', fn: async (scope) => { await wait(20); scope.stock = 'on the shelf'; } },
-    { id: 'card', name: 'Card', fn: async (scope) => { await wait(60); scope.card = 'valid'; } },
-    { id: 'address', name: 'Address', fn: async (scope) => { await wait(40); scope.address = 'found'; } },
+    { id: 'stock', name: 'Stock', fn: async (scope) => {
+      await wait(20);
+      scope.stock = 'on the shelf';
+    } },
+    { id: 'card', name: 'Card', fn: async (scope) => {
+      await wait(60);
+      scope.card = 'valid';
+    } },
+    { id: 'address', name: 'Address', fn: async (scope) => {
+      await wait(40);
+      scope.address = 'found';
+    } },
   ])
   .addFunction('Confirm', (scope) => {
     scope.order = 'confirmed';
@@ -77,14 +106,15 @@ export const together = flowChart<Checks>('Order comes in', (scope) => {
 // #endregion
 
 // #region each
-interface Basket { items: string[]; labels: { label: string }[]; sent: string }
+interface Parcel { label: string }
+interface Basket { items: string[]; labels: Parcel[]; sent: string }
 
 export const each = flowChart<Basket>('Open the basket', (scope) => {
   scope.items = ['cup', 'book', 'lamp'];
 }, 'open')
   .addParallelForEach<string>('Pack each item', 'pack', {
     items: (scope) => scope.items,
-    branch: (item, n) => flowChart<{ label: string }>('Label it', async (scope) => {
+    branch: (item, n) => flowChart<Parcel>('Label it', async (scope) => {
       await wait([40, 15, 25][n]!);
       scope.label = `${item} ${n + 1}`;
     }, 'label').build(),
@@ -146,6 +176,7 @@ export const ask = flowChart<Refund>('Read the claim', (scope) => {
 
 // #region inside
 interface Pay { amount: number; card: string; paid: string }
+interface Sale { total: number; paid: string; parcel: string }
 
 const pay = flowChart<Pay>('Check the card', (scope) => {
   scope.card = 'valid';
@@ -155,7 +186,7 @@ const pay = flowChart<Pay>('Check the card', (scope) => {
   }, 'charge')
   .build();
 
-export const inside = flowChart<{ total: number; paid: string; parcel: string }>('Add up', (scope) => {
+export const inside = flowChart<Sale>('Add up', (scope) => {
   scope.total = 149;
 }, 'add')
   .addSubFlowChartNext('pay', pay, 'Pay', {
@@ -170,7 +201,8 @@ export const inside = flowChart<{ total: number; paid: string; parcel: string }>
 
 // #region stream
 interface Chat { question: string; answer: string }
-const WORDS = ['Your ', 'parcel ', 'comes ', 'tomorrow.']; // a real app would get them from a model
+// a real app would get its words from a model
+const WORDS = ['Your ', 'parcel ', 'comes ', 'tomorrow.'];
 
 export const stream = flowChart<Chat>('Read the question', (scope) => {
   scope.question = 'When does it arrive?';
@@ -183,11 +215,13 @@ export const stream = flowChart<Chat>('Read the question', (scope) => {
 // #endregion
 
 // #region aside
+interface Done { order: string; thanks: string }
+
 const mail = flowChart('Send a mail', async () => {
   await wait(40);
 }, 'mail').build();
 
-export const aside = flowChart<{ order: string; thanks: string }>('Take the order', (scope) => {
+export const aside = flowChart<Done>('Take the order', (scope) => {
   scope.order = 'taken';
 }, 'take')
   .addDetachAndForget('mail', mail, {

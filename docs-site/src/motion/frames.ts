@@ -1,4 +1,4 @@
-/** All that moves in one picture of the page: the drawing, and the words and marks around it. */
+/** All that moves in one picture of the page: the drawing, if there is one, and the words and marks around it. */
 import { colours as style, type Picture } from './iso.ts';
 import { Track, type Numbers } from './track.ts';
 
@@ -8,7 +8,7 @@ export interface Moving { readonly 'data-m': number; readonly style: string }
 export class Sheet {
   readonly #frames: (readonly Numbers[])[];
 
-  constructor(readonly picture: Picture, readonly still: number) {
+  constructor(readonly picture: Pick<Picture, 'seconds' | 'frames'>, readonly still: number) {
     this.#frames = [...picture.frames];
   }
 

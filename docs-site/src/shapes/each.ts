@@ -38,13 +38,14 @@ export async function eachPicture(): Promise<Shown> {
     const parcel = s.block([134, y, 9], '', { w: 30, d: 30, h: 22, kind: 'parcel', over: 80 });
     parcel.moves = new Track({ o: 0, y: -26, s: 0.7 }).to(at, 0.35, { o: 1, y: 0, s: 1 }, 'back').to(back + 0.1, 0.3, { o: 0, y: -14 }, 'in');
     s.sign([134, y, 31], labels[i]!, at + 0.12, back);
-    return at;
+    return { at, works: block.works };
   });
-  const done = Math.max(...ends) + 0.35;
+  const done = Math.max(...ends.map(({ at }) => at)) + 0.35;
   tray.works.push([done, done + 0.7]);
   return {
     picture: s.done(),
     still: done + 0.4,
     lines: [[apart + 0.1, sentence(run, 'fork')], [done, `${sentence(run, 'step', 'send', 1).replace(/^Step \d+: /, '')}`]],
+    lit: [["'Open the basket'", open.works], ["'Pack each item'", [[apart - 0.1, apart + 0.7], [back - 0.1, back + 0.6]]], ["'Label it'", ends.flatMap(({ works }) => works)], ["'Hand over'", tray.works]],
   };
 }

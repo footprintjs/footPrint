@@ -21,5 +21,10 @@ export async function asidePicture(): Promise<Shown> {
   mail.bar = [sent!, sent! + 1.5];
   s.sign(thanks, 'done', said! + 0.15, said! + 1.7, 'yes');
   s.sign(mail, 'sent', sent! + 1.5, sent! + 2.9);
-  return { picture: s.done(), still: sent! + 0.7, lines: [[there! + 0.1, sentence(run, 'stage', 'mail')], [said! + 0.1, sentence(run, 'stage', 'thanks')]] };
+  return {
+    picture: s.done(),
+    still: sent! + 0.7,
+    lines: [[there! + 0.1, sentence(run, 'stage', 'mail')], [said! + 0.1, sentence(run, 'stage', 'thanks')]],
+    lit: [["'Send a mail'", mail.works], ["'Take the order'", take.works], ['.addDetachAndForget(', send.works], ["'Say thanks'", thanks.works]],
+  };
 }

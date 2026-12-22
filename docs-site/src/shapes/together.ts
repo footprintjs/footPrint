@@ -26,14 +26,15 @@ export async function togetherPicture(): Promise<Shown> {
     const from = begins - (Math.abs(y) + 94) / speed;
     const seen = s.walk([[-104, 0], ...(y ? [[-104, y] as At] : []), stay(block, long), [82, y], ...(y ? [[82, 0] as At] : [])], from, { fades: 2.4 });
     s.sign(block, wrote(run, id, id)[0]!, begins + long, begins + long + 1.3);
-    return seen.at(-1)!;
+    return { text: `'${name}'`, works: block.works, at: seen.at(-1)! };
   });
-  const all = Math.max(...arrive);
+  const all = Math.max(...arrive.map(({ at }) => at));
   const [, done] = s.walk([[82, 0], stay(last, 0.7), [220, 0]], all, { fades: 1.2 });
   s.sign(last, 'confirmed', done! + 0.1, done! + 1.5, 'yes');
   return {
     picture: s.done(),
     still: begins + 60 * 0.032 + 0.1,
     lines: [[split! - 0.2, sentence(run, 'fork')], [done! + 0.1, sentence(run, 'stage', 'confirm')]],
+    lit: [["'Order comes in'", first.works], ...arrive.map(({ text, works }) => [text, works] as const), ["'Confirm'", last.works]],
   };
 }

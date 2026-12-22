@@ -43,5 +43,6 @@ export async function askPicture(): Promise<Shown> {
     picture: s.done(),
     still: dusk + 2.2,
     lines: [[there! + 0.3, sentence(run, 'pause')], [dawn, sentence(run, 'resume')]],
+    lit: [["'Read the claim'", claim.works], ['question:', asks.works], ['scope.approved', [[dawn, dawn + 0.7]]], ["'Pay it back'", pay.works]],
   };
 }
