@@ -73,15 +73,38 @@
     display: none;
   }
 }
-/* On a small phone the words reach further down, so the ground under them does too. */
-@media (max-height: 700px) and (max-aspect-ratio: 1/1) {
+/* Held upright, a phone has the words above the picture. So the ground is as long as the words are, and hides nothing else.
+   The name of the stop gets one too. */
+@media (max-aspect-ratio: 1/1) {
   .is-live .film-stage::after {
-    height: 52%;
-    background: linear-gradient(var(--sky) 72%, transparent);
+    content: none;
+  }
+  .is-live .film-cards li::before,
+  .is-live .film-stops::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    background: linear-gradient(var(--sky) calc(100% - 26px), transparent);
+  }
+  .is-live .film-cards li::before {
+    inset: -22px -20px -24px;
+  }
+  .is-live .film-stops::before {
+    inset: -12px -60px -18px;
+    background: linear-gradient(transparent, var(--sky) 24px);
+    pointer-events: none;
   }
 }
-/* On its side a phone has no room for the name of the stop. */
+/* On its side a phone has the words beside the picture, also a small one, and no room for the name of the stop. */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .is-live .film-cards li:not(.start) {
+    right: auto;
+    width: 30vw;
+  }
+  /* The last one has a button too. With more room beside it, it ends above the stops. */
+  .is-live .film-cards li:last-child {
+    width: 50vw;
+  }
   .is-live .film-stops span {
     display: none;
   }
