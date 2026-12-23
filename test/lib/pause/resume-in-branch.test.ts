@@ -16,7 +16,7 @@ import { SharedMemory } from 'foottrace/write';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { StageNode } from '../../../src/advanced.js';
-import type { FlowChart } from '../../../src/index.js';
+import type { FlowChart, TraversalContext } from '../../../src/index.js';
 import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
 import { walkResumedLevel } from '../../../src/lib/engine/handlers/resumedBranch.js';
 import { StageContext } from '../../../src/lib/memory/StageContext.js';
@@ -347,6 +347,107 @@ describe.each<ResumeMode>(['same', 'cross'])('a resumed branch keeps its own pla
       done: true,
     });
   });
+
+  it.each([
+    ['alone', 'runs.review.approved'],
+    ['mounted as `sf`', 'runs.sf/review.approved'],
+  ])('where the step after the fan-out finds the answer, for a chart %s', async (where, path) => {
+    const mount = (chart: FlowChart): FlowChart =>
+      where === 'alone'
+        ? chart
+        : (seed()
+            .addSubFlowChartNext('sf', chart, 'Sub', { outputMapper: (s: S) => ({ read: s.read, saw: s.saw }) })
+            .build() as FlowChart);
+    const answer = (ask: (s: S) => string) => (s: S) => {
+      s.approved = ask(s);
+    };
+    const pick = () =>
+      flowChart('In', () => undefined, 'in').addSelectorFunction('Pick', () => ['review', 'b'], 'pick');
+    const after = (s: S) => {
+      s.read = s.$read(path);
+      s.saw = s.approved;
+    };
+    const asStage = await resumed(
+      (ask) =>
+        mount(
+          pick()
+            .addFunctionBranch('review', 'Review', answer(ask))
+            .addFunctionBranch('b', 'B', () => undefined)
+            .end()
+            .addFunction('After', after, 'after')
+            .build(),
+        ),
+      mode,
+    );
+    expect(asStage.state).toMatchObject({ read: 'yes' });
+    expect(asStage.state.saw).toBeUndefined();
+
+    // As a mounted sub-flow with an outputMapper the branch gives it back under one name, wherever the chart runs.
+    const asMount = await resumed(
+      (ask) =>
+        mount(
+          pick()
+            .addSubFlowChartBranch('review', flowChart('Ask', answer(ask), 'ask').build(), 'Review', {
+              outputMapper: (s: S) => ({ approved: s.approved }),
+            })
+            .addFunctionBranch('b', 'B', () => undefined)
+            .end()
+            .addFunction('After', after, 'after')
+            .build(),
+        ),
+      mode,
+    );
+    expect(asMount.state).toMatchObject({ saw: 'yes' });
+  });
+
+  it.each(['at the top', 'inside a sub-flowchart'])(
+    'the move to the step after the fan-out says which step it comes from, %s',
+    async (where) => {
+      const fork = (first: any) =>
+        first.addListOfFunction([
+          stage('left', (s) => {
+            interrupt(s, 'q');
+          }),
+          beside,
+        ]);
+      const inside = where === 'inside a sub-flowchart';
+      const place = (chart: FlowChart): FlowChart =>
+        inside ? (seed().addSubFlowChartNext('sf', chart, 'Sub').build() as FlowChart) : chart;
+      const joins = () => place(joined(fork(flowChart('In', () => undefined, 'in'))));
+      const loops = () => {
+        const first = flowChart(
+          'In',
+          (s: S) => {
+            s.pass = (s.pass ?? 0) + 1;
+            if (s.pass > 1) s.$break();
+          },
+          'in',
+        );
+        return place(fork(first).loopTo('in').build());
+      };
+      for (const [chart, move] of [
+        [joins, 'onNext'],
+        [loops, 'onLoop'],
+      ] as const) {
+        const paused = new FlowChartExecutor(chart());
+        await paused.run();
+        const executor = mode === 'same' ? paused : new FlowChartExecutor(chart());
+        const ran: TraversalContext[] = [];
+        const moves: TraversalContext[] = [];
+        executor.attachFlowRecorder({
+          id: 'who',
+          onStageExecuted: (event) => ran.push(event.traversalContext!),
+          [move]: (event: { traversalContext: TraversalContext }) => moves.push(event.traversalContext),
+        });
+        await executor.resume(JSON.parse(JSON.stringify(paused.getCheckpoint())), 'yes');
+
+        const left = inside ? 'sf/left' : 'left';
+        const itself = ran.find(({ stageId }) => stageId === left)!;
+        expect(itself).toMatchObject({ subflowPath: left, subflowId: inside ? 'sf' : undefined });
+        expect(moves[0]).toEqual(itself);
+      }
+    },
+  );
 });
 
 describe('walkResumedLevel — the branch first, then what follows each fan-out, outward', () => {

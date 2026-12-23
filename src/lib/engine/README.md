@@ -410,9 +410,12 @@ restarts with it; `TraversalContext.loopIteration` stays monotonic.
 
 **Known limitations (pinned in `test/lib/pause/resume-known-limitations.test.ts`):**
 a pause inside a LAZY subflow or an `addParallelForEach` branch is refused
-(their graphs are resolved at run time, not in the chart a resume walks); and where a branch loops back
-above its own fork or selector, and nothing follows that fan-out, a resume gives
-the table of the last pass, without the tables of the passes around it.
+(their graphs are resolved at run time, not in the chart a resume walks). And
+where a branch loops back above its own fork or selector, and a step then asks,
+the resume reads the step's place from the chart, not from where it ran: its
+answer can be lost, and a step after the fan-out can be skipped. If nothing
+follows that fan-out, the resume gives the table of the last pass, without the
+tables of the passes around it.
 
 ### Ids and stamps — one owner each (F7, 9.37.0)
 

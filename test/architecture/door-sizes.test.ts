@@ -228,21 +228,33 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // finished inside a paused one is listed with the others (`mount/exit.ts`, 139). Against 518a7557 with the same tools:
 // index 457,325 → 458,588, advanced 268,157 → 269,491, detach 354,121 → 355,466, the minimal app 422,741 → 424,004. Those
 // four ceilings move, to the next 100 bytes with at least 20 to spare.
+// A child run takes its parent's tables by reference instead of copying them (`engine/traversal/runTable.ts`, 1,273 bytes;
+// `engine/traversal/persistentMap.ts`, 784; the rest is the traverser asking them). Against 8774abeb with the same tools:
+// index 458,588 → 460,794, advanced 269,491 → 271,697, detach 355,466 → 357,748, the minimal app 424,004 → 426,210. Those
+// four ceilings move, to the next 100 bytes with at least 20 to spare.
+// A resume inside a branch goes on in the branch's own place (`engine/handlers/resumedBranch.ts`, 682 bytes; which place
+// that is, read from the chart, `ResumeEntry.ts`, 431; the rest is the traverser, the executor and the mounts asking it).
+// Against 421ec1d1 with the same tools: index 460,794 → 462,218, advanced 271,697 → 273,056, detach 357,748 → 359,264, the
+// minimal app 426,210 → 427,634. Those four ceilings move, by the same rule.
+// A resumed branch that fails is handled as its fan-out handles any failed branch (`engine/handlers/branchFailure.ts`, 239
+// bytes; who carries on after it, `resumedBranch.ts`, 411; the rest is the entry, the traverser and the fan-out asking it).
+// Against that head with the same tools: index 462,218 → 462,788, advanced 273,056 → 273,626, detach 359,264 → 359,883, the
+// minimal app 427,634 → 428,204. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 458_700,
-  advanced: 269_600,
+  index: 462_900,
+  advanced: 273_700,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 355_500,
+  detach: 360_000,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 424_100;
+const MINIMAL_APP_BUDGET_BYTES = 428_300;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

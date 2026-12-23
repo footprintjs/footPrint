@@ -1,8 +1,8 @@
 /**
  * KNOWN LIMITATIONS of resume — pinned, not hidden (9.28.0).
  *
- * What a resume still does NOT rebuild. None is silent: each either refuses
- * loudly or is a difference in WHERE a resumed stage runs, stated here.
+ * What a resume still does NOT rebuild. Number 3 loses an answer without an
+ * error; the others refuse or give a smaller table.
  *
  *   1. A pause inside a LAZY subflow (`addLazySubFlowChart*`) is not
  *      resumable: the lazy graph is resolved at run time and is not in the
@@ -16,6 +16,12 @@
  *      15.4.1 it gave the resumed branch's own value.) The tables of the
  *      passes before are not in the checkpoint, so that its size does not
  *      follow the number of passes.
+ *   3. A branch that loops back ABOVE its own fork or selector, and a step that
+ *      then asks. That step ran inside the branch, but the chart shows it in
+ *      a place of its own, and the resume reads its place from the chart. It
+ *      goes on under the wrong `runs.<branch>`, its answer can be lost, and
+ *      the step after the inner pass of the fan-out does not run. (16.0.0
+ *      was wrong here in another way: the answer went to the parent's keys.)
  *
  * What USED to be here and is fixed in 9.28.0: a paused subflow mounted as a
  * decider branch (its decider's `next` ran inside the subflow) or as a fork
@@ -34,7 +40,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FlowChart } from '../../../src/index.js';
 import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
-import { type ResumeMode, type S, drive } from './resume-real-chart-fixture.js';
+import type { ResumeMode, S } from './resume-real-chart-fixture.js';
 
 function asks(): FlowChart {
   return flowChart('Start', () => undefined, 'sf-start')
@@ -102,5 +108,38 @@ describe.each<ResumeMode>(['same', 'cross'])('KNOWN LIMITATION — %s-executor',
     expect(await run(false)).toEqual({ ...entry('work', lastPass), ...entry('note', 'note 1') });
     // Healthy: the same. Today: the first pass, with its 'note 1', is gone.
     expect(await run(true)).toEqual(lastPass);
+  });
+
+  it('3: a step that asks after its branch looped back above its own selector goes on in the wrong place', async () => {
+    const count = (key: string) => (s: S) => {
+      s[key] = ((s[key] as number) ?? 0) + 1;
+    };
+    const run = async (ask: boolean) => {
+      const build = () =>
+        flowChart('Seed', count('pass'), 'seed')
+          .addSelectorFunction('Pick', () => ['work', 'note'], 'pick')
+          .addFunctionBranch('work', 'Work', (s: S) =>
+            s.pass === 1 ? ({ id: 'again', name: 'Again', next: { id: 'seed', name: 'Seed' } } as never) : undefined,
+          )
+          .addFunctionBranch('note', 'Note', (s: S) => {
+            if (s.pass === 2) s.answer = ask ? interrupt(s, 'q') : 'yes';
+          })
+          .end()
+          .addFunction('Join', count('joins'), 'join')
+          .build();
+      let executor = new FlowChartExecutor(build());
+      await executor.run();
+      if (ask) {
+        const checkpoint = executor.getCheckpoint()!;
+        if (mode === 'cross') executor = new FlowChartExecutor(build());
+        await executor.resume(mode === 'cross' ? JSON.parse(JSON.stringify(checkpoint)) : checkpoint, 'yes');
+      }
+      return executor.getSnapshot().sharedState;
+    };
+
+    // The second pass runs inside `work`, so its `note` writes there, and so does the join of that pass.
+    expect(await run(false)).toEqual({ pass: 1, joins: 1, runs: { work: { pass: 2, answer: 'yes', joins: 1 } } });
+    // Healthy: the same. Today: `note` goes on under `runs.note`, where `pass` is 1. The answer is lost, and that join.
+    expect(await run(true)).toEqual({ pass: 1, joins: 1, runs: { work: { pass: 2 } } });
   });
 });
