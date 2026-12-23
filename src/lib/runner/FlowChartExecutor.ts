@@ -767,7 +767,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   // ─── Recorders (the register lives in `attach.ts`) ───
 
   /**
-   * Plugs in a recorder that hears only the data: each read, each write, and what was kept.
+   * Plugs in a recorder for what happens inside a step: each read, each write, and what was kept at the end of it.
    *
    * Attach a ScopeRecorder to observe data operations (reads, writes, commits)
    * on every stage scope. Call before run(). **Idempotent by `id`** (replaced,
@@ -798,7 +798,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
-   * Plugs in a recorder that hears only the way: decisions, loops, tries and pauses.
+   * Plugs in a recorder for the way that the run takes: decisions, loops, tries and pauses.
    *
    * Attach a FlowRecorder to observe control flow events. Automatically
    * enables narrative. Must be called before run(). Idempotent by `id`;
@@ -858,7 +858,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
-   * Plugs in a recorder that hears only what `$emit()` sends.
+   * Plugs in a recorder for what the steps send with `$emit()`, `$log()` and the like.
    *
    * Attach an `EmitRecorder` for `scope.$emit(name, payload)` events. It rides
    * the scope list, so `onEmit` fires exactly once per event. Idempotent by `id`.
