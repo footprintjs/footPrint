@@ -120,7 +120,13 @@ export interface ScopeMethods {
    * @param description - A note about the change.
    */
   $delete(key: string, description?: string): void;
-  /** Proxy-synthesized: calls getValue(rootKey) then walks the nested path (lodash.get-style, no lodash dep). Not a direct delegation. */
+  /**
+   * Reads a value inside another one, by its way: `customer.address.city`.
+   *
+   * Proxy-synthesized: calls getValue(rootKey) then walks the nested path (lodash.get-style, no lodash dep). Not a direct delegation.
+   *
+   * @param dotPath - The names on the way, with a dot between them.
+   */
   $read(dotPath: string): unknown;
 
   // Input & environment (readonly)
@@ -184,10 +190,39 @@ export interface ScopeMethods {
   // This makes the calls observable in real time — no loss of backward
   // compat; the side bag continues to populate for consumers that inspect
   // the snapshot directly.
+  /**
+   * Notes something under a name, to find a fault later.
+   *
+   * @param key - A name for it.
+   * @param value - What you want to note.
+   */
   $debug(key: string, value: unknown): void;
+  /**
+   * Notes something about this step, beside the state.
+   *
+   * @param value - What you want to note.
+   */
   $log(value: unknown): void;
+  /**
+   * Notes something that went wrong. The step goes on.
+   *
+   * @param key - A name for it.
+   * @param value - What you want to note.
+   */
   $error(key: string, value: unknown): void;
+  /**
+   * Notes a number that you measured.
+   *
+   * @param name - A name for it.
+   * @param value - The number.
+   */
   $metric(name: string, value: unknown): void;
+  /**
+   * Notes how good an answer was.
+   *
+   * @param name - A name for it.
+   * @param value - The score.
+   */
   $eval(name: string, value: unknown): void;
 
   // ScopeRecorder management
@@ -266,10 +301,8 @@ export interface ScopeMethods {
    * replaced with `'[REDACTED]'` before dispatch. No recorder ever sees
    * the raw value for redacted event names.
    *
-   * @param name - A name for the event, such as `'myapp.billing.spend'`. Consumer-chosen event identifier (see naming
-   *   convention).
-   * @param payload - What you want to tell. Structured data to attach. Shape is up to the consumer; library treats it
-   *   as opaque.
+   * @param name - A name for the event, such as `'myapp.billing.spend'`. See the naming convention above.
+   * @param payload - What you want to tell. Its shape is yours: the library does not look inside.
    *
    * @example
    * ```typescript
@@ -296,6 +329,13 @@ export interface ScopeMethods {
   // `microtaskBatchDriver` (from 'footprintjs/detach') or your own
   // custom driver. Explicit passing avoids global state and keeps the
   // engine free of driver imports.
+  /**
+   * Starts another flow from inside a step, and gives you a handle, so that you can wait for it later.
+   *
+   * @param driver - Decides when the other flow starts, such as `microtaskBatchDriver`.
+   * @param child - The flow to start.
+   * @param input - What the other flow gets as its input.
+   */
   $detachAndJoinLater(driver: DetachDriver, child: FlowChart, input?: unknown): DetachHandle;
 
   /**
@@ -321,8 +361,9 @@ export interface ScopeMethods {
    *   optional reason) propagates up to the parent scope, terminating the
    *   outer loop too. See `SubflowMountOptions.propagateBreak`.
    *
-   * @param reason - Why, in your own words. Recorders hear it. Optional free-form string describing why the break
-   *   happened. Propagates to `FlowBreakEvent.reason` so recorders and custom narratives can surface it, served under
+   * @param reason - Why, in your own words. Recorders hear it.
+   *
+   *   Propagates to `FlowBreakEvent.reason` so recorders and custom narratives can surface it, served under
    *   the run's redaction policy. Defaults to undefined.
    */
   $break(reason?: string): void;

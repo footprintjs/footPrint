@@ -304,6 +304,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     }
   }
 
+  /**
+   * Turns on the story of the run, without a recorder of your own. Call it before `run()`.
+   *
+   * @param options - How the story looks, as for `narrative()`.
+   */
   enableNarrative(options?: CombinedNarrativeRecorderOptions): void {
     this.observers.enableNarrative(options);
   }
@@ -762,12 +767,16 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   // ─── Recorders (the register lives in `attach.ts`) ───
 
   /**
+   * Plugs in a recorder that hears only the data: each read, each write, and what was kept.
+   *
    * Attach a ScopeRecorder to observe data operations (reads, writes, commits)
    * on every stage scope. Call before run(). **Idempotent by `id`** (replaced,
    * never duplicated). `{ delivery: 'deferred' }` moves it off the hot path —
    * delivered at the next microtask checkpoint; re-attaching an id on the
    * other tier SWAPS tiers (`docs/guides/observers-deferred.md`).
    *
+   * @param recorder - The recorder.
+   * @param options - When the recorder hears each event, as for `attachCombinedRecorder()`.
    * @example
    * ```typescript
    * executor.attachScopeRecorder(new MetricRecorder());
@@ -789,9 +798,14 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Plugs in a recorder that hears only the way: decisions, loops, tries and pauses.
+   *
    * Attach a FlowRecorder to observe control flow events. Automatically
    * enables narrative. Must be called before run(). Idempotent by `id`;
    * `{ delivery: 'deferred' }` as for `attachScopeRecorder`.
+   *
+   * @param recorder - The recorder.
+   * @param options - When the recorder hears each event, as for `attachCombinedRecorder()`.
    */
   attachFlowRecorder(recorder: FlowRecorder, options?: AttachRecorderOptions): void {
     this.observers.attachFlow(recorder, options);
@@ -831,16 +845,26 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     this.observers.attachCombined(recorder, options);
   }
 
-  /** Detach a combined recorder from every channel it was attached to (safe if never attached). */
+  /**
+   * Unplugs a recorder.
+   *
+   * Detach a combined recorder from every channel it was attached to (safe if never attached).
+   *
+   * @param id - The `id` of the recorder.
+   */
   detachCombinedRecorder(id: string): void {
     this.detachScopeRecorder(id);
     this.detachFlowRecorder(id);
   }
 
   /**
+   * Plugs in a recorder that hears only what `$emit()` sends.
+   *
    * Attach an `EmitRecorder` for `scope.$emit(name, payload)` events. It rides
    * the scope list, so `onEmit` fires exactly once per event. Idempotent by `id`.
    *
+   * @param recorder - The recorder.
+   * @param options - When the recorder hears each event, as for `attachCombinedRecorder()`.
    * @example
    * ```typescript
    * executor.attachEmitRecorder({
@@ -873,10 +897,15 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   // which mint refIds from the calling stage; these use `__executor__`.
 
   /**
+   * Starts another flow from outside a chart, and gives you a handle, so that you can wait for it later.
+   *
    * Detach a child flowchart on the given driver and return a `DetachHandle`
    * the caller can `wait()` on (Promise) or read `.status` from (sync). The
    * driver is REQUIRED — there is no library default.
    *
+   * @param driver - Decides when the other flow starts, such as `microtaskBatchDriver`.
+   * @param child - The flow to start.
+   * @param input - What the other flow gets as its input.
    * @example
    * ```typescript
    * import { microtaskBatchDriver } from 'footprintjs/detach';
@@ -895,9 +924,15 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Starts another flow from outside a chart, and does not wait for it.
+   *
    * Detach a child flowchart on the given driver and DISCARD the handle — for
    * fire-and-forget side effects. A child's error lands on the discarded handle;
    * for observable detach prefer `detachAndJoinLater` + `.wait().catch()`.
+   *
+   * @param driver - Decides when the other flow starts, such as `microtaskBatchDriver`.
+   * @param child - The flow to start.
+   * @param input - What the other flow gets as its input.
    */
   detachAndForget(
     driver: import('../detach/types.js').DetachDriver,
@@ -914,6 +949,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Gives you the story of the run, one entry for each sentence.
+   *
    * The executor-owned narrative view; `.map(e => e.text)` for flat strings.
    * `enableNarrative(options)` configures this view. Attaching a flow recorder
    * also enables it, but that recorder's options and entries remain independent

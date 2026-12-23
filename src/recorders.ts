@@ -132,9 +132,11 @@ export function manifest(): ManifestInstance {
 
 // ---- Flow recorder strategies ----
 
+/** Keeps the story of a long loop short: the first five rounds, and then every tenth. */
 export function adaptive() {
   return new AdaptiveNarrativeFlowRecorder();
 }
+/** Keeps the story of a long loop short: the first round, and every tenth. */
 export function milestone() {
   return new MilestoneNarrativeFlowRecorder();
 }

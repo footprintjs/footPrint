@@ -483,12 +483,21 @@ export class DeciderList<TOut = any, TScope = any> {
   }
 
   /**
+   * Adds a way with one step in it that can stop and wait for an answer.
+   *
    * Add a pausable stage as a decider branch.
    *
    * When this branch is chosen, the handler's `execute` runs. If it returns
    * data, the pipeline pauses. On resume, `handler.resume` runs with the
    * human's input. If `execute` returns void, the stage continues normally
    * (conditional pause).
+   *
+   * @param id - The id that a rule names in `then`.
+   * @param name - The name of the branch, as a person reads it.
+   * @param handler - The two functions of the step, as for `addPausableFunction()`: `execute` asks, and `resume` gets
+   *   the answer.
+   * @param description - What the branch is for, in a sentence.
+   * @param options - More about the branch, such as `retry`, `tags` or `loopTo`.
    */
   addPausableFunctionBranch(
     id: string,
@@ -502,6 +511,7 @@ export class DeciderList<TOut = any, TScope = any> {
      *  contract); `{ catchError }` keeps the error of either half in state and goes on;
      *  `{ tags }` and `{ outsideInputs }` attach names to the branch. */
     options?: Readonly<StepDeclarationOptions> & {
+      /** The step to go back to after this branch. */
       readonly loopTo?: string;
     },
   ): DeciderList<TOut, TScope> {
@@ -529,6 +539,14 @@ export class DeciderList<TOut = any, TScope = any> {
     return this;
   }
 
+  /**
+   * Adds a way with a whole flow in it that is fetched only when it is picked.
+   *
+   * @param id - The id that a rule names in `then`.
+   * @param resolver - Returns the inner flow, or a promise of it.
+   * @param mountName - Its name here, as a person reads it. Without it, that is the `id`.
+   * @param options - What goes in and what comes out, as for `addSubFlowChartNext()`.
+   */
   addLazySubFlowChartBranch(
     id: string,
     resolver: SubflowResolver,
@@ -566,6 +584,8 @@ export class DeciderList<TOut = any, TScope = any> {
   }
 
   /**
+   * Lets the branch you just added go back to an earlier step.
+   *
    * Attach a loop-back edge to the LAST-added branch, so the loop is sourced
    * from THAT branch node (e.g. `'tool-calls' → loopTo('context')`) rather than
    * from the decider. The chart then reads honestly: the decider splits into a
@@ -586,6 +606,8 @@ export class DeciderList<TOut = any, TScope = any> {
    * the subflow, then follows the loop ref). The target must be a stage already
    * declared BEFORE the decider (e.g. an upstream `context`); branch ids and the
    * synthetic `'default'` clone are NOT valid loop targets.
+   *
+   * @param stageId - The id of the step to go back to.
    */
   loopTo(stageId: string): DeciderList<TOut, TScope> {
     this.cursor.assertOpen(`loopTo('${stageId}')`);
@@ -695,11 +717,20 @@ export class SelectorFnList<TOut = any, TScope = any> {
   }
 
   /**
+   * Adds a way with one step in it that can stop and wait for an answer.
+   *
    * Add a pausable stage as a selector branch.
    *
    * When this branch is selected, the handler's `execute` runs. If it returns
    * data, the pipeline pauses. On resume, `handler.resume` runs with the
    * human's input. If `execute` returns void, the stage continues normally.
+   *
+   * @param id - The id that a rule names in `then`.
+   * @param name - The name of the branch, as a person reads it.
+   * @param handler - The two functions of the step, as for `addPausableFunction()`: `execute` asks, and `resume` gets
+   *   the answer.
+   * @param description - What the branch is for, in a sentence.
+   * @param options - More about the branch, such as `retry` or `tags`.
    */
   addPausableFunctionBranch(
     id: string,
@@ -715,6 +746,14 @@ export class SelectorFnList<TOut = any, TScope = any> {
     return this;
   }
 
+  /**
+   * Adds a way with a whole flow in it.
+   *
+   * @param id - The id that a rule names in `then`.
+   * @param subflow - The inner flow, already built.
+   * @param mountName - Its name here, as a person reads it. Without it, that is the `id`.
+   * @param options - What goes in and what comes out, as for `addSubFlowChartNext()`.
+   */
   addSubFlowChartBranch(
     id: string,
     subflow: FlowChart<any, any>,
@@ -726,6 +765,14 @@ export class SelectorFnList<TOut = any, TScope = any> {
     return this;
   }
 
+  /**
+   * Adds a way with a whole flow in it that is fetched only when it is picked.
+   *
+   * @param id - The id that a rule names in `then`.
+   * @param resolver - Returns the inner flow, or a promise of it.
+   * @param mountName - Its name here, as a person reads it. Without it, that is the `id`.
+   * @param options - What goes in and what comes out, as for `addSubFlowChartNext()`.
+   */
   addLazySubFlowChartBranch(
     id: string,
     resolver: SubflowResolver,
@@ -1735,8 +1782,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * handling. Design: docs/design/execution-control.md.
    *
    * @param name - The name of the step, as a person reads it.
-   * @param id - The short name of the step in the record. Each step of a chart has its own. Stable stage id. May not
-   *   contain `~` (reserved — the branch segments are built from this id).
+   * @param id - The short name of the step in the record. Each step of a chart has its own.
+   *
+   *   May not contain `~` (reserved — the branch segments are built from this id).
    * @param config `{ items, branch, maxBranches, into, failFast?, concurrency? }`:
    *   - `items(scope)` picks what to fan out over (reads are tracked);
    *   - `branch(item, index)` builds the chart for ONE item (each branch's
@@ -1876,6 +1924,14 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return this;
   }
 
+  /**
+   * Puts a whole flow beside others, and fetches it only when the run gets there.
+   *
+   * @param id - The id of the inner flow in this chart.
+   * @param resolver - Returns the inner flow, or a promise of it.
+   * @param mountName - Its name here, as a person reads it. Without it, that is the `id`.
+   * @param options - What goes in and what comes out, as for `addSubFlowChartNext()`.
+   */
   addLazySubFlowChart(id: string, resolver: SubflowResolver, mountName?: string, options?: SubflowMountOptions): this {
     const operation = `addLazySubFlowChart('${id}')`;
     const { cur, curSpec } = this._needForkParent(operation);
@@ -2812,8 +2868,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
  * `.addSubFlowChart()` etc. to add more stages, then finish with `.build()`.
  *
  * @param name - The name of the first step, as a person reads it.
- * @param fn - What the step does: a function that gets the scope. The stage's work — a `(scope) => …` function, or a
- *   `PausableHandler` for human-in-the-loop pauses.
+ * @param fn - What the step does: a function that gets the scope. Or a `PausableHandler`, for a step that asks a person.
  * @param id - The short name of the step in the record. Each step of a chart has its own. Traces, the commit log
  *   and `runtimeStageId` use it.
  * @param options - More about the first step, such as `description` or `retry`. Optional `{ description?,

@@ -65,7 +65,13 @@ export interface RunnableFlowChart<TOut = any, TScope = any> extends FlowChart<T
    * @param r - The recorder, such as `narrative()`.
    */
   recorder(r: ScopeRecorder | FlowRecorder): RunContext<TOut, TScope>;
-  /** Set redaction policy for the next run. Returns a chainable RunContext. */
+  /**
+   * Says what must stay out of the notes of the next run.
+   *
+   * Set redaction policy for the next run. Returns a chainable RunContext.
+   *
+   * @param policy - What to hide, as for `setRedactionPolicy()`.
+   */
   redact(policy: RedactionPolicy): RunContext<TOut, TScope>;
   /**
    * Runs the chart at once, without a recorder.
