@@ -1,4 +1,5 @@
 /** mountAddress — where a mount writes. */
+import { mergeFrameOf } from '../../memory/mergeFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 
 /**
@@ -6,5 +7,6 @@ import type { StageContext } from '../../memory/StageContext.js';
  * own, which the steps after the fan-out do not read.
  */
 export function writeWhereParentDoes(mount: StageContext): void {
-  if (mount.branchId && mount.parent) mount.useAddressOf(mount.parent);
+  const target = mergeFrameOf(mount);
+  if (target !== mount) mount.useAddressOf(target);
 }

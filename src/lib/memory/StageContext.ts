@@ -191,6 +191,11 @@ export class StageContext {
    */
   private addressRunId?: string;
   public branchId?: string;
+  /**
+   * For the first frame of a resume that enters a branch at its first step: a frame with the address of the fan-out,
+   * whose own frame belongs to the leg that paused ({@link mergeFrameOf}). On a run it is the branch's `parent`.
+   */
+  declare dispatchedFrom?: StageContext;
   public isDecider: boolean;
   public isFork: boolean;
   /** Human-readable description from builder (set by traverser before execution). */

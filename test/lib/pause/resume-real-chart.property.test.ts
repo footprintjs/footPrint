@@ -31,9 +31,8 @@
  *                  through 9.37.0 the fork became a branch nobody picks.
  *
  * (At the deepest level a `selector`/`fork` placement wraps d-ask in its own
- * one-stage subflow: a parallel branch that is a plain STAGE resumes in its
- * dispatcher's namespace — a pinned known limitation, see
- * resume-known-limitations.test.ts.)
+ * one-stage subflow. A parallel branch that is a plain STAGE writes in its own
+ * namespace: resume-in-branch.property.test.ts has random charts of those.)
  *
  * The pauses:
  *   - `deep`   — a pause TWO (or three) subflows deep (s-start must not re-run);

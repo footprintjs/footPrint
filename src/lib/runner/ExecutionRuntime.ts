@@ -432,9 +432,10 @@ export class ExecutionRuntime {
    * A fresh root frame for this runtime — `globalStore`, `executionHistory`,
    * the run's policy and (when kept) the mirror. Also how `SubflowExecutor`
    * replaces a subflow's seed frame with the frame its first stage runs on.
+   * `runId`: the branch a resume goes on in, whose namespace the frame uses.
    */
-  newRoot(name: string, id: string): StageContext {
-    const root = new StageContext('', name, id, this.globalStore, '', this.executionHistory);
+  newRoot(name: string, id: string, runId = ''): StageContext {
+    const root = new StageContext(runId, name, id, this.globalStore, '', this.executionHistory);
     this.installPolicy(root);
     return root;
   }

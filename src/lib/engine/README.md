@@ -87,7 +87,7 @@ Focused modules, each owning one aspect of execution. The traverser delegates to
 | **SelectorHandler** | Multi-choice filtered fan-out | "Selected 2 of 4: email, sms" |
 | **ContinuationResolver** | Back-edge resolution + iteration counting | "Iteration 3 of max 1000" |
 | **SubflowExecutor** | Isolated recursive execution with scoped runtime | "Entering/exiting subflow" |
-| **ResumeEntry** | A resume's ONE-SHOT re-entry: where the resumed run starts, what each subflow on the pause path takes on its first entry, which dispatcher continuation runs after it, which waiting sibling pause is raised next | Nothing of its own — a PLAN, read before the run starts (`onResume` comes from the executor; a waiting sibling's pause is announced by the traverser's `onPause`) |
+| **ResumeEntry** | A resume's ONE-SHOT re-entry: where the resumed run starts, what each subflow on the pause path takes on its first entry, which branch it goes on in, which dispatcher continuation runs after it, which waiting sibling pause is raised next (`resumedBranch.ts` walks one level of it) | Nothing of its own — a PLAN, read before the run starts (`onResume` comes from the executor; a waiting sibling's pause is announced by the traverser's `onPause`) |
 | **SubflowInputMapper** | Pure functions for subflow data contracts | Input/output mapping between parent and child |
 | **RuntimeStructureManager** | Mutable structure tracking | Execution shape for visualization |
 
@@ -288,9 +288,21 @@ resolves exactly as on a run.
 **One rule at every level — what runs after the entry.** On the run, whatever
 DISPATCHED the paused stage (or the mount of the next subflow on the path) ran
 its own continuation once that child's chain ended: a decider's `next`, a
-selector's `next`, a fork's join. A resume enters AT the child, so the entry
-is the child with that continuation attached where its chain ends —
-`{ ...child, next: dispatcher.next }`, never registered anywhere. It is read
+selector's `next`, a fork's join. A resume enters AT the child, so what follows
+is planned with it, and never registered anywhere:
+
+- **A decider's branch** runs in the decider's own place. The entry is the child
+  with the decider's `next` attached where its chain ends
+  (`{ ...child, next: decider.next }`).
+- **A branch of a fork or selector** has a place of its own: it writes under
+  `runs.<branch id>`, and a `$break` in it ends that branch, not the run. The
+  entry is the child alone, and `ResumedBranch` (`handlers/resumedBranch.ts`)
+  says where it runs and what follows each fan-out around it.
+  `walkResumedLevel` runs the branch, then those steps outward, each back in its
+  fan-out's place. So the step after the fan-out reads its parent's values, and
+  the branch's under `runs.<branch id>`, as without the pause.
+
+The continuation is read
 from the CHART (`ResumeEntry.plan` indexes each level's graph: node →
 enclosing dispatcher), not from the checkpoint, so it lands at the level it
 belongs to — a top-level decider's `next` runs at the top level after the
@@ -326,7 +338,7 @@ selected branches) pause in the same pass, only one question can be asked:
 `ChildrenExecutor` raises the first (child order) and queues the others on it
 (`PauseSignal.pendingPauses` → `FlowchartCheckpoint.pendingPauses`: stage,
 path, own captures, question). At that fan-out's level the resume's entry is
-the child's own chain only — no join — and once it ends the traverser raises
+the branch only — no join — and once it ends the traverser raises
 the next sibling's pause again as it was (`raiseQueuedPause`: nothing of the
 sibling re-runs; `onPause` fires for it); a pause raised from inside the chain
 carries every waiting sibling instead (`queueBehind`). The join runs when the
@@ -363,6 +375,8 @@ for every placement of every subflow on the path):
 | a later entry into a subflow on the pause path | its real root, its inputMapper, no captured seed |
 | a pause N subflows deep | each outer subflow re-entered AT the next mount — no pre-mount stage re-runs |
 | a mount (or the paused stage) that is a decider / selector branch or a fork child | the dispatcher's continuation, at its own level |
+| a write in a branch of a fork or selector | the branch's own place, `runs.<branch id>`, not its parent's keys |
+| a `$break` in such a branch | the end of that branch; the step after the fan-out runs |
 | a decider-level `loopTo` continuation | a LOOP edge (`onLoop`, counted toward `maxIterations`) |
 | `interrupt()` inside a decider / selector / fork-parent function | the stage re-runs AND dispatches |
 | several parallel siblings paused | asked in turn; the join after the last |
@@ -392,11 +406,9 @@ restarts with it; `TraversalContext.loopIteration` stays monotonic.
 
 **Known limitations (pinned in `test/lib/pause/resume-known-limitations.test.ts`):**
 a pause inside a LAZY subflow or an `addParallelForEach` branch is refused
-(their graphs are resolved at run time, not in the chart a resume walks); a
-paused parallel-branch STAGE (a plain fork child or selected branch) resumes in
-its dispatcher's context, not its branch's `runs/<branch>` namespace; and the
-resumed child of a fan-out runs outside the fan-out's `allSettled`, so a failure
-after the resume fails the run. Each as in 9.27.0. And where a branch loops back
+(their graphs are resolved at run time, not in the chart a resume walks); and
+the resumed child of a fan-out runs outside the fan-out's `allSettled`, so a
+failure after the resume fails the run. Each as in 9.27.0. And where a branch loops back
 above its own fork or selector, and nothing follows that fan-out, a resume gives
 the table of the last pass, without the tables of the passes around it.
 

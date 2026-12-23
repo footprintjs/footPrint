@@ -14,6 +14,7 @@ import type { PauseSignal } from '../../../pause/types.js';
 import { type StageNode, copyStageNode } from '../../graph/StageNode.js';
 import { nativeStopPort } from '../../nativeStopPort.js';
 import type { IExecutionRuntime, SubflowTraverserFactory, SubflowTraverserHandle } from '../../types.js';
+import { firstFrame } from '../resumedBranch.js';
 import { recordBoundaryError } from '../stageError.js';
 import { seedSubflowGlobalStore } from '../SubflowInputMapper.js';
 import type { MountInput } from './input.js';
@@ -97,6 +98,7 @@ export function openChild(mount: Mount, input: MountInput): ChildRun {
   runtime.runFrame = mount.childFrame;
 
   const inputHandoff = seedChild(mount, input, runtime, first, address);
+  if (mount.resume?.branch) runtime.rootStageContext = firstFrame(runtime, first, mount.resume.branch);
   // A subflow has frames of its own: the stop its mount runs under reaches them here.
   if (parent.stopSignal) runtime.rootStageContext.stopSignal = parent.stopSignal;
   return { runtime, parentLog, parentAddress, address, inputHandoff };
@@ -169,6 +171,7 @@ export function childTraversal<TOut, TScope>(
     ...(resume?.entry && { entry: resume.entry }),
     ...(resume?.pendingPauses && { pendingPauses: resume.pendingPauses }),
     ...(resume?.branchTables && { branchTables: resume.branchTables }),
+    ...(resume?.branch && { branch: resume.branch }),
     executionRuntime: child.runtime,
     readOnlyContext: input.values,
     subflowId: mount.subflowId,

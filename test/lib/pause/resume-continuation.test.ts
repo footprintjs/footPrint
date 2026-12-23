@@ -86,7 +86,8 @@ describe('Resume continuation — invoker context', () => {
       .addFunction(
         'Done',
         async (scope) => {
-          scope.result = scope.approved ? 'reviewed' : 'skipped';
+          // A selected branch writes in its own place, so that is where the answer is.
+          scope.result = scope.$read('runs.review.approved') ? 'reviewed' : 'skipped';
         },
         'done',
       )
@@ -100,8 +101,8 @@ describe('Resume continuation — invoker context', () => {
     await executor.resume(executor.getCheckpoint()!, { approved: true });
 
     const snap = executor.getSnapshot();
-    expect(snap.sharedState?.approved).toBe(true);
-    expect(snap.sharedState?.result).toBe('reviewed');
+    expect(snap.sharedState).toMatchObject({ runs: { review: { approved: true } }, result: 'reviewed' });
+    expect(snap.sharedState).not.toHaveProperty('approved');
   });
 
   it('pattern 3: linear pause → still works (no invoker needed)', async () => {

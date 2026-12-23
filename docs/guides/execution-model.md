@@ -408,6 +408,11 @@ failed branch of a fork inside an `addParallelForEach` item. If a branch loops
 back above its own fork or selector, the resume gives the table of the last pass
 only.
 
+A step in a branch of a fork or selector writes under `runs.<branch id>`, before
+the pause and after it. So the step after the fan-out reads an answer kept by the
+branch `review` as `scope.$read('runs.review.approved')`. A decider's branch has
+no place of its own: `scope.approved` is the same key for both.
+
 A resume runs an interrupted stage from its top, so a stage may ask more than
 one question:
 

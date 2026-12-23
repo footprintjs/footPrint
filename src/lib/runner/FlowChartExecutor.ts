@@ -31,6 +31,7 @@ import { warnDeadlineUnderBudget } from '../budget/index.js';
 import type { FlowChart } from '../builder/types.js';
 import { bindSubflowCapture } from '../capture/subflowCapability.js';
 import { detachAndForget as _detachAndForget, detachAndJoinLater as _detachAndJoinLater } from '../detach/spawn.js';
+import { firstFrame } from '../engine/handlers/resumedBranch.js';
 import type { CombinedNarrativeRecorderOptions } from '../engine/narrative/CombinedNarrativeRecorder.js';
 import type { CombinedNarrativeEntry } from '../engine/narrative/narrativeTypes.js';
 import type { ManifestEntry } from '../engine/narrative/recorders/ManifestFlowRecorder.js';
@@ -200,6 +201,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
 
     // The first stage this traversal runs: the resume's entry, else the chart root.
     const effectiveRoot = overrides?.resume?.start ?? root;
+    const branch = overrides?.resume?.startBranch;
     const effectiveInitialContext = overrides?.initialContext ?? args.initialContext;
 
     // The run's policy (F5): the dials, the rule (installed even without a
@@ -219,6 +221,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
         effectiveRoot,
         policy,
         this._currentRunId,
+        branch,
       );
     } else {
       const record = overrides?.record;
@@ -244,6 +247,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
             }
           : undefined,
       );
+      if (branch) runtime.rootStageContext = firstFrame(runtime, effectiveRoot, branch);
     }
 
     if (!overrides?.existingRuntime) storedControl?.attach(runtime);
@@ -257,6 +261,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
         ...(overrides?.resume?.start && { entry: overrides.resume.start }),
         ...(overrides?.resume?.startPendingPauses && { pendingPauses: overrides.resume.startPendingPauses }),
         ...(overrides?.resume?.startBranchTables && { branchTables: overrides.resume.startBranchTables }),
+        ...(branch && { branch }),
         ...(overrides?.resume && { resume: overrides.resume }),
         stageMap: storedControl?.stageMap ?? fc.stageMap,
         scopeFactory,

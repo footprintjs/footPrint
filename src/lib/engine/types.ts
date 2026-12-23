@@ -460,9 +460,10 @@ export interface IExecutionRuntime {
   /**
    * A fresh root frame on this runtime — its store, its log, the run's policy
    * and mirror (`ExecutionRuntime.newRoot`). `SubflowExecutor` swaps a
-   * subflow's seed frame for the frame its first stage runs on with it.
+   * subflow's seed frame for the frame its first stage runs on with it. A
+   * resume inside a branch passes that branch's namespace as `runId`.
    */
-  newRoot(name: string, id: string): StageContext;
+  newRoot(name: string, id: string, runId?: string): StageContext;
   getSnapshot(options?: SnapshotOptions): {
     readonly resumePrefixGap?: 'resume-prefix-unavailable';
     sharedState: Record<string, unknown>;

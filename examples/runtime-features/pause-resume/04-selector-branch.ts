@@ -7,6 +7,9 @@
  * Pipeline: Seed → Triage(select) → [review: HumanReview(PAUSE)] → Done
  * After resume: HumanReview resumes → Done runs
  *
+ * A selected branch writes in its own place, before the pause and after it, so Done reads the
+ * answer at `runs.review.approved` (`review` is the id of the branch).
+ *
  * Run: npx tsx examples/runtime-features/pause-resume/04-selector-branch.ts
  */
 
@@ -15,7 +18,6 @@ import type { PausableHandler } from 'footprintjs';
 
 interface State {
   flags: string[];
-  approved?: boolean;
   result?: string;
 }
 
@@ -39,7 +41,7 @@ const chart = flowChart<State>('Seed', async (scope) => {
     .addPausableFunctionBranch('review', 'HumanReview', reviewGate, 'Wait for human review')
     .end()
   .addFunction('Done', async (scope) => {
-    scope.result = scope.approved ? 'reviewed-ok' : 'reviewed-fail';
+    scope.result = scope.$read('runs.review.approved') ? 'reviewed-ok' : 'reviewed-fail';
   }, 'done')
   .build();
 
