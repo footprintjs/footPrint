@@ -7,12 +7,12 @@ import { register } from '../../node_modules/tsx/dist/esm/api/index.mjs';
 
 register({ tsconfig: fileURLToPath(new URL('../tsconfig.pages.json', import.meta.url)) });
 const load = (path) => import(new URL(`../src/${path}`, import.meta.url).href);
-const { FlowChartExecutor } = await load('../../src/index.ts');
+const { flowChart, FlowChartExecutor } = await load('../../src/index.ts');
 const { record } = await load('order/record.ts');
 const { fixed } = await load('order/fixed.ts');
 const { FILM_PRICES } = await load('how-it-works/goods.ts');
 const { aside, together } = await load('kinds/charts.ts');
-const { time } = await load('kinds/clock.ts');
+const { clock, time } = await load('kinds/clock.ts');
 const { said } = await load('kinds/said.ts');
 const { KINDS } = await load('kinds/kinds.ts');
 const { SHAPES } = await load('shapes/shapes.ts');
@@ -46,12 +46,27 @@ async function after(chart) {
   await time.run(() => new FlowChartExecutor(chart).run().finally(() => { ended = time.now; }));
   return time.now - ended;
 }
+/** A recorder that takes `long` ms for each of the 40 events of one step: how many notes are there when the result is, and how long its first turn was. */
+async function pile(long) {
+  const own = clock();
+  const notes = [];
+  const chart = flowChart('Pack', async (scope) => {
+    for (let thing = 1; thing <= 40; thing += 1) scope.packed = thing;
+    for (let i = 0; i < 3; i += 1) { await null; notes.push('other'); }
+  }, 'pack').build();
+  const executor = new FlowChartExecutor(chart);
+  executor.attachScopeRecorder({ id: 'slow', onWrite: () => { notes.push('note'); own.work(long); } }, { delivery: 'deferred' });
+  let ready = 0;
+  await own.run(() => executor.run().then(() => { ready = notes.filter((one) => one === 'note').length; }));
+  return { ready, first: notes.indexOf('other', notes.indexOf('note')) - notes.indexOf('note'), last: notes.length - 1 - notes.lastIndexOf('other') };
+}
 /** A picture is a function of its time, so it is asked for a few moments. */
 const flat = (_, value) => (value?.frames && typeof value.at === 'function' ? { ...value, at: [0, 0.5, 1].map((u) => value.at(u * value.seconds)) } : value);
 const made = [];
 if (process.argv[2] === 'at-once') made.push(...(await Promise.all(PARTS.map(async ([name, make]) => [name, await make()]))));
 else {
   for (const [name, make] of PARTS) made.push([name, await make()]);
+  made.push(['a long pile', { quick: await pile(1), slow: await pile(4) }]);
   made.push(['after the end', { aside: await after(aside), together: await after(together) }]);
 }
 process.stdout.write(JSON.stringify(made, flat));

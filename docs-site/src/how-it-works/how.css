@@ -1,5 +1,9 @@
+/* What the two films share comes first, see ../flow-first/flow-first.css. */
+@import '../film/film.css';
+
 /* The page "How it works": its film, and below it the colours of the home page (../home/home.css). */
-.how :is(ul, ol, dl, dt, dd, h3) {
+/* `:where` makes this the weakest rule of the page, so it never wins over ../home/home.css, whichever is loaded first. */
+:where(.how) :is(ul, ol, dl, dt, dd, h3) {
   margin: 0;
   padding: 0;
   color: inherit;
@@ -26,7 +30,7 @@
   border-radius: 6px;
 }
 
-/* ---- The film. What the one of the home page has too is in ../film/film.css. */
+/* ---- The film: what only this one has. */
 .film :where(.film-skip, .film-cue) {
   display: none;
 }
@@ -66,6 +70,19 @@
 /* A phone on its side, or a short one: the words and the picture need the room of the code line. */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1), (max-height: 600px) and (max-aspect-ratio: 1/1) {
   .is-live .film-cards code {
+    display: none;
+  }
+}
+/* On a small phone the words reach further down, so the ground under them does too. */
+@media (max-height: 700px) and (max-aspect-ratio: 1/1) {
+  .is-live .film-stage::after {
+    height: 52%;
+    background: linear-gradient(var(--sky) 72%, transparent);
+  }
+}
+/* On its side a phone has no room for the name of the stop. */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .is-live .film-stops span {
     display: none;
   }
 }

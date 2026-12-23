@@ -12,5 +12,5 @@
     "paths": { "footprintjs": ["../src/index.ts"], "footprintjs/*": ["../src/*.ts"] }
   },
   "files": [".astro/types.d.ts", "src/env.d.ts"],
-  "include": ["src/film/*.ts", "src/flow-first/**/*.ts", "src/motion/*.ts", "src/shapes/*.ts", "src/listen/*.ts", "src/first/*.ts", "src/model/*.ts", "src/order/*.ts", "src/kinds/*.ts", "src/long-order/*.ts", "src/recorders/*.ts", "src/how-it-works/*.ts", "src/features/*.ts"]
+  "include": ["src/film/*.ts", "src/flow-first/**/*.ts", "src/motion/*.ts", "src/shapes/*.ts", "src/listen/*.ts", "src/first/*.ts", "src/model/*.ts", "src/order/*.ts", "src/kinds/*.ts", "src/long-order/*.ts", "src/recorders/*.ts", "src/how-it-works/**/*.ts", "src/turns/*.ts", "src/features/*.ts"]
 }

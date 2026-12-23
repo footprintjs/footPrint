@@ -33,6 +33,9 @@ numbers, and a small player sets the looks from these numbers. There is no anima
   readers see without scripts, and when they have asked for less motion.
 - **Every kind of flow has its own colours** (`../shapes/worlds.ts`), so the eye finds it at once. On the home
   page the whole tile is a link to that kind on the Features page.
+- **No rule may depend on which style sheet comes first.** Astro puts sheets that several pages use into files of their
+  own, and a new page can change the order in which all pages load them. When two sheets say something about the same
+  thing, the rule that must win has one class more.
 - **A part has class names of its own.** The cards of the film have the names of its chapters as classes (`start`,
   `title`), so a rule for one of these would change the film. `pictures.test.mjs` checks the names.
 - **Look at it with its real letters**, as the film's notes say (`../film/README.md`).

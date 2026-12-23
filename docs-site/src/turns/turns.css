@@ -1,9 +1,9 @@
 /* A hall with one counter and one line. */
-.turns {
+.home.turns {
   overflow: clip;
   background: radial-gradient(80% 900px at 34% 520px, var(--near), transparent), var(--far);
 }
-.turns header p {
+.home.turns header p {
   color: #f6dbe2;
 }
 .turns-show {
@@ -169,7 +169,7 @@
 .turns-strip p {
   display: none;
 }
-.home .turns-small {
+.home.turns .turns-small {
   color: #e6bcc8;
 }
 @media (max-width: 1080px) {

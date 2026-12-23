@@ -79,7 +79,10 @@ export function play(root: HTMLElement, last: number, open: (canvas: HTMLCanvasE
     wake();
   }).observe(root);
   addEventListener('scroll', wake, { passive: true });
-  document.fonts.addEventListener('loadingdone', wake); // the names are written again
+  // a film at rest is drawn again when what it shows has changed: its letters, its theme, or the browser threw it away
+  document.fonts.addEventListener('loadingdone', wake);
+  new MutationObserver(wake).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  canvas.addEventListener('webglcontextrestored', wake);
   stops.forEach((stop, i) => stop.addEventListener('click', () => goTo(i)));
   fit();
 }

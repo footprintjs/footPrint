@@ -1,5 +1,6 @@
 /* The page "Features", in the colours of the home page (../home/home.css). */
-.features :is(ul, ol, dl, dt, dd, h3, h4) {
+/* `:where` makes this the weakest rule of the page, so it never wins over ../home/home.css, whichever is loaded first. */
+:where(.features) :is(ul, ol, dl, dt, dd, h3, h4) {
   margin: 0;
   padding: 0;
   color: inherit;
@@ -72,6 +73,11 @@
 @media (min-width: 701px) {
   .kinds .bento .tile:first-child > .tile-words {
     align-self: start;
+  }
+}
+/* in a narrower window ../home/home.css says how far in the words stand */
+@media (min-width: 1081px) {
+  .kinds .bento .tile:first-child > .tile-words {
     padding-top: clamp(28px, 4.5vw, 72px);
   }
 }

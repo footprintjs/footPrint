@@ -17,7 +17,8 @@ const parts = async (how) => {
 const [oneByOne, atOnce] = await Promise.all([parts('one-by-one'), parts('at-once')]);
 const { before, after } = oneByOne.get('the order, before and after the fix');
 const afterTheEnd = oneByOne.get('after the end');
-oneByOne.delete('after the end');
+const pile = oneByOne.get('a long pile');
+for (const name of ['after the end', 'a long pile']) oneByOne.delete(name);
 
 test('the parts of the pages are the same when they are made at once, as the site does it', () => {
   assert.equal(atOnce.size, oneByOne.size);
@@ -97,6 +98,23 @@ test('How it works says who gets a turn when, and so does its run', () => {
   assert.ok(notes.at(-1).left === 0 && notes.at(-1).to <= result, 'nothing is left when the result is there');
   assert.deepEqual([timers.length, turns.at(-1).who], [1, 'timer']);
   assert.ok(timers[0].from >= result, 'the timer waits for an empty line');
+});
+
+test('a recorder finishes the note it is writing, and what is left at the end is written in one go before the result', () => {
+  assert.deepEqual([pile.quick.first, pile.slow.first], [2, 1], 'notes in the first turn: two of 1 ms, or one of 4 ms');
+  for (const { ready, last } of [pile.quick, pile.slow]) {
+    assert.equal(ready, 40, 'every note is there when the result is');
+    assert.ok(last > 20, 'nobody comes in between at the end');
+  }
+});
+
+test('the rules of a film come after those that both films share', async () => {
+  for (const sheet of ['flow-first/flow-first.css', 'how-it-works/how.css']) {
+    const [first] = (await read(sheet)).replace(/\/\*[\s\S]*?\*\//g, '').trim().split('\n');
+    assert.equal(first, "@import '../film/film.css';", sheet);
+  }
+  // a second way in would give it a file of its own, and nobody knows which file of a page is loaded first
+  for (const file of ['flow-first/FlowFirst.astro', 'how-it-works/Film.astro', 'pages/how-it-works.astro']) assert.doesNotMatch(await read(file), /film\/film\.css/, file);
 });
 
 test('the file holds the finished steps while the next one is at work', () => {

@@ -55,7 +55,7 @@
   .first-parts {
     overflow: clip;
   }
-  .first-run {
+  .picture.first-run {
     position: sticky;
     z-index: 1;
     top: var(--sl-nav-height);
