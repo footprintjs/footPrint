@@ -350,12 +350,15 @@ export interface ScopeMethods {
 
   // Pipeline control
   /**
-   * Stops the flow after this step: no later step runs. This also ends a loop.
+   * Stops the flow that this step is in, and so ends a loop. One of many at once, a picked way of a selector, and an
+   * inner flow without `propagateBreak` stop only themselves.
    *
    * Stop the current execution context.
    *
    * - **In a top-level chart:** the traverser exits cleanly after this stage
    *   completes.
+   * - **In a fork child or a selector's branch:** only that branch stops, and
+   *   the stage after the fork still runs. A decider's branch stops the chart.
    * - **Inside a subflow:** by default, only the subflow's own execution
    *   stops; control returns to the parent as normal. If the subflow is
    *   mounted with `propagateBreak: true`, the break signal (and its

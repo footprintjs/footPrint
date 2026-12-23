@@ -383,7 +383,7 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
    */
   tags?: readonly string[];
   /**
-   * What goes in from outside and the record cannot replay, such as a clock.
+   * Names for what goes in from outside and the record cannot replay, such as `'clock'`.
    *
    * Public names of outside inputs the mount itself takes. Inner stages declare their own.
    */

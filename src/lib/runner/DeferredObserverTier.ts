@@ -79,10 +79,10 @@ export type ObserverDelivery = 'inline' | 'deferred';
  */
 export interface AttachRecorderOptions {
   /**
-   * `'inline'` tells the recorder at once. `'deferred'` puts each event in a queue, so that a slow recorder does not
-   * hold up the step. Without it, `'inline'`.
+   * Tells the recorder at once, or, with `'deferred'`, from a queue, so that a slow one does not hold up the step.
+   * Without it, the recorder's own choice, or else `'inline'`.
    *
-   * `'deferred'` = capture → queue → next-checkpoint delivery. Default `'inline'`.
+   * `'deferred'` = capture → queue → next-checkpoint delivery.
    */
   readonly delivery?: ObserverDelivery;
   /**

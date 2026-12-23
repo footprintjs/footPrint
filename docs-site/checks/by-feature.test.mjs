@@ -90,6 +90,7 @@ test('a call with a long tail of options leads to all of them', () => {
   const card = cards.find(({ slug }) => slug === 'run-a-flow').cards.find(({ name }) => name === 'new FlowChartExecutor()');
   assert.deepEqual([card.more, card.others], [[], '/footPrint/api/footprintjs/interfaces/FlowChartExecutorOptions/']);
   assert.match(readFileSync(inside('by-feature/Card.astro'), 'utf8'), /\{others && <p[^>]*><a href=\{others\}>/);
+  assert.match(readFileSync(inside('by-feature/Card.astro'), 'utf8'), /\{needed && <b>needed<\/b>\}/);
   assert.throws(() => cardOf({ call: 'FlowChartExecutor.constructor', rest: 'NoSuchType' }), /leaves its other options to "NoSuchType"/);
 });
 
@@ -262,6 +263,11 @@ test('a type is told in a word or two', () => {
     [type('AbortSignal'), 'AbortSignal'],
   ]) assert.equal(words(one, book, [{ name: 'T' }, { name: 'L', type: basic('object') }]), expected);
   for (const { cards: all } of cards) for (const card of all) for (const { name, type: said } of optionsOf(card)) assert.ok(said.length > 0 && said.length < 70, `${card.name} ${name}: ${said}`);
+});
+
+test('a letter that stands for a type is told by its limit', () => {
+  const [scope] = cards.find(({ slug }) => slug === 'fork').cards.find(({ name }) => name === 'decide()').first;
+  assert.deepEqual([scope.name, scope.type], ['scope', 'object']);
 });
 
 test('a line of a comment is text, and only its code is code', () => {
