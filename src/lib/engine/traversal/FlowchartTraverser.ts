@@ -98,6 +98,7 @@ import {
   CONTINUE_HOP,
   isContinuationHop,
 } from './continuationHop.js';
+import { RunTable } from './runTable.js';
 import { mergeSubflowBindings } from './subflowBindings.js';
 import { touchesRefusal } from './touchesRefusal/index.js';
 
@@ -275,6 +276,19 @@ interface DriverFrame {
 /** What a branch frame inherits: the enclosing ran-sets, and the tails it may jump to. */
 type EnclosingFrames = Pick<DriverFrame, 'ran' | 'tails'>;
 
+/**
+ * The `stageMap` of the handlers' deps: a native Map, made only for the checked mounts that ask for one. On a prototype,
+ * because a getter in the deps literal is a new function for each traverser, and V8 then keeps the whole object as a
+ * slow dictionary.
+ */
+class StageMapOnDemand<TOut, TScope> {
+  constructor(private readonly table: RunTable<StageFunction<TOut, TScope>>) {}
+
+  get stageMap(): Map<string, StageFunction<TOut, TScope>> {
+    return this.table.toMap();
+  }
+}
+
 export class FlowchartTraverser<TOut = any, TScope = any> {
   private readonly root: StageNode<TOut, TScope>;
   /** Where the next `execute()` starts when not at `root` — one-shot (see TraverserOptions.entry). */
@@ -285,10 +299,10 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   private entryBranchTables: ResumedBranchTables | undefined;
   /** The resume's one-shot re-entry, shared with nested traversers. Undefined on a normal run. */
   private readonly resume: ResumeEntry<TOut, TScope> | undefined;
-  private stageMap: Map<string, StageFunction<TOut, TScope>>;
+  private readonly stageMap: RunTable<StageFunction<TOut, TScope>>;
   private readonly boundEager: boolean;
   private readonly executionRuntime: IExecutionRuntime;
-  private subflows: Record<string, { root: StageNode<TOut, TScope> }>;
+  private readonly subflows: RunTable<{ root: StageNode<TOut, TScope> }>;
   private readonly logger: ILogger;
   private readonly signal?: AbortSignal;
   /**
@@ -444,14 +458,12 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     this.entryPendingPauses = opts.entry ? opts.pendingPauses : undefined;
     this.entryBranchTables = opts.entry ? opts.branchTables : undefined;
     this.resume = opts.resume;
-    // Shallow-copy stageMap and subflows so that lazy-resolution mutations
-    // (prefixed entries added during execution) stay scoped to THIS traverser
-    // and do not escape to the shared FlowChart object. Without the copy,
-    // concurrent FlowChartExecutor runs sharing the same FlowChart would race
-    // on these two mutable dictionaries.
-    this.stageMap = new Map(opts.stageMap);
+    // Tables of THIS traverser: what it adds while it runs (lazy charts, returned sub-flowcharts, the charts of a
+    // batch) must not reach the FlowChart object, which concurrent runs share, nor the parent or a sibling. A chart's
+    // own tables are copied, once per run. A parent's are taken as they stand now, by reference: see runTable.
+    this.stageMap = RunTable.from(opts.stageMap);
     this.executionRuntime = opts.executionRuntime;
-    this.subflows = opts.subflows ? { ...opts.subflows } : {};
+    this.subflows = RunTable.fromRecord(opts.subflows);
     this.logger = opts.logger;
     this.signal = opts.signal;
     this.deadline = readDeadline(opts.executionEnv?.deadline);
@@ -539,12 +551,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   private createSubflowTraverserFactory(
     parentOpts: TraverserOptions<TOut, TScope>,
   ): SubflowTraverserFactory<TOut, TScope> {
-    // Capture references to mutable state — factory reads the CURRENT state when called,
-    // not the state at factory creation time. This is correct because lazy subflow resolution
-    // may add entries to stageMap/subflows before a nested subflow is encountered.
-    const parentStageMap = this.stageMap;
-    const parentSubflows = this.subflows;
-    const narrativeGenerator = this.narrativeGenerator;
+    // The tables are read when the factory is CALLED, not here: a child sees what this run has added by the time the
+    // child starts (its own lazy chart, for one), and nothing that is added later.
+    const { stageMap, subflows, narrativeGenerator } = this;
 
     return (subflowOpts) => {
       // A returned definition is self-contained: inside its own mount its stage functions and its
@@ -558,7 +567,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         ...(subflowOpts.pendingPauses && { pendingPauses: subflowOpts.pendingPauses }),
         ...(subflowOpts.branchTables && { branchTables: subflowOpts.branchTables }),
         ...(eager && { boundEager: true }),
-        stageMap: eager?.stageMap ?? (own?.stageMap ? new Map([...parentStageMap, ...own.stageMap]) : parentStageMap),
+        stageMap: eager?.stageMap ?? (own?.stageMap ? stageMap.with(own.stageMap) : stageMap),
         scopeFactory: parentOpts.scopeFactory,
         executionRuntime: subflowOpts.executionRuntime,
         readOnlyContext: subflowOpts.readOnlyContext,
@@ -569,8 +578,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         subflows:
           eager?.subflows ??
           (own?.subflows
-            ? { ...parentSubflows, ...(own.subflows as Record<string, { root: StageNode<TOut, TScope> }>) }
-            : parentSubflows),
+            ? subflows.with(Object.entries(own.subflows as Record<string, { root: StageNode<TOut, TScope> }>))
+            : subflows
+          ).asRecord(),
         narrativeGenerator, // Share parent's — all events flow to one place
         logger: parentOpts.logger,
         signal: parentOpts.signal,
@@ -604,12 +614,11 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   }
 
   private createDeps(opts: TraverserOptions<TOut, TScope>): HandlerDeps<TOut, TScope> {
-    return {
-      stageMap: this.stageMap,
+    return Object.assign(new StageMapOnDemand(this.stageMap), {
       root: this.root,
       executionRuntime: this.executionRuntime,
       scopeFactory: opts.scopeFactory,
-      subflows: this.subflows,
+      subflows: this.subflows.asRecord(),
       throttlingErrorChecker: opts.throttlingErrorChecker,
       streamHandlers: opts.streamHandlers,
       scopeProtectionMode: opts.scopeProtectionMode ?? 'error',
@@ -621,7 +630,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       logger: this.logger,
       signal: opts.signal,
       ...(this.resume && { resume: this.resume }),
-    };
+    });
   }
 
   // ─────────────────────── Public API ───────────────────────
@@ -1886,7 +1895,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     },
     replace?: true,
   ): void {
-    this.subflows[prefix] = { root };
+    this.subflows.set(prefix, { root });
     mergeSubflowBindings(this.stageMap, this.subflows, chart, prefix, replace);
   }
 
@@ -1913,18 +1922,16 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     subflowDef: NonNullable<StageNode['subflowDef']>,
     mountNodeId?: string,
   ): void {
-    const subflowsDict = this.subflows;
-
     // First-write-wins
-    const isNewRegistration = !subflowsDict[subflowId];
+    const isNewRegistration = !this.subflows.get(subflowId);
     if (isNewRegistration && subflowDef.root) {
-      subflowsDict[subflowId] = {
+      this.subflows.set(subflowId, {
         root: subflowDef.root as StageNode<TOut, TScope>,
         ...(subflowDef.buildTimeStructure ? { buildTimeStructure: subflowDef.buildTimeStructure } : {}),
-      } as any;
+      });
     }
 
-    mergeSubflowBindings(this.stageMap, subflowsDict, subflowDef);
+    mergeSubflowBindings(this.stageMap, this.subflows, subflowDef);
 
     if (mountNodeId) {
       this.structureManager.updateDynamicSubflow(

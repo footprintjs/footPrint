@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Large batches cost less.** Starting a child chart (an item of `addParallelForEach`, a mounted sub-flow, a lazy chart) no longer copies the run's lists of stages and sub-flows. In a batch those lists hold an entry for every item, so every item copied an entry for every other item, and that work grew with the square of the number of items. Now starting a child costs about the same, however many came before it. What a child chart can see has not changed.
+
+### Fixed
+
+- A sub-flowchart that a stage returns under an id such as `constructor` or `toString` is registered like any other: `onSubflowRegistered` fires for it, and a later step can refer to it by its id. It was taken for one that was already there.
+
 ## [16.0.0] - 2026-12-23
 
 ### Breaking
