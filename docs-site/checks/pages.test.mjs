@@ -93,7 +93,7 @@ test('every picture is there by day and by night, in both formats', async () => 
   const there = new Set(await readdir(new URL('../src/model/pictures/', import.meta.url)));
   for (const scene of Object.keys(JSON.parse(await read('model/spots.json')))) {
     for (const light of ['day', 'night']) for (const kind of ['avif', 'webp']) {
-      const name = `${scene.replace(/(-plain)?$/, `-${light}$1`)}.${kind}`;
+      const name = `${scene}-${light}.${kind}`;
       assert.ok(there.delete(name), `${name} is missing`);
     }
   }

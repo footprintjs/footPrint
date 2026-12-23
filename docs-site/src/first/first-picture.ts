@@ -18,7 +18,9 @@ export interface First {
 export async function firstPicture(): Promise<First> {
   const lines: string[] = [];
   await first((line) => void lines.push(line));
-  sure('first', lines.length === 7 && lines.some((line) => line.includes('chose Express')) && lines.at(-1)!.includes('by air'));
+  // what the signs over the blocks say comes from the printed lines too
+  const [tier, ship] = ['tier', 'ship'].map((key) => lines.map((line) => line.match(`Write (${key}) = "(.+)"`)).find(Boolean)?.slice(1));
+  sure('first', lines.length === 7 && lines.some((line) => line.includes(`"${tier?.[1]}" ✓, and chose Express`)) && lines.at(-1)!.includes(`ship = "${ship?.[1]}"`));
 
   const s = new Scene(TEAL, null, { letters: 1.18 });
   s.way([[[-250, 0], [70, 0], [70, -53], [300, -53]], [[70, 0], [70, 53], [300, 53]]]);
@@ -30,11 +32,11 @@ export async function firstPicture(): Promise<First> {
     return block;
   });
   const runs = drawn.at(-1)![1] + 0.35;
-  const [tier, pick, express] = blocks as [typeof blocks[0], typeof blocks[0], typeof blocks[0]];
-  const at = s.walk([[-250, 0], { on: tier!, for: 0.8 }, { on: pick!, for: 0.95 }, [70, 0], [70, -53], { on: express!, for: 0.8 }, [300, -53]], runs + 0.5, { speed: 190 });
-  s.sign(tier!, 'tier = premium', at[1]! + 0.1, at[1]! + 1.3);
-  s.sign(pick!, 'premium ✓', at[2]! + 0.15, at[2]! + 1.3, 'yes');
-  s.sign(express!, 'ship = by air', at[5]! + 0.1, at[5]! + 1.4);
+  const [set, pick, express] = blocks as [typeof blocks[0], typeof blocks[0], typeof blocks[0]];
+  const at = s.walk([[-250, 0], { on: set!, for: 0.8 }, { on: pick!, for: 0.95 }, [70, 0], [70, -53], { on: express!, for: 0.8 }, [300, -53]], runs + 0.5, { speed: 190 });
+  s.sign(set!, tier!.join(' = '), at[1]! + 0.1, at[1]! + 1.3);
+  s.sign(pick!, `${tier![1]} ✓`, at[2]! + 0.15, at[2]! + 1.3, 'yes');
+  s.sign(express!, ship!.join(' = '), at[5]! + 0.1, at[5]! + 1.4);
   const reads = at[6]! + 0.2;
   const printed = lines.map((text, i) => [reads + 0.35 + i * 0.3, text] as const);
   const end = Math.ceil((printed.at(-1)![0] + 3) * 10) / 10;

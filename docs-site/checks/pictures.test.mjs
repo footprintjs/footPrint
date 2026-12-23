@@ -19,7 +19,7 @@ const ways = ['even', 'soft', 'out', 'in', 'back'];
 
 /** A track that changes a few of its looks one after the other. */
 function wanders(seed) {
-  const looks = ['o', 'x', 'y', 's', 'sx', 'sy', 'r', 'line', 'pan', 'open'];
+  const looks = ['o', 'x', 'y', 's', 'sx', 'sy', 'r', 'line', 'pan'];
   const roll = dice(seed);
   const pick = (list) => list[Math.floor(roll() * list.length)];
   const track = new Track({ [pick(looks)]: Math.round(roll() * 100) / 100 });

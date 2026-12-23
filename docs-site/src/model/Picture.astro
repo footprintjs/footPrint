@@ -5,7 +5,7 @@ interface Props { scene: Scene; class?: string }
 const { scene, class: more } = Astro.props;
 const [width, height] = sizeOf(scene);
 const files = import.meta.glob<string>('./pictures/*', { eager: true, query: '?url', import: 'default' });
-const src = (light: string, kind: string) => files[`./pictures/${scene.replace(/(-plain)?$/, `-${light}$1`)}.${kind}`];
+const src = (light: string, kind: string) => files[`./pictures/${scene}-${light}.${kind}`];
 ---
 
 {['day', 'night'].map((light) => (

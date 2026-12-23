@@ -47,7 +47,7 @@ export function beats({ before, after }: Runs): readonly Beat[] {
     { id: 'first', name: 'One call', from: T.call, to: 51.2, k: 'Flow first: live', h: 'One call. The path comes back.', s: `From the answer to its cause: ${wrote(before, 5)}, because ${wrote(before, 4)}, because no rule matched, because the total was ${wrote(before, 0)}.`, still: 50.6 },
     { id: 'first', name: 'In plain words', from: T.words, to: 56.6, k: 'Flow first: live', h: 'AI puts it into words.', s: 'To do that, it opens one step of the path, not the whole app.', still: 54.8 },
     { id: 'first', name: 'The fix', from: T.fix, to: 63, k: 'Flow first: live', h: 'One box changes.', s: `The next order of ${wrote(after, 0)} arrives ${wrote(after, 5)}. No other step was touched.`, still: 62.4 },
-    { id: 'piles', name: 'What AI read', from: 63.3, to: 68.2, h: 'What AI had to read.', s: 'The old way: files, the files again, log lines, more files. Flow first: the flow, one path, one step. This is an example, not a measurement.', still: 67.4 },
+    { id: 'piles', name: 'What AI read', from: 63.3, to: 68.2, h: 'What AI had to read.', s: 'The old way: files, the files again, log lines, more files. Flow first: the flow, the flow again, one path, one step. This is an example, not a measurement.', still: 67.4 },
     { id: 'rest', name: 'Own the flow', from: 69.2, to: Infinity, h: 'Vibe code the steps. Own the flow.', s: '', still: T.end },
   ];
 }

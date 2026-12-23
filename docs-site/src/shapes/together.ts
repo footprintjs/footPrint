@@ -30,7 +30,7 @@ export async function togetherPicture(): Promise<Shown> {
   });
   const all = Math.max(...arrive.map(({ at }) => at));
   const [, done] = s.walk([[82, 0], stay(last, 0.7), [220, 0]], all, { fades: 1.2 });
-  s.sign(last, 'confirmed', done! + 0.1, done! + 1.5, 'yes');
+  s.sign(last, wrote(run, 'confirm', 'order')[0]!, done! + 0.1, done! + 1.5, 'yes');
   return {
     picture: s.done(),
     still: begins + 60 * 0.032 + 0.1,
