@@ -18,10 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An approval step that first asks something with `interrupt()` no longer goes on without its approval.** A step made with `addPausableFunction` pauses when `execute` returns a question. When `execute` also called `interrupt()`, only that first question was asked: after its answer the question that `execute` returned was dropped, `resume` was never called, and the next step ran. The same happened when the `resume` handler called `interrupt()`. Now the returned question is asked like any other. A stop that 16.0.0 or older saved at the first question asks the second one too.
 - A sub-flowchart that a stage returns under an id such as `constructor` or `toString` is registered like any other: `onSubflowRegistered` fires for it, and a later step can refer to it by its id. It was taken for one that was already there.
 
 ### Migration
 
+- A step that calls `interrupt()` and then returns a value from the same `execute` now pauses a second time. If the value is no question, return nothing.
 - Look at each step after a fork or selector that reads what a branch wrote **after** its question. `scope.approved` found it only because the resume wrote it in the wrong place, and is now `undefined`, without an error. Read `scope.$read('runs.review.approved')`, or `{ when: (s) => s.$read('runs.review.approved') === true, … }` in a rule. This is the path a run without a pause always used.
   - In a chart mounted as the sub-flow `sf`, the path is `runs.sf/review.approved`. For a chart that is used both ways, make the branch a mounted sub-flow whose `outputMapper` gives the answer back: the step after the fan-out then reads `scope.approved` in both.
   - `$read('runs.…')` records the whole `runs` value. If your redaction policy hides a key that a branch writes, add `'runs'` to its `keys`, or the value shows in the record of that read.

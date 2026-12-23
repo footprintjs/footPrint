@@ -2,8 +2,8 @@
  * PROPERTY — a pause inside a branch changes nothing about where the run writes, reads and stops.
  *
  * Random graphs of ONE level: chains of steps, forks, selectors and deciders nested up to three deep, with or without
- * a step after each, some steps asking, some ending their branch with `$break`, some mounting a sub-flowchart; the
- * whole graph run once or twice through a loop, at the top or inside a mount. The paused run must end in the same
+ * a step after each, some steps asking (with `interrupt()`, by returning a question, or both in one step), some ending
+ * their branch with `$break`, some mounting a sub-flowchart; the whole graph run once or twice through a loop, at the top or inside a mount. The paused run must end in the same
  * state (every namespace included), give the same value and break at the same steps as the run that never pauses.
  *
  * Every step keeps what it read from the steps before it under its own id, so a step that ran in the wrong place shows
@@ -23,7 +23,10 @@ import type { ResumeMode } from './resume-real-chart-fixture.js';
 type S = Record<string, any>;
 interface Step {
   kind: 'stage' | 'mount' | 'fork' | 'selector' | 'decider';
+  /** How many questions its function asks with `interrupt()`. */
   asks: number;
+  /** Then it returns one more, which its `resume` handler answers. */
+  gate: boolean;
   breaks: boolean;
   branches: Step[][];
 }
@@ -39,12 +42,14 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
   plain: fc.record({
     kind: fc.constantFrom('stage' as const, 'stage' as const, 'mount' as const),
     asks: fc.constantFrom(0, 1, 1, 2),
+    gate: fc.constantFrom(false, false, true),
     breaks: fc.constantFrom(false, false, false, true),
     branches: fc.constant([]),
   }),
   dispatcher: fc.record({
     kind: fc.constantFrom('fork' as const, 'selector' as const, 'decider' as const),
     asks: fc.constant(0),
+    gate: fc.constant(false),
     breaks: fc.constant(false),
     branches: fc.array(tie('steps'), { minLength: 1, maxLength: 3 }),
   }),
@@ -55,9 +60,15 @@ const plans: fc.Arbitrary<Plan> = fc.record({
   mounted: fc.boolean(),
 });
 
-const asking = (chain: Step[]): boolean => chain.some((step) => step.asks > 0 || step.branches.some(asking));
+const asking = (chain: Step[]): boolean =>
+  chain.some((step) => step.asks > 0 || step.gate || step.branches.some(asking));
 const asksDeeper = (chain: Step[]) => chain.some((step) => step.branches.some(asking));
-const silent = (step: Step): Step => ({ ...step, asks: 0, branches: step.branches.map((chain) => chain.map(silent)) });
+const silent = (step: Step): Step => ({
+  ...step,
+  asks: 0,
+  gate: false,
+  branches: step.branches.map((chain) => chain.map(silent)),
+});
 
 function tame(step: Step): Step {
   const branches = step.branches.map((chain) => chain.map(tame));
@@ -77,6 +88,25 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
       return answersAtOnce ? answerTo(reason) : interrupt<string>(s as never, { reason });
     });
 
+  /** `first`, then the step's own question when it has one, then `last` with its answer. */
+  const asksAfter = (step: Step, id: string, first: (s: S) => unknown, last: (s: S, answer?: string) => void) => {
+    const reason = `${id} gate`;
+    if (step.gate && !answersAtOnce) {
+      const fn = (s: S) => {
+        first(s);
+        return { reason };
+      };
+      return { fn, isPausable: true, resumeFn: last };
+    }
+    return {
+      fn: (s: S) => {
+        const gave = first(s);
+        last(s, step.gate ? answerTo(reason) : undefined);
+        return gave;
+      },
+    };
+  };
+
   const chain = (all: Step[], at: string, before: string[], end?: StageNode): StageNode | undefined => {
     if (all.length === 0) return end;
     const [step, ...rest] = all;
@@ -86,25 +116,36 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
     // What the next step can read: this one's row, and the rows of its branches.
     const rows = [id, ...step.branches.map((branch, i) => `${id}-${i}-${branch.length}`)];
     if (step.kind === 'mount') {
-      const inner = (s: S) => {
-        s.answers = answers(s, id, step.asks);
-      };
-      subflows[id] = { root: { id: `${id}/in`, name: 'In', fn: inner } as StageNode };
+      const inner = asksAfter(
+        step,
+        id,
+        (s) => {
+          s.answers = answers(s, id, step.asks);
+        },
+        (s, answer) => {
+          s.gate = answer;
+        },
+      );
+      subflows[id] = { root: { id: `${id}/in`, name: 'In', ...inner } as unknown as StageNode };
       Object.assign(node, {
         isSubflowRoot: true,
         subflowId: id,
         subflowName: id,
-        subflowMountOptions: { outputMapper: (out: S) => ({ [id]: { answers: out.answers } }) },
+        subflowMountOptions: { outputMapper: (out: S) => ({ [id]: { answers: out.answers, gate: out.gate } }) },
       });
     } else {
       const branchIds = step.branches.map((branch, i) => `${id}-${i}-${branch.length}`);
-      node.fn = (s: S) => {
+      const first = (s: S) => {
         const given = answers(s, id, step.asks);
         s[id] = { pass: s.pass, saw: saw(s), given };
-        if (step.breaks) s.$break(id);
         if (step.kind === 'decider') return branchIds[0];
         return step.kind === 'selector' ? branchIds : undefined;
       };
+      const last = (s: S, answer?: string) => {
+        if (step.gate) s[id] = { ...s[id], gate: answer };
+        if (step.breaks) s.$break(id);
+      };
+      Object.assign(node, asksAfter(step, id, first, last));
       if (step.kind === 'decider') node.deciderFn = true;
       if (step.kind === 'selector') node.selectorFn = true;
       if (step.branches.length > 0) {

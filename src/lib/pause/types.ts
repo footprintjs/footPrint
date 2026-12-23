@@ -530,7 +530,8 @@ export interface FlowchartCheckpoint {
    * `resume()` reads this to pick the re-entry, and the two differ by law:
    * an interrupted stage RE-RUNS ITS OWN FUNCTION FROM THE TOP (stages are
    * atomic — the answer comes back out of the `interrupt()` call), while a
-   * pausable stage runs its separate `resumeFn`.
+   * pausable stage runs its separate `resumeFn`. A pausable stage that
+   * interrupts runs `execute` again, and pauses on what it then returns.
    */
   readonly pausedBy?: 'interrupt';
 

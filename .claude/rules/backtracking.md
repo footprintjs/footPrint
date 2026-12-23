@@ -110,7 +110,7 @@ pause:  stage returns data → throw PauseSignal(data, stageId)
         each subflow boundary: signal.capture(sfId, nestedState); path.unshift(sfId) (queue too)
         executor: checkpoint = structuredClone({state, cursor, sfStates, counters, pendingPauses?, settledFanOuts?, redactionMarks?, pauseData, answeredQuestions?})
 resume: node    = findNodeInGraph(cp.pausedStageId, cp.subflowPath)
-        standIn = {...node, fn: resumeHalf} − resumeFn/isPausable (− retry/streaming unless interrupt)
+        standIn = {...node, fn: resumeHalf} (interrupt: all kept; else − resumeFn/isPausable/retry/streaming)
         entry   = ResumeEntry.plan(chart, cp.subflowPath, cp.subflowStates, standIn, cp.pendingPauses, cp.settledFanOuts)
                   // level i: child = mount(path[i]) | standIn; entry = {...child, next: dispatcher(child).next ...}
                   // hop(path[i]) = {capture, entry(i+1), queue(i+1)} — no capture on an outer level: no entry

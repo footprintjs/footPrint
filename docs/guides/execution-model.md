@@ -436,6 +436,12 @@ let amount = interrupt<number>(scope, { reason: 'Amount?' });
 while (amount > 100) amount = interrupt<number>(scope, { reason: 'Over the limit of 100. Amount?' });
 ```
 
+A step made with `addPausableFunction` may do both: ask with `interrupt()` in
+`execute`, then return its own question, which `resume` answers. `execute` runs
+from its top until it returns, and what it returns is asked like any other
+question. An `interrupt()` in the `resume` handler runs `execute` again, not
+`resume`, so the step asks its own question again.
+
 The engine tells the questions apart by the JSON text of their payload. Give a
 question an `id` when two have the same text, or when the text changes from run
 to run (a time, a model's wording): `interrupt(scope, { id: 'city', reason })`.
