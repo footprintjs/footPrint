@@ -12,6 +12,8 @@ const core = (file) => import(new URL(`../src/reference/core/${file}.ts`, import
 const [{ readBook }, { outline }, { print, plain, list }, { typeWriter }, { markdown, firstSentence }, { pageOf, lineOf }, { toMarkdown }, { nameFinder }, { usesOf, imported }, { doorPage, everything, named }] =
   await Promise.all(['book', 'outline', 'print', 'type', 'comment', 'page', 'write', 'names', 'uses', 'door'].map(core));
 
+const { stranger } = await import(new URL('../src/reference/guard.ts', import.meta.url).href);
+
 // --- a small library, as TypeDoc describes one
 let ids = 0;
 const say = (text) => ({ summary: [{ kind: 'text', text }] });
@@ -179,18 +181,50 @@ test('a comment cannot put anything on the page but words, code and links to pag
   }
   // What a comment may have.
   assert.deepEqual((await shown(markdown([text('Array\\<T\\> and <https://a.dev/x> and a[0] and 1 < 2')], () => undefined))), { elements: ['p', 'a https://a.dev/x'], words: 'Array<T> and https://a.dev/x and a[0] and 1 < 2\n' });
-  assert.throws(() => markdown([text('[guide]('), { kind: 'relative-link', text: '../x.md' }, text(')')], () => undefined), /\.\.\/x\.md.*needs its whole address/);
+  assert.throws(() => markdown([{ kind: 'new kind', text: 'x' }], () => undefined), /"x", a new kind/);
   const { elements } = await shown(markdown([text('A [guide](https://a.dev/b), [one](#c), **much** and [d].\n\n[d]: /e\n\n- a list')], () => undefined));
   assert.deepEqual(elements, ['p', 'a https://a.dev/b', 'a #c', 'strong', 'a /e', 'ul', 'li']);
 });
 
+test('what a comment cannot have here is shown as it is written, and stops nothing', async () => {
+  const text = (value) => ({ kind: 'text', text: value });
+  const path = (value) => ({ kind: 'relative-link', text: value });
+  for (const [written, elements, parts] of [
+    ['An ![image](https://a.dev/x.png)', ['p', 'a https://a.dev/x.png']],
+    ['See [^1].\n\n[^1]: https://a.dev', ['p', 'p', 'a https://a.dev']],
+    ['- [ ] one\n- [x] two', ['ul', 'li', 'li']],
+    [':::note\nOne.\n:::', ['p']],
+    [':::tip[A title]\nOne.\n:::', ['p']],
+    ['A [guide](../x.md)', ['p'], [text('A [guide]('), path('../x.md'), text(')')]],
+    ['list[i](x) and _a_', ['p', 'em'], [text('list[i]('), path('x'), text(') and _a_')]],
+  ]) {
+    const source = markdown(parts ?? [text(written)], () => undefined);
+    const { code } = await processor.render(source);
+    const page = await shown(source);
+    assert.equal(stranger(code), undefined, written);
+    assert.deepEqual(page.elements, elements, written);
+    const plainly = written.replace(/^- /gm, '').replaceAll('_a_', 'a').replace(/(?<=!)\[image\]\(.*\)/, 'image').replace(/\s+/g, '');
+    assert.equal(page.words.replace(/\s+/g, ''), plainly, written);
+    assert.equal(markdown(parts ?? [text(written)], () => undefined, true), written);
+  }
+});
+
+test('a note in a frame is not begun by a comment', () => {
+  // Only Starlight makes a frame of it, so the words themselves are looked at.
+  assert.equal(markdown([{ kind: 'text', text: ':::note\nOne.\n:::' }], () => undefined), '\\:::note\nOne.\n\\:::');
+});
+
 test('a page with anything else than our elements stops the build', () => {
+  const loose = 'an element that does not end, or an end without its beginning';
   for (const [html, found] of Object.entries({
     '<p>a <img src=x></p>': '<img>', '<p>a <script>x</script></p>': '<script>', '<script src="/footPrint/_astro/ec.x.js">x</script>': '<script>', '<script src="https://a.dev/_astro/ec.x.js"></script>': '<script>',
     '<iframe src="/a"></iframe>': '<iframe>', '<style>a{}</style>': '<style>', '<link rel="stylesheet" href="/a.css">': '<link>', '<b onclick="x()">a</b>': '<b onClick>',
     '<a href="javascript:x()">a</a>': '<a href="javascript:x()">', '<a href=" JAVASCRIPT:x()">a</a>': '<a href=" JAVASCRIPT:x()">', '<svg><a xlink:href="javascript:x()">a</a></svg>': '<a xLinkHref="javascript:x()">',
     '<svg><animate href="#a"/></svg>': '<animate>', 'a <!-- b -->': 'a comment of HTML', '<form action="/a"></form>': '<form>',
+    '<button formaction="javascript:x()">a</button>': '<button formAction="javascript:x()">', '<p>a</p><body onload="x()">b': '<body onLoad>', '<html onclick="x()">b': '<html onClick>', '<body class="a">b': '<body className>',
+    '<p>a</p></main><p>b</p>': loose, "<p>a</p><p title='b": loose, '<p>a</p><!-- b': loose, 'a</main><footer>b': loose, 'a</main><footer></footer><p>b': loose, '</body>a': undefined,
   })) assert.equal(stranger(html), found, html);
+  assert.equal(stranger('<pre><code><mark>a</mark><ins>b</ins></code></pre>'), undefined);
   assert.equal(stranger('<p class="a">a <a href="/b">b</a> <code>c</code></p><script type="module" src="/footPrint/_astro/ec.a1.js"></script><link rel="stylesheet" href="/footPrint/_astro/ec.b2.css">'), undefined);
 });
 
@@ -294,7 +328,7 @@ test('a door lists all that it hands out, also a name that lives at another door
 });
 
 // --- the reference of footprintjs itself. It needs api-docs.json: `npm run docs` in the root.
-const [{ stranger }, { linkedNames, oldAddresses, quiet }, { isEngineDoor, namesOf, reference, rows }, { pages }] = await Promise.all(['guard', 'build', 'site', 'pages'].map((file) => import(new URL(`../src/reference/${file}.ts`, import.meta.url).href)));
+const [{ linkedNames, oldAddresses, quiet }, { isEngineDoor, namesOf, reference, rows }, { pages }] = await Promise.all(['build', 'site', 'pages'].map((file) => import(new URL(`../src/reference/${file}.ts`, import.meta.url).href)));
 
 test('every name that the import map shows has a page', () => {
   const doors = rows.filter(({ door }) => isEngineDoor(door));

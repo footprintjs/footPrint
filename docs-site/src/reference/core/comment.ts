@@ -18,6 +18,8 @@ const letters = (text: string) =>
     .replace(/(\\*)`/g, (all, before: string) => (isLetter(before) ? all : `${before}\\\``))
     // `[a](to)`, and `[a]: to` for a link that has its address somewhere else in the text.
     .replace(/(\\*)\](?=\(\s*<?([^)\s]*)|:\s*<?(\S*)|$)/g, (all, before: string, here?: string, there?: string) => (isLetter(before) || isSafe(here ?? there ?? '') ? all : `${before}\\]`))
+    // An image, a footnote, a box to tick and a note in a frame (`:::note`) are no part of a comment here. They stay as they are written.
+    .replace(/(\\*)(!(?=\[)|\[(?=\^|[ x]\]\s)|:(?=::))/gi, (all, before: string, mark: string) => (isLetter(before) ? all : `${before}\\${mark}`))
     .replace(/\\+$/, (end) => (isLetter(end) ? `${end}\\` : end));
 /** The words of a link. They have no marks at all. */
 const label = (text: string) => text.replace(/[\\`[\]]/g, '\\$&').replaceAll('<', '&lt;');
@@ -30,7 +32,9 @@ export function markdown(parts: Part[], linkOf: (target: number | Foreign) => st
   const text = parts.map((part) => {
     if (part.kind === 'text') return words(part.text).replace(/^#{1,6}[ \t]+(.+?)[ \t#]*$/gm, '**$1**');
     if (part.kind === 'code') return inLine(part.text);
-    if (part.kind !== 'inline-tag') throw new Error(`A comment has "${(part as Part).text}", a ${(part as Part).kind}, and the reference cannot show it. A link to a file needs its whole address.`);
+    // Nobody here knows where a path in the code leads, so it is no link. The words show it as it is written.
+    if (part.kind === 'relative-link') return plain ? part.text : label(part.text);
+    if (part.kind !== 'inline-tag') throw new Error(`A comment has "${(part as Part).text}", a ${(part as Part).kind}, and the reference cannot show it.`);
     const { target } = part;
     const to = typeof target === 'string' ? target : target === undefined ? undefined : linkOf(target);
     const name = part.text.replace(/^import\(.*\)\./, '');
