@@ -30,7 +30,8 @@ interface Step {
   asks: number;
   /** Then it returns one more, which its `resume` handler answers. */
   gate: boolean;
-  breaks: boolean;
+  /** `$break`: before it returns that question (which then is not asked), or at its end. */
+  breaks: false | 'early' | 'late';
   /** After its answers and its write. */
   fails: boolean;
   failFast: boolean;
@@ -51,7 +52,7 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
     kind: fc.constantFrom('stage' as const, 'stage' as const, 'mount' as const),
     asks: fc.constantFrom(0, 1, 1, 2),
     gate: fc.constantFrom(false, false, true),
-    breaks: fc.constantFrom(false, false, false, true),
+    breaks: fc.constantFrom(false as const, false as const, false as const, 'early' as const, 'late' as const),
     fails: fc.constantFrom(false, false, false, false, true),
     failFast: fc.constant(false),
     branches: fc.constant([]),
@@ -60,7 +61,7 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
     kind: fc.constantFrom('fork' as const, 'selector' as const, 'decider' as const),
     asks: fc.constant(0),
     gate: fc.constant(false),
-    breaks: fc.constant(false),
+    breaks: fc.constant(false as const),
     fails: fc.constant(false),
     failFast: fc.constantFrom(false, false, true),
     branches: fc.array(tie('steps'), { minLength: 1, maxLength: 3 }),
@@ -117,6 +118,7 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
     return {
       fn: (s: S) => {
         const gave = first(s);
+        if (step.gate && step.kind === 'stage' && step.breaks === 'early') return { reason };
         last(s, step.gate ? answerTo(reason) : undefined);
         return gave;
       },
@@ -155,13 +157,14 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
       const first = (s: S) => {
         const given = answers(s, id, step.asks);
         s[id] = { pass: s.pass, saw: saw(s), given };
+        if (step.breaks === 'early') s.$break(id);
         if (step.kind === 'decider') return branchIds[0];
         return step.kind === 'selector' ? branchIds : undefined;
       };
       const last = (s: S, answer?: string) => {
         if (step.gate) s[id] = { ...s[id], gate: answer };
         if (step.fails) throw new RangeError(`${id} broke`);
-        if (step.breaks) s.$break(id);
+        if (step.breaks === 'late') s.$break(id);
       };
       Object.assign(node, asksAfter(step, id, first, last));
       if (step.kind === 'decider') node.deciderFn = true;

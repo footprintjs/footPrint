@@ -439,8 +439,12 @@ while (amount > 100) amount = interrupt<number>(scope, { reason: 'Over the limit
 A step made with `addPausableFunction` may do both: ask with `interrupt()` in
 `execute`, then return its own question, which `resume` answers. `execute` runs
 from its top until it returns, and what it returns is asked like any other
-question. An `interrupt()` in the `resume` handler runs `execute` again, not
-`resume`, so the step asks its own question again.
+question. After a `$break` the step has ended the run and asks nothing.
+
+Do not call `interrupt()` in the `resume` handler. It runs `execute` again, not
+`resume`, so the step asks its own question again, and a handler that always
+calls it never ends. Its answer can also reach an `interrupt()` in `execute`
+that has no `id`.
 
 The engine tells the questions apart by the JSON text of their payload. Give a
 question an `id` when two have the same text, or when the text changes from run
