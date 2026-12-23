@@ -14,7 +14,7 @@ function overview(): string {
   const card = (door: string, to: string, count: string, names: string) => `<li><a class="ref-door" href="${to}"><b>${door}</b></a> <span class="ref-note">${count}</span><p>${jobOf(door)}</p>${names}</li>`;
   const cards = rows.filter(({ door }) => isEngineDoor(door)).map((row) => {
     const { name: door, entries, again, at } = book.doors.find(({ name }) => name === row.door)!;
-    return card(door, href(at), `${entries.length + again.length} names`, `<p class="ref-first">${entriesOf(row).slice(0, 4).map((entry) => `<a href="${href(entry.at)}"><code>${entry.title}</code></a>`).join(' ')}</p>`);
+    return card(door, href(at), `${entries.length + again.length} names`, `<p class="ref-first">${entriesOf(row).slice(0, 4).map(({ title, entry }) => `<a href="${href(entry.at)}"><code>${title}</code></a>`).join(' ')}</p>`);
   });
   return `Every name that you can import, on a page of its own. The pages are made from the code, so they always say what the code says.
 
@@ -33,13 +33,13 @@ export function pages(): Page[] {
   return [
     { id: 'api', title: 'API reference', description: 'Every name that you can import from footprintjs, made from the code.', body: overview() },
     ...book.doors.map((door): Page => ({
-      id: `api/${door.at}`, title: door.name, description: bare(jobOf(door) || firstSentence(door.node.comment)),
+      id: `api/${door.at}`, title: door.name, description: bare(jobOf(door) || firstSentence(door.node.comment, '', true)),
       body: doorPage(door, rows.find((row) => row.door === door.name)?.names ?? [], site),
     })),
     ...book.entries.map((entry): Page => {
       return {
         id: `api/${entry.at}`, title: entry.title,
-        description: bare(lineOf(entry)) || `${entry.label} from ${entry.door}.`,
+        description: bare(lineOf(entry, true)) || `${entry.label} from ${entry.door}.`,
         body: `${toMarkdown(pageOf(entry, site), { rich: true })}\n<p class="ref-text"><a href="${API}${entry.at}.md">This page as plain text, for an AI</a></p>\n`,
         text: `# ${entry.title}\n\n${toMarkdown(pageOf(entry, plain), { rich: false })}`,
       };

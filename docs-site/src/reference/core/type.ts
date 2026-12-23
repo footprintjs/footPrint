@@ -11,6 +11,7 @@ const isFunction = (type: Type) => type.type === 'reflection' && !!type.declarat
 const LOOSE = {
   array: (type: Type) => ['union', 'intersection', 'typeOperator', 'query', 'conditional', 'inferred'].includes(type.type) || isFunction(type),
   union: (type: Type) => type.type === 'conditional' || isFunction(type),
+  check: (type: Type) => ['union', 'conditional'].includes(type.type) || isFunction(type),
   intersection: (type: Type) => ['union', 'conditional'].includes(type.type) || isFunction(type),
   operator: (type: Type) => ['union', 'intersection', 'conditional'].includes(type.type) || isFunction(type),
 };
@@ -18,7 +19,11 @@ const LOOSE = {
 const isWord = (name: string) => /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(name) || name.startsWith('[');
 const nameOf = (name: string) => (isWord(name) ? name : JSON.stringify(name));
 
-export function typeWriter(linkOf: LinkOf) {
+/** What a property holds. One that can only be set has no type of its own, but its new value has one. */
+export const typeOf = (node: Node): Type | undefined => node.type ?? node.getSignature?.type ?? node.setSignature?.parameters?.[0]?.type;
+
+/** `nameAt`: the name that a reader can import, when the code uses another one inside. */
+export function typeWriter(linkOf: LinkOf, nameAt: (target: number) => string | undefined = () => undefined) {
   const inBrackets = (type: Type, where: keyof typeof LOOSE): Doc => (LOOSE[where](type) ? ['(', of(type), ')'] : of(type));
 
   function of(type: Type): Doc {
@@ -31,7 +36,7 @@ export function typeWriter(linkOf: LinkOf) {
       }
       case 'reference': {
         const to = type.refersToTypeParameter || type.target === undefined ? undefined : linkOf(type.target);
-        const name: Doc = { text: type.name, ...(to ? { to } : {}), ...(type.refersToTypeParameter ? { as: 'part' as const } : {}) };
+        const name: Doc = { text: (!type.refersToTypeParameter && typeof type.target === 'number' && nameAt(type.target)) || type.name, ...(to ? { to } : {}), ...(type.refersToTypeParameter ? { as: 'part' as const } : {}) };
         return type.typeArguments?.length ? [name, group(['<', nest([line(), ...join(type.typeArguments.map(of), [',', line(' ')])]), line(), '>'])] : name;
       }
       case 'array': return [inBrackets(type.elementType, 'array'), '[]'];
@@ -46,7 +51,7 @@ export function typeWriter(linkOf: LinkOf) {
       case 'query': return ['typeof ', of(type.queryType)];
       case 'predicate': return [type.asserts ? 'asserts ' : '', type.name, ...(type.targetType ? [' is ', of(type.targetType)] : [])];
       case 'conditional':
-        return group([inBrackets(type.checkType, 'union'), ' extends ', inBrackets(type.extendsType, 'union'), nest([line(' ? ', { after: '? ' }), of(type.trueType), line(' : ', { after: ': ' }), of(type.falseType)])]);
+        return group([inBrackets(type.checkType, 'check'), ' extends ', inBrackets(type.extendsType, 'union'), nest([line(' ? ', { after: '? ' }), of(type.trueType), line(' : ', { after: ': ' }), of(type.falseType)])]);
       case 'inferred': return ['infer ', type.name, ...(type.constraint ? [' extends ', of(type.constraint)] : [])];
       case 'mapped': {
         const [sign, optional] = [type.readonlyModifier, type.optionalModifier];
@@ -62,33 +67,37 @@ export function typeWriter(linkOf: LinkOf) {
   function declaration(node: Node): Doc {
     const { children = [], signatures = [], indexSignatures = [] } = node;
     if (signatures.length === 1 && !children.length && !indexSignatures.length) return signature(signatures[0]!, { arrow: true });
-    return list('{', [...signatures.map((one) => signature(one)), ...indexSignatures.map(index), ...children.map(member)], '}', { flat: ' ', between: ';' });
+    return list('{', [...signatures.map((one) => signature(one)), ...indexSignatures.map(index), ...children.flatMap(member)], '}', { flat: ' ', between: ';' });
   }
   const index = (node: Node): Doc => ['[', ...join((node.parameters ?? []).map((one) => [one.name, ': ', of(one.type!)]), ', '), ']: ', of(node.type!)];
-  function member(node: Node): Doc {
+  /** A method has one for each way to call it. */
+  function member(node: Node): Doc[] {
     const flags = node.flags ?? {};
     const name = nameOf(node.name);
-    if (node.kind === KIND.method) return node.signatures!.map((one) => signature(one, { name: name + (flags.isOptional ? '?' : '') }));
-    const type = node.type ?? node.getSignature?.type;
-    return [flags.isReadonly ? 'readonly ' : '', name, flags.isOptional ? '?' : '', type ? [': ', of(type)] : ''];
+    if (node.kind === KIND.method) return node.signatures!.map((one) => signature(one, { name, flags }));
+    const type = typeOf(node);
+    return [[flags.isReadonly ? 'readonly ' : '', name, flags.isOptional ? '?' : '', type ? [': ', of(type)] : '']];
   }
 
   const parts = (node: Node): Doc =>
     node.typeParameters?.length
-      ? list('<', node.typeParameters.map((one): Doc => [{ text: one.name, as: 'part' }, one.type ? [' extends ', of(one.type)] : '', one.default ? [' = ', of(one.default)] : '']), '>')
+      ? list('<', node.typeParameters.map((one): Doc => [one.flags?.isConst ? 'const ' : '', one.varianceModifier ? `${one.varianceModifier} ` : '', { text: one.name, as: 'part' }, one.type ? [' extends ', of(one.type)] : '', one.default ? [' = ', of(one.default)] : '']), '>')
       : '';
-  function signature(node: Node, { name = '', arrow = false } = {}): Doc {
+  /** `flags`: the ones of the method, because TypeDoc does not repeat them at each way to call it. */
+  function signature(node: Node, { name = '', arrow = false, flags = {} }: { name?: string; arrow?: boolean; flags?: Node['flags'] } = {}): Doc {
+    const before = [flags.isStatic && 'static ', (flags.isAbstract || node.flags?.isAbstract) && 'abstract ', node.kind === KIND.newSignature && 'new '].filter((word) => !!word).join('');
     const given = (node.parameters ?? []).map((one): Doc => {
       const { isRest, isOptional } = one.flags ?? {};
       return [isRest ? '...' : '', nameOf(one.name === '__namedParameters' ? 'options' : one.name), isOptional || one.defaultValue !== undefined ? '?' : '', ': ', one.type ? of(one.type) : 'unknown'];
     });
-    return [name ? { text: name, as: 'name' } : '', parts(node), list('(', given, ')'), arrow ? ' => ' : ': ', node.type ? of(node.type) : 'void'];
+    return [before && name ? { text: before, as: 'key' } : before, name ? { text: name, as: 'name' } : '', flags.isOptional ? '?' : '', parts(node), list('(', given, ')'), arrow ? ' => ' : ': ', node.type ? of(node.type) : 'void'];
   }
 
   /** The head of a class or an interface: its parts and what it builds on. */
   const head = (word: string, node: Node): Doc =>
-    group([{ text: word, as: 'key' }, ' ', { text: node.name, as: 'name' }, parts(node), ...(node.extendedTypes?.length ? [nest([line(' '), { text: 'extends', as: 'key' }, ' ', ...join(node.extendedTypes.map(of), ', ')])] : [])]);
+    group([{ text: word, as: 'key' }, ' ', { text: node.name, as: 'name' }, parts(node), ...builds('extends', node.extendedTypes), ...builds('implements', node.implementedTypes)]);
+  const builds = (word: string, types: Type[] = []): Doc[] => (types.length ? [nest([line(' '), { text: word, as: 'key' }, ' ', ...join(types.map(of), ', ')])] : []);
 
-  return { of, signature, member, parts, head };
+  return { of, signature, index, parts, head };
 }
 export type TypeWriter = ReturnType<typeof typeWriter>;

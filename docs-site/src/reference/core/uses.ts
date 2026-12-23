@@ -24,14 +24,14 @@ const said = (code: string, name: string) => code.split(new RegExp(`(?<![\\w$.])
  * For each name, the texts that use it. First the ones that are most about it: a guide by how often its text has the name,
  * an example by how much of its code is about it. Of two equal ones, first the one that imports fewer names.
  */
-export function usesOf(texts: Text[], entries: Entry[], doorsOf: (entry: Entry) => string[], find?: NameFinder) {
+export function usesOf(texts: Text[], entries: Entry[], find?: NameFinder) {
   const found = new Map<Entry, { link: Link; times: number; names: number }[]>();
   for (const { text, ...link } of texts) {
     const names = imported(text);
     const times = new Map<Entry, number>();
     const add = (entry: Entry, much: number) => times.set(entry, (times.get(entry) ?? 0) + much);
-    if (names.size) for (const entry of entries) if (doorsOf(entry).some((door) => names.has(`${door} ${entry.name}`))) add(entry, find ? 1 : said(text, entry.name) / text.length);
-    if (find) for (const [, code] of text.replace(/^(\s*)(```+|~~~+)[\s\S]*?^\1\2/gm, '').matchAll(/(?<!`)`([^`\n]+)`(?!`)/g)) { const place = find(code!); if (place) add(place.entry, 1); }
+    if (names.size) for (const entry of entries) for (const name of new Set([entry, ...entry.also].filter((one) => names.has(`${one.door} ${one.name}`)).map((one) => one.name))) add(entry, find ? 1 : said(text, name) / text.length);
+    if (find) for (const [, code] of text.replace(/^([ \t]*)(```+|~~~+)[\s\S]*?^\1\2/gm, '').matchAll(/(?<!`)`([^`\n]+)`(?!`)/g)) { const place = find(code!); if (place) add(place.entry, 1); }
     for (const [entry, much] of times) found.set(entry, [...(found.get(entry) ?? []), { link, times: much, names: names.size }]);
   }
   for (const list of found.values()) list.sort((a, b) => b.times - a.times || a.names - b.names);

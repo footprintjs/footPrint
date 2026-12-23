@@ -1,5 +1,5 @@
 /** The headings of a page, in order, with their anchors. An anchor is the one that GitHub, Astro and Fumadocs give the same heading. */
-import { KIND, type Node, type Type } from './typedoc.ts';
+import { KIND, type Comment, type Node, type Tag, type Type } from './typedoc.ts';
 
 export type Section = 'Example' | 'Definition' | 'Parameters' | 'Returns' | 'Throws' | 'Constructor' | 'Methods' | 'Properties' | 'Values' | 'Inherited' | 'Used in';
 /** A section of the page (level 2), or a member of the name (level 3). */
@@ -8,10 +8,19 @@ export type Heading = { anchor: string } & ({ level: 2; title: Section; member?:
 /** What can be called: the ways to call a function, or a type that is a function. */
 export const calls = (node: Node): Node[] => node.signatures ?? (node.type?.type === 'reflection' ? (node.type.declaration.signatures ?? []) : []);
 export const members = (node: Node): Node[] => node.children ?? (node.type?.type === 'reflection' ? (node.type.declaration.children ?? []) : []);
-/** The comment of a name. TypeDoc keeps the one of a function at the first way to call it that has one. */
-export const said = (node: Node) =>
-  [node, ...calls(node), ...(node.getSignature ? [node.getSignature] : [])].map(({ comment }) => comment).find((comment) => comment?.summary?.length || comment?.blockTags?.some(({ tag }) => tag !== '@category'));
-export const tagged = (node: Node, tag: string) => said(node)?.blockTags?.filter((one) => one.tag === tag) ?? [];
+/** The comments of a name. TypeDoc keeps the ones of a function at the ways to call it, and gives the same one to several of them. */
+export function comments(node: Node): Comment[] {
+  const all = [node, ...calls(node), node.getSignature, node.setSignature].flatMap((one) => (one?.comment ? [one.comment] : []));
+  return all.filter((one, i) => all.findIndex((other) => JSON.stringify(other) === JSON.stringify(one)) === i);
+}
+/** The first comment that says something. */
+export const said = (node: Node) => comments(node).find(({ summary, blockTags }) => summary?.length || blockTags?.some(({ tag }) => tag !== '@category'));
+export function tagged(node: Node, ...names: string[]): Tag[] {
+  const all = comments(node).flatMap(({ blockTags = [] }) => blockTags.filter(({ tag }) => names.includes(tag)));
+  return all.filter((one, i) => all.findIndex((other) => JSON.stringify(other) === JSON.stringify(one)) === i);
+}
+/** `[key: string]: unknown`: what a property may be that has no name of its own here. */
+export const anyName = (node: Node): Node[] => node.indexSignatures ?? (node.type?.type === 'reflection' ? (node.type.declaration.indexSignatures ?? []) : []);
 /** A member that another documented name has already. Its page tells about it. TypeDoc writes -1 for a name that no door hands out. */
 export const isInherited = (member: Node) => member.inheritedFrom?.type === 'reference' && typeof member.inheritedFrom.target === 'number' && member.inheritedFrom.target >= 0;
 
@@ -42,7 +51,7 @@ export function outline(node: Node): Heading[] {
   };
   const isShape = !!members(node).length || node.kind === KIND.class || node.kind === KIND.interface;
   section('Example', !!tagged(node, '@example').length);
-  section('Definition', node.kind !== KIND.enum && (!isShape || !!calls(node).length || !!node.typeParameters?.length || !!node.extendedTypes?.length || !!node.indexSignatures?.length));
+  section('Definition', node.kind !== KIND.enum && (!isShape || !!node.flags?.isAbstract || !!calls(node).length || !!node.typeParameters?.length || !!node.extendedTypes?.length || !!node.implementedTypes?.length || !!anyName(node).length));
   section('Parameters', !!parameterNames(node).length);
   section('Returns', calls(node).some(({ type }) => !isNothing(type)));
   section('Throws', !!tagged(node, '@throws').length);

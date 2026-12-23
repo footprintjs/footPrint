@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createSatteriMarkdownProcessor } from '@astrojs/markdown-satteri';
+import { fromHtml } from 'hast-util-from-html';
 import { register } from '../../node_modules/tsx/dist/esm/api/index.mjs';
 
 register({ tsconfig: fileURLToPath(new URL('../tsconfig.pages.json', import.meta.url)) });
@@ -24,19 +26,19 @@ function library() {
   const Runner = node('Runner', 128, {
     comment: say('Runs things.'), sources: [{ fileName: 'runner.ts', line: 7 }],
     children: [
-      node('constructor', 512, { signatures: [call('Runner', [given('policy', to(Policy.id, 'Policy'), { comment: say('The rules.') })], to(0, 'Runner'))] }),
+      node('constructor', 512, { signatures: [node('Runner', 16384, { type: to(0, 'Runner'), parameters: [given('policy', to(Policy.id, 'Policy'), { comment: say('The rules.') })] })] }),
       node('run', 2048, { signatures: [call('run', [], basic('string'), { comment: say('Runs it.') })] }),
       node('attachAll', 2048, { signatures: [call('attachAll', [], basic('void'))] }),
     ],
   });
   const run = node('runner', 64, { signatures: [call('runner', [given('policy', to(Policy.id, 'Policy'), { flags: { isOptional: true } })], to(Runner.id, 'Runner'))] });
   const text = { type: 'reference', name: 'Outside', target: { packageName: 'other', packagePath: 'dist/types/a.d.ts', qualifiedName: 'Outside' } };
-  const Late = node('Late', 128, { extendedTypes: [to(Runner.id, 'Runner')], children: [node('run', 2048, { inheritedFrom: to(Runner.children[1].id, 'Runner.run'), signatures: [call('run', [], basic('string'))] }), node('own', 1024, { type: text }), node('lost', 1024, { type: basic('string'), inheritedFrom: { type: 'reference', target: -1, name: 'Hidden.lost' } })] });
+  const Late = node('Late', 128, { comment: say('Runs later.'), extendedTypes: [to(Runner.id, 'Runner')], children: [node('run', 2048, { inheritedFrom: to(Runner.children[1].id, 'Runner.run'), signatures: [call('run', [], basic('string'))] }), node('own', 1024, { type: text }), node('lost', 1024, { type: basic('string'), inheritedFrom: { type: 'reference', target: -1, name: 'Hidden.lost' } })] });
   return {
     schemaVersion: '2.0', name: 'small', packageVersion: '1.2.3',
     children: [
       node('small', 2, { comment: say('The main door.'), children: [Policy, Runner, run] }),
-      node('small/more', 2, { children: [Late, node('Runner', 4194304, { target: Runner.id })] }),
+      node('small/more', 2, { children: [Late, node('Engine', 4194304, { target: Runner.id }), node('Policy', 4194304, { target: Policy.id })] }),
     ],
   };
 }
@@ -59,7 +61,7 @@ test('the core of the reference knows no site and no library', () => {
 
 test('a name has the address of its door and its kind, so two names that differ only in their capitals have two pages', () => {
   assert.deepEqual(book.entries.map(({ at }) => at), ['small/interfaces/Policy', 'small/classes/Runner', 'small/functions/runner', 'small/more/classes/Late']);
-  assert.deepEqual(book.doors[1].again.map(({ at }) => at), ['small/classes/Runner']);
+  assert.deepEqual(book.doors[1].again.map(({ name, entry: { at } }) => `${name} ${at}`), ['Engine small/classes/Runner', 'Policy small/interfaces/Policy']);
   const twice = library();
   twice.children[0].children.push(node('policy', 256));
   assert.throws(() => readBook(twice), /same address/);
@@ -102,7 +104,7 @@ test('a type is written as TypeScript writes it', () => {
 test('the page of a class: what it is for, how to make one, its methods, and where it is in the code', () => {
   const page = text('small/classes/Runner');
   assert.match(page, /^Class from `small`\n\nRuns things\.\n\n```ts\nimport \{ Runner \} from 'small';\n```/);
-  assert.match(page, /## Constructor\n\n### `new Runner\(\)`\n\n```ts\nRunner\(policy: Policy\): Runner\n```/);
+  assert.match(page, /## Constructor\n\n### `new Runner\(\)`\n\n```ts\nnew Runner\(policy: Policy\): Runner\n```/);
   assert.match(page, /- `policy`: `Policy`\. The rules\./);
   assert.match(page, /### `run\(\)`\n\n```ts\nrun\(\): string\n```\n\nRuns it\./);
   assert.match(page, /In the code: \[runner\.ts, 7\]\(https:\/\/code\/runner\.ts#L7\)/);
@@ -123,23 +125,74 @@ test('a member that comes from another name leads there, and one from a name tha
   assert.match(text('small/more/classes/Late', true), /<a href="https:\/\/other\.dev\/Outside">Outside<\/a>/);
 });
 
-test('nothing in a type can end the element around it or turn into Markdown', () => {
-  const [words] = [[{ text: '<b>_x_</b> `y` {z}\n\n*' }]];
-  const html = toMarkdown([{ is: 'shape', words }], { rich: true });
-  assert.doesNotMatch(html.replace(/<\/?(?:pre|code|span|wbr|br)\b[^>]*>/g, ''), /[<>{}`*_]/);
-  assert.ok(!html.trim().includes('\n'), 'an empty line would end the block');
+const processor = await createSatteriMarkdownProcessor({});
+/** What a browser makes of it: every element with its attributes, and all the text. */
+async function shown(source) {
+  const [elements, words] = [[], []];
+  const walk = (one) => {
+    if (one.type === 'text') words.push(one.value);
+    if (one.type === 'element') elements.push(`${one.tagName}${one.properties.href === undefined ? '' : ` ${one.properties.href}`}`);
+    if (one.type === 'comment') elements.push('comment');
+    for (const child of one.children ?? []) walk(child);
+  };
+  walk(fromHtml((await processor.render(source)).code, { fragment: true }));
+  return { elements, words: words.join('') };
+}
+
+test('a type looks on the page as it does in the code', async () => {
+  const type = `<b>_x_</b> \`y\` {z} "a" 'b' -- ... [c](d) ~~e~~ | f \\ & &lt;`;
+  const { elements, words } = await shown(toMarkdown([{ is: 'shape', words: [{ text: `${type}\n\n* g` }] }], { rich: true }));
+  assert.equal(words.trim(), `${type}* g`);
+  assert.deepEqual([...new Set(elements)].sort(), ['br', 'code', 'pre', 'span', 'wbr'].filter((one) => elements.includes(one)));
+  const item = await shown(toMarkdown([{ is: 'items', items: [{ name: "it's", types: [[{ text: type }]], notes: ['default `<img src=x>`'], text: '' }] }], { rich: true }));
+  assert.ok(item.words.includes(type) && item.words.includes("it's") && item.words.includes('<img src=x>'), item.words);
+  assert.ok(!item.elements.includes('img') && !item.elements.includes('b'));
+  const linked = toMarkdown([{ is: 'shape', words: [{ text: 'a', to: '/a"><img src=x>' }] }], { rich: true });
+  assert.ok((await shown(linked)).elements.includes('a /a"><img src=x>'), linked);
 });
 
-test('the plain text has no mark that only HTML needs', () => {
-  const block = [{ is: 'text', text: 'A Box&lt;T> of it' }];
-  assert.equal(toMarkdown(block, { rich: false }), 'A Box<T> of it\n');
-  assert.equal(toMarkdown(block, { rich: true }), 'A Box&lt;T> of it\n');
+test('a comment cannot put anything on the page but words, code and links to pages', async () => {
+  const text = (value) => ({ kind: 'text', text: value });
+  const code = (value) => ({ kind: 'code', text: value });
+  const link = (label, target) => ({ kind: 'inline-tag', tag: '@link', text: label, target });
+  const run = 'javascript:alert(1)';
+  const hostile = {
+    'HTML in the words': [text('A <img src=x onerror=alert(1)> and <script>alert(1)</script> and <!-- x')],
+    'HTML after a new line': [text('A\n<svg onload=alert(1)>\n\n<iframe src=x>')],
+    'a lone ` before a piece of code': [text('odd ` tick, '), code('`<img src=x>`'), text(' end')],
+    'a ` that has its \\ already': [text('odd \\` tick, '), code('`<img src=x>`'), text(' end')],
+    'a ` after two \\': [text('odd \\\\` tick, '), code('`<img src=x>`'), text(' end')],
+    'an address that runs': [text(`[x](${run}) and [x]( <${run}>) and [x](\n${run}) and [x](JaVaScRiPt:alert(1)) and [x](data:text/html,x)`)],
+    'an address that runs, after a \\': [text(`[x\\](${run}) and [x\\\\](${run}) and [x\\\\\\](${run})`)],
+    'an address in another place': [text(`[x] and [y] and [z]\n\n[x]: ${run}\n> [y]: ${run}\n\n- [z\\\\]: <${run}>`)],
+    'an address in <>': [text(`<${run}>`)],
+    'the words of a link': [link('<img src=x>', '/a'), link('a](/b) ` [', '/a'), link(`a\\](${run})`, '/a'), link('Foo <img src=x> bar')],
+    'the address of a link': [link('x', run), link('x', 'data:text/html,x'), link('x', `/a) [y](${run}`), link('x', '/a <b>')],
+  };
+  for (const [name, parts] of Object.entries(hostile)) {
+    const { elements } = await shown(markdown(parts, () => undefined));
+    for (const one of elements) assert.match(one, /^(?:p|code|ul|li|blockquote|a \/a)$/, name);
+  }
+  // What a comment may have.
+  const { elements } = await shown(markdown([text('A [guide](https://a.dev/b), [one](#c), **much** and [d].\n\n[d]: /e\n\n- a list')], () => undefined));
+  assert.deepEqual(elements, ['p', 'a https://a.dev/b', 'a #c', 'strong', 'a /e', 'ul', 'li']);
+});
+
+test('the plain text says a comment as the code does', () => {
+  const parts = [{ kind: 'text', text: "A Box<T> of it, isn't it" }];
+  assert.equal(markdown(parts, () => undefined), "A Box&lt;T> of it, isn't it");
+  assert.equal(markdown(parts, () => undefined, true), "A Box<T> of it, isn't it");
 });
 
 test('a comment keeps its code, loses its headings, and has a first sentence', () => {
-  const comment = say('# Title\nUse `a. B` and e.g. This one. Then more.');
-  assert.equal(markdown(comment.summary, () => undefined), '**Title**\nUse `a. B` and e.g. This one. Then more.');
-  assert.equal(firstSentence(say('run — starts `a. B` now. More.'), 'run'), 'Starts `a. B` now.');
+  // As TypeDoc does it: what stands in ` is a piece of its own.
+  const parts = (text) => text.split(/(`[^`]*`)/).filter(Boolean).map((one) => ({ kind: one.startsWith('`') ? 'code' : 'text', text: one }));
+  const first = (text, name) => firstSentence({ summary: parts(text) }, name);
+  assert.equal(markdown(parts('# Title\nUse `a. B` and e.g. This one. Then more.'), () => undefined), '**Title**\nUse `a. B` and e.g. This one. Then more.');
+  assert.equal(first('Use `a. B` and e.g. This one. Then more.'), 'Use `a. B` and e.g. This one.');
+  assert.equal(first('run — starts `a. B` now. More.', 'run'), 'Starts `a. B` now.');
+  assert.equal(first('`run()` - starts. More.', 'run'), 'Starts.');
+  assert.equal(firstSentence({ summary: [{ kind: 'text', text: 'Odd ` tick ' }, { kind: 'code', text: '`<img src=x>. B`' }, { kind: 'text', text: ' end. More.' }] }), 'Odd \\` tick `<img src=x>. B` end.');
   assert.equal(markdown([{ kind: 'inline-tag', tag: '@link', text: 'Policy', target: 4 }], (id) => `/p${id}`), '[`Policy`](/p4)');
   assert.equal(markdown([{ kind: 'text', text: 'A <T> of it' }], () => undefined), 'A &lt;T> of it');
 });
@@ -147,7 +200,8 @@ test('a comment keeps its code, loses its headings, and has a first sentence', (
 test('a function without a comment says what it returns, and nothing more', () => {
   assert.equal(lineOf(entry('small/functions/runner')), 'Returns `Runner`.');
   assert.equal(lineOf(entry('small/interfaces/Policy')), 'How often to try.');
-  assert.equal(lineOf(entry('small/more/classes/Late')), '');
+  assert.equal(lineOf(entry('small/more/classes/Late')), 'Runs later.');
+  assert.equal(lineOf({ ...entry('small/classes/Runner'), node: { ...entry('small/classes/Runner').node, comment: undefined } }), '');
 });
 
 test('a piece of code in a text is a link only when it can mean one thing', () => {
@@ -159,8 +213,18 @@ test('a piece of code in a text is a link only when it can mean one thing', () =
   assert.equal(at('executor.run()'), 'Runner#run');
   assert.equal(at('Policy.times'), 'Policy#times');
   assert.equal(at('.run()'), 'Runner#run');
+  assert.equal(at('attachAll()'), 'Runner#attachall');
   assert.equal(at('attachAll'), 'Runner#attachall');
-  for (const word of ['run', 'times', 'a + b', 'npm install', 'Policy.nothing', 'other.run()', 'constructor']) assert.equal(at(word), undefined, word);
+  assert.equal(at('new Engine()'), 'Runner', 'the name that another door gives it');
+  for (const word of ['run', 'times', 'a + b', 'npm install', 'Policy.nothing', 'other.run()', 'constructor', 'runner', 'Hidden']) assert.equal(at(word), undefined, word);
+  // Two things have the method, so nobody can say which one is meant.
+  const both = nameFinder(book, { main: ['Runner', 'Late'], words: {} });
+  assert.equal(both('.run()'), undefined);
+  assert.equal(both('.attachAll()')?.entry.name, 'Runner');
+  // On the page of a name, its own members and parameters are meant.
+  assert.equal(find('attachAll()', entry('small/classes/Runner')), undefined);
+  assert.equal(find('policy()', entry('small/functions/runner')), undefined);
+  assert.equal(find('Policy', entry('small/functions/runner'))?.entry.name, 'Policy');
   assert.throws(() => nameFinder(book, { main: ['Nobody'], words: {} }), /Nobody is not one name/);
 });
 
@@ -169,25 +233,31 @@ test('a guide is under the names that it uses, the ones that use a name most fir
   const find = nameFinder(book, { main: ['Runner'], words: {} });
   const texts = [
     { title: 'Little', href: '/little', text: 'Take a `Policy`.' },
-    { title: 'Much', href: '/much', text: "`Policy`, `Policy` and\n```ts\nimport { Runner } from 'small/more';\nconst a = `Policy`;\n```" },
+    { title: 'Much', href: '/much', text: "`Policy`, `Policy` and\n```ts\nimport { Engine } from 'small/more';\nconst a = `Policy`;\n```" },
     { title: 'Other', href: '/other', text: "import { Policy } from 'elsewhere';" },
+    // Only what stands after a block of code, also in a list, is text.
+    { title: 'Late', href: '/late', text: "\n```ts\nconst a = `runner()`;\n```\n\nThen `Late`.\n\n```ts\nconst b = `runner()`;\n```\n\n- In a list:\n\n  ```ts\n  const c = `runner()`;\n  ```\n" },
   ];
-  const uses = usesOf(texts, book.entries, ({ name, door }) => (name === 'Runner' ? ['small', 'small/more'] : [door]), find);
+  const uses = usesOf(texts, book.entries, find);
   assert.deepEqual(uses(entry('small/interfaces/Policy'), 5).links.map(({ title }) => title), ['Much', 'Little']);
   assert.deepEqual(uses(entry('small/interfaces/Policy'), 1), { links: [{ title: 'Much', href: '/much' }], more: 1 });
-  assert.deepEqual(uses(entry('small/classes/Runner'), 5).links.map(({ title }) => title), ['Much']);
+  assert.deepEqual(uses(entry('small/classes/Runner'), 5).links.map(({ title }) => title), ['Much'], 'by the name of another door');
+  assert.deepEqual(uses(entry('small/more/classes/Late'), 5).links.map(({ title }) => title), ['Late']);
+  assert.deepEqual(uses(entry('small/functions/runner'), 5).links, []);
   const code = (title, body) => ({ title, href: title, text: `import { runner } from 'small';\n${body}` });
-  const examples = usesOf([code('Once', 'runner(); a.runner(); runners();'), code('Long', `runner(); runner(); runner(); ${'other(); '.repeat(99)}`), code('Twice', 'runner(); runner();')], book.entries, ({ door }) => [door]);
+  const examples = usesOf([code('Once', 'runner(); a.runner(); runners();'), code('Long', `runner(); runner(); runner(); ${'other(); '.repeat(99)}`), code('Twice', 'runner(); runner();')], book.entries);
   assert.deepEqual(examples(entry('small/functions/runner'), 5).links.map(({ title }) => title), ['Twice', 'Once', 'Long']);
 });
 
 test('a door lists all that it hands out, also a name that lives at another door', () => {
-  const page = doorPage(book.doors[1], ['Runner'], site);
-  assert.match(page, /- \[`Runner`\]\(\/x\/small\/classes\/Runner\/\) Runs things\. Its home is `small`\./);
-  assert.match(page, /import \{ Runner \} from 'small\/more';/);
+  const page = doorPage(book.doors[1], ['Engine'], site);
+  assert.match(page, /- \[`Engine`\]\(\/x\/small\/classes\/Runner\/\) Runs things\. Its home is `small`, where its name is `Runner`\./);
+  assert.match(page, /- \[`Policy`\]\(\/x\/small\/interfaces\/Policy\/\) How often to try\. Its home is `small`\./);
+  assert.match(page, /import \{ Engine \} from 'small\/more';/);
   assert.deepEqual(named(book.doors[0], ['runner', 'nothing', 'Policy']).map(({ name }) => name), ['runner', 'Policy']);
   const all = everything(book, () => 'What it is for.', (at) => `https://x/${at}.md`);
   for (const { title, at } of book.entries) assert.ok(all.includes(`- [${title}](https://x/${at}.md): `), title);
+  assert.match(all, /- \[Engine\]\(https:\/\/x\/small\/classes\/Runner\.md\): The same as Runner in small\./);
 });
 
 // --- the reference of footprintjs itself. It needs api-docs.json: `npm run docs` in the root.

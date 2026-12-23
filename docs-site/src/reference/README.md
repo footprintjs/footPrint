@@ -38,10 +38,19 @@ The parts of `core/`, in the order in which they work:
 
 ## A link must be sure
 
-A name in a text becomes a link the first time that a section says it, and only when it can mean one thing. `FlowChartExecutor`, `decide()` and `executor.run()` are sure. `name` and `run` are ordinary words, so they stay as they are. A new word that stands for a thing in our examples goes into `words` in `site.ts`.
+A name in a text becomes a link the first time that a section says it, and only when it can mean one thing. `FlowChartExecutor`, `decide()` and `executor.run()` are sure. `name` and `attempts` are ordinary words, so they stay as they are. So does `.run()`, because more than one thing has a method `run`: `main` in `site.ts` lists the names whose methods are looked at. On the page of a name, its own members and parameters are no links. A new word that stands for a thing in our examples goes into `words` in `site.ts`.
+
+## Nothing gets lost
+
+A page tells what the code tells, also what the reference does not know. A tag that has no place of its own is shown with its own name. Some doors hand out a thing under another name than its home does: its page says both, and the door shows the one that you import there. A new kind of type stops the build.
+
+A comment is only words here. It cannot put HTML on a page, and its links lead only to `http`, `https`, `mailto` or this site.
 
 ## What it does not do
 
-It does not write what the code does not say. A name without a comment has a page with its type and its uses, and no description.
+It does not write what the code does not say. A name without a comment has a page with its type and its uses, and no description. And it knows only what TypeDoc writes: in a tuple, TypeDoc leaves out the `...` of a part that has a name.
 
-Tests: [`checks/reference.test.mjs`](../../checks/reference.test.mjs).
+Tests, in [`checks/`](../../checks/):
+
+- `reference.test.mjs`: each file of `core/`, with a small library made by hand.
+- `reference-pages.test.mjs`: every page of the site against TypeDoc's JSON, and the last steps of the build. The library in `checks/reference/` has every shape once. The real TypeDoc reads it, and `expected.md` has its pages, as a person has read and approved them.

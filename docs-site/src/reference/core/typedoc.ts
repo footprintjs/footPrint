@@ -5,7 +5,8 @@ export type Part =
   | { kind: 'text'; text: string }
   | { kind: 'code'; text: string }
   | { kind: 'inline-tag'; tag: string; text: string; target?: number | string | Foreign };
-export interface Comment { summary?: Part[]; blockTags?: { tag: string; content: Part[] }[] }
+export interface Tag { tag: string; content: Part[] }
+export interface Comment { summary?: Part[]; blockTags?: Tag[]; modifierTags?: string[] }
 /** A name of another package, or one of this package that no door hands out. */
 export interface Foreign { packageName: string; packagePath: string; qualifiedName: string }
 
@@ -32,7 +33,7 @@ export interface Node {
   id: number;
   name: string;
   kind: number;
-  flags?: { isOptional?: boolean; isRest?: boolean; isReadonly?: boolean; isStatic?: boolean; isAbstract?: boolean };
+  flags?: { isOptional?: boolean; isRest?: boolean; isReadonly?: boolean; isStatic?: boolean; isAbstract?: boolean; isProtected?: boolean; isConst?: boolean };
   comment?: Comment;
   children?: Node[];
   signatures?: Node[];
@@ -41,10 +42,12 @@ export interface Node {
   setSignature?: Node;
   parameters?: Node[];
   typeParameters?: Node[];
+  varianceModifier?: string;
   type?: Type;
   default?: Type;
   defaultValue?: string;
   extendedTypes?: Type[];
+  implementedTypes?: Type[];
   inheritedFrom?: Type;
   sources?: { fileName: string; line: number }[];
   /** Of a re-export: the name that it hands out again. */
@@ -54,5 +57,5 @@ export interface Project extends Node { schemaVersion: string; packageName?: str
 
 export const KIND = {
   module: 2, enum: 8, enumMember: 16, variable: 32, function: 64, class: 128, interface: 256,
-  constructor: 512, property: 1024, method: 2048, accessor: 262144, type: 2097152, again: 4194304,
+  constructor: 512, property: 1024, method: 2048, newSignature: 16384, accessor: 262144, type: 2097152, again: 4194304,
 } as const;

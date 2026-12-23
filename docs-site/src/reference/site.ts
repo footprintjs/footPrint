@@ -2,7 +2,7 @@
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { FOOTTRACE_DOCS, IMPORT_MAP, INTERNALS_DOOR, isEngineDoor } from '../../../scripts/api-doors/site.mjs';
 import { REPOSITORY, SITE } from '../site.ts';
-import { readBook, type Door, type Entry } from './core/book.ts';
+import { readBook, type Again, type Door, type Entry } from './core/book.ts';
 import { named } from './core/door.ts';
 import { nameFinder } from './core/names.ts';
 import type { Site } from './core/page.ts';
@@ -47,11 +47,10 @@ function load() {
   const book = readBook(JSON.parse(read(DATA)));
   const href = (at: string, anchor?: string) => `${API}${at}/${anchor ? `#${anchor}` : ''}`;
   const find = nameFinder(book, {
-    main: ['FlowChartExecutor', 'FlowChartBuilder', 'RunnableFlowChart', 'ScopeMethods'],
+    main: ['FlowChartExecutor', 'FlowChartBuilder', 'RunnableFlowChart', 'RunContext', 'ScopeMethods'],
     words: { executor: 'FlowChartExecutor', scope: 'ScopeMethods', chart: 'RunnableFlowChart', builder: 'FlowChartBuilder' },
   });
-  const doorsOf = (entry: Entry) => [entry.door, ...book.doors.filter(({ again }) => again.includes(entry)).map(({ name }) => name)];
-  const [inGuides, inExamples] = [usesOf(guides(), book.entries, doorsOf, find), usesOf(examples(), book.entries, doorsOf)];
+  const [inGuides, inExamples] = [usesOf(guides(), book.entries, find), usesOf(examples(), book.entries)];
   const toFoottrace = foottrace();
   const site: Site = {
     book, href,
@@ -68,6 +67,7 @@ function load() {
 /** The same for the plain text: each link has its whole address, and a name leads to the plain text of its page. */
 export const forText = (site: Site): Site => ({
   ...site,
+  plain: true,
   href: (at) => whole(`${API}${at}.md`),
   uses: (entry) => site.uses(entry).map((use) => ({ ...use, links: use.links.map((link) => ({ ...link, href: whole(link.href) })) })),
 });
@@ -76,13 +76,13 @@ let made: ReturnType<typeof load> | undefined;
 export const reference = () => (made ??= load());
 
 /** The names of a row of the import map, each with its page. A name of the record library has none here. */
-export function entriesOf({ door, names }: Row): Entry[] {
+export function entriesOf({ door, names }: Row): Again[] {
   const found = reference().book.doors.find(({ name }) => name === door);
   return found ? named(found, names) : [];
 }
 export function namesOf(row: Row) {
   const entries = entriesOf(row);
-  return row.names.map((name) => { const entry = entries.find((one) => one.name === name); return { name, href: entry && reference().href(entry.at) }; });
+  return row.names.map((name) => { const entry = entries.find((one) => one.name === name); return { name, href: entry && reference().href(entry.entry.at) }; });
 }
 export const jobOf = (door: Door | string) => rows.find((row) => row.door === (typeof door === 'string' ? door : door.name))?.job ?? '';
 export { FOOTTRACE_DOCS, INTERNALS_DOOR, isEngineDoor };

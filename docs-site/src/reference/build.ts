@@ -3,7 +3,7 @@
  * before the reference. And the addresses that the reference had before still work.
  */
 import type { AstroIntegration } from 'astro';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { API, INTERNALS_DOOR, reference, whole } from './site.ts';
@@ -16,7 +16,8 @@ const CLOSED = ['a', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'summary', 'butt
 
 /** A name is a link the first time that a section says it. */
 export const linkedNames = () => {
-  const { find, href } = reference();
+  const { book, find, href } = reference();
+  const homes = new Map(book.entries.map((entry) => [href(entry.at), entry]));
   let said = new Set<string>();
   const page = ({ fileURL }: Context) => fileURL && `${API}${decodeURIComponent(fileURL.pathname).split('/content/docs/api/')[1]?.replace(/\.mdx?$/, '')}/`;
   return {
@@ -27,10 +28,11 @@ export const linkedNames = () => {
       visit(node: Node, context: Context) {
         if (node.tagName === 'h2') { said = new Set(); return; }
         for (let up = context.parent(node); up; up = context.parent(up)) if (CLOSED.includes(up.tagName ?? '')) return;
-        const place = find(context.textContent(node));
+        const here = page(context);
+        const place = find(context.textContent(node), homes.get(here ?? ''));
         if (!place) return;
         const to = href(place.entry.at, place.anchor);
-        if (said.has(to) || to === page(context)) return;
+        if (said.has(to) || to === here) return;
         said.add(to);
         context.wrapNode(node, { type: 'element', tagName: 'a', properties: { href: to }, children: [] });
       },
@@ -68,8 +70,8 @@ export default function referencePages(): AstroIntegration {
       'astro:config:setup': ({ config }) => {
         (config.markdown.processor as unknown as { options: { hastPlugins: object[] } }).options.hastPlugins.push(linkedNames());
       },
-      // Before the search reads the pages, because Starlight comes after this in the list of integrations.
       'astro:build:done': ({ dir }) => {
+        if (existsSync(new URL('pagefind', dir))) throw new Error('The search has read the pages already. In astro.config.mjs, referencePages() must come before starlight().');
         const { book } = reference();
         for (const { at, door } of [...book.entries, ...book.doors.map(({ at, name }) => ({ at, door: name }))]) {
           const file = fileURLToPath(new URL(`api/${at}/index.html`, dir));

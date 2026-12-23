@@ -27,8 +27,12 @@ the site does:
 ../node_modules/.bin/tsc -p tsconfig.pages.json
 ```
 
-`reference.test.mjs` checks how the pages of the API reference are made. It reads
-`api-docs.json`, so run `npm run docs` in the root first.
+`reference.test.mjs` and `reference-pages.test.mjs` check how the pages of the API
+reference are made, and that they lose nothing that the code says. They read
+`api-docs.json`, so run `npm run docs` in the root first. `reference/` holds a small
+library with every shape once, and its approved pages. After a change that is meant,
+write them again with `UPDATE=1 node --test checks/reference-pages.test.mjs`, and read
+the difference.
 
 `pages.test.mjs` holds what these pages show to the runs it comes from. `parts.mjs`
 makes every such part once for it. `film*.test.mjs` and `pictures.test.mjs` check the

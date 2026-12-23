@@ -13,8 +13,12 @@ const KINDS = {
 } as const;
 export type Label = (typeof KINDS)[keyof typeof KINDS][1];
 
-export interface Entry { node: Node; name: string; title: string; door: string; folder: string; label: Label; at: string }
-export interface Door { node: Node; name: string; at: string; entries: Entry[]; again: Entry[] }
+/** `also`: the other doors that hand it out, each with the name that it has there. */
+export interface Entry { node: Node; name: string; title: string; door: string; folder: string; label: Label; at: string; also: { door: string; name: string }[] }
+/** `again`: what lives at another door. `name` is the one that it has at this door. */
+export interface Again { name: string; title: string; entry: Entry }
+export interface Door { node: Node; name: string; at: string; entries: Entry[]; again: Again[] }
+const titleOf = (name: string, label: Label) => (label === 'Function' ? `${name}()` : name);
 /** A page, and the place on it. */
 export interface Place { entry: Entry; anchor?: string }
 export interface Book { name: string; version?: string; doors: Door[]; entries: Entry[]; place(id: number): Place | undefined }
@@ -33,7 +37,7 @@ export function readBook(project: Project): Book {
       const kind = KINDS[node.kind as keyof typeof KINDS];
       if (!kind) throw new Error(`${door.name} hands out ${node.name}, and the reference has no page for its kind (${node.kind}).`);
       const [folder, label] = kind;
-      const entry: Entry = { node, name: node.name, title: label === 'Function' ? `${node.name}()` : node.name, door: door.name, folder, label, at: `${door.at}/${folder}/${node.name}` };
+      const entry: Entry = { node, name: node.name, title: titleOf(node.name, label), also: [], door: door.name, folder, label, at: `${door.at}/${folder}/${node.name}` };
       const other = taken.get(entry.at.toLowerCase());
       if (other) throw new Error(`${entry.at} and ${other} have the same address.`);
       taken.set(entry.at.toLowerCase(), entry.at);
@@ -46,7 +50,8 @@ export function readBook(project: Project): Book {
       if (kind !== KIND.again) continue;
       const entry = byId.get(target!);
       if (!entry) throw new Error(`${door.name} hands out ${name} again, and no door has it first.`);
-      door.again.push(entry);
+      door.again.push({ name, title: titleOf(name, entry.label), entry });
+      entry.also.push({ door: door.name, name });
     }
   const entries = doors.flatMap((door) => door.entries);
   const members = new Map<number, Place>();
@@ -54,7 +59,7 @@ export function readBook(project: Project): Book {
     const inside = (node: Node, place: Place) => {
       if (!byId.has(node.id) && !members.has(node.id)) members.set(node.id, place);
       for (const list of [node.children, node.signatures, node.parameters, node.typeParameters]) for (const child of list ?? []) inside(child, place);
-      if (node.getSignature) inside(node.getSignature, place);
+      for (const one of [node.getSignature, node.setSignature]) if (one) inside(one, place);
       if (node.type?.type === 'reflection') inside(node.type.declaration, place);
     };
     for (const { member, anchor } of outline(entry.node)) if (member) inside(member, { entry, anchor });
