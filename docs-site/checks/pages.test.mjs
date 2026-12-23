@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { because, told, view } from '../src/how-it-works/view.ts';
@@ -15,7 +15,7 @@ const parts = async (how) => {
   return new Map(JSON.parse(stdout));
 };
 const [oneByOne, atOnce] = await Promise.all([parts('one-by-one'), parts('at-once')]);
-const { before, after } = oneByOne.get('the story of the order');
+const { before, after } = oneByOne.get('the order, before and after the fix');
 const afterTheEnd = oneByOne.get('after the end');
 oneByOne.delete('after the end');
 
@@ -84,26 +84,19 @@ test('a region is cut from a source file without its indent, and a missing one s
   assert.throws(() => region('// #region one\nb();', 'one'), /There is no region "one"/);
 });
 
-test('a picture that shows another run stops the build', async () => {
-  const { shows, frames } = await placesOf();
-  const right = Object.fromEntries(Object.entries(frames('default')).map(([name, { prints, lit }]) => [name, [prints, lit]]));
-  shows('default', right);
-  const [name] = Object.keys(right);
-  const [ran, lit] = right[name];
-  assert.throws(() => shows('default', { ...right, [name]: [ran + 1, lit + 1] }), /The picture "default" has/);
-  assert.throws(() => shows('default', { ...right, [name]: [ran, lit - 1] }), /The picture "default" has/);
-  assert.throws(() => shows('default', { ...right, elsewhere: 1 }), /has no frame for elsewhere/);
-});
-
-test('every picture is there by day and by night, in both formats', async () => {
-  const there = new Set(await readdir(new URL('../src/model/pictures/', import.meta.url)));
-  for (const scene of Object.keys(JSON.parse(await read('model/spots.json')))) {
-    for (const light of ['day', 'night']) for (const kind of ['avif', 'webp']) {
-      const name = `${scene}-${light}.${kind}`;
-      assert.ok(there.delete(name), `${name} is missing`);
-    }
-  }
-  assert.deepEqual([...there].filter((name) => /\.(avif|webp)$/.test(name)), [], 'no picture is left over');
+test('How it works says who gets a turn when, and so does its run', () => {
+  const { turns, result, stats } = oneByOne.get('one line for all');
+  const [notes, timers] = ['notes', 'timer'].map((one) => turns.filter(({ who }) => who === one));
+  const count = (list) => list.reduce((sum, { events }) => sum + events, 0);
+  assert.equal(count(notes), count(turns.filter(({ who }) => who === 'flow')), 'each event is written once');
+  assert.equal(count(notes), 12);
+  assert.equal(stats.drops, 0);
+  assert.ok(notes.length > 2 && notes.every(({ from, to }) => to - from <= 2), 'the notes go back in the line after 2 ms');
+  const between = turns.slice(turns.indexOf(notes[0]), turns.indexOf(notes.at(-1)));
+  assert.ok(between.some(({ who }) => who === 'other') && between.some(({ step }) => step === 'Send'), 'others come in between');
+  assert.ok(notes.at(-1).left === 0 && notes.at(-1).to <= result, 'nothing is left when the result is there');
+  assert.deepEqual([timers.length, turns.at(-1).who], [1, 'timer']);
+  assert.ok(timers[0].from >= result, 'the timer waits for an empty line');
 });
 
 test('the file holds the finished steps while the next one is at work', () => {
@@ -117,12 +110,3 @@ test('the placeholder stands in every line of the story that would have the secr
   assert.match(secret.open.join(), /4242/);
   assert.doesNotMatch(secret.hidden.join(), /4242/);
 });
-
-/** `places.ts` reads JSON as the site's build does, so it is loaded with the same tools. */
-async function placesOf() {
-  const { register } = await import('../../node_modules/tsx/dist/esm/api/index.mjs');
-  const stop = register({ tsconfig: fileURLToPath(new URL('../tsconfig.pages.json', import.meta.url)) });
-  const places = await import(new URL('../src/model/places.ts', import.meta.url).href);
-  await stop();
-  return places;
-}

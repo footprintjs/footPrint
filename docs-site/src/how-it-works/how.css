@@ -1,358 +1,335 @@
-/* The page "How it works", on the table of ../model/model.css. */
-[data-model] :is(.one, .idea, .built) > div > p,
-[data-model] .hands p,
-.one dt,
-:is(.chart, .built) dd {
-  color: var(--soft);
+/* The page "How it works": its film, and below it the colours of the home page (../home/home.css). */
+.how :is(ul, ol, dl, dt, dd, h3) {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  list-style: none;
 }
-[data-model] :is(.one, .idea) p,
-[data-model] :is(.one, .idea) :is(.printed, .script, details) {
-  margin-top: 1rem;
+.how .home {
+  scroll-margin-top: 0;
 }
-:is(.one, .idea) p {
-  max-width: 34rem;
+/* The film's button leads here. The words beside this heading are higher than it is. */
+.how #run-it {
+  scroll-margin-top: calc(var(--sl-nav-height) + 4.5rem);
 }
-.one h1 + p {
-  font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
+.how :is(code, pre) {
+  /* `>=` stays as it is typed */
+  font-variant-ligatures: none !important;
 }
-.one,
-.idea {
-  display: grid;
-  gap: 2rem clamp(2rem, 5vw, 5rem);
-  align-items: center;
+.how .home > :is(fieldset, .live-board, .code-and-guides, dl) {
+  width: min(1320px, 100% - 48px);
+  margin-inline: auto;
 }
-:is(.one, .idea) > * {
-  min-width: 0;
-}
-@media (min-width: 60rem) {
-  .one,
-  .idea {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .idea.other > .shot {
-    order: -1;
-  }
-}
-.one dl {
-  margin-top: 1.5rem;
-  border-top: 1px solid var(--hair);
-}
-.one dl div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 2rem;
-  justify-content: space-between;
-  max-width: 34rem;
-  padding-block: 0.7rem;
-  border-bottom: 1px solid var(--hair);
-}
-.one dl {
-  max-width: 34rem;
-}
-[data-model] .one dd code {
-  color: var(--amber);
-  font-size: 0.9375rem;
-}
-.one .big picture {
-  mask: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent) intersect, linear-gradient(transparent, #000 5%, #000 95%, transparent);
-}
-.idea .tall {
-  width: min(100%, 38rem);
-  justify-self: center;
+.how :is(a, summary, button):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
-/* ---- The live part. */
+/* ---- The film. What the one of the home page has too is in ../film/film.css. */
+.film :where(.film-skip, .film-cue) {
+  display: none;
+}
+.film-cards code {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 0.95rem;
+  padding: 0;
+  overflow-wrap: anywhere;
+  background: none;
+  color: var(--blue);
+  font-family: var(--sl-font-mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.is-live .film-cue {
+  display: inline;
+}
+.is-live .film-skip {
+  position: absolute;
+  z-index: 1;
+  top: 20px;
+  right: clamp(20px, 3.6vw, 60px);
+  display: block;
+  color: var(--soft);
+  font-size: 0.88rem;
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .is-live .film-cards code {
+    margin-top: 0.5rem;
+    font-size: 0.76rem;
+  }
+  .is-live .film-skip {
+    display: none;
+  }
+}
+/* A phone on its side, or a short one: the words and the picture need the room of the code line. */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1), (max-height: 600px) and (max-aspect-ratio: 1/1) {
+  .is-live .film-cards code {
+    display: none;
+  }
+}
+
+/* ---- Run it yourself. */
+.home.live {
+  --way: #35e09a;
+  background: radial-gradient(70% 60% at 22% 0, #14245f, transparent), #050818;
+}
 .live fieldset {
   display: flex;
   flex-wrap: wrap;
+  gap: 10px;
   align-items: center;
-  gap: 0.6rem;
-  margin: 2rem 0 0;
   padding: 0;
   border: 0;
 }
 .live legend {
   float: left;
-  margin-inline-end: 0.4rem;
+  margin-inline-end: 6px;
   padding: 0;
   color: var(--soft);
 }
 .live label {
   display: flex;
+  gap: 9px;
   align-items: center;
-  gap: 0.6rem;
-  min-height: 2.75rem;
-  padding: 0 1.1rem;
-  border: 1px solid var(--ink);
-  border-radius: 99rem;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid rgb(185 196 234 / 0.35);
+  border-radius: 8px;
+  color: var(--soft);
   cursor: pointer;
 }
 .live label:has(:checked) {
-  background: var(--ink);
-  color: var(--table);
+  border-color: var(--gold);
+  background: var(--gold);
+  color: #1c1400;
 }
 .live label:has(:focus-visible) {
-  outline: 2px solid var(--ink);
+  outline: 3px solid var(--gold);
   outline-offset: 3px;
 }
 .live input {
-  width: 1rem;
-  height: 1rem;
+  width: 16px;
+  height: 16px;
   margin: 0;
-  accent-color: var(--amber);
-}
-.live label b {
-  font-weight: 500;
+  accent-color: #1c1400;
 }
 .live [data-said] {
-  margin-inline-start: 0.5rem;
+  margin: 0 0 0 8px;
+  color: var(--ink);
 }
 .live-board {
   display: grid;
-  gap: 2rem clamp(2rem, 5vw, 5rem);
-  margin-top: 2rem;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 28px;
 }
-.live-board > * {
-  min-width: 0;
+.live-board > div {
+  padding: 24px 24px 22px;
+  border-radius: 18px;
+  background: rgb(0 0 0 / 0.34);
 }
-@media (min-width: 60rem) {
-  .live-board {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.how .live-board h3 {
+  margin: 0 0 0.8rem;
+  color: #fff;
+  font-size: 1.18rem;
+  font-weight: 680;
+  letter-spacing: -0.015em;
 }
-.live h3 {
-  margin-bottom: 0.7rem;
-  font-size: 1.125rem;
-}
-.live-step h3:not(:first-child) {
-  margin-top: 1.9rem;
+.how .live-step h3:not(:first-child) {
+  margin-top: 1.7rem;
 }
 .live-log button {
   display: grid;
   grid-template-columns: 6.6rem minmax(0, 1fr) auto;
-  gap: 0.1rem 0.9rem;
+  gap: 14px;
   align-items: baseline;
   width: 100%;
-  min-height: 3rem;
-  padding: 0.75rem 0.9rem;
+  min-height: 48px;
+  padding: 12px 14px;
   border: 0;
-  border-top: 1px solid var(--hair);
+  border-top: 1px solid rgb(185 196 234 / 0.22);
   background: none;
   color: var(--soft);
   font: inherit;
   text-align: start;
   cursor: pointer;
 }
-.live-log li:last-child button {
-  border-bottom: 1px solid var(--hair);
-}
-/* on the way back from the step that was pressed */
 .live-log button[data-on-the-way] {
-  box-shadow: inset 3px 0 var(--amber);
-  color: var(--ink);
+  box-shadow: inset 3px 0 var(--way);
+  color: #fff;
 }
-.live-log button:hover,
+.live-log button:hover {
+  background: rgb(185 196 234 / 0.1);
+}
 .live-log button[aria-pressed='true'] {
-  background: var(--sheet);
+  background: rgb(143 192 255 / 0.2);
 }
-.live-log button:focus-visible {
-  outline-offset: -2px;
-}
-.live-log span {
-  overflow-wrap: break-word;
+.live code {
+  padding: 0;
+  background: none;
+  color: #9ad8ff;
+  font-family: var(--sl-font-mono);
+  font-size: 0.86em;
 }
 .live-why li {
   position: relative;
-  padding: 0 0 0.8rem 1.4rem;
+  padding: 0 0 0.85rem 24px;
   color: var(--soft);
+  line-height: 1.5;
 }
 .live-why li::before {
-  content: '';
   position: absolute;
-  top: 0.55em;
+  top: 0.48em;
   left: 0;
-  width: 0.6rem;
-  height: 0.6rem;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: var(--amber);
+  background: var(--way);
+  content: '';
+}
+.live-why li:not(:last-child)::after {
+  position: absolute;
+  top: 1.1em;
+  bottom: -0.2em;
+  left: 4px;
+  width: 2px;
+  background: var(--way);
+  content: '';
 }
 .live-why .gap::before {
-  border: 2px solid var(--amber);
-  background: none;
+  background: #ff9a57;
 }
 .live-why b {
-  color: var(--ink);
+  color: #fff;
   font-weight: 600;
 }
-.live-step dl {
+.live dl {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 1.6rem;
+  gap: 8px 26px;
 }
-.live-step dl div {
+.live dl div {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
 }
-.live-step dt,
-.live-says {
+.live dt {
   color: var(--soft);
 }
-.live-step dd {
+.how .live dd {
+  color: #fff;
   font-weight: 600;
 }
-@media (max-width: 40rem) {
+.live-says {
+  margin: 0;
+  color: var(--soft);
+  line-height: 1.6;
+}
+
+/* ---- The code, the guides, and who builds on the record. */
+.code-and-guides {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 32px clamp(28px, 5vw, 72px);
+  align-items: start;
+}
+.sheets {
+  padding: 8px 6px 14px;
+  border-radius: 18px;
+  background: #0b1230;
+}
+.how .script {
+  --astro-code-background: transparent;
+  --astro-code-foreground: #e6f1ff;
+  --astro-code-token-constant: #ffc83a;
+  --astro-code-token-string: #8ef0b8;
+  --astro-code-token-string-expression: #8ef0b8;
+  --astro-code-token-comment: #c9d3ee;
+  --astro-code-token-keyword: #ffb3d2;
+  --astro-code-token-parameter: #ffd9a8;
+  --astro-code-token-function: #a9e4ff;
+  --astro-code-token-punctuation: #c9d3ee;
+  --astro-code-token-link: #a9e4ff;
+}
+.how .sheets pre {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: none !important;
+  color: #e6f1ff;
+  font: 400 0.84rem/1.65 var(--sl-font-mono);
+  overflow-x: auto;
+}
+.how .script code {
+  color: inherit;
+  font: inherit;
+}
+.sheets summary {
+  width: fit-content;
+  margin: 0 18px;
+  padding: 0.55rem 0;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 600;
+}
+.sheets summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sheets p {
+  margin: 0 18px;
+  color: var(--soft);
+}
+.how .sheets .printed {
+  color: #8ef0b8;
+}
+:is(.code, .built) dl > div {
+  padding: 13px 0;
+  border-top: 1px solid rgb(185 196 234 / 0.24);
+}
+.code dl > div:last-child {
+  border-bottom: 1px solid rgb(185 196 234 / 0.24);
+}
+:is(.code, .built) dt a {
+  color: #fff;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.how :is(.code, .built) dd {
+  margin-top: 3px;
+  color: var(--soft);
+  line-height: 1.5;
+}
+.built dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  column-gap: clamp(28px, 5vw, 72px);
+}
+@media (max-width: 860px) {
+  .live-board,
+  .code-and-guides {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .live [data-said] {
     flex-basis: 100%;
-    margin: 0.25rem 0 0;
+    margin: 4px 0 0;
+  }
+}
+@media (max-width: 700px) {
+  .how .home > .live-board {
+    width: calc(100% - 32px);
+  }
+  .live-board > div {
+    padding: 20px 14px 18px;
   }
   .live-log button {
     grid-template-columns: 5.6rem minmax(0, 1fr);
+    gap: 2px 12px;
   }
   .live-log button > :last-child {
     grid-column: 2;
   }
-}
-
-/* ---- Who has the one thread. */
-.hands ul {
-  margin-top: 2.5rem;
-}
-.hands li {
-  display: grid;
-  gap: 1.25rem clamp(2rem, 5vw, 5rem);
-  align-items: center;
-  padding-block: 1.75rem;
-  border-top: 1px solid var(--hair);
-}
-.hands li > div {
-  min-width: 0;
-}
-@media (min-width: 60rem) {
-  .hands li {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  }
-}
-.hands li p {
-  margin-block: 0.4rem 0.6rem;
-}
-.busy {
-  --bar: 1.5rem;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.4rem 0.9rem;
-  align-items: center;
-}
-.busy b {
-  color: var(--soft);
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-.busy .row {
-  position: relative;
-  height: var(--bar);
-}
-.busy i {
-  position: absolute;
-  inset-block: 0;
-}
-.hands i {
-  border-radius: 3px;
-  /* on paper too */
-  print-color-adjust: exact;
-}
-/* a small gap, so that two pieces of work are two */
-.busy i::before {
-  content: '';
-  position: absolute;
-  inset: 0 1px;
-  border-radius: 3px;
-}
-.busy .step::before,
-.key .step {
-  background: var(--ink);
-}
-.busy .note::before,
-.key .note {
-  background: var(--mark);
-}
-.busy .wait::before,
-.key .wait {
-  border: 1px dashed var(--soft);
-}
-.busy .axis {
-  grid-column: 2;
-}
-.busy u {
-  display: block;
-  width: fit-content;
-  padding-inline: 0.5rem;
-  border-inline-start: 2px solid var(--ink);
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-.busy .late {
-  margin-inline-start: auto;
-  border-inline: 0 solid var(--ink);
-  border-inline-end-width: 2px;
-  text-align: end;
-}
-.hands .key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.5rem;
-  padding-block: 1.25rem 0.5rem;
-  border-top: 1px solid var(--hair);
-  font-size: 0.9375rem;
-}
-.key i {
-  display: inline-block;
-  width: 1.4rem;
-  height: 0.8rem;
-  margin-inline-end: 0.5rem;
-}
-.hands > p:last-child {
-  max-width: 46rem;
-}
-
-/* ---- The code, and who builds on it. */
-.chart > div {
-  display: grid;
-  gap: 2.5rem clamp(2rem, 5vw, 5rem);
-  align-items: start;
-  margin-top: 2.5rem;
-}
-.chart > div > * {
-  min-width: 0;
-}
-.paper {
-  padding: clamp(1.25rem, 3vw, 2.5rem);
-  border-radius: 1rem;
-  background: var(--sheet);
-}
-@media (min-width: 72rem) {
-  .chart > div {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
-  }
-}
-:is(.chart, .built) dl div {
-  padding-block: 0.8rem;
-  border-top: 1px solid var(--hair);
-}
-:is(.chart, .built) dt {
-  font-weight: 600;
-}
-.built dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: 0 clamp(2rem, 5vw, 5rem);
-  margin-top: 2rem;
-}
-.built .on {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1.5rem;
-  margin-top: 2.5rem;
-  font-weight: 500;
 }

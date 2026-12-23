@@ -10,7 +10,7 @@ const step = (id, name, writes = [], reads = [], state = writes) => ({
   says: [`Ran ${name}.`],
   state,
 });
-const run = ({ express = true, total = '149' } = {}) => {
+export const run = ({ express = true, total = '149' } = {}) => {
   const [tier, ship, arrives] = express ? ['premium', 'express', 'tomorrow'] : ['standard', 'standard', 'in 5 days'];
   const [took, branch] = express ? ['Express', 'express#4'] : ['Standard', 'standard#4'];
   return {

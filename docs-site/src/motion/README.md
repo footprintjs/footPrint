@@ -1,6 +1,6 @@
 # The moving pictures
 
-The home page, below its film, and the Features page show flows as small worlds seen from above. Each picture is drawn as SVG when the site
+The home page and How it works, below their films, and the Features page show flows as small worlds seen from above. Each picture is drawn as SVG when the site
 is built, from a run that was recorded in that build. The page gets the drawing and a list of
 numbers, and a small player sets the looks from these numbers. There is no animation library.
 
@@ -15,6 +15,7 @@ numbers, and a small player sets the looks from these numbers. There is no anima
 | `../kinds/` | The names and words of all kinds, the charts that run (`charts.ts`), and what the record says about them (`said.ts`). |
 | `../kinds/tape.ts`, `clock.ts` | Runs a chart and keeps what its recorders heard. The clock is ours, the order of things is the library's. |
 | `../listen/` | Recorders: one run and what they write (`plugged.ts`), and who waits for a slow one (`hands.ts`, from the run in `../recorders/race.ts`). |
+| `../turns/` | When a recorder in the queue gets its turn: one line for all that is ready (How it works). |
 | `../first/`, `../home/` | The first flow, the end of the page, and the parts of the home page. |
 
 ## Rules

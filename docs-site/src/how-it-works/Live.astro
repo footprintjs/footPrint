@@ -1,15 +1,13 @@
 ---
-/** The same chart, live. Without scripts it still shows the order of the story. */
-import { PRICES } from '../order/story.ts';
+/** After the film: the same chart, live. Without scripts it still shows the film's own run. */
 import type { Run } from '../order/record.ts';
 import { GOODS } from './goods.ts';
 import { told, view } from './view.ts';
 interface Props { run: Run }
 const { run } = Astro.props;
-if (GOODS.filter(({ first }) => first).map(({ price }) => price).join() !== PRICES.join()) throw new Error('The basket no longer begins with the order of the story.');
 ---
 
-<section class="live" aria-labelledby="run-it" data-live>
+<section class="home live" aria-labelledby="run-it" data-live>
   <header>
     <h2 id="run-it">Now run it yourself.</h2>
     <p>This is the library, running in your browser. Change the basket, then press any step to ask why it came out as it did.</p>

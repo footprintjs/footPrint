@@ -36,6 +36,7 @@ const RECORDERS: readonly { call: string; door?: string; what: string; wrote: re
       <Script code={region(bellSource, 'bell')} />
     </div>
   </div>
+  <p class="also">A slow recorder does not have to hold up your step. It can write from a queue, or on its own thread. <a href={`${base}/how-it-works/#hands`}>See the three ways, and when a recorder gets its turn</a></p>
   <div class="over">
     <h3>What each one wrote about one long order</h3>
     <p>This order goes through all {KINDS.length} kinds of flow. Its bank fails once, and it waits for a person’s answer. <a href={`${REPOSITORY}/blob/main/docs-site/src/long-order/order.ts`}>The code of the order</a></p>

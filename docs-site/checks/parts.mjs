@@ -8,7 +8,9 @@ import { register } from '../../node_modules/tsx/dist/esm/api/index.mjs';
 register({ tsconfig: fileURLToPath(new URL('../tsconfig.pages.json', import.meta.url)) });
 const load = (path) => import(new URL(`../src/${path}`, import.meta.url).href);
 const { FlowChartExecutor } = await load('../../src/index.ts');
-const { story } = await load('order/story.ts');
+const { record } = await load('order/record.ts');
+const { fixed } = await load('order/fixed.ts');
+const { FILM_PRICES } = await load('how-it-works/goods.ts');
 const { aside, together } = await load('kinds/charts.ts');
 const { time } = await load('kinds/clock.ts');
 const { said } = await load('kinds/said.ts');
@@ -21,11 +23,12 @@ const { notes } = await load('recorders/notes.ts');
 const { race } = await load('recorders/race.ts');
 const { heard } = await load('recorders/hooks.ts');
 const { recorded } = await load('long-order/run.ts');
-const { shown } = await load('how-it-works/shown.ts');
+const { line } = await load('turns/line.ts');
 const { extras } = await load('features/extras.ts');
 
 const PARTS = [
-  ['the story of the order', story],
+  ['the order, before and after the fix', async () => ({ before: await record([60, 40]), after: await record([60, 40], fixed) })],
+  ['the order in How it works', () => record(FILM_PRICES)],
   ...KINDS.map(({ id }) => [`the kind "${id}"`, () => said(id)]),
   ...SHAPES.map(({ id, draw }) => [`the moving picture "${id}"`, draw]),
   ['four recorders', () => plugged({ total: 149 })],
@@ -33,7 +36,7 @@ const PARTS = [
   ['the notes', notes],
   ...['inline', 'deferred', 'worker'].map((way) => [`the race, ${way}`, () => race(way)]),
   ['the hooks', async () => heard((await recorded()).calls.all)],
-  ['how it works', shown],
+  ['one line for all', line],
   ['the extras', extras],
   ['the first flow', firstPicture],
 ];
