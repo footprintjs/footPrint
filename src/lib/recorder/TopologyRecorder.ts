@@ -143,7 +143,9 @@ interface PendingChild {
 let _counter = 0;
 
 /**
- * Factory — matches the `narrative()` / `metrics()` style.
+ * Draws the map of the way that the run really took.
+ *
+ * @param options - The name of this recorder, as `id`.
  */
 export function topologyRecorder(options: TopologyRecorderOptions = {}): TopologyRecorder {
   return new TopologyRecorder(options);

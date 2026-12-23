@@ -69,15 +69,19 @@ import { type AnsweredQuestion, type ResumeAnswer, StageAnswers } from './answer
 
 /** What an `interrupt()` asks for. Rides the checkpoint as `pauseData`. */
 export interface InterruptPayload {
-  /** Why execution stopped — the question, in the consumer's own words. */
+  /** The question, in your own words. */
   reason: string;
   /**
+   * What the answer should look like.
+   *
    * Optional shape hint for the answer: a JSON-ish description of what
    * `resume()` should be given. The engine never interprets it — it is carried
    * verbatim to the checkpoint so a UI can render the right form.
    */
   expects?: unknown;
   /**
+   * A name for the question.
+   *
    * Optional name for the question. A stage that asks more than one question
    * runs again from its top for each answer, and tells its questions apart by
    * their payload. Name them when two have the same text, or when the text
@@ -155,6 +159,8 @@ export function provideInterruptAnswer(scope: unknown, resume: ResumeAnswer): vo
 }
 
 /**
+ * Stops in the middle of a step and asks for an answer.
+ *
  * Pause the run and ask for an answer.
  *
  * On the first pass there is no answer pending, so this THROWS an
@@ -164,7 +170,7 @@ export function provideInterruptAnswer(scope: unknown, resume: ResumeAnswer): vo
  * `executor.resume(checkpoint, answer)` and the stage runs again from its top —
  * this time the call returns `answer`.
  *
- * @param scope   The stage's scope (first argument, like `decide()`).
+ * @param scope - The scope of the step.
  * @param payload `{ reason, expects?, id? }` — carried verbatim to the checkpoint.
  * @returns The resume input, typed as `T`. The engine does not validate it
  *          against `expects` — declare the shape you want and check it if the

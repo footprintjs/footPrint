@@ -40,10 +40,15 @@ export type DerivedRule<S extends object> = OneOf<
 >;
 
 /**
+ * Compares two numbers, and writes the answer under a key. The record keeps what the answer came from.
+ *
  * Stage the result of one numeric comparison. A missing or unusable operand stages null,
  * so a loop cannot reuse an earlier answer. Route true and false explicitly in decide()
  * and use an investigation branch as the fallback.
  *
+ * @param scope - The scope of the step.
+ * @param destination - The key for the answer: `true`, `false`, or `null` when a number is missing.
+ * @param rule - The comparison, such as `{ queuedMs: { gt: 100 } }`.
  * @example
  * ```ts
  * derive(scope, 'timedOut', { queuedMs: { gt: ref('waitLimitMs') } });

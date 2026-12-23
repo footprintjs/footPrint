@@ -192,7 +192,9 @@ export interface InOutRecorderOptions {
 let _counter = 0;
 
 /**
- * Factory — matches the `topologyRecorder()` / `narrative()` style.
+ * Writes down what went into each inner flow, and what came out of it.
+ *
+ * @param options - The name of this recorder, as `id`.
  */
 export function inOutRecorder(options: InOutRecorderOptions = {}): InOutRecorder {
   return new InOutRecorder(options);

@@ -90,17 +90,47 @@ export interface ReactiveTarget {
 
 export interface ScopeMethods {
   // State (untyped escape hatch -- for dynamic keys, redaction, description)
+  /**
+   * Reads a value. Use it when you know the name of the key only while the step runs.
+   *
+   * @param key - The key in the state.
+   */
   $getValue(key: string): unknown;
+  /**
+   * Writes a value. Use it when you know the name of the key only while the step runs.
+   *
+   * @param key - The key in the state.
+   * @param value - The new value.
+   * @param shouldRedact - With `true`, the notes get a placeholder and not the value.
+   * @param description - A note about the change.
+   */
   $setValue(key: string, value: unknown, shouldRedact?: boolean, description?: string): void;
+  /**
+   * Adds to a value instead of replacing it. A list gets the items it does not have yet, an object the new keys.
+   *
+   * @param key - The key in the state.
+   * @param value - What to add.
+   * @param description - A note about the change.
+   */
   $update(key: string, value: unknown, description?: string): void;
+  /**
+   * Takes a key out of the state.
+   *
+   * @param key - The key in the state.
+   * @param description - A note about the change.
+   */
   $delete(key: string, description?: string): void;
   /** Proxy-synthesized: calls getValue(rootKey) then walks the nested path (lodash.get-style, no lodash dep). Not a direct delegation. */
   $read(dotPath: string): unknown;
 
   // Input & environment (readonly)
+  /** Gives you the input of the run. A step cannot change it. */
   $getArgs<T = Record<string, unknown>>(): T;
+  /** Gives you the `env` that the caller handed to the run, such as a trace id. */
   $getEnv(): Readonly<ExecutionEnv>;
   /**
+   * Tells you about the current try: which one it is, how much time is left, and a `signal` to pass on.
+   *
    * The attempt this stage function runs in (P1b): `attempt` / `of`, the `signal` to pass to `fetch` and SDK
    * calls (it aborts at the attempt's cap, the run's deadline, or a cancellation), and `timeLeftMs()` — the
    * milliseconds before the run's deadline (`Infinity` without one; reading it with a deadline marks the stage's
@@ -108,6 +138,8 @@ export interface ScopeMethods {
    */
   $attempt(): AttemptContext;
   /**
+   * Calls an outside system from inside a step, and writes down each try.
+   *
    * A call to an outside system, made inside this stage (P2): `fn` runs on the attempt runner under `policy`
    * (none = ONE attempt — still recorded), and every attempt is an `AttemptRecord` of kind `'call'` on this
    * stage's node and on `onAttempt`, with its timing, outcome, category and decision. It runs under this stage
@@ -123,6 +155,11 @@ export interface ScopeMethods {
    * const quote = await scope.$call('stripe.quotes.create', (t) => stripe.quotes.create(body, { signal: t.signal }),
    *   { attempts: 3, timeoutMs: 10_000 });
    * ```
+   *
+   * @param target - A name for what you call, such as `'stripe.charge'`.
+   * @param fn - Makes the call. It gets the current try, with a `signal` to pass on.
+   * @param policy - How often to try and how long to wait, as for `retry()`.
+   * @param options - The outside system that the call changes, and the key it is made with.
    */
   $call<R>(
     target: string,
@@ -159,6 +196,8 @@ export interface ScopeMethods {
   $getScopeRecorders(): ScopeRecorder[];
 
   /**
+   * Changes a list many times, and writes it down once.
+   *
    * Batch-mutate an array key in a single clone+write cycle.
    *
    * Every `scope.items.push(x)` clones the entire array and commits it — O(N) per call.
@@ -191,11 +230,16 @@ export interface ScopeMethods {
    * `key` is untyped (`string`) — TypeScript will not catch typos. `arr` is typed as
    * `unknown[]` because `ScopeMethods` is not parameterized by `T`; cast inside `fn`
    * when element types are known: `(arr as string[]).push(x)`.
+   *
+   * @param key - The key of the list.
+   * @param fn - Gets a copy of the list, and changes it.
    */
   $batchArray(key: string, fn: (arr: unknown[]) => void): void;
 
   // Observability — Emit channel (Phase 3)
   /**
+   * Tells the recorders something that does not belong in the state.
+   *
    * Fire a structured event to every attached recorder implementing
    * `onEmit`. The primary primitive for consumer-authored observability
    * events (LLM tokens, billing metrics, domain milestones, etc.) that
@@ -222,9 +266,10 @@ export interface ScopeMethods {
    * replaced with `'[REDACTED]'` before dispatch. No recorder ever sees
    * the raw value for redacted event names.
    *
-   * @param name - Consumer-chosen event identifier (see naming convention).
-   * @param payload - Structured data to attach. Shape is up to the
-   *   consumer; library treats it as opaque.
+   * @param name - A name for the event, such as `'myapp.billing.spend'`. Consumer-chosen event identifier (see naming
+   *   convention).
+   * @param payload - What you want to tell. Structured data to attach. Shape is up to the consumer; library treats it
+   *   as opaque.
    *
    * @example
    * ```typescript
@@ -253,10 +298,19 @@ export interface ScopeMethods {
   // engine free of driver imports.
   $detachAndJoinLater(driver: DetachDriver, child: FlowChart, input?: unknown): DetachHandle;
 
+  /**
+   * Starts another flow from inside a step, and does not wait for it.
+   *
+   * @param driver - Decides when the other flow starts, such as `microtaskBatchDriver`.
+   * @param child - The flow to start.
+   * @param input - What the other flow gets as its input.
+   */
   $detachAndForget(driver: DetachDriver, child: FlowChart, input?: unknown): void;
 
   // Pipeline control
   /**
+   * Stops the flow after this step. It is how a loop ends.
+   *
    * Stop the current execution context.
    *
    * - **In a top-level chart:** the traverser exits cleanly after this stage
@@ -267,10 +321,9 @@ export interface ScopeMethods {
    *   optional reason) propagates up to the parent scope, terminating the
    *   outer loop too. See `SubflowMountOptions.propagateBreak`.
    *
-   * @param reason - Optional free-form string describing why the break
-   *   happened. Propagates to `FlowBreakEvent.reason` so recorders and
-   *   custom narratives can surface it, served under the run's redaction
-   *   policy. Defaults to undefined.
+   * @param reason - Why, in your own words. Recorders hear it. Optional free-form string describing why the break
+   *   happened. Propagates to `FlowBreakEvent.reason` so recorders and custom narratives can surface it, served under
+   *   the run's redaction policy. Defaults to undefined.
    */
   $break(reason?: string): void;
 

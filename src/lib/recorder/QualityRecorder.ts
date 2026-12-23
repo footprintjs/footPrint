@@ -101,6 +101,7 @@ export interface QualityRecorderOptions {
   preferredOperation?: RecorderOperation;
 }
 
+/** Gives each step a score of your own. */
 export class QualityRecorder implements ScopeRecorder {
   private static _counter = 0;
 

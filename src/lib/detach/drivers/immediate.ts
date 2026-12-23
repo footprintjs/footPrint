@@ -62,5 +62,5 @@ export function createImmediateDriver(runChild: ChildRunner = defaultRunChild): 
   };
 }
 
-/** Default singleton — most consumers use this. */
+/** Starts each flow on its own instead of several together. Handy in tests. */
 export const immediateDriver: DetachDriver = createImmediateDriver();

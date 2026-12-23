@@ -92,8 +92,11 @@ export type StreamTokenHandler = (streamId: string, token: string) => void;
 export type StreamLifecycleHandler = (streamId: string, fullText?: string) => void;
 
 export interface StreamHandlers {
+  /** Gets each word as it comes, with the name of its stream. */
   onToken?: StreamTokenHandler;
+  /** Called when a stream begins. */
   onStart?: StreamLifecycleHandler;
+  /** Called when a stream ends, with its whole text. */
   onEnd?: StreamLifecycleHandler;
 }
 
@@ -125,30 +128,40 @@ export interface BranchChart<TOut = any, TScope = any> {
  */
 export interface ParallelForEachConfig<TItem = any, TScope = any> {
   /**
+   * Picks the list to go through, from the state.
+   *
    * Picks the items to fan out over, from the live scope. Reads here are
    * tracked like any other stage read, so the fan-out's own inputs show up in
    * the trace and in a backward slice.
    */
   items: (scope: TScope) => readonly TItem[];
   /**
+   * Makes the flow for one item.
+   *
    * Builds the chart for ONE item. Called once per executed branch, with the
    * item and its index — close over them, or read the `item` / `index` values
    * seeded into the branch's own scope.
    */
   branch: (item: TItem, index: number) => BranchChart;
   /**
+   * The most branches that may run. Items beyond that do not run, and the record says so.
+   *
    * Hard ceiling on branches per execution. REQUIRED: an unbounded fan-out
    * driven by model output is a resource attack, so there is no default to
    * forget. Extra items do not run — the truncation is recorded, never silent.
    */
   maxBranches: number;
   /**
+   * The key for the results. They are in the order of the items.
+   *
    * State key the ordered results array is written to on the parent scope.
    * REQUIRED — a key derived from the stage id could silently overwrite state
    * the chart already owns.
    */
   into: string;
   /**
+   * With `true`, the first error ends the step. Without it, the other branches still finish.
+   *
    * Fan-out error policy — the SAME policy the existing parallel fan-out uses.
    * `true` = the first failing branch stops the others and is what the stage
    * rejects with; omitted/false = best effort (every branch runs; a
@@ -156,6 +169,8 @@ export interface ParallelForEachConfig<TItem = any, TScope = any> {
    */
   failFast?: boolean;
   /**
+   * How many branches run at the same time. Without it, all of them.
+   *
    * How many branches run at once: a whole number, 1 or more. Omitted = all of them. The branches start in ITEMS
    * order, the next one when one has ended, and the results keep that order. Use it for a service that accepts
    * only so many calls at a time. `maxBranches` is the other number: how many branches run at all.
@@ -187,6 +202,8 @@ export enum ArrayMergeMode {
 
 export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TSubflowOutput = any> {
   /**
+   * What the inner flow gets from the outer one.
+   *
    * Gives the sub-flow its input, from the parent's state. It only reads, and it is not awaited.
    *
    * When it throws, gives a promise, or gives a value that cannot be stored, the mount is a failed step: no step of
@@ -194,6 +211,8 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
    */
   inputMapper?: (parentScope: TParentScope, binding?: NativeMappingBinding) => TSubflowInput;
   /**
+   * What comes back into the outer flow.
+   *
    * Maps subflow output back into parent scope. What it gives lands whole or not at all.
    *
    * When it throws, gives a promise, or gives a value that cannot be stored, the mount is a failed step, as with
@@ -235,6 +254,8 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
     binding?: NativeMappingBinding,
   ) => Record<string, unknown>;
   /**
+   * What to do with a list that comes back: add it to the one that is there, or replace that one.
+   *
    * Controls how array values from outputMapper are merged into parent scope.
    * Applies only to top-level array keys. A list that is a direct field of a
    * returned object is always appended. A list deeper than that is always
@@ -245,6 +266,8 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
   arrayMerge?: ArrayMergeMode;
 
   /**
+   * For the drawing only: the step where this branch meets the others again.
+   *
    * STRUCTURE-ONLY: the downstream stage id this branch's convergence edge
    * points to, overriding the default "converge at the next linear stage."
    *
@@ -265,6 +288,8 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
   convergeAt?: string;
 
   /**
+   * With `true`, a `$break()` in the inner flow stops the outer one too.
+   *
    * When `true`, an inner `scope.$break(reason)` call inside this subflow
    * propagates up to the parent — i.e., the parent's `breakFlag` is set
    * after the subflow exits, terminating the parent's outer loop too.
@@ -318,6 +343,8 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
   propagateBreak?: boolean;
 
   /**
+   * Keep an error of the inner flow in the state, and go on.
+   *
    * Keep any failure of this mount in the PARENT's state under `into`, and go on with the step after the mount: a step
    * of the sub-flow that fails, a lazy chart that does not load, a mapper that fails. The steps inside may
    * have a `catchError` of their own. This is the only place for a fork-child mount and a branch mount. See
@@ -326,6 +353,8 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
   catchError?: CatchErrorConfig;
 
   /**
+   * Names for this inner flow in the record.
+   *
    * Declared tags (9.21.1) for the MOUNT itself — the NAMES the author puts
    * on this mount at build time, landed by the same `applyTags` every other
    * `options.tags` site uses, with the same refusals (empty, non-string, the
@@ -353,7 +382,11 @@ export interface SubflowMountOptions<TParentScope = any, TSubflowInput = any, TS
    * ```
    */
   tags?: readonly string[];
-  /** Public names of outside inputs the mount itself takes. Inner stages declare their own. */
+  /**
+   * What goes in from outside and the record cannot replay, such as a clock.
+   *
+   * Public names of outside inputs the mount itself takes. Inner stages declare their own.
+   */
   outsideInputs?: readonly string[];
 }
 
@@ -583,33 +616,47 @@ export interface HandlerDeps<TOut = any, TScope = any> {
 
 /** Options for FlowChartExecutor.run(). */
 export interface RunOptions {
-  /** AbortSignal for cooperative cancellation. Composed with `env.signal` and the deadline (10.1). */
+  /**
+   * Stops the run from outside, as with `fetch`.
+   *
+   * AbortSignal for cooperative cancellation. Composed with `env.signal` and the deadline (10.1).
+   */
   signal?: AbortSignal;
   /**
+   * How long the whole run may take, in milliseconds.
+   *
    * Timeout in milliseconds: the run's deadline is `now + timeoutMs`. The run aborts when it passes (rejecting with
    * `Execution timed out after <timeoutMs>ms`), stages read it as `env.deadline`, and every stage records its
    * attempt (`StageSnapshot.attempts`). Honoured beside a `signal` since 10.1 (it used to be ignored there).
    */
   timeoutMs?: number;
   /**
+   * The moment when the run must be over, such as `Date.now() + 120_000`.
+   *
    * The run's deadline, epoch milliseconds (10.1) — `Date.now() + 120_000`. Same effect as `timeoutMs`; when both
    * are given, the earlier wins. A deadline already past stops the run before its first stage. A resumed leg has
    * its own: pass it again to `resume()`.
    */
   deadline?: number;
   /**
+   * What the flow starts with. A step reads it with `scope.$getArgs()`.
+   *
    * Runtime input data for the pipeline.
    * Becomes the readOnlyContext accessible via `scope.getArgs()`.
    * Stages cannot overwrite these keys with `setValue()`.
    */
   input?: unknown;
   /**
+   * Values that every step and every inner flow can read, such as a trace id. They are not a part of the state.
+   *
    * Execution environment — read-only infrastructure values that propagate
    * through nested executors (like `process.env` for flowcharts).
    * Accessible via `scope.getEnv()`. Inherited by subflows automatically.
    */
   env?: ExecutionEnv;
   /**
+   * How deep flows and branches may lie inside each other in this run.
+   *
    * Override the maximum nested `executeNode` depth for this run.
    * Defaults to `FlowchartTraverser.MAX_EXECUTE_DEPTH` (500).
    *
@@ -620,6 +667,8 @@ export interface RunOptions {
    */
   maxDepth?: number;
   /**
+   * The most rounds that a loop may make in this run. Without it, that is 1,000.
+   *
    * Override the maximum loop iterations per node for this run (the
    * `ContinuationResolver` infinite-loop guard). Defaults to 1000.
    * This is the binding constraint for loop-heavy pipelines — raise it for

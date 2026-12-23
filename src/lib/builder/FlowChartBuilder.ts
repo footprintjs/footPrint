@@ -453,6 +453,15 @@ export class DeciderList<TOut = any, TScope = any> {
     nativeMountPort.compilerBranch?.(this, builder);
   }
 
+  /**
+   * Adds a way with one step in it.
+   *
+   * @param id - The id that a rule names in `then`.
+   * @param name - The name of the branch, as a person reads it.
+   * @param fn - What the branch does: a function that gets the scope.
+   * @param description - What the branch is for, in a sentence.
+   * @param options - More about the branch, such as `retry`, `tags` or `loopTo`.
+   */
   addFunctionBranch(
     id: string,
     name: string,
@@ -464,6 +473,7 @@ export class DeciderList<TOut = any, TScope = any> {
      *  `{ catchError }` keeps its error in state and goes on;
      *  `{ tags }` and `{ outsideInputs }` attach names to the branch. */
     options?: Readonly<StepDeclarationOptions> & {
+      /** The step to go back to after this branch. */
       readonly loopTo?: string;
     },
   ): DeciderList<TOut, TScope> {
@@ -500,6 +510,14 @@ export class DeciderList<TOut = any, TScope = any> {
     return this;
   }
 
+  /**
+   * Adds a way with a whole flow in it.
+   *
+   * @param id - The id that a rule names in `then`.
+   * @param subflow - The inner flow, already built.
+   * @param mountName - Its name here, as a person reads it. Without it, that is the `id`.
+   * @param options - What goes in and what comes out, as for `addSubFlowChartNext()`.
+   */
   addSubFlowChartBranch(
     id: string,
     subflow: FlowChart<any, any>,
@@ -534,7 +552,13 @@ export class DeciderList<TOut = any, TScope = any> {
     return this;
   }
 
-  /** Name the branch taken when no branch id matches. `end()` refuses an id that names no branch of this decider. */
+  /**
+   * Names the way to take when no branch has the id that the step returned.
+   *
+   * `end()` refuses an id that names no branch of this decider.
+   *
+   * @param id - The id of that branch.
+   */
   setDefault(id: string): DeciderList<TOut, TScope> {
     this.cursor.assertOpen(`setDefault('${id}')`);
     this.defaultId = id;
@@ -613,6 +637,7 @@ export class DeciderList<TOut = any, TScope = any> {
     this.cursor.b._fireLoopEdgeAddedFromSubBuilder(branchSpec.id, stageId);
   }
 
+  /** Ends the list of ways. What you add next comes after the fork. */
   end(): FlowChartBuilder<TOut, TScope> {
     return this.cursor.finish(this.defaultId);
   }
@@ -647,6 +672,15 @@ export class SelectorFnList<TOut = any, TScope = any> {
     nativeMountPort.compilerBranch?.(this, builder);
   }
 
+  /**
+   * Adds a way with one step in it.
+   *
+   * @param id - The id that a rule names in `then`.
+   * @param name - The name of the branch, as a person reads it.
+   * @param fn - What the branch does: a function that gets the scope.
+   * @param description - What the branch is for, in a sentence.
+   * @param options - More about the branch, such as `retry` or `tags`.
+   */
   addFunctionBranch(
     id: string,
     name: string,
@@ -715,6 +749,7 @@ export class SelectorFnList<TOut = any, TScope = any> {
     return this;
   }
 
+  /** Ends the list of ways. What you add next waits for all the picked ones. */
   end(): FlowChartBuilder<TOut, TScope> {
     return this.cursor.finish();
   }
@@ -772,6 +807,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── L7.3 — StructureRecorder attach + dispatch helpers ──────────────────
 
   /**
+   * Plugs in a recorder that hears each step while you build the chart.
+   *
    * Attach a `StructureRecorder` for build-phase observation. Multiple
    * recorders coexist (same id allowed; iteration order = attach
    * order). Throws if called after `.build()` — the chart is sealed at
@@ -792,6 +829,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * Public for now to enable direct attach in tests + early consumers.
    * L7.4 will wire `flowChart(..., { structureRecorders: [...] })` as
    * an additional registration site; this method will remain.
+   *
+   * @param recorder - The recorder.
    */
   attachStructureRecorder(recorder: StructureRecorder): this {
     if (this._sealed) {
@@ -1104,14 +1143,19 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   }
 
   /**
+   * Says what goes in and what comes out. The input is checked before the first step.
+   *
    * Declare the API contract — input validation, output shape, and output mapper, in one call.
    *
    * If a contract with input schema is declared, chart.run() validates input automatically.
    * Contract data is used by chart.toOpenAPI() and chart.toMCPTool().
    */
   contract(opts: {
+    /** The shape of the input, as a Zod schema or as JSON Schema. */
     input?: unknown;
+    /** The shape of the answer. It is for the description. */
     output?: unknown;
+    /** Makes the answer from the final state. */
     mapper?: (finalScope: Record<string, unknown>) => unknown;
   }): this {
     this._refuseIfSealed('contract()');
@@ -1210,6 +1254,14 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     );
   }
 
+  /**
+   * Adds the next step.
+   *
+   * @param name - The name of the step, as a person reads it.
+   * @param fn - What the step does: a function that gets the scope.
+   * @param id - The short name of the step in the record. Each step of a chart has its own.
+   * @param description - What the step is for, in a sentence.
+   */
   addFunction(name: string, fn: StageFunction<TOut, TScope>, id: string, description?: string): this {
     admitId('stage id', id, 'stage');
     const cur = this._needContinuationCursor(`addFunction('${id}')`);
@@ -1228,7 +1280,13 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return this;
   }
 
-  /** Compose a keyed outside operation, reconciliation, shared retry decision and wait as ordinary chart nodes. */
+  /**
+   * Makes the retry a part of the chart: each try, check, decision and wait is a step of its own.
+   *
+   * Compose a keyed outside operation, reconciliation, shared retry decision and wait as ordinary chart nodes.
+   *
+   * @param id - The name of the loop. The ids of its steps begin with it.
+   */
   addRetryLoop<TValue = unknown>(id: string, options: RetryLoopOptions<TScope, TValue>): this {
     this._needCursor();
     for (const stageId of [id, `${id}-reconcile`, `${id}-decide`, `${id}-retry`, `${id}-done`, `${id}-stop`]) {
@@ -1249,6 +1307,15 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return this;
   }
 
+  /**
+   * Adds a step that hands over words while it is still at work.
+   *
+   * @param name - The name of the step, as a person reads it.
+   * @param fn - What the step does. Its third argument is a function that sends one word.
+   * @param id - The short name of the step in the record. Each step of a chart has its own.
+   * @param streamId - The name of the stream. Without it, that is the name of the step.
+   * @param description - What the step is for, in a sentence.
+   */
   addStreamingFunction(
     name: string,
     fn: StageFunction<TOut, TScope>,
@@ -1286,6 +1353,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   }
 
   /**
+   * Adds a step that can stop the run and wait for an answer.
+   *
    * Add a pausable stage — can pause execution and resume later with input.
    *
    * The handler has two phases:
@@ -1293,6 +1362,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    *   the checkpoint's `pauseData`); return void/undefined to continue normally.
    * - `resume`: runs when the flowchart is resumed with input.
    *
+   * @param name - The name of the step, as a person reads it.
+   * @param id - The short name of the step in the record. Each step of a chart has its own.
+   * @param description - What the step is for, in a sentence.
    * @example
    * ```typescript
    * .addPausableFunction('ApproveOrder', {
@@ -1350,12 +1422,14 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // because the value was stored raw.
 
   /**
+   * Starts another flow and does not wait for it.
+   *
    * Add a stage that fires a child flowchart on the given driver and
    * DISCARDS the handle. Pure fire-and-forget — useful for telemetry
    * exports, audit log shipping, cache warm-up.
    *
-   * @param id Stable id for this stage (also the stageMap key).
-   * @param child The child flowchart to detach.
+   * @param id - The id of this step in the chart.
+   * @param child - The flow to start.
    * @param options.driver The driver to schedule on (e.g. `microtaskBatchDriver`).
    * @param options.inputMapper Maps the parent's scope to the child's input.
    *   Defaults to passing `undefined`.
@@ -1379,9 +1453,13 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     id: string,
     child: import('./types.js').FlowChart<any, any>,
     options: {
+      /** Decides when the other flow starts, such as `microtaskBatchDriver`. */
       driver: import('../detach/types.js').DetachDriver;
+      /** What the other flow gets from this one. */
       inputMapper?: (scope: TScope) => unknown;
+      /** Its name, as a person reads it. Without it, that is the `id`. */
       mountName?: string;
+      /** What the step is for, in a sentence. */
       description?: string;
     },
   ): this {
@@ -1400,6 +1478,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   }
 
   /**
+   * Starts another flow, and gives you a handle, so that you can wait for it later.
+   *
    * Add a stage that fires a child flowchart on the given driver and
    * delivers the resulting `DetachHandle` to a consumer-supplied
    * `onHandle` callback. The handle CANNOT be stored in shared state
@@ -1410,6 +1490,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * a closure-local array (or whatever shape suits) and have a
    * downstream stage `await Promise.all(...)` over them.
    *
+   * @param id - The id of this step in the chart.
+   * @param child - The flow to start.
    * @example
    * ```ts
    * import { microtaskBatchDriver } from 'footprintjs/detach';
@@ -1445,10 +1527,15 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     id: string,
     child: import('./types.js').FlowChart<any, any>,
     options: {
+      /** Decides when the other flow starts, such as `microtaskBatchDriver`. */
       driver: import('../detach/types.js').DetachDriver;
+      /** Gets the handle. Its `wait()` gives you the result. */
       onHandle: (handle: import('../detach/types.js').DetachHandle) => void;
+      /** What the other flow gets from this one. */
       inputMapper?: (scope: TScope) => unknown;
+      /** Its name, as a person reads it. Without it, that is the `id`. */
       mountName?: string;
+      /** What the step is for, in a sentence. */
       description?: string;
     },
   ): this {
@@ -1469,6 +1556,15 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
   // ── Branching ──
 
+  /**
+   * Adds a step that picks one way.
+   *
+   * @param name - The name of the step, as a person reads it.
+   * @param fn - Returns the id of the branch to take, or what `decide()` gives.
+   * @param id - The short name of the step in the record. Each step of a chart has its own.
+   * @param description - What the step is for, in a sentence.
+   * @param options - More about this step, such as `retry` or `tags`.
+   */
   addDeciderFunction(
     name: string,
     fn: StageFunction<any, TScope>,
@@ -1511,6 +1607,15 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     );
   }
 
+  /**
+   * Adds a step that picks one way or several. The picked ways run at the same time.
+   *
+   * @param name - The name of the step, as a person reads it.
+   * @param fn - Returns the ids of the branches to take, or what `select()` gives.
+   * @param id - The short name of the step in the record. Each step of a chart has its own.
+   * @param description - What the step is for, in a sentence.
+   * @param options - More about this step, such as `retry` or `tags`.
+   */
   addSelectorFunction(
     name: string,
     fn: StageFunction<any, TScope>,
@@ -1519,7 +1624,10 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     /** `{ retry }` gives the SELECTOR STAGE a retry policy — same reasoning as
      *  `addDeciderFunction`: this method returns a sub-builder, so a chained
      *  `.retry()` would be ambiguous; `{ tags }` likewise. */
-    options?: StageDeclarationOptions & { failFast?: boolean },
+    options?: StageDeclarationOptions & {
+      /** With `true`, the first error ends the run. Without it, the other branches still finish. */
+      failFast?: boolean;
+    },
   ): SelectorFnList<TOut, TScope> {
     admitId('stage id', id, 'stage');
     const operation = `addSelectorFunction('${id}')`;
@@ -1559,7 +1667,18 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
   // ── Parallel (Fork) ──
 
-  addListOfFunction(children: SimplifiedParallelSpec<TOut, TScope>[], options?: { failFast?: boolean }): this {
+  /**
+   * Adds steps that run at the same time. The next step waits for all of them.
+   *
+   * @param children - The steps to run together.
+   */
+  addListOfFunction(
+    children: SimplifiedParallelSpec<TOut, TScope>[],
+    options?: {
+      /** With `true`, the first error ends the run. Without it, the others still finish. */
+      failFast?: boolean;
+    },
+  ): this {
     const { cur, curSpec } = this._needForkParent('addListOfFunction()');
     const forkId = cur.id;
 
@@ -1602,6 +1721,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   }
 
   /**
+   * Runs one branch for each item, side by side. How many there are is known only when it runs.
+   *
    * Run ONE BRANCH PER ITEM, in parallel — with the number of branches decided
    * at RUN time from the payload rather than at build time.
    *
@@ -1613,9 +1734,9 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * state, and a backward slice through a branch result works with no special
    * handling. Design: docs/design/execution-control.md.
    *
-   * @param name   Display label for the fan-out stage.
-   * @param id     Stable stage id. May not contain `~` (reserved — the branch
-   *               segments are built from this id).
+   * @param name - The name of the step, as a person reads it.
+   * @param id - The short name of the step in the record. Each step of a chart has its own. Stable stage id. May not
+   *   contain `~` (reserved — the branch segments are built from this id).
    * @param config `{ items, branch, maxBranches, into, failFast?, concurrency? }`:
    *   - `items(scope)` picks what to fan out over (reads are tracked);
    *   - `branch(item, index)` builds the chart for ONE item (each branch's
@@ -1633,6 +1754,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    *     best-effort (a failed branch's slot is `undefined`);
    *   - `concurrency` is how many branches run at once. Omitted = all of them. The next
    *     branch starts when one has ended, and `into` keeps ITEMS order.
+   * @param description - What the step is for, in a sentence.
    *
    * @example
    * ```ts
@@ -1710,6 +1832,14 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
   // ── Subflow Mounting ──
 
+  /**
+   * Puts a whole flow beside others, so that they run at the same time.
+   *
+   * @param id - The id of the inner flow in this chart.
+   * @param subflow - The inner flow, already built.
+   * @param mountName - Its name here, as a person reads it. Without it, that is the `id`.
+   * @param options - What goes in and what comes out, as for `addSubFlowChartNext()`.
+   */
   addSubFlowChart(id: string, subflow: FlowChart<any, any>, mountName?: string, options?: SubflowMountOptions): this {
     stageCompilerFor(this);
     const operation = `addSubFlowChart('${id}')`;
@@ -1782,6 +1912,14 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return this;
   }
 
+  /**
+   * Adds an inner flow that is fetched only when the run gets there.
+   *
+   * @param id - The id of the inner flow in this chart.
+   * @param resolver - Returns the inner flow, or a promise of it.
+   * @param mountName - Its name here, as a person reads it. Without it, that is the `id`.
+   * @param options - What goes in and what comes out, as for `addSubFlowChartNext()`.
+   */
   addLazySubFlowChartNext(
     id: string,
     resolver: SubflowResolver,
@@ -1816,6 +1954,13 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return this;
   }
 
+  /**
+   * Puts a whole flow into this one, as the next step.
+   *
+   * @param id - The id of the inner flow in this chart.
+   * @param subflow - The inner flow, already built.
+   * @param mountName - Its name here, as a person reads it. Without it, that is the `id`.
+   */
   addSubFlowChartNext(
     id: string,
     subflow: FlowChart<any, any>,
@@ -1853,6 +1998,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Retry ──
 
   /**
+   * Tries the step you just added again when it fails.
+   *
    * Give the stage you JUST added a declarative retry policy.
    *
    * ## Why declare it instead of writing a loop inside the stage
@@ -1931,6 +2078,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Side effects ──
 
   /**
+   * Says that the step you just added changes something outside, such as a charge or a mail.
+   *
    * Declare that the stage you JUST added changes an outside system — a charge, an email, a write to another
    * service (10.1, design §3.3) — and give the rule for its idempotency key.
    *
@@ -1954,6 +2103,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * saying nothing was sent — the stage fails with `UnknownEffectError`: reconcile with the system by the key, do
    * not retry blindly. The spec carries the system's name (`touches`).
    *
+   * @param system - The name of the outside system, such as `'stripe'`.
    * @example
    * ```ts
    * flowChart<Order>('Load order', loadFn, 'load')
@@ -1967,7 +2117,13 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * parallel-for-each stage or a loop reference (no function of their own), after a mount or a fork (the cursor did
    * not move), twice, with a system that is not a name, and with a key that is not a function.
    */
-  touches(system: string, options?: { readonly idempotencyKey?: StageTouches['idempotencyKey'] }): this {
+  touches(
+    system: string,
+    options?: {
+      /** Makes the key that each try sends along, so that the other side can tell a repeat. */
+      readonly idempotencyKey?: StageTouches['idempotencyKey'];
+    },
+  ): this {
     const cur = this._needCursor();
     const curSpec = this._needCursorSpec();
     if (this._cursorTail) {
@@ -1999,6 +2155,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Failure ──
 
   /**
+   * Keeps an error of the step you just added in the state, and goes on.
+   *
    * Keep the error of the step you JUST added in state and go on, instead of failing the run.
    *
    * The next step runs and finds the error under `into`, as a {@link CaughtError}. To take another path, let that
@@ -2045,6 +2203,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Declared tags ──
 
   /**
+   * Puts names on the step you just added, so that you can find it in the record.
+   *
    * Put NAMES on the stage you JUST added. The first commit bundle of each
    * execution of that stage carries them (`CommitBundle.tags` — the bundle
    * `commitStops` keys on), and the built spec advertises them
@@ -2076,6 +2236,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * parent log (the exit bundle carries none), while the subflow's own log
    * is untouched: its inner stages declare their own.
    *
+   * @param names - One or more names, such as `'payment'`.
    * @example
    * ```ts
    * flowChart<State>('Seed', seedFn, 'seed')
@@ -2150,6 +2311,8 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Time budget ──
 
   /**
+   * Says how long a run may take. `build()` refuses a chart whose own limits add up to more.
+   *
    * Declare the chart's time budget: the most milliseconds a caller gives one run (design §3.2).
    *
    * WHY: the incident behind it — a stage retried an SDK call four times, 40 s each, past a caller's 120 s, and the
@@ -2162,6 +2325,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    *
    * Chart-level, so it may be declared anywhere before `build()`, once.
    *
+   * @param ms - The time in milliseconds.
    * @example
    * ```ts
    * flowChart<State>('Read', readFn, 'read', { retry: { attempts: 1, timeoutMs: 5_000 } })
@@ -2190,9 +2354,13 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   // ── Loop ──
 
   /**
+   * Goes back to an earlier step.
+   *
    * Make a loop back to `stageId` the current stage's continuation. The loop
    * ends this path: a door that would attach a stage after it is refused
    * (`_needContinuationCursor`), so add every stage before `loopTo()`.
+   *
+   * @param stageId - The id of the step to go back to.
    */
   loopTo(stageId: string): this {
     const cur = this._needCursor();
@@ -2243,6 +2411,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 
   // ── Output ──
 
+  /** Finishes the chart. What you get can run, draw itself and describe itself. */
   build(): RunnableFlowChart<TOut, TScope> {
     const compiler = stageCompilerFor(this);
     if (compiler) return compiler.build((prepare) => FlowChartBuilder.prototype._buildChart.call(this, prepare));
@@ -2310,6 +2479,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
     return this;
   }
 
+  /** Gives you the shape of the chart as plain data. */
   toSpec<TResult = SerializedPipelineStructure>(): TResult {
     const rootSpec = this._rootSpec ?? fail('empty tree; call start() first');
     return rootSpec as TResult;
@@ -2634,17 +2804,22 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Starts a flow with its first step.
+ *
  * Start a flowchart with its first stage; returns a fluent builder.
  *
  * Chain `.addFunction()` / `.addDeciderFunction()` / `.addSelectorFunction()` /
  * `.addSubFlowChart()` etc. to add more stages, then finish with `.build()`.
  *
- * @param name    Human-readable display label for the stage (shown in the narrative/trace).
- * @param fn      The stage's work — a `(scope) => …` function, or a `PausableHandler` for human-in-the-loop pauses.
- * @param id      Stable stage id used in traces, the commit log, and `runtimeStageId`. Keep it unique within the chart.
- * @param options Optional `{ description?, structureRecorders?, retry?, touches?, catchError?, tags?, outsideInputs?,
- *                failFast? }` (`FlowChartOptions`). `retry`, `touches`, `catchError`, `tags`, and `outsideInputs` apply to
- *                this first stage; `failFast` is read only by `flowChartSelector` and is ignored here.
+ * @param name - The name of the first step, as a person reads it.
+ * @param fn - What the step does: a function that gets the scope. The stage's work — a `(scope) => …` function, or a
+ *   `PausableHandler` for human-in-the-loop pauses.
+ * @param id - The short name of the step in the record. Each step of a chart has its own. Traces, the commit log
+ *   and `runtimeStageId` use it.
+ * @param options - More about the first step, such as `description` or `retry`. Optional `{ description?,
+ *   structureRecorders?, retry?, touches?, catchError?, tags?, outsideInputs?, failFast? }` (`FlowChartOptions`).
+ *   `retry`, `touches`, `catchError`, `tags`, and `outsideInputs` apply to this first stage; `failFast` is read only
+ *   by `flowChartSelector` and is ignored here.
  *
  * @example
  * const chart = flowChart<State>('FetchUser', async (scope) => {
@@ -2684,11 +2859,17 @@ export function flowChart<TOut = any, TScope = any>(
 }
 
 /**
+ * Starts a flow whose first step picks one way or several.
+ *
  * Like `flowChart()`, but the ROOT stage is a SELECTOR — it runs first and
  * its branches attach directly to it (no separate seed stage). Returns a
  * `SelectorFnList`; declare branches then call `.end()` to get the builder
  * back for any subsequent stages.
  *
+ * @param name - The name of the first step, as a person reads it.
+ * @param fn - Returns the ids of the branches to take, or what `select()` gives.
+ * @param id - The short name of the step in the record. Each step of a chart has its own.
+ * @param options - More about the first step, such as `description` or `failFast`.
  * @example
  *   flowChartSelector<MyState>('Context', contextSelectorFn, 'context')
  *     .addSubFlowChartBranch('sf-system-prompt', sysSlot, 'System Prompt', {...})

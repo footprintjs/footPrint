@@ -12,6 +12,8 @@ import type { AttemptCategory } from '../attempt/types.js';
 /** Keep the step's error in state and go on, instead of failing the run. */
 export interface CatchErrorConfig {
   /**
+   * The key in the state for the error.
+   *
    * The state key the error is kept under, as a {@link CaughtError}. A later pass of the step that does not fail takes
    * its own error away again. Steps may share a key: it then holds the last error that was kept, and a step that does
    * not fail leaves the error of another one alone.

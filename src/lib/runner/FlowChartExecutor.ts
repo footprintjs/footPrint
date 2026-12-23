@@ -133,7 +133,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     return this.nativeClosure?.result ?? NO_CLOSED_CAPTURE;
   }
 
-  /** Safe native context for the latest rejected leg; undefined before, during, after success or pause. */
+  /**
+   * Tells you which step ended the run, and what kind of error it was.
+   *
+   * Safe native context for the latest rejected leg; undefined before, during, after success or pause.
+   */
   getFailureContext(): TerminalFailureContext | undefined {
     return this.failureState.result;
   }
@@ -147,6 +151,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   private record: RunRecord | undefined;
 
   /**
+   * Makes a runner for a chart. It plugs in the recorders, and it keeps the record.
+   *
    * Create a FlowChartExecutor.
    *
    * **Options object form** (preferred):
@@ -159,7 +165,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * new FlowChartExecutor(chart, scopeFactory)
    * ```
    *
-   * @param flowChart - The compiled FlowChart returned by `flowChart(...).build()`
+   * @param flowChart - The chart, as `build()` gave it.
    * @param factoryOrOptions - A `ScopeFactory<TScope>` OR a `FlowChartExecutorOptions<TScope>` options object.
    */
   constructor(
@@ -303,6 +309,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Says what must stay out of the notes. They get a placeholder, and the steps still read the real value.
+   *
    * Set a declarative redaction policy that applies to all stages.
    * Must be called before run().
    */
@@ -327,6 +335,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Lists what was hidden in the last run.
+   *
    * Returns a compliance-friendly report of all redaction activity from the
    * most recent run. Never includes actual values.
    */
@@ -337,6 +347,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   // ─── Pause/Resume ───
 
   /**
+   * Gives you the waiting run as one piece of data. Keep it until the answer comes.
+   *
    * Returns the checkpoint from the most recent paused execution, or `undefined`
    * if the last run completed without pausing.
    *
@@ -361,7 +373,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     return this.lastCheckpoint;
   }
 
-  /** Returns `true` if the most recent run() was paused (checkpoint available). */
+  /**
+   * Is the run waiting for an answer?
+   *
+   * Returns `true` if the most recent run() was paused (checkpoint available).
+   */
   isPaused(): boolean {
     return this.lastCheckpoint !== undefined;
   }
@@ -382,6 +398,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Goes on from the place where the run stopped.
+   *
    * Resume a paused flowchart from a checkpoint.
    *
    * Restores the scope state, runs the paused stage's `resumeFn` with the input
@@ -395,6 +413,9 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * executor, narrative/recorder state accumulates across the pause; on a
    * FRESH executor it starts empty. A fresh `runId` either way.
    *
+   * @param checkpoint - The waiting run, as `getCheckpoint()` gave it.
+   * @param resumeInput - The answer.
+   * @param options - Limits for the rest of the run, such as `timeoutMs`.
    * @example
    * ```typescript
    * // Process A — after a pause, persist the checkpoint:
@@ -787,12 +808,15 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Plugs in a recorder. It hears each moment that it has a function for.
+   *
    * Attach a recorder to every channel (scope, flow, emit) it has OWN `on*`
    * methods for — preferred over single-channel calls, where forgetting one
    * silently loses events. Idempotent by `id` across all channels; a flow
    * method enables the narrative; `delivery` comes from the options or the
    * recorder's own field.
    *
+   * @param recorder - The recorder: one of the library, or your own object.
    * @example
    * ```typescript
    * const audit: CombinedRecorder = {
@@ -906,6 +930,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Runs the flow until it ends, or until it waits for an answer.
+   *
    * Execute the chart. Resolves when the run finishes — or pauses, if a
    * pausable stage returned data (check `isPaused()` afterward).
    *
@@ -1009,6 +1035,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Waits until the recorders have heard everything. Call it before the program stops.
+   *
    * Flush the deferred-observer backlog, then await async listener completions
    * under a deadline — call before a serverless process freezes or exits.
    * Zeros when no deferred observer was attached; `pending > 0` reports what
@@ -1016,13 +1044,18 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * `Infinity` waits for every listener and arms no timer, and a limit past
    * 2^31 − 1 ms is waited in full (`timers/longTimeout.ts`).
    */
-  drainObservers(opts?: { timeoutMs?: number }): Promise<ObserverDrainResult> {
+  drainObservers(opts?: {
+    /** The longest to wait, in milliseconds. */
+    timeoutMs?: number;
+  }): Promise<ObserverDrainResult> {
     const tier = this.observers.deferredTier;
     if (!tier) return Promise.resolve({ done: 0, failed: 0, pending: 0 });
     return tier.drain(opts);
   }
 
   /**
+   * Waits until the sink has written what it still holds. Call it before the program stops.
+   *
    * Flush the record sink (10.1, P6): await the adapter's `flush()` — for an executor built with
    * `sink: { adapter, flush: 'manual' }`, or before a serverless process freezes. `timeoutMs` bounds the wait; a
    * flush still running then is `pending` (and keeps running). Without `timeoutMs` it waits until the flush settles,
@@ -1039,7 +1072,10 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * await executor.flushRecord({ timeoutMs: 2_000 });
    * ```
    */
-  flushRecord(opts?: { timeoutMs?: number }): Promise<RecordFlushResult> {
+  flushRecord(opts?: {
+    /** The longest to wait, in milliseconds. */
+    timeoutMs?: number;
+  }): Promise<RecordFlushResult> {
     if (!this.record) return Promise.resolve({ done: true, failed: false, pending: false });
     return this.record.flush(opts?.timeoutMs);
   }
@@ -1047,13 +1083,14 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   // ─── Introspection ───
 
   /**
-   * Returns the runtime snapshot.
+   * Gives you the state and the whole record of the last run.
    *
    * @param options.redact  `true` serves `sharedState` (and each subflow's
    *   `globalContext`) from the redacted mirror — the safe view to export. A
    *   no-op without a redaction policy. The commit log is redacted at write
    *   time regardless. Default `false`.
    * @param options.resumePrefix  `true` exposes missing pre-resume child settlement history.
+   * @param options - With `{ redact: true }`, the state has placeholders for the secrets.
    *
    * **Treat `sharedState` as READ-ONLY.** In production it is a live view of
    * engine memory; in dev mode a deep-frozen clone, so a mutation throws.

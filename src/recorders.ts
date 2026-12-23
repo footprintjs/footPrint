@@ -64,6 +64,7 @@ import { MetricRecorder } from './lib/scope/recorders/MetricRecorder.js';
  */
 export type NarrativeInstance = CombinedNarrativeRecorder;
 
+/** Tells the run as a story, for a person or an AI. */
 export function narrative(options?: CombinedNarrativeRecorderOptions): NarrativeInstance {
   return new CombinedNarrativeRecorder(options);
 }
@@ -78,6 +79,7 @@ export type MetricsInstance = MetricRecorder & {
   all(): AggregatedMetrics;
 };
 
+/** Counts what each step does, and measures how long it takes. */
 export function metrics(options?: MetricRecorderOptions): MetricsInstance {
   const rec = new MetricRecorder(options) as MetricsInstance;
   rec.reads = function (this: MetricRecorder) {
@@ -104,6 +106,7 @@ export type DebugInstance = DebugRecorder & {
   logs(): DebugEntry[];
 };
 
+/** Writes down each step, read, write, pause and retry with its time. */
 export function debug(options?: DebugRecorderOptions): DebugInstance {
   const rec = new DebugRecorder(options) as DebugInstance;
   rec.logs = function (this: DebugRecorder) {
@@ -118,6 +121,7 @@ export type ManifestInstance = ManifestFlowRecorder & {
   entries(): ManifestEntry[];
 };
 
+/** Lists the inner flows of the run. */
 export function manifest(): ManifestInstance {
   const rec = new ManifestFlowRecorder() as ManifestInstance;
   rec.entries = function (this: ManifestFlowRecorder) {
@@ -134,6 +138,11 @@ export function adaptive() {
 export function milestone() {
   return new MilestoneNarrativeFlowRecorder();
 }
+/**
+ * Keeps the story of a long loop short: the first rounds, and the last two.
+ *
+ * @param maxEntries - How many of the first rounds to keep. Without it, that is 3.
+ */
 export function windowed(maxEntries?: number) {
   return new WindowedNarrativeFlowRecorder(maxEntries);
 }
@@ -176,7 +185,11 @@ export type { CompositeSnapshot } from './lib/recorder/index.js';
 export { CompositeRecorder } from './lib/recorder/index.js';
 import type { AttemptRecorderOptions } from './lib/recorder/attemptMetricsTypes.js';
 import { AttemptRecorder } from './lib/recorder/AttemptRecorder.js';
-/** Collect payload-free attempts during traversal; storage adapters are optional and provider-neutral. */
+/**
+ * Keeps the tries: how each one ended, how long it took, and what came next. It keeps no messages and no values.
+ *
+ * Collect payload-free attempts during traversal; storage adapters are optional and provider-neutral.
+ */
 export function attempts(options?: AttemptRecorderOptions): AttemptRecorder {
   return new AttemptRecorder(options);
 }

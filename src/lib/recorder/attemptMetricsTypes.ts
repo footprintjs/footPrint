@@ -121,9 +121,14 @@ export interface AttemptAggregate {
   readonly storage: AttemptStorageStats;
 }
 export interface AttemptRecorderOptions {
+  /** How many tries to name as examples of each number. Without it, that is 10. */
   readonly exemplars?: number;
+  /** How many tries to keep. Without it, that is 10,000. */
   readonly maxRows?: number;
+  /** How many calls to the store may be open at the same time. Without it, that is 8. */
   readonly maxPending?: number;
+  /** How long a call to the store may take, in milliseconds. Without it, that is 1,000. */
   readonly storeTimeoutMs?: number;
+  /** A database of your own for the tries. */
   readonly store?: AttemptStore;
 }

@@ -43,6 +43,8 @@ import type { RetryLoopCall } from './retryLoopTypes.js';
  */
 export interface RetryPolicy {
   /**
+   * How many tries in total. The first one counts too.
+   *
    * How many times the stage function may run in total, INCLUDING the first
    * run. Must be an integer >= 1; `1` means "no retry" (a declared no-op,
    * accepted so a policy can be switched off without deleting it — such a
@@ -51,6 +53,8 @@ export interface RetryPolicy {
    */
   attempts: number;
   /**
+   * How long to wait before the next try, in milliseconds, or a function that works it out.
+   *
    * How long to wait before the NEXT attempt. Either a fixed number of
    * milliseconds, or a function of the attempt that just FAILED (1-based) and
    * its error, returning milliseconds — `(n) => 100 * 2 ** (n - 1)` is
@@ -66,6 +70,8 @@ export interface RetryPolicy {
    */
   backoffMs?: number | ((attempt: number, error: unknown) => number);
   /**
+   * The longest one wait may last, in milliseconds.
+   *
    * The most one wait may last, in milliseconds — a finite number >= 0. The
    * runner ENFORCES it: every wait is `min(backoffMs's answer, maxBackoffMs)`,
    * whatever the error stated, so the declaration cannot lie.
@@ -82,6 +88,8 @@ export interface RetryPolicy {
    */
   maxBackoffMs?: number;
   /**
+   * The longest one try may take, in milliseconds.
+   *
    * The cap on ONE attempt, in milliseconds — a finite number > 0. The attempt
    * runs under `min(timeoutMs, time left before the run's deadline)`; when the
    * cap runs out, the attempt's signal (`scope.$attempt().signal`) aborts with
@@ -98,6 +106,8 @@ export interface RetryPolicy {
    */
   timeoutMs?: number;
   /**
+   * Looks at the error and says if another try is worth it.
+   *
    * Is THIS error worth another attempt? Defaults to retrying every error.
    * Returning `false` ends the stage immediately on the normal error path, with
    * no retry event; the attempt's record says why it stopped (`reason:

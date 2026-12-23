@@ -299,17 +299,32 @@ export type SubflowResolver = () => FlowChart<any, any> | PromiseLike<FlowChart<
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type SimplifiedParallelSpec<TOut = any, TScope = any> = {
+  /** The short name of the step in the record. Each step of a chart has its own. */
   id: string;
+  /** The name of the step, as a person reads it. */
   name: string;
+  /** What the step does: a function that gets the scope. */
   fn?: StageFunction<TOut, TScope>;
-  /** Declarative retry policy for this fork child. Fork branches are where
-   *  flaky I/O usually lives, so each child declares its own. */
+  /**
+   * How often to try this step again when it fails.
+   *
+   * Declarative retry policy for this fork child. Fork branches are where
+   *  flaky I/O usually lives, so each child declares its own.
+   */
   retry?: RetryPolicy;
-  /** The outside system this fork child changes, and its key rule (10.1). */
+  /**
+   * The outside system that this step changes.
+   *
+   * The outside system this fork child changes, and its key rule (10.1).
+   */
   touches?: StageTouches;
-  /** Declared tags for this fork child — each child's bundle carries its own. */
+  /**
+   * Names for this step in the record.
+   *
+   * Declared tags for this fork child — each child's bundle carries its own.
+   */
   tags?: readonly string[];
-  /** Public names of outside inputs this fork child takes. */
+  /** What this step takes from outside and the record cannot replay, such as a clock. */
   outsideInputs?: readonly string[];
 };
 

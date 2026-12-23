@@ -17,15 +17,23 @@ import { type RunResult, RunContext } from './RunContext.js';
 
 /** OpenAPI generation options. */
 export interface ChartOpenAPIOptions {
+  /** The name of the API. */
   title?: string;
+  /** The version of the API. */
   version?: string;
+  /** What the API is for. */
   description?: string;
+  /** The address of the flow in the API. */
   path?: string;
 }
 
 /** Mermaid generation options. */
 export interface ChartMermaidOptions {
-  /** Draw eagerly mounted subflows as nested subgraphs. Defaults to false. */
+  /**
+   * With `true`, the inner flows are drawn too.
+   *
+   * Draw eagerly mounted subflows as nested subgraphs. Defaults to false.
+   */
   expandSubflows?: boolean;
 }
 
@@ -49,19 +57,39 @@ export interface MCPToolDescription {
  * methods attached by makeRunnable().
  */
 export interface RunnableFlowChart<TOut = any, TScope = any> extends FlowChart<TOut, TScope> {
-  /** Attach a recorder for the next run. Returns a chainable RunContext. */
+  /**
+   * Plugs in a recorder for the next run. You can add more, and then call `run()`.
+   *
+   * Attach a recorder for the next run. Returns a chainable RunContext.
+   *
+   * @param r - The recorder, such as `narrative()`.
+   */
   recorder(r: ScopeRecorder | FlowRecorder): RunContext<TOut, TScope>;
   /** Set redaction policy for the next run. Returns a chainable RunContext. */
   redact(policy: RedactionPolicy): RunContext<TOut, TScope>;
-  /** Execute the chart directly (bare run, no recorders). */
+  /**
+   * Runs the chart at once, without a recorder.
+   *
+   * @param options - The same options as for `executor.run()`.
+   */
   run(options?: RunOptions): Promise<RunResult>;
-  /** Generate OpenAPI 3.1 spec from chart metadata + contract. Cached for no-options calls. */
+  /**
+   * Describes the flow as a web API, in the OpenAPI format.
+   *
+   * Generate OpenAPI 3.1 spec from chart metadata + contract. Cached for no-options calls.
+   */
   toOpenAPI(options?: ChartOpenAPIOptions): object;
-  /** Generate MCP tool description from chart metadata. Cached. */
+  /**
+   * Describes the flow as a tool that an AI can call.
+   *
+   * Generate MCP tool description from chart metadata. Cached.
+   */
   toMCPTool(): MCPToolDescription;
-  /** Generate a Mermaid flowchart diagram string from the chart's node graph. */
+  /** Gives you the drawing of the chart, as Mermaid text. */
   toMermaid(options?: ChartMermaidOptions): string;
   /**
+   * Adds up the slowest way through the chart, before it runs.
+   *
    * The slowest this chart can take, from its declared retry policies — `timeBudget(chart, options)`. Checks
    * against the chart's declared `.budget(ms)` unless `options.budgetMs` is given.
    */

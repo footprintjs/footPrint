@@ -90,14 +90,25 @@ interface BufferedOp {
 }
 
 export interface CombinedNarrativeRecorderOptions {
+  /** With `false`, the sentences have no step numbers. */
   includeStepNumbers?: boolean;
+  /** With `false`, the story has the names of the keys and not their values. */
   includeValues?: boolean;
+  /** How many letters of a value the story shows. Without it, that is 80. */
   maxValueLength?: number;
-  /** Custom value formatter. Called at render time (flushOps), not capture time.
-   *  Receives the raw value and maxValueLength. Defaults to summarizeValue(). */
+  /**
+   * Your own way to write a value.
+   *
+   * Custom value formatter. Called at render time (flushOps), not capture time.
+   *  Receives the raw value and maxValueLength. Defaults to summarizeValue().
+   */
   formatValue?: (value: unknown, maxLen: number) => string;
-  /** Pluggable renderer for customizing narrative output. Unimplemented methods
-   *  fall back to the default English renderer. See NarrativeFormatter docs. */
+  /**
+   * Your own words for the sentences.
+   *
+   * Pluggable renderer for customizing narrative output. Unimplemented methods
+   *  fall back to the default English renderer. See NarrativeFormatter docs.
+   */
   renderer?: NarrativeFormatter;
 }
 
