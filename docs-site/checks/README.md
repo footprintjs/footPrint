@@ -16,10 +16,10 @@ After the Astro build generates `.astro/types.d.ts`, run the strict source check
 from `docs-site` (the repository's root TypeScript is already installed):
 
 ```sh
-../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --allowJs --allowImportingTsExtensions --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/reference/*.ts src/pages/blog/rss.xml.ts src/pages/api/*.ts
+../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --allowJs --allowImportingTsExtensions --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/reference/*.ts src/by-feature/*.ts src/pages/blog/rss.xml.ts src/pages/api/*.ts
 ```
 
-The home page, How it works and Features run flows while they are built. They have
+The home page, How it works, Features and the page of each feature run flows while they are built. They have
 their own type check, which resolves `footprintjs` to this repository's source as
 the site does:
 
@@ -33,6 +33,10 @@ reference are made, and that they lose nothing that the code says. They read
 library with every shape once, and its approved pages. After a change that is meant,
 write them again with `UPDATE=1 node --test checks/reference-pages.test.mjs`, and read
 the difference.
+
+`by-feature.test.mjs` holds [the docs by feature](../src/by-feature/README.md) to the
+library: no card without a sentence, no method of a chart or an executor forgotten, no
+guide without its feature. It reads `api-docs.json` too.
 
 `pages.test.mjs` holds what these pages show to the runs it comes from. `parts.mjs`
 makes every such part once for it. `film*.test.mjs` and `pictures.test.mjs` check the
@@ -110,16 +114,17 @@ Two named exceptions, the first for page budgets only and the second for every b
   application and became an ordinary docs page that loads the shared style
   sheet. The whole-site totals get no such room: site JavaScript and site CSS
   must each not grow, and no page's JavaScript may grow.
-- The three pages with a design of their own: the home page, How it works and
-  Features. They have a fixed ceiling in place of zero growth: `CEILINGS` in
+- The pages with a design of their own: the home page, How it works, Features and
+  the page of each feature. They have a fixed ceiling in place of zero growth: `CEILINGS` in
   `site-audit.mjs`, in raw bytes for each page. The films of the home page and of
   How it works need a 3D library, and a moving picture has its numbers in the page,
-  where they count as JavaScript. How it works also runs footprintjs itself in the
+  where they count as JavaScript. The page of one feature is about as heavy as a page of a
+  guide. How it works also runs footprintjs itself in the
   browser, so its ceiling leaves room for the engine to grow. Files that only these pages load are listed
   under `ownOnly` and stay out of the site totals. As soon as another page loads one
   of them, it counts in the total and in that page's budget again, and the check
-  fails. A page gets a ceiling only by name, and only while it has such a design
-  (`data-wide-page`). **Load a film's script directly, not with `import()`:** a second
+  fails. A page gets a ceiling only by name (`features/*` stands for each feature), and
+  only while it has such a design (`data-wide-page`, or `data-own-look` beside the menu). **Load a film's script directly, not with `import()`:** a second
   lazy import makes the bundler split a helper out of the search script, and every
   page of the site grows.
 

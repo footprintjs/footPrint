@@ -6,15 +6,19 @@ import { fromHtml } from 'hast-util-from-html';
 
 export const siteRoot = 'https://footprintjs.github.io/footPrint/';
 
-// The pages with a design of their own, and the most JavaScript and CSS each may load, in bytes. Zero growth cannot
-// hold for them. The numbers of a moving picture are in its page, where they count as JavaScript: all
-// three have such pictures. The home page and How it works also have a film that needs a 3D library, and How it works
-// runs footprintjs itself in the browser, which grows too.
+// The pages with a design of their own, and the most JavaScript and CSS each may load, in bytes. `*` is one part of an
+// address. Zero growth cannot hold for them. The numbers of a moving picture are in its page, where they count as
+// JavaScript. The home page and How it works also have a film that needs a 3D library, and How it works runs footprintjs
+// itself in the browser, which grows too. The page of one feature is about as heavy as a page of a guide.
 export const CEILINGS = {
   'index.html': { js: 830_000, css: 105_000 },
   'how-it-works/index.html': { js: 1_340_000, css: 107_000 },
   'features/index.html': { js: 200_000, css: 95_000 },
+  'features/*/index.html': { js: 125_000, css: 90_000 },
 };
+/** The ceiling of a page, or nothing for an ordinary one. */
+export const ceilingOf = (page) =>
+  CEILINGS[Object.keys(CEILINGS).find((name) => new RegExp(`^${name.replaceAll('.', '\\.').replace('*', '[^/]+')}$`).test(page))];
 
 async function paths(root, prefix = '') {
   const entries = await readdir(join(root, prefix), { withFileTypes: true });
@@ -41,9 +45,10 @@ function elements(node, predicate = () => true) {
 const isPost = (tree) =>
   elements(tree, (node) => node.properties?.className?.includes('sl-blog-post-footer')).length > 0;
 
-// A named page has its ceiling only while it has such a design (`data-wide-page`). Without it, it is an ordinary page.
+// A named page has its ceiling only while it has such a design: `data-wide-page` when it takes the whole width, or
+// `data-own-look` beside the menu. Without it, it is an ordinary page.
 const isOwn = (page, tree) =>
-  Object.hasOwn(CEILINGS, page) && elements(tree, ({ properties }) => 'dataWidePage' in properties).length > 0;
+  Boolean(ceilingOf(page)) && elements(tree, ({ properties }) => 'dataWidePage' in properties || 'dataOwnLook' in properties).length > 0;
 
 function localUrl(reference, page) {
   if (!reference || /^(?:data|mailto|tel|javascript):/i.test(reference)) return undefined;

@@ -1,0 +1,29 @@
+---
+/** One name of the library: what it does, and each of its options. All of it comes from the comments and the types of the code. */
+import { cardOf, type Option } from './cards.ts';
+import type { Api } from './list.ts';
+import { breakable, marked } from './marked.ts';
+interface Props { api: Api }
+const { name, line, href, door, first, more, onItsPage } = cardOf(Astro.props.api);
+const groups: readonly [open: boolean, options: readonly Option[]][] = [[true, first], [false, more]];
+---
+
+<section class="card">
+  <h3><a {href} set:html={breakable(name)} /></h3>
+  <p set:html={marked(line)} />
+  {groups.map(([open, options]) => {
+    const list = options.length > 0 && (
+      <dl>
+        {options.map(({ name, type, needed, line, href }) => (
+          <div>
+            <dt><a {href}>{name}</a> {type && <i>{type}</i>} {needed && <b>needed</b>}</dt>
+            <dd set:html={marked(line)} />
+          </div>
+        ))}
+      </dl>
+    );
+    return open || !list ? list : <details><summary>{options.length === 1 ? 'One more option' : `${options.length} more options`}</summary>{list}</details>;
+  })}
+  {onItsPage && <p class="small"><a {href}>More options are on its own page</a></p>}
+  {door && <p class="small">From <code>{door}</code></p>}
+</section>

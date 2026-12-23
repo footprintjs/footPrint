@@ -1,0 +1,16 @@
+---
+/** All that a recorder can hear. The build stops when the library has another set of moments than this page. */
+import { heard } from '../recorders/hooks.ts';
+const { all, groups } = heard([]);
+---
+
+<h2>All {all} moments a recorder can hear</h2>
+<section class="card">
+  <p>A recorder is an object with an <code>id</code>, and a function for each moment that it wants to hear. You write only the ones that you need.</p>
+  {groups.map(({ name, hooks }, i) => (
+    <details open={i === 0}>
+      <summary>{name}</summary>
+      <dl>{hooks.map(({ hook, when }) => <div><dt><span>{hook}</span></dt><dd>{when}</dd></div>)}</dl>
+    </details>
+  ))}
+</section>

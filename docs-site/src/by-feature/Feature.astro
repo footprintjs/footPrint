@@ -1,0 +1,73 @@
+---
+/** The page of one feature: its moving picture, its code, what the run wrote down, its API, and where to read on. */
+import '../motion/picture.css';
+import './feature.css';
+import source from '../kinds/charts.ts?raw';
+import { KINDS } from '../kinds/kinds.ts';
+import { said } from '../kinds/said.ts';
+import { region } from '../model/region.ts';
+import Script from '../model/Script.astro';
+import { colours } from '../motion/iso.ts';
+import { Sheet } from '../motion/frames.ts';
+import Pause from '../motion/Pause.astro';
+import Shared from '../motion/Shared.astro';
+import View from '../motion/View.astro';
+import { SHAPES } from '../shapes/shapes.ts';
+import Card from './Card.astro';
+import { FEATURES, hrefOf, type Feature } from './list.ts';
+import { marked } from './marked.ts';
+import Moments from './Moments.astro';
+interface Props { feature: Feature }
+const { feature: { slug, name, what, group, world, kind, api, deeper } } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+/** A kind of flow has a chart that ran for its picture. Every other feature has a small program of its own, which runs here. */
+async function ran() {
+  if (kind) return { code: region(source, kind), title: 'What the run wrote down', lines: await said(kind), told: true, also: KINDS.find(({ id }) => id === kind)!.also };
+  const file = `./samples/${slug}.ts`;
+  const sample = import.meta.glob<{ answer: { title: string; lines: string[] } }>('./samples/*.ts')[file];
+  const text = import.meta.glob<string>('./samples/*.ts', { query: '?raw', import: 'default' })[file];
+  if (!sample || !text) throw new Error(`The feature “${name}” has no code. Write ${file}.`);
+  return { code: region(await text(), 'code'), ...(await sample()).answer, told: false, also: undefined };
+}
+const { code, title, lines, told, also } = await ran();
+const shape = SHAPES.find(({ id }) => id === kind);
+const shown = shape && (await shape.draw());
+const sheet = shown && new Sheet(shown.picture, shown.still);
+
+const others = FEATURES.filter((one) => one.group === group);
+const at = others.findIndex((one) => one.slug === slug);
+---
+
+<div class="not-content feature" data-own-look style={colours(world)}>
+  {shown && <Shared />}
+  <header class="picture" data-picture={shown && ''}>
+    {shown && <View picture={shown.picture} still={shown.still} seen={shape!.seen} />}
+    <div>
+      <p class="crumb"><a href={`${base}/features/`}>Features</a> · {group} · {at + 1} of {others.length}</p>
+      <p class="title" aria-hidden="true">{name}</p>
+      <p>{what}</p>
+      {shown && <Pause />}
+    </div>
+    {sheet && <script is:inline type="application/json" data-frames set:html={sheet.data} />}
+  </header>
+
+  <h2>Write it</h2>
+  <div class="card code"><Script {code} /></div>
+  {also && <p class="also" set:html={marked(also)} />}
+
+  <h2>{title}</h2>
+  {told ? <ol class="card wrote">{lines.map((line) => <li>{line}</li>)}</ol> : <div class="card answer"><pre>{lines.join('\n')}</pre></div>}
+
+  <h2>Its API, and what each option means</h2>
+  {api.map((one) => <Card api={one} />)}
+  {slug === 'recorders' && <Moments />}
+
+  <h2>Go deeper</h2>
+  <ul class="deeper">{deeper.map(([name, path]) => <li><a href={/^https:/.test(path) ? path : `${base}/${path}`}>{name}</a></li>)}</ul>
+
+  <h2 data-pagefind-ignore>{group}</h2>
+  <ul class="chips" data-pagefind-ignore>
+    {others.map((one) => <li><a href={hrefOf(one)} style={`--edge:${one.world.edge}`} aria-current={one.slug === slug ? 'page' : undefined}>{one.name}</a></li>)}
+  </ul>
+</div>

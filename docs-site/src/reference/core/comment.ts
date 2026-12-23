@@ -53,17 +53,25 @@ function level(text: string) {
 
 export const summary = (comment: Comment | undefined) => comment?.summary ?? [];
 
-/** The first sentence, on one line, without the name that some comments begin with. It keeps code as code and has no links. */
-export function firstSentence(comment: Comment | undefined, name = '', plain = false): string {
+/** An end of a sentence. A point in a piece of code is none, because the code is hidden when this looks. */
+const END = /(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s+[\p{Lu}`\u0000(]|$)/gu;
+
+/**
+ * The sentences that a comment begins with, on one line, without the name that some comments begin with: the first one, and
+ * after it those of the same paragraph while all of them together have no more than `most` letters. They keep code as code and have no links.
+ */
+export function opening(comment: Comment | undefined, most: number, name = '', plain = false): string {
   const text = markdown(summary(comment), () => undefined, plain).split(/\n\s*\n|\n(?=[-*|`]{1,3}[ \n`])|```/)[0]!.replace(/\s+/g, ' ').trim();
   const hidden: string[] = [];
-  // A point in a piece of code ends no sentence. A \` begins no code.
+  // A \` begins no code.
   const open = text.replace(/\\.|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, (one) => `\u0000${hidden.push(one) - 1}\u0000`);
-  const end = open.search(/(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s+[\p{Lu}`\u0000(]|$)/u);
-  const one = (end < 0 ? open : open.slice(0, end + 1)).replace(/\u0000(\d+)\u0000/g, (_, i) => hidden[i]!);
+  const shown = (one: string) => one.replace(/\u0000(\d+)\u0000/g, (_, i) => hidden[i]!);
+  const [first = text, ...longer] = [...open.matchAll(END)].map(({ index }) => shown(open.slice(0, index + 1)));
+  const one = longer.filter(({ length }) => length <= most).at(-1) ?? first;
   const rest = one.replace(new RegExp(`^\`?${exactly(name)}(?:\\(\\))?\`?(?:\\(\\))?\\s+[—–-]\\s+`), '');
   return rest === one ? one : rest.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 }
+export const firstSentence = (comment: Comment | undefined, name = '', plain = false) => opening(comment, 0, name, plain);
 
 /** The same without the marks of Markdown, for a search engine. `text` is plain. */
 export const bare = (text: string) => text.replace(/[`*]/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
