@@ -23,6 +23,7 @@ import type { StageNode } from '../graph/StageNode.js';
 import { nativeStopPort } from '../nativeStopPort.js';
 import { terminalLegs } from '../terminalDispositionPort.js';
 import type { HandlerDeps, StageFunction, StreamCallback } from '../types.js';
+import { hasBroken } from './breakFlag.js';
 import { servedPause } from './servedPause.js';
 import { stopReason, stopSignalOf } from './stopSignal.js';
 
@@ -177,7 +178,9 @@ export class StageRunner<TOut = any, TScope = any> {
     // ── Pause detection ──
     // Pausable stages: any non-void return = pause with that data.
     // Also supports explicit pause({ ... }) for backward compat.
-    if (node.isPausable && result !== undefined) {
+    // A stage that called `$break` has ended the run, and asks nothing. A pause here would forget the break: it is in
+    // no checkpoint, so the next stage would run after the answer.
+    if (node.isPausable && result !== undefined && !hasBroken(breakFn)) {
       const pauseData = isPauseResult(result) ? (result as any).data : result;
       // Notify scope recorders before throwing
       runtime.target.notifyPause?.(servedPause(context, pauseData));

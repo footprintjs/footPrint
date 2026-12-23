@@ -3,6 +3,8 @@ import type { StageContext } from '../../memory/StageContext.js';
 import { type StopCallback, nativeStopPort } from '../nativeStopPort.js';
 import type { BreakFlag } from './types.js';
 
+const flags = new WeakMap<StopCallback, BreakFlag>();
+
 /**
  * Cooperative stop: finish the stage and keep the first explicit reason.
  *
@@ -19,8 +21,14 @@ export function createBreakHandler(flag: BreakFlag, context: StageContext, input
       ? rule.retainStageText(['logs', 'breakReason'], reason, { input, selectedReads: context.taintedReads })
       : reason;
   };
+  flags.set(stop, flag);
   nativeStopPort?.bind(stop, flag);
   return stop;
+}
+
+/** Did the stage that was handed `stop` ask to end here? In any of its attempts, as for every stage. */
+export function hasBroken(stop: StopCallback): boolean {
+  return flags.get(stop)?.shouldBreak === true;
 }
 
 export function startBreakState(frame: RunFrame | undefined): BreakFlag {
