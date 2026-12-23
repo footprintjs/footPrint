@@ -29,7 +29,7 @@ the site does:
 
 `pages.test.mjs` holds what these pages show to the runs it comes from. `parts.mjs`
 makes every such part once for it. `film*.test.mjs` and `pictures.test.mjs` check the
-film and the moving pictures of the home page.
+film of the home page and the moving pictures.
 
 The `Docs site checks` pull-request workflow builds the exact PR base and
 candidate, runs the documentation snippets, merges the generated TypeDoc site

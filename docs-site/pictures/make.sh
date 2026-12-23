@@ -11,7 +11,7 @@ one() {
 jobs=()
 for light in day night; do
   for scene in why back; do jobs+=("order-$scene-$light order-$scene $light 1400x1600"); done
-  for scene in steps fork default several together each loop ask inside again aside stream; do jobs+=("$scene-$light $scene $light 1200x800"); done
+  jobs+=("default-$light default $light 1200x800")
   jobs+=("one-$light one $light 1200x900")
 done
 # two at a time: each one needs a few gigabytes

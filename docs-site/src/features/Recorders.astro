@@ -23,32 +23,38 @@ const RECORDERS: readonly { call: string; door?: string; what: string; wrote: re
 ];
 ---
 
-<section class="listen" id="recorders" aria-labelledby="listen">
+<section class="home listen" id="recorders" aria-labelledby="listen">
   <header>
     <h2 id="listen">One run, many recorders.</h2>
     <p>Plug in as many as you like. They all listen to the same run, and each one writes down only what it cares about.</p>
   </header>
   <div class="two">
-    <div><Script code={region(noteSource, 'plug')} /></div>
-    <div class="own">
+    <div><h3>Plug them in</h3><Script code={region(noteSource, 'plug')} /></div>
+    <div>
       <h3>Your own is a small object</h3>
       <p>An id and one hook, and it is a recorder. This one rang once: <code>{rung.join(', ')}</code></p>
       <Script code={region(bellSource, 'bell')} />
     </div>
   </div>
-  <h3 class="over">What each one wrote about one long order</h3>
-  <p>This order goes through all {KINDS.length} kinds of flow. Its bank fails once, and it waits for a person’s answer. <a href={`${REPOSITORY}/blob/main/docs-site/src/long-order/order.ts`}>The code of the order</a></p>
+  <div class="over">
+    <h3>What each one wrote about one long order</h3>
+    <p>This order goes through all {KINDS.length} kinds of flow. Its bank fails once, and it waits for a person’s answer. <a href={`${REPOSITORY}/blob/main/docs-site/src/long-order/order.ts`}>The code of the order</a></p>
+  </div>
   <div class="notes">
     {RECORDERS.map(({ call, door, what, wrote, note }) => (
-      <details name="notes">
-        <summary><code>{call}</code> <span>{what}</span></summary>
-        <div><pre class="printed" tabindex="0">{wrote.join('\n')}</pre>{note && <p>{note}</p>}<p>From <code>{door}</code>.</p></div>
-      </details>
+      <article>
+        <h4><code>{call}</code></h4>
+        <p>{what}</p>
+        <pre>{wrote.join('\n')}</pre>
+        <p class="small">{note} From <code>{door}</code>.</p>
+      </article>
     ))}
   </div>
-  <p class="more">Also in the box: <code>debug()</code> writes down each step, read, write, pause and retry with its time, <code>manifest()</code> lists the inner flows, <code>milestone()</code> and <code>adaptive()</code> are two more ways to keep a loop short, <code>QualityRecorder</code> gives each step your own score, and <code>CompositeRecorder</code> plugs in several as one. <a href={`${base}/guides/features/recorders/`}>Guide: Recorders</a></p>
-  <h3 class="over">All {all} moments a recorder can hear</h3>
-  <p>The numbers say how often each one came in the long order. A zero is a moment that it did not have.</p>
+  <p class="also">Also in the box: <code>debug()</code> writes down each step, read, write, pause and retry with its time, <code>manifest()</code> lists the inner flows, <code>milestone()</code> and <code>adaptive()</code> are two more ways to keep a loop short, <code>QualityRecorder</code> gives each step your own score, and <code>CompositeRecorder</code> plugs in several as one. <a href={`${base}/guides/features/recorders/`}>Guide: Recorders</a></p>
+  <div class="over">
+    <h3>All {all} moments a recorder can hear</h3>
+    <p>The numbers say how often each one came in the long order. A zero is a moment that it did not have.</p>
+  </div>
   <div class="hooks">
     {groups.map(({ name, hooks }) => (
       <div><h4>{name}</h4><dl>{hooks.map(({ hook, when, count }) => <div class:list={{ never: !count }}><dt><code>{hook}</code></dt><dd>{when}</dd><dd class="count">{count}</dd></div>)}</dl></div>

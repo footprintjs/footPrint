@@ -1,8 +1,9 @@
 /** Who stands in a picture: a person with an arm that can be raised, and the small helper of the film. Both are drawn at the place [0, 0]. */
 
-/** The owner of the film, and one more person. */
+/** The owner of the film, and two more people. */
 export const OWNER = { shirt: '#ffb81f', hair: '#2a1a14', skin: '#c98a5e' } as const;
 export const SECOND = { shirt: '#8df0ba', hair: '#6b3a1c', skin: '#f0b98d' } as const;
+export const CUSTOMER = { shirt: '#ff7f50', hair: '#3a1d14', skin: '#8d5637' } as const;
 
 export function person({ shirt, hair, skin, arm = '' }: { shirt: string; hair: string; skin: string; arm?: string }): string {
   return '<ellipse rx="13" ry="6.5" fill="#000" fill-opacity=".3"/>'

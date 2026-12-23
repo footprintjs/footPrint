@@ -1,0 +1,9 @@
+---
+/** The button that stops all pictures of the page, and starts them again. A page with pictures has it once. */
+---
+
+<button type="button" class="play" data-play-pictures hidden><i aria-hidden="true"></i><span>Pause the pictures</span></button>
+<script>
+  import { playPictures } from './play.ts';
+  playPictures();
+</script>

@@ -1,207 +1,313 @@
-/* The page "Features", on the table of ../model/model.css. */
+/* The page "Features", in the colours of the home page (../home/home.css). */
+.features :is(ul, ol, dl, dt, dd, h3, h4) {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  list-style: none;
+}
+.features section {
+  scroll-margin-top: 0;
+}
+.features .home a:not(nav a) {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.features :is(code, pre) {
+  /* `>=` stays as it is typed */
+  font-variant-ligatures: none !important;
+}
+.features .home > :is(.names-of-all, .two, .over, .notes, .also, .hooks) {
+  width: min(1320px, 100% - 48px);
+  margin-inline: auto;
+}
+.home p code {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: 500 0.88em/1.5 var(--sl-font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* ---- The names of all kinds, each with the colour of its picture. */
 .names-of-all {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 1.5rem;
-  margin-top: 1.75rem !important;
+  gap: 8px;
+  padding-bottom: 28px !important;
 }
-.names-of-all a {
-  display: inline-block;
-  padding-block: 0.55rem;
+.features .home .names-of-all a {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 15px 0 13px;
+  border: 1px solid rgb(185 196 234 / 0.26);
+  border-radius: 99px;
+  font-size: 0.95rem;
+  text-decoration: none;
 }
-[data-model] :is(.grid, .listen, .extras) p {
-  color: var(--soft);
+.names-of-all a::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--edge, var(--gold));
+  content: '';
 }
-[data-model] .call {
-  margin-top: 0.6rem;
+.features .home .names-of-all a:hover {
+  border-color: var(--edge, var(--gold));
 }
-[data-model] :is(.call, .notes summary) code {
-  color: var(--ink);
-  font-size: 0.875rem;
+.features :is(a, summary, button):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
-/* ---- The kinds of flow. */
-.grid {
-  display: grid;
-  gap: clamp(3rem, 6vw, 5.5rem) clamp(2rem, 5vw, 5rem);
-  margin-top: clamp(2.5rem, 5vw, 4rem);
+/* ---- A kind of flow. What is open has a row for itself, and the others close up. */
+.kinds .bento {
+  grid-auto-flow: row dense;
 }
-.grid > *,
-.grid article > *,
-:is(.two, .notes, .hooks) > * {
-  min-width: 0;
+.kinds .tile {
+  scroll-margin-top: calc(var(--sl-nav-height) + 16px);
 }
-.grid article {
-  scroll-margin-top: 6rem;
+.kinds .tile-words > code {
+  margin-bottom: 0.6rem;
 }
-/* room for the names of the lowest steps */
-.grid .shot {
-  margin-bottom: 1.5rem;
+.kinds details {
+  width: 100%;
+  margin-top: auto;
 }
-[data-model] .grid h2 {
-  margin-bottom: 0.4rem;
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+.kinds summary {
+  width: fit-content;
+  padding: 0.55rem 0;
+  color: #fff;
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 600;
 }
-.grid details > * + * {
-  margin-top: 1rem;
+.kinds summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
-.lines {
-  padding-inline-start: 1rem !important;
-  border-inline-start: 3px solid var(--mark);
-  color: var(--ink);
-  font-size: 0.9375rem;
+.features .script {
+  --astro-code-background: transparent;
+  --astro-code-foreground: #e6f1ff;
+  --astro-code-token-constant: #ffc83a;
+  --astro-code-token-string: #8ef0b8;
+  --astro-code-token-string-expression: #8ef0b8;
+  --astro-code-token-comment: #c9d3ee;
+  --astro-code-token-keyword: #ffb3d2;
+  --astro-code-token-parameter: #ffd9a8;
+  --astro-code-token-function: #a9e4ff;
+  --astro-code-token-punctuation: #c9d3ee;
+  --astro-code-token-link: #a9e4ff;
+  margin: 0.4rem 0 0;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.42) !important;
+  font: 400 0.8rem/1.65 var(--sl-font-mono);
+  overflow-x: auto;
 }
-.lines li + li {
-  margin-top: 0.35rem !important;
+.features .script code {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: normal;
 }
-@media (min-width: 60rem) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  /* eleven of them: the first one has a row of its own */
-  .grid article:first-child {
+.features .kinds ol {
+  margin: 14px 0 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--gold);
+  color: #fff;
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+.kinds ol li + li {
+  margin-top: 0.35rem;
+}
+.kinds details p {
+  margin-top: 14px;
+  font-size: 0.94rem;
+}
+@media (min-width: 701px) {
+  .bento .tile:has(details[open]) {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: subgrid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     align-items: center;
+  }
+  .bento .tile:has(details[open]) .tile-words {
+    padding: 28px 28px 28px 4px;
   }
 }
 
-/* ---- The recorders. */
-.listen,
-.extras {
-  scroll-margin-top: 3rem;
+/* ---- The recorders: paper on a wooden table. */
+.home.listen {
+  --soft: #e3cfb4;
+  background: radial-gradient(90% 60% at 50% 0, #4a2d14, transparent), #1d1108;
 }
 .two {
   display: grid;
-  gap: 2.5rem clamp(2rem, 5vw, 5rem);
-  margin-top: 2.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
-@media (min-width: 60rem) {
-  .two {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.two > div {
+  padding: 24px 24px 22px;
+  border-radius: 18px;
+  background: rgb(0 0 0 / 0.34);
 }
-.own p {
-  margin-block: 0.4rem 1rem;
+.features .two h3,
+.features .over h3 {
+  font-size: 1.5rem;
+  font-weight: 680;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.two p {
+  margin: 0.5rem 0 0;
+  color: var(--soft);
+}
+.features .two .script {
+  margin-top: 16px;
+  padding: 0;
+  background: none !important;
 }
 .over {
-  margin-top: clamp(3rem, 6vw, 4.5rem) !important;
+  padding: clamp(48px, 8vh, 80px) 0 24px;
 }
-.over + p {
-  margin-top: 0.4rem;
+:is(.over, .also) {
+  color: var(--soft);
+}
+.features .over h3 {
+  color: var(--ink);
+}
+.over p {
+  max-width: 68ch;
+  margin: 0.6rem 0 0;
 }
 .notes {
-  margin-top: 1.25rem;
+  columns: 3 340px;
+  column-gap: 16px;
 }
-.notes details {
-  border-top: 1px solid var(--hair);
+.notes article {
+  margin: 0 0 16px;
+  padding: 20px 22px 18px;
+  border-top: 5px solid var(--gold);
+  border-radius: 6px 6px 14px 14px;
+  background: #f7f1df;
+  color: #1b2350;
+  break-inside: avoid;
 }
-.notes details:last-child {
-  border-bottom: 1px solid var(--hair);
-}
-[data-model] .notes summary {
-  width: auto;
-  padding-block: 0.85rem;
-  color: var(--soft);
-  font-weight: 400;
-}
-.notes summary code {
-  display: inline-block;
-  min-width: 13.5rem;
-  max-width: 100%;
-  font-weight: 600;
+.notes h4 code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: 700 1.05rem/1.3 var(--sl-font-mono);
   overflow-wrap: anywhere;
 }
-/* On a phone the name has the first line for itself. */
-@media (max-width: 40rem) {
-  .notes summary code {
-    min-width: calc(100% - 1.5rem);
-  }
+.notes p {
+  margin: 0.4rem 0 0;
+  color: #3e4568;
+  font-size: 0.97rem;
+  line-height: 1.5;
 }
-/* Beside the name, a second line begins where the first one does. */
-@media (min-width: 40.01rem) {
-  [data-model] .notes summary {
-    padding-inline-start: 15rem;
-    text-indent: -15rem;
-  }
-  .notes summary code {
-    text-indent: 0;
-  }
+.features .home pre:not(.script) {
+  margin: 14px 0 0;
+  padding: 12px 0;
+  border-block: 1px solid rgb(27 35 80 / 0.16);
+  background: none;
+  color: #1b2350;
+  font: 400 0.78rem/1.65 var(--sl-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.notes details > div {
-  padding: 0.25rem 0 1.5rem 1.15rem;
+.features .small {
+  margin-top: 0.8rem;
+  font-size: 0.88rem;
 }
-.notes details p {
-  margin-top: 0.75rem;
-  font-size: 0.9375rem;
-}
-.listen .more {
-  max-width: 60rem;
-  margin-top: 1.5rem;
+.also {
+  padding-top: 12px;
 }
 .hooks {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
-  gap: 2rem clamp(2rem, 5vw, 4rem);
-  margin-top: 2rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
 }
-.hooks h4 {
-  margin: 0 0 0.5rem;
-  color: inherit;
-  font-size: 1rem;
-  font-weight: 600;
+.hooks > div {
+  padding: 20px 22px 12px;
+  border-radius: 18px;
+  background: rgb(0 0 0 / 0.34);
+}
+.features .hooks h4 {
+  margin-bottom: 8px;
+  color: var(--gold);
+  font-size: 1.06rem;
+  font-weight: 650;
 }
 .hooks dl div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 1rem;
-  padding-block: 0.45rem;
-  border-top: 1px solid var(--hair);
+  gap: 0 16px;
+  padding: 7px 0;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+.hooks dt code {
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 0.86rem/1.5 var(--sl-font-mono);
+  overflow-wrap: anywhere;
 }
 .hooks dd {
   color: var(--soft);
-  font-size: 0.9375rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
 }
-.hooks dt,
-.hooks dd:not(.count) {
+.hooks :is(dt, dd:not(.count)) {
   grid-column: 1;
 }
-[data-model] .hooks .count {
+.features .hooks .count {
   grid-area: 1 / 2 / 3 / 3;
   align-self: center;
-  color: var(--amber);
-  font-size: 1.125rem;
-  font-weight: 600;
+  color: var(--gold);
+  font-size: 1.15rem;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-[data-model] .hooks .never .count {
+.features .hooks .never .count {
   color: var(--soft);
   font-weight: 400;
 }
 
 /* ---- What else a chart can do. */
-.extras ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  gap: 3rem clamp(2rem, 5vw, 5rem);
-  margin-top: clamp(2.5rem, 5vw, 4rem);
+.extras .tile-words {
+  padding: 26px 24px 22px;
 }
-.extras li {
-  min-width: 0;
+.features .extras pre:not(.script) {
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 13px 15px;
+  border: 0;
+  border-radius: 9px;
+  background: rgb(0 0 0 / 0.36);
+  color: #fff;
 }
-.extras h3 + p {
-  margin-top: 0.4rem;
+@media (max-width: 700px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .features .home > :is(.names-of-all, .two, .over, .notes, .also, .hooks) {
+    width: calc(100% - 32px);
+  }
+  .two > div {
+    padding: 20px 18px;
+  }
 }
-.extras .printed {
-  margin-top: 1rem;
-  padding: 1rem 1.15rem;
-  border-radius: 0.75rem;
-  background: var(--sheet);
-}
-.extras .small {
-  margin-top: 0.75rem;
-  font-size: 0.9375rem;
+@media print {
+  .notes article,
+  .hooks > div {
+    break-inside: avoid;
+  }
 }

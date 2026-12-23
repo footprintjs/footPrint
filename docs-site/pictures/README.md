@@ -1,7 +1,7 @@
 # The photos of the white model
 
-How it works and Features show one small white model: a frame is a
-step of the flow, a tile in the frame is the code of that step, and a print in a
+How it works shows one small white model: a frame is a step of the
+flow, a tile in the frame is the code of that step, and a print in a
 tile means that the step ran. A light marks the way back. `model.py` builds the
 model and draws it in Blender. No picture is drawn by hand or by an AI.
 

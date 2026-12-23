@@ -1,16 +1,19 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import '../model/wide-page.css';
-import '../model/model.css';
+import '../motion/picture.css';
+import '../home/home.css';
 import '../features/features.css';
+import Shared from '../motion/Shared.astro';
 import Extras from '../features/Extras.astro';
 import Kinds from '../features/Kinds.astro';
 import Recorders from '../features/Recorders.astro';
-import Start from '../model/Start.astro';
+import Start from '../home/Start.astro';
 
 const NEXT = [
   ['Quick start', '/getting-started/quick-start/', 'Your first flow in a few minutes.'],
   ['How it works', '/how-it-works/', 'One run, step by step, and a flow that you can run on the page.'],
+  ['Guides', '/guides/building-blocks/stages/', 'Each part in depth, with more code.'],
   ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change a flow in the browser, and watch it run.'],
 ] as const;
 ---
@@ -22,7 +25,8 @@ const NEXT = [
   prev: false,
   next: false,
 }}>
-  <div class="not-content" data-model data-wide-page>
+  <div class="not-content features" data-wide-page>
+    <Shared />
     <Kinds />
     <Recorders />
     <Extras />

@@ -1,37 +1,23 @@
 ---
-/** Every kind of flow: a picture of one recorded run, what the record says about it, and the code that ran. */
-import { KINDS, marked } from '../kinds/kinds.ts';
-import { said } from '../kinds/said.ts';
-import source from '../kinds/charts.ts?raw';
-import { region } from '../model/region.ts';
-import Script from '../model/Script.astro';
-import Shot from '../model/Shot.astro';
-const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const kinds = await Promise.all(KINDS.map(async (kind) => ({ ...kind, ...(await said(kind.id)) })));
+/** Every kind of flow, each as a moving picture of one recorded run. */
+import Pause from '../motion/Pause.astro';
+import { SHAPES } from '../shapes/shapes.ts';
+import { WORLDS } from '../shapes/worlds.ts';
+import Kind from './Kind.astro';
 ---
 
-<section class="all" aria-labelledby="all">
+<section class="home kinds" aria-labelledby="all">
   <header>
     <h1 id="all">Every way a flow can go.</h1>
-    <p>There are {KINDS.length} kinds of steps, and you put them together as you like. Each picture shows a real run: footprintjs ran these flows while this page was built.</p>
+    <div>
+      <p>There are {SHAPES.length} kinds of steps, and you put them together as you like. Each picture shows what really ran: footprintjs ran these flows while this page was built.</p>
+      <Pause />
+    </div>
   </header>
-  <ul class="names-of-all">{kinds.map(({ id, name }) => <li><a href={`#${id}`}>{name}</a></li>)}<li><a href="#recorders">Recorders</a></li><li><a href="#more">And more</a></li></ul>
-  <div class="grid">
-    {kinds.map(({ id, name, what, call, also, guide: [path, title], scene, labels, lines }) => (
-      <article id={id}>
-        <Shot {scene} {labels} />
-        <div>
-          <h2>{name}</h2>
-          <p>{what}</p>
-          <p class="call"><code>{call}</code></p>
-          <details>
-            <summary>The code, and what the record says</summary>
-            <Script code={region(source, id)} />
-            <ol class="lines">{lines.map((line) => <li>{line}</li>)}</ol>
-            <p><Fragment set:html={marked(also)} /> <a href={`${base}/${path}`}>Guide: {title}</a></p>
-          </details>
-        </div>
-      </article>
-    ))}
-  </div>
+  <ul class="names-of-all">
+    {SHAPES.map(({ id, name }) => <li><a href={`#${id}`} style={`--edge: ${WORLDS[id].edge}`}>{name}</a></li>)}
+    <li><a href="#recorders">Recorders</a></li>
+    <li><a href="#more">And more</a></li>
+  </ul>
+  <div class="bento">{SHAPES.map((shape, i) => <Kind {shape} wide={i === 0} />)}</div>
 </section>

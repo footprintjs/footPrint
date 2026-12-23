@@ -1,6 +1,6 @@
 # The moving pictures
 
-Below its film, the home page shows flows as small worlds seen from above. Each picture is drawn as SVG when the site
+The home page, below its film, and the Features page show flows as small worlds seen from above. Each picture is drawn as SVG when the site
 is built, from a run that was recorded in that build. The page gets the drawing and a list of
 numbers, and a small player sets the looks from these numbers. There is no animation library.
 
@@ -10,9 +10,9 @@ numbers, and a small player sets the looks from these numbers. There is no anima
 | `iso.ts`, `person.ts` | The world: blocks, ways, footprints, signs, people. `Scene.walk()` lets somebody walk, and says when they are where. |
 | `frames.ts` | `Sheet`: all that moves in one part of a page, the words around the picture too. Each thing has a number (`data-m`). |
 | `play.ts` | The player. A picture plays while it is in the window, and only what changes just now is touched. |
-| `View.astro`, `Shared.astro`, `LitCode.astro` | A picture on the page, what all pictures share, and code that lights up while it works. |
-| `../shapes/` | Seven kinds of flow. Each has a file for its picture. |
-| `../kinds/` | The names and words of all kinds, and the charts that run (`charts.ts`). The Features page has them too. |
+| `View.astro`, `Shared.astro`, `Pause.astro`, `LitCode.astro` | A picture on the page, what all pictures share, the button that stops them, and code that lights up while it works. |
+| `../shapes/` | Every kind of flow has a file for its picture. The home page shows seven of them (`HOME`), Features all. |
+| `../kinds/` | The names and words of all kinds, the charts that run (`charts.ts`), and what the record says about them (`said.ts`). |
 | `../kinds/tape.ts`, `clock.ts` | Runs a chart and keeps what its recorders heard. The clock is ours, the order of things is the library's. |
 | `../listen/` | Recorders: one run and what they write (`plugged.ts`), and who waits for a slow one (`hands.ts`, from the run in `../recorders/race.ts`). |
 | `../first/`, `../home/` | The first flow, the end of the page, and the parts of the home page. |
@@ -30,8 +30,8 @@ numbers, and a small player sets the looks from these numbers. There is no anima
   and stand still anywhere.
 - **The page is complete before anything moves.** Each part has a still moment that tells its story (`still`). It is what
   readers see without scripts, and when they have asked for less motion.
-- **Every kind of flow has its own colours** (`../shapes/worlds.ts`), so the eye finds it at once. The
-  whole tile is a link to that kind on the Features page.
+- **Every kind of flow has its own colours** (`../shapes/worlds.ts`), so the eye finds it at once. On the home
+  page the whole tile is a link to that kind on the Features page.
 - **A part has class names of its own.** The cards of the film have the names of its chapters as classes (`start`,
   `title`), so a rule for one of these would change the film. `pictures.test.mjs` checks the names.
 - **Look at it with its real letters**, as the film's notes say (`../film/README.md`).

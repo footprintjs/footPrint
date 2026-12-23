@@ -26,23 +26,8 @@ def kind(stones, ways, ran, wide=13.4, look=None, **more):
     return dict(stones=stones, ways=ways, ran=ran, wide=wide, look=look or ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2), **more)
 SCENES = {
   'order-why': order(lit=['add', 'tier', 'pick', 'standard', 'day'], line=True), 'order-back': order(lit=['add', 'tier']),
-  'steps': kind({'add': (0, 0, 'step'), 'tier': (1, 0, 'step'), 'day': (2, 0, 'step')}, [('add', 'tier'), ('tier', 'day')], ['add', 'tier', 'day']),
-  'fork': kind({'tier': (0, 0, 'step'), 'pick': (1.1, 0, 'fork'), 'express': (2.2, .56, 'step'), 'standard': (2.2, -.56, 'step')},
-               [('tier', 'pick'), ('pick', 'express', (1.1, .56)), ('pick', 'standard', (1.1, -.56))], ['tier', 'pick', 'express']),
   'default': kind({'tier': (0, 0, 'step'), 'pick': (1.1, 0, 'fork'), 'express': (2.2, .56, 'step'), 'standard': (2.2, -.56, 'step')},
                   [('tier', 'pick'), ('pick', 'express', (1.1, .56)), ('pick', 'standard', (1.1, -.56))], ['tier', 'pick', 'standard']),
-  'several': kind({'read': (0, 0, 'step'), 'extras': (1.1, 0, 'fork'), 'wrap': (2.3, 1.12, 'step'), 'insure': (2.3, 0, 'step'), 'cool': (2.3, -1.12, 'step')},
-                  [('read', 'extras'), ('extras', 'wrap', (1.1, 1.12)), ('extras', 'insure'), ('extras', 'cool', (1.1, -1.12))], ['read', 'extras', 'insure'], also=[('wrap', 'extras')]),
-  'together': kind({'order': (0, 0, 'step'), 'stock': (1.3, 1.12, 'step'), 'card': (1.3, 0, 'step'), 'address': (1.3, -1.12, 'step'), 'confirm': (2.6, 0, 'step')},
-                   [('order', 'card'), ('order', 'stock', (.65, 0), (.65, 1.12)), ('order', 'address', (.65, 0), (.65, -1.12)), ('card', 'confirm'), ('stock', 'confirm', (1.95, 1.12), (1.95, 0)), ('address', 'confirm', (1.95, -1.12), (1.95, 0))],
-                   ['order', 'card', 'confirm'], also=[('stock', 'order'), ('address', 'order')]),
-  'each': kind({'open': (0, 0, 'step'), 'pack': (1.3, 0, 'three'), 'send': (2.6, 0, 'step')}, [('open', 'pack'), ('pack', 'send')], ['open', 'pack', 'send']),
-  'loop': kind({'draft': (0, 0, 'step'), 'check': (1.25, 0, 'step')}, [('draft', 'check'), ('check', 'draft', (1.25, .85), (0, .85))], ['draft', 'check'], prints={'draft': 3, 'check': 3}, look=(.625, .22)),
-  'ask': kind({'claim': (0, 0, 'step'), 'person': (1, 0, 'round'), 'pay': (2.2, 0, 'step')}, [('claim', 'person'), ('person', 'pay')], ['claim', 'person'], gap=('person', 'pay'), look=(1.1, 0)),
-  'inside': kind({'add': (0, 0, 'step'), 'pay': (1.38, 0, 'inner'), 'send': (2.76, 0, 'step')}, [('add', 'pay'), ('pay', 'send')], ['add', 'pay', 'send']),
-  'again': kind({'add': (0, 0, 'step'), 'charge': (1.15, 0, 'step')}, [('add', 'charge')], ['add', 'charge'], prints={'charge': 3}, dark={'charge': 2}, look=(.575, 0)),
-  'aside': kind({'take': (0, 0, 'step'), 'thanks': (2.1, 0, 'step'), 'mail': (1.05, -.95, 'step')}, [('take', 'thanks'), ('take', 'mail', (0, -.95))], ['take', 'thanks'], also=[('mail', 'take')], look=(1.05, -.42)),
-  'stream': kind({'question': (0, 0, 'step'), 'answer': (1, 0, 'step')}, [('question', 'answer')], ['question', 'answer'], words=(1.66, 0), look=(1.2, 0)),
   'one': kind({'tier': (0, 0, 'step')}, [], ['tier'], wide=5.2),
 }
 S = SCENES[ask.scene]; UNIT = 3.5
