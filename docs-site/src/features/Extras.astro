@@ -38,7 +38,7 @@ const EXTRAS = FEATURES.filter(({ group }) => group === 'And more').map((feature
           <p>{feature.what}{more && ` ${more}`}</p>
           <code>{call}</code>
           <pre>{answer}</pre>
-          <p class="small">{also && <Fragment set:html={marked(also)} />} <a href={hrefOf(feature)}>Its API and options</a></p>
+          <p class="small">{also && <Fragment set:html={marked(also)} />} <a href={hrefOf(feature)} aria-label={`${feature.name}: Its API and options`}>Its API and options</a></p>
         </div>
       </article>
     ))}

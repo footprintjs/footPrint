@@ -22,11 +22,12 @@ const lines = await said(id);
     <h2>{name}</h2>
     <p>{what}</p>
     <code>{call}</code>
+    <p class="small"><a href={hrefOf({ slug: slugOf(name) })} aria-label={`${name}: Its API and options`}>Its API and options</a></p>
     <details>
       <summary>The code, and what the record says</summary>
       <Script code={region(source, id)} />
       <ol>{lines.map((line) => <li>{line}</li>)}</ol>
-      <p><Fragment set:html={marked(also)} /> <a href={hrefOf({ slug: slugOf(name) })}>Its API and options</a></p>
+      <p set:html={marked(also)} />
     </details>
   </div>
   <script is:inline type="application/json" data-frames set:html={sheet.data} />
