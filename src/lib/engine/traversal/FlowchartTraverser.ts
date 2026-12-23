@@ -72,7 +72,7 @@ import type { BreakFlag } from '../handlers/types.js';
 import { FlowRecorderDispatcher } from '../narrative/FlowRecorderDispatcher.js';
 import { NarrativeFlowRecorder } from '../narrative/NarrativeFlowRecorder.js';
 import type { FlowRecorder, IControlFlowNarrative, TraversalContext } from '../narrative/types.js';
-import { rootTraversalContext, traversalContextFor } from '../traversalContext.js';
+import { type TraversalStamp, rootTraversalContext, traversalContextFor } from '../traversalContext.js';
 import type {
   BranchChart,
   HandlerDeps,
@@ -717,7 +717,12 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     return {
       run: (node, context, breakFlag, branchPath) => this.executeNode(node, context, breakFlag, branchPath),
       moveOn: ({ from, next }, last, branchPath) =>
-        this.moveTo(next, { node: from, context: last, branchPath, traversalContext: this.stampOf(last) }),
+        this.moveTo(next, {
+          node: from,
+          context: last,
+          branchPath,
+          traversalContext: traversalContextFor(this.identityOf(last)),
+        }),
       askWaiting: (waiting, context) => {
         const { pause, stageName } = waiting[0];
         this.narrativeGenerator.onPause(
@@ -1391,40 +1396,42 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     context.catchError = node.deciderFn || node.selectorFn ? undefined : catchErrorOf(node);
     setDeclaredOutsideInputs(context, readDeclaredOutsideInputs(node));
 
-    // How many times THIS stage has run before in this run: undefined on the first visit, 1 on the first loop-back.
     // Counted for EVERY kind of step (any node can be a loop target), and shared across subflow re-mounts.
     const stageId = node.id ?? context.stageId;
-    const visitCount = (this._visitCounts.get(stageId) ?? 0) + 1;
-    this._visitCounts.set(stageId, visitCount);
+    this._visitCounts.set(stageId, (this._visitCounts.get(stageId) ?? 0) + 1);
 
-    const stamp = {
-      runId: this.runId,
-      stageId,
-      runtimeStageId: context.runtimeStageId,
-      stageName: node.name,
-      parentStageId: context.parent?.stageId,
-      // RFC-003 D1: the previous execution step. A subflow's root has no parent context, so it falls back to its
-      // MOUNT, and ancestor chains cross the boundary. `||`, not `??`: a parent that never ran still has `''`.
-      parentRuntimeStageId: context.parent?.runtimeStageId || this.parentMountRuntimeStageId,
-      loopIteration: visitCount > 1 ? visitCount - 1 : undefined,
-      subflowId: context.subflowId ?? this.parentSubflowId,
-      subflowPath: branchPath || undefined,
-      ...(this.correlation && { correlation: this.correlation }),
-    };
+    const stamp = this.identityOf(context, stageId, node.name, branchPath);
     const traversalContext = traversalContextFor(stamp);
     bindTraversalStage(context, this.deps.executionRuntime.runFrame, node, stamp);
     return traversalContext;
   }
 
-  /** The identity of a step that already ran, for a move out of it that the step itself did not make. */
-  private stampOf({ stageId, stageName, runtimeStageId }: StageContext): TraversalContext {
-    return traversalContextFor({
+  /**
+   * Who a step is, on every event about it: its own, and a move out of it that something else makes later
+   * (`levelWalker`). Asked while the step's visit is the latest one of its stage.
+   */
+  private identityOf(
+    context: StageContext,
+    stageId = context.stageId,
+    stageName = context.stageName,
+    branchPath: string | undefined = context.runId,
+  ): TraversalStamp {
+    const visitCount = this._visitCounts.get(stageId) ?? 0;
+    return {
       runId: this.runId,
       stageId,
-      runtimeStageId,
+      runtimeStageId: context.runtimeStageId,
       stageName,
+      parentStageId: context.parent?.stageId,
+      // RFC-003 D1: the previous execution step. A subflow's root has no parent context, so it falls back to its
+      // MOUNT, and ancestor chains cross the boundary. `||`, not `??`: a parent that never ran still has `''`.
+      parentRuntimeStageId: context.parent?.runtimeStageId || this.parentMountRuntimeStageId,
+      // How many times THIS stage has run before in this run: undefined on the first visit, 1 on the first loop-back.
+      loopIteration: visitCount > 1 ? visitCount - 1 : undefined,
+      subflowId: context.subflowId ?? this.parentSubflowId,
+      subflowPath: branchPath || undefined,
       ...(this.correlation && { correlation: this.correlation }),
-    });
+    };
   }
 
   // ─────────────────────── One step per kind of node ───────────────────────
