@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [16.0.0] - 2026-12-23
+
 ### Breaking
 
 - **A sub-flow's mapper that fails is a failed step.** An `outputMapper` that threw was only logged: the run went on without the sub-flow's result and finished as if nothing had failed. Now `onError` names the mount, `run()` rejects with what was thrown, and `getFailureContext()` names the mount. The result lands whole or not at all. The same holds for an `outputMapper` whose result cannot be stored, such as one that holds a function. On a linear mount that already ended the run. In a decider's branch it was only logged, and the run finished. Now it rejects with a `DataCloneError`. An `inputMapper` that failed already ended the run, but no event named the mount, and outside a fork the commit log and a stored record had no entry for it. Now both have one. In a fork without `failFast` the failure stays in its branch, as any other does. `catchError` on the mount keeps the failure of both mappers.
