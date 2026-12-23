@@ -3,9 +3,10 @@
 import '../motion/picture.css';
 import './home.css';
 import { KINDS } from '../kinds/kinds.ts';
+import Pause from '../motion/Pause.astro';
 import Shared from '../motion/Shared.astro';
 import Tile from '../shapes/Tile.astro';
-import { SHAPES } from '../shapes/shapes.ts';
+import { HOME } from '../shapes/shapes.ts';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
@@ -15,16 +16,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <h2 id="shapes">Rules fork, loop and wait. So does your flow.</h2>
     <div>
       <p>Every picture here shows what really ran. footprintjs ran it while this page was built, and a recorder wrote down what happened.</p>
-      <button type="button" class="play" data-play-pictures hidden><i aria-hidden="true"></i><span>Pause the pictures</span></button>
+      <Pause />
     </div>
   </header>
   <div class="bento">
-    {SHAPES.map((shape) => <Tile {shape} />)}
+    {HOME.map((shape, i) => <Tile {shape} wide={i % (HOME.length - 1) === 0} />)}
   </div>
   <p class="more"><a href={`${base}/features/`}>All {KINDS.length} kinds of flow, with their code</a></p>
 </section>
-
-<script>
-  import { playPictures } from '../motion/play.ts';
-  playPictures();
-</script>

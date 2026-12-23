@@ -19,7 +19,7 @@
   align-items: end;
   padding: clamp(56px, 10vh, 110px) 0 clamp(28px, 5vh, 52px);
 }
-.home h2 {
+.home :is(h1, h2) {
   margin: 0;
   color: inherit;
   font-size: clamp(2.2rem, 5vw, 4.3rem);
@@ -94,7 +94,7 @@
 .tile.wide .tile-words {
   padding: 28px 28px 28px 4px;
 }
-.tile h3 {
+.tile :is(h2, h3) {
   margin: 0;
   color: #fff;
   font-size: 1.5rem;
@@ -102,7 +102,7 @@
   line-height: 1.15;
   letter-spacing: -0.025em;
 }
-.tile.wide h3 {
+.tile.wide :is(h2, h3) {
   font-size: 2.1rem;
   letter-spacing: -0.035em;
 }
@@ -197,7 +197,7 @@
   .tile.wide .tile-words {
     padding: 0 22px 22px;
   }
-  .tile.wide h3 {
+  .tile.wide :is(h2, h3) {
     font-size: 1.5rem;
   }
 }

@@ -3,8 +3,8 @@
 import { colours, Sheet } from '../motion/frames.ts';
 import View from '../motion/View.astro';
 import type { Shape } from './shapes.ts';
-interface Props { shape: Shape }
-const { shape: { id, name, what, call, seen, draw, wide } } = Astro.props;
+interface Props { shape: Shape; wide?: boolean }
+const { shape: { id, name, what, call, seen, draw }, wide } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const { picture, still, lines } = await draw();
 const sheet = new Sheet(picture, still);

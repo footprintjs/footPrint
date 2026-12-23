@@ -43,6 +43,12 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+.picture .belt {
+  fill: none;
+  stroke: rgb(0 0 0 / 0.28);
+  stroke-width: 30;
+  stroke-linecap: round;
+}
 .picture .left {
   fill: var(--left);
 }
@@ -72,6 +78,9 @@
 }
 .picture .foot {
   fill: #ffc83a;
+}
+.picture .pale {
+  fill: #d9f7e6;
 }
 .picture .sign path {
   stroke: #f7f1df;

@@ -16,10 +16,16 @@ const parts = async (how) => {
 };
 const [oneByOne, atOnce] = await Promise.all([parts('one-by-one'), parts('at-once')]);
 const { before, after } = oneByOne.get('the story of the order');
+const afterTheEnd = oneByOne.get('after the end');
+oneByOne.delete('after the end');
 
 test('the parts of the pages are the same when they are made at once, as the site does it', () => {
   assert.equal(atOnce.size, oneByOne.size);
   for (const [name, part] of oneByOne) assert.deepEqual(atOnce.get(name), part, `${name} is different`);
+});
+
+test('a flow on the side is still at work when the main one has ended', () => {
+  assert.deepEqual(afterTheEnd, { aside: 40, together: 0 });
 });
 
 test('the fix of the story is one sign in one step, and nothing else', async () => {
@@ -80,13 +86,13 @@ test('a region is cut from a source file without its indent, and a missing one s
 
 test('a picture that shows another run stops the build', async () => {
   const { shows, frames } = await placesOf();
-  const right = Object.fromEntries(Object.entries(frames('loop')).map(([name, { prints, lit }]) => [name, [prints, lit]]));
-  shows('loop', right);
+  const right = Object.fromEntries(Object.entries(frames('default')).map(([name, { prints, lit }]) => [name, [prints, lit]]));
+  shows('default', right);
   const [name] = Object.keys(right);
   const [ran, lit] = right[name];
-  assert.throws(() => shows('loop', { ...right, [name]: [ran + 1, lit + 1] }), /The picture "loop" has/);
-  assert.throws(() => shows('loop', { ...right, [name]: [ran, lit - 1] }), /The picture "loop" has/);
-  assert.throws(() => shows('loop', { ...right, elsewhere: 1 }), /has no frame for elsewhere/);
+  assert.throws(() => shows('default', { ...right, [name]: [ran + 1, lit + 1] }), /The picture "default" has/);
+  assert.throws(() => shows('default', { ...right, [name]: [ran, lit - 1] }), /The picture "default" has/);
+  assert.throws(() => shows('default', { ...right, elsewhere: 1 }), /has no frame for elsewhere/);
 });
 
 test('every picture is there by day and by night, in both formats', async () => {
