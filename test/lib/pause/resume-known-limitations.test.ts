@@ -1,8 +1,8 @@
 /**
  * KNOWN LIMITATIONS of resume — pinned, not hidden (9.28.0).
  *
- * What a resume still does NOT rebuild. None is silent: each either refuses
- * loudly or is a difference in WHERE a resumed stage runs, stated here.
+ * What a resume still does NOT rebuild. Number 4 loses an answer without an
+ * error; the others refuse, fail loudly or give a smaller table.
  *
  *   1. A pause inside a LAZY subflow (`addLazySubFlowChart*`) is not
  *      resumable: the lazy graph is resolved at run time and is not in the
