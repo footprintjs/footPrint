@@ -4,6 +4,25 @@ import { prefixNodeTree } from '../graph/prefixNodeTree.js';
 import type { StageFunction, StageNode } from '../types.js';
 import type { RunTable } from './runTable.js';
 
+/**
+ * Put a chart that arrives while a run is on its way into the run's tables, under its mount's id: a lazy chart, or one
+ * branch of a batch. `replace`: a branch made anew takes the place of the one before it.
+ */
+export function installPrefixedChart<TOut, TScope>(
+  stageMap: RunTable<StageFunction<TOut, TScope>>,
+  definitions: RunTable<{ root: StageNode<TOut, TScope> }>,
+  chart: {
+    stageMap: ReadonlyMap<string, StageFunction<TOut, TScope>>;
+    subflows?: Record<string, { root: StageNode }>;
+  },
+  prefix: string,
+  prefixedRoot: StageNode<TOut, TScope>,
+  replace?: true,
+): void {
+  definitions.set(prefix, { root: prefixedRoot });
+  mergeSubflowBindings(stageMap, definitions, chart, prefix, replace);
+}
+
 /** A returned graph registers its existing keys; lazy and generated graphs install prefixed keys. */
 export function mergeSubflowBindings<TOut, TScope>(
   stageMap: RunTable<StageFunction<TOut, TScope>>,

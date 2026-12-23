@@ -102,7 +102,7 @@ import {
   isContinuationHop,
 } from './continuationHop.js';
 import { RunTable } from './runTable.js';
-import { mergeSubflowBindings } from './subflowBindings.js';
+import { installPrefixedChart, mergeSubflowBindings } from './subflowBindings.js';
 import { touchesRefusal } from './touchesRefusal/index.js';
 
 export interface TraverserOptions<TOut = any, TScope = any> {
@@ -1456,7 +1456,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     // The per-traverser set is asked, not the shared node, so concurrent traversers do not race on `subflowResolver`.
     if (node.isSubflowRoot && node.subflowResolver && !this.resolvedLazySubflows.has(node.subflowId!)) {
       try {
-        const chart = lazyChart(node, stopSignalOf(context, this.signal));
+        // A resume has loaded the charts the question was asked in: asked again, a loader could give another one.
+        const chart =
+          this.resume?.takeLazyChart(node.subflowId!) ?? lazyChart(node, stopSignalOf(context, this.signal));
         // Awaited only when it has to be loaded: see lazyChart.
         this.installLazyChart(node, chart instanceof Promise ? await chart : chart);
       } catch (error: unknown) {
@@ -1869,7 +1871,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     root: StageNode<TOut, TScope>,
     chart: { stageMap: Map<string, StageFunction<TOut, TScope>>; subflows?: Record<string, { root: StageNode }> },
   ): void {
-    this.registerPrefixedSubflow(subflowId, root, chart, true);
+    installPrefixedChart(this.stageMap, this.subflows, chart, subflowId, root, true);
   }
 
   /** Make a lazy mount's chart part of this run: its nodes, stage functions and structure, under the mount's id. */
@@ -1877,28 +1879,11 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     const subflowId = node.subflowId!;
     // Another path of this run reached the same mount while the chart loaded.
     if (this.resolvedLazySubflows.has(subflowId)) return;
-    this.registerPrefixedSubflow(subflowId, this.prefixNodeTree(chart.root, subflowId), chart);
+    installPrefixedChart(this.stageMap, this.subflows, chart, subflowId, this.prefixNodeTree(chart.root, subflowId));
     this.structureManager.updateDynamicSubflow(node.id, subflowId, node.subflowName, chart.buildTimeStructure);
     // Marked for THIS traverser only: the StageNode graph is shared with concurrent traversers. A load that failed
     // is not marked, so a loop that comes back asks again.
     this.resolvedLazySubflows.add(subflowId);
-  }
-
-  /**
-   * Install the prefixed entries of a lazy mount or generated branch. Lazy mounts
-   * keep existing entries; regenerated branches replace them.
-   */
-  private registerPrefixedSubflow(
-    prefix: string,
-    root: StageNode<TOut, TScope>,
-    chart: {
-      stageMap: ReadonlyMap<string, StageFunction<TOut, TScope>>;
-      subflows?: Record<string, { root: StageNode }>;
-    },
-    replace?: true,
-  ): void {
-    this.subflows.set(prefix, { root });
-    mergeSubflowBindings(this.stageMap, this.subflows, chart, prefix, replace);
   }
 
   /**

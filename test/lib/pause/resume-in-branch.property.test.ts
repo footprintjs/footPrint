@@ -28,6 +28,8 @@ interface Step {
   kind: 'stage' | 'mount' | 'fork' | 'selector' | 'decider';
   /** How many questions its function asks with `interrupt()`. */
   asks: number;
+  /** A mount whose chart is loaded when a run reaches it: at once, or by a promise. */
+  lazy: false | 'now' | 'later';
   /** Then it returns one more, which its `resume` handler answers. */
   gate: boolean;
   /** `$break`: before it returns that question (which then is not asked), or at its end. */
@@ -50,6 +52,7 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
   step: fc.oneof({ maxDepth: 3, depthSize: 'small' }, tie('plain'), tie('dispatcher'), tie('dispatcher')),
   plain: fc.record({
     kind: fc.constantFrom('stage' as const, 'stage' as const, 'mount' as const),
+    lazy: fc.constantFrom(false as const, 'now' as const, 'later' as const),
     asks: fc.constantFrom(0, 1, 1, 2),
     gate: fc.constantFrom(false, false, true),
     breaks: fc.constantFrom(false as const, false as const, false as const, 'early' as const, 'late' as const),
@@ -59,6 +62,7 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
   }),
   dispatcher: fc.record({
     kind: fc.constantFrom('fork' as const, 'selector' as const, 'decider' as const),
+    lazy: fc.constant(false as const),
     asks: fc.constant(0),
     gate: fc.constant(false),
     breaks: fc.constant(false as const),
@@ -145,7 +149,10 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
           if (step.fails) throw new RangeError(`${id} broke`);
         },
       );
-      subflows[id] = { root: { id: `${id}/in`, name: 'In', ...inner } as unknown as StageNode };
+      if (step.lazy) {
+        const loaded = { root: { id: 'in', name: 'In', ...inner } as unknown as StageNode, stageMap: new Map() };
+        node.subflowResolver = () => (step.lazy === 'now' ? loaded : Promise.resolve(loaded));
+      } else subflows[id] = { root: { id: `${id}/in`, name: 'In', ...inner } as unknown as StageNode };
       Object.assign(node, {
         isSubflowRoot: true,
         subflowId: id,

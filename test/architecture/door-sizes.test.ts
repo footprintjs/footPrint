@@ -244,21 +244,25 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // entry, the traverser, the stage, the retry rules and the fan-out asking them. Against 86f969d6 with the same tools:
 // index 462,307 → 463,249, advanced 273,145 → 273,977, detach 359,357 → 360,276, the minimal app 427,723 → 428,555. Those
 // four ceilings move, by the same rule.
+// A question asked inside a lazy chart can be answered: the chart is loaded before the resume is planned
+// (`engine/traversal/lazyPath.ts`; the rest is the plan and the entry handing it on). Against 086fcd2f with the same
+// tools: index 463,249 → 464,395, advanced 273,977 → 274,112, detach 360,276 → 361,486, the minimal app 428,555 →
+// 429,701. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 463_300,
-  advanced: 274_000,
+  index: 464_500,
+  advanced: 274_200,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 360_300,
+  detach: 361_600,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 428_600;
+const MINIMAL_APP_BUDGET_BYTES = 429_800;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

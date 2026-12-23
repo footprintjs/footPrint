@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `refuseAnswer(error)`: a step does not accept the answer it was resumed with, for example because it comes from the wrong person. `resume()` rejects with your error wherever the step is: in a branch, in a nested chart, with or without `failFast`, and past a `catchError`. It is never retried, nothing after the step runs, and no other question is asked. The question stays open, so the same checkpoint can be answered again. In a `run()` there is no answer to refuse: there it fails the step like any other error.
 
+- **A question asked inside a lazy sub-flow can be answered.** `resume()` refused it with "not found in flowchart", because the chart of a lazy sub-flow is loaded while a run goes on. Now `resume()` loads that chart again first, with the same loader and within its own signal and time limit. If the load fails, or gives a chart without the paused step, `resume()` rejects before it touches anything, and the same checkpoint can be answered again. The checkpoint does not change, so a stop that an older version saved there works too. A question inside an `addParallelForEach` branch is still refused.
+
 ### Changed
 
 - **Large batches cost less.** Starting a child chart (an item of `addParallelForEach`, a mounted sub-flow, a lazy chart) no longer copies the run's lists of stages and sub-flows. In a batch those lists hold an entry for every item, so every item copied an entry for every other item, and that work grew with the square of the number of items. Now starting a child costs about the same, however many came before it. What a child chart can see has not changed.
