@@ -1,6 +1,6 @@
-# The pictures of the site
+# The photos of the white model
 
-The home page, How it works and Features show one small white model: a frame is a
+How it works and Features show one small white model: a frame is a
 step of the flow, a tile in the frame is the code of that step, and a print in a
 tile means that the step ran. A light marks the way back. `model.py` builds the
 model and draws it in Blender. No picture is drawn by hand or by an AI.
@@ -30,9 +30,9 @@ different. So after a change of a flow, change its scene in `model.py` as well.
 
 ## The picture for shared links
 
-`public/card.jpg` is a photo of the opening of the home page in a window of 1200 × 630
-pixels, without the header, with the name of the library above the words and shorter
-words. It was taken by hand. Take a new one when the opening changes.
+`public/card.jpg` is a photo of the film on the home page, at "Flow first." (28.6 seconds)
+in a window of 1200 × 630 pixels, without the header and the controls, with the name of the
+library in the corner. It was taken by hand. Take a new one when that moment changes.
 
 ## The ground
 

@@ -10,10 +10,11 @@ export const siteRoot = 'https://footprintjs.github.io/footPrint/';
 // with every documented name, so they are reported but not budgeted. Its code stays in.
 const API_DATA = /^api\/assets\/(?:search|navigation|hierarchy)\.js$/;
 
-// The pages with a design of their own, and the most JavaScript and CSS each may load, in bytes. Zero growth would
-// forbid every change of their styles, and How it works runs footprintjs itself in the browser, which grows too.
+// The pages with a design of their own, and the most JavaScript and CSS each may load, in bytes. Zero growth cannot
+// hold for them. The home page has a film that needs a 3D library, and the numbers of its moving pictures are in the
+// page, where they count as JavaScript. How it works runs footprintjs itself in the browser, which grows too.
 export const CEILINGS = {
-  'index.html': { js: 115_000, css: 95_000 },
+  'index.html': { js: 830_000, css: 105_000 },
   'how-it-works/index.html': { js: 700_000, css: 95_000 },
   'features/index.html': { js: 115_000, css: 95_000 },
 };
@@ -43,9 +44,9 @@ function elements(node, predicate = () => true) {
 const isPost = (tree) =>
   elements(tree, (node) => node.properties?.className?.includes('sl-blog-post-footer')).length > 0;
 
-// A named page has its ceiling only while it has that design (`data-model`). Without it, it is an ordinary page.
+// A named page has its ceiling only while it has such a design (`data-wide-page`). Without it, it is an ordinary page.
 const isOwn = (page, tree) =>
-  Object.hasOwn(CEILINGS, page) && elements(tree, ({ properties }) => 'dataModel' in properties).length > 0;
+  Object.hasOwn(CEILINGS, page) && elements(tree, ({ properties }) => 'dataWidePage' in properties).length > 0;
 
 function localUrl(reference, page) {
   if (!reference || /^(?:data|mailto|tel|javascript):/i.test(reference)) return undefined;

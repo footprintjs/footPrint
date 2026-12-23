@@ -1,26 +1,57 @@
 ---
-/** The first flow as code, and what it prints. */
-import Script from '../model/Script.astro';
+/** The first flow as code, in step with its picture and with what it prints. */
+import './home.css';
+import '../motion/picture.css';
+import '../first/first.css';
+import { firstPicture } from '../first/first-picture.ts';
+import source from '../first/first.ts?raw';
 import { region } from '../model/region.ts';
-import { first } from './first.ts';
-import source from './first.ts?raw';
+import { colours, Sheet, type Lines } from '../motion/frames.ts';
+import LitCode from '../motion/LitCode.astro';
+import { Track } from '../motion/track.ts';
+import View from '../motion/View.astro';
+
+const { picture, printed, works, parts } = await firstPicture();
+const { seconds } = picture;
+// before anything moves, all of it is there: the chart, the code and what it prints
+const still = parts[1]![0] - 0.05;
+const sheet = new Sheet(picture, still);
 const code = [
   "import { decide, flowChart, narrative } from 'footprintjs';",
   `// 1. Draw it\n${region(source, 'draw')}`,
   `// 2. Run it\n${region(source, 'run')}`,
   `// 3. Read it\n${region(source, 'read')}`,
 ].join('\n\n');
-const printed: string[] = [];
-await first((line) => printed.push(line));
+
+const rows = code.split('\n');
+const lights = works.map(({ from, to, spans }) => {
+  const first = rows.findIndex((row) => row.includes(from));
+  const last = rows.findIndex((row, i) => i >= first && row.includes(to));
+  if (first < 0 || last < 0) throw new Error(`The code has no part from ${from} to ${to}.`);
+  const lines: Lines = [first, last];
+  return { lines, moves: sheet.add(Track.spans(spans), 0) };
+});
+const words = ['Draw it.', 'Run it.', 'Read it.'].map((text, i) => {
+  const [from, to] = parts[i]!;
+  return { text, moves: sheet.add(new Track({ o: 0.42 }).to(from, 0.3, { o: 1 }).to(to, 0.3, { o: 0.42 }), (from + to) / 2) };
+});
+const output = sheet.lines(printed, { stay: true, at: seconds - 1 });
 ---
 
-<section class="first" aria-labelledby="first">
+<section class="home first not-content" aria-labelledby="first" style={colours(picture)} data-picture>
   <header>
-    <h2 id="first">Draw it. Run it. Read it.</h2>
-    <p>The functions are yours, or your AI’s. The flow between them is one chart, and every run tells its own story.</p>
+    <h2 id="first">{words.map(({ text, moves }) => <><span {...moves}>{text}</span>{' '}</>)}</h2>
+    <p>The functions are yours, or your AI's. The flow between them is one chart, and every run tells its own story.</p>
   </header>
-  <div class="sheet">
-    <Script {code} />
-    <div><h3>It prints</h3><pre class="printed" tabindex="0">{printed.join('\n')}</pre></div>
+  <div class="first-parts">
+    <LitCode class="first-code" code={code} lights={lights} />
+    <div class="picture first-run">
+      <View picture={picture} still={still} seen="Four blocks drop into place. A run walks over Set tier and Pick shipping to Express." />
+    </div>
+    <div class="first-out">
+      <h3>It prints</h3>
+      {output.map(({ text, moves }) => <p {...moves}>{text}</p>)}
+    </div>
   </div>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
 </section>

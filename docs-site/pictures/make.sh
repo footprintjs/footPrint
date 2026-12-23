@@ -10,9 +10,7 @@ one() {
 }
 jobs=()
 for light in day night; do
-  jobs+=("start-$light start $light 2560x1530" "start-$light-plain start-plain $light 2560x1530")
-  jobs+=("start-tall-$light start $light 1170x960 --tall" "start-tall-$light-plain start-plain $light 1170x960 --tall")
-  for scene in draw fill run why fix back; do jobs+=("order-$scene-$light order-$scene $light 1400x1600"); done
+  for scene in why back; do jobs+=("order-$scene-$light order-$scene $light 1400x1600"); done
   for scene in steps fork default several together each loop ask inside again aside stream; do jobs+=("$scene-$light $scene $light 1200x800"); done
   jobs+=("one-$light one $light 1200x900")
 done

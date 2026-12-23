@@ -1,0 +1,11 @@
+---
+/** Makes the film around it live before it is painted, and gives the plain words back when its script cannot be fetched. */
+---
+
+<script is:inline>
+  {
+    const film = document.currentScript.parentElement;
+    film.classList.add('is-live');
+    addEventListener('error', ({ target }) => target.type === 'module' && film.classList.remove('is-live'), true);
+  }
+</script>

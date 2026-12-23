@@ -1,5 +1,5 @@
 /**
- * The story of the home page and of How it works: an order of exactly 100 that arrives late, and the one step that was
+ * The story of How it works: an order of exactly 100 that arrives late, and the one step that was
  * wrong. Every value comes from two recorded runs. `story` stops the build when the words or the pictures say something else.
  */
 import { frames, shows, type Label } from '../model/places.ts';
@@ -11,7 +11,7 @@ export const PRICES = [60, 40];
 /** Where the name of each step stands in the picture. */
 const SIDE = { add: 'right', tier: 'right', note: 'right', pick: 'under', express: 'above', standard: 'right', day: 'below' } as const;
 /** The way to Express goes left from the fork and then down. Its name stands above that corner. */
-const CORNER = frames('order-draw')['pick']!.y - 1.4;
+const CORNER = frames('order-why')['pick']!.y - 1.4;
 type Name = keyof typeof SIDE;
 const NAMES = Object.keys(SIDE) as Name[];
 
@@ -21,7 +21,7 @@ export interface Story {
   /** What the library prints when it is asked why. */
   readonly answer: string;
   /** The names in each picture, and what stands beside them. */
-  readonly labels: Readonly<Record<'draw' | 'fill' | 'run' | 'why' | 'fix' | 'back', readonly Label[]>>;
+  readonly labels: Readonly<Record<'run' | 'why' | 'back', readonly Label[]>>;
 }
 
 const at = (run: Run, stage: string): Step | undefined => run.steps.find((step) => step.stage === stage);
@@ -51,14 +51,10 @@ async function tell(): Promise<Story> {
   if (wrong.length) throw new Error(`The story of the order no longer agrees with its runs: ${wrong.join('; ')}.`);
 
   // the pictures: a footprint for each step that ran, and a light for each one that the picture is about
-  const ran = (run: Run, lit: (step: Step) => boolean = () => true) => Object.fromEntries(run.steps.map((step) => [step.stage, [1, lit(step) ? 1 : 0] as const]));
+  const ran = (run: Run, lit: (step: Step) => boolean) => Object.fromEntries(run.steps.map((step) => [step.stage, [1, lit(step) ? 1 : 0] as const]));
   const back = new Set(before.why.flatMap(({ from, to }) => [from, to]));
   const early = before.steps.slice(0, 2);
-  shows('order-draw', {});
-  shows('order-fill', {});
-  shows('order-run', ran(before));
   shows('order-why', ran(before, ({ id }) => back.has(id)));
-  shows('order-fix', ran(after));
   shows('order-back', ran(before, (step) => early.includes(step)));
 
   // a way that one run did not take has its name from the other run
@@ -72,11 +68,8 @@ async function tell(): Promise<Story> {
   return {
     before, after, answer,
     labels: {
-      draw: labels(() => ({})),
-      fill: labels((stage) => ({ quiet: !['add', 'tier', 'note', 'pick'].includes(stage) })),
       run: labels(values(before)),
       why: labels((stage) => { const { says, quiet = false } = values(before)(stage); return { says, quiet: quiet || !back.has(at(before, stage)?.id ?? '') }; }),
-      fix: labels(values(after)),
       back: labels((stage) => (early.some((step) => step.stage === stage) ? values(before)(stage) : { quiet: true })),
     },
   };

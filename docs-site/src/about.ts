@@ -15,8 +15,8 @@ const data = {
   ],
 };
 
-/** The picture that a chat or a social network shows beside a link: 1200 x 630, the opening of the home page. */
-const card = { 'og:image': `${SITE}card.jpg`, 'og:image:width': '1200', 'og:image:height': '630', 'og:image:alt': 'A flow of white frames. A footprint lies in each step that ran.' };
+/** The picture that a chat or a social network shows beside a link: 1200 x 630, a moment of the film on the home page. */
+const card = { 'og:image': `${SITE}card.jpg`, 'og:image:width': '1200', 'og:image:height': '630', 'og:image:alt': 'Flow first. A robot, and a shop owner who points at a flow of seven steps and says: I can read this!' };
 
 export const head = [
   { tag: 'link' as const, attrs: { rel: 'alternate', type: 'application/rss+xml', title: 'Blog', href: feed } },
