@@ -257,6 +257,8 @@
 }
 .hands i {
   border-radius: 3px;
+  /* on paper too */
+  print-color-adjust: exact;
 }
 /* a small gap, so that two pieces of work are two */
 .busy i::before {

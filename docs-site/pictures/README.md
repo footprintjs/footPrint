@@ -28,6 +28,12 @@ whether it has a light. While the site is built, `shows()` in `src/model/places.
 compares both with the run that the page shows, and the build stops when they are
 different. So after a change of a flow, change its scene in `model.py` as well.
 
+## The picture for shared links
+
+`public/card.jpg` is a photo of the opening of the home page in a window of 1200 × 630
+pixels, without the header, with the name of the library above the words and shorter
+words. It was taken by hand. Take a new one when the opening changes.
+
 ## The ground
 
 The picture ends in the color of the page around it. The two colors are in

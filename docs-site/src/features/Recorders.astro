@@ -1,5 +1,6 @@
 ---
 /** The recorders of the library, what each one wrote about the same run, and all that a recorder can hear. */
+import { KINDS } from '../kinds/kinds.ts';
 import bellSource from '../long-order/bell.ts?raw';
 import { recorded } from '../long-order/run.ts';
 import { region } from '../model/region.ts';
@@ -7,13 +8,14 @@ import Script from '../model/Script.astro';
 import { heard } from '../recorders/hooks.ts';
 import { notes } from '../recorders/notes.ts';
 import noteSource from '../recorders/notes.ts?raw';
+import { REPOSITORY } from '../site.ts';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const { story, sentences, counts, reasons, tries, doors, map, long, rung } = await notes();
 const { all, groups } = heard((await recorded()).calls.all);
 const RECORDERS: readonly { call: string; door?: string; what: string; wrote: readonly string[]; note?: string }[] = [
   { call: 'narrative()', door: 'footprintjs/recorders', what: 'Tells the run as a story. A person can read it, and so can an AI.', wrote: story, note: `These are its turns. The whole story has ${sentences} lines.` },
   { call: 'metrics()', door: 'footprintjs/recorders', what: 'Counts what each step does, and measures how long it takes.', wrote: Object.entries(counts).map(([name, count]) => `${name}: ${count}`) },
-  { call: 'attempts()', door: 'footprintjs/recorders', what: 'Keeps every try: how it ended, how long it took, and what came next. No messages, no values.', wrote: tries },
+  { call: 'attempts()', door: 'footprintjs/recorders', what: 'Keeps the tries: how each one ended, how long it took, and what came next. No messages, no values.', wrote: tries },
   { call: 'topologyRecorder()', door: 'footprintjs/trace', what: 'Draws the map of the way that the run really took.', wrote: map.map((spots) => spots.join('  |  ')), note: 'Each line is one turn. Steps on the same line ran side by side.' },
   { call: 'controlDepRecorder()', door: 'footprintjs/trace', what: 'Keeps the reason for each turn: the rule, and the value that it saw.', wrote: reasons, note: 'It begins a new page after a pause, so only the last turn is here.' },
   { call: 'inOutRecorder()', door: 'footprintjs/trace', what: 'What went into each inner flow, and what came out of it.', wrote: doors, note: 'This is the inner flow Pay.' },
@@ -24,7 +26,7 @@ const RECORDERS: readonly { call: string; door?: string; what: string; wrote: re
 <section class="listen" id="recorders" aria-labelledby="listen">
   <header>
     <h2 id="listen">One run, many recorders.</h2>
-    <p>Plug in as many as you like. They all listen to the same run, and each one writes down only what it cares about. When the run ends, the notes are written.</p>
+    <p>Plug in as many as you like. They all listen to the same run, and each one writes down only what it cares about.</p>
   </header>
   <div class="two">
     <div><Script code={region(noteSource, 'plug')} /></div>
@@ -34,7 +36,8 @@ const RECORDERS: readonly { call: string; door?: string; what: string; wrote: re
       <Script code={region(bellSource, 'bell')} />
     </div>
   </div>
-  <h3 class="over">What each one wrote about the same order</h3>
+  <h3 class="over">What each one wrote about one long order</h3>
+  <p>This order goes through all {KINDS.length} kinds of flow. Its bank fails once, and a person has to say yes. <a href={`${REPOSITORY}/blob/main/docs-site/src/long-order/order.ts`}>The code of the order</a></p>
   <div class="notes">
     {RECORDERS.map(({ call, door, what, wrote, note }) => (
       <details name="notes">
@@ -45,7 +48,7 @@ const RECORDERS: readonly { call: string; door?: string; what: string; wrote: re
   </div>
   <p class="more">Also in the box: <code>debug()</code> writes down each step, read, write, pause and retry with its time, <code>manifest()</code> lists the inner flows, <code>milestone()</code> and <code>adaptive()</code> are two more ways to keep a loop short, <code>QualityRecorder</code> gives each step your own score, and <code>CompositeRecorder</code> plugs in several as one. <a href={`${base}/guides/features/recorders/`}>Guide: Recorders</a></p>
   <h3 class="over">All {all} moments a recorder can hear</h3>
-  <p>The numbers say how often each one came in the long order above. A zero is a moment that this run did not have.</p>
+  <p>The numbers say how often each one came in the long order. A zero is a moment that it did not have.</p>
   <div class="hooks">
     {groups.map(({ name, hooks }) => (
       <div><h4>{name}</h4><dl>{hooks.map(({ hook, when, count }) => <div class:list={{ never: !count }}><dt><code>{hook}</code></dt><dd>{when}</dd><dd class="count">{count}</dd></div>)}</dl></div>

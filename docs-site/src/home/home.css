@@ -184,9 +184,17 @@
   [data-moments='on'] .shown .shot {
     opacity: 1;
   }
+  /* the pictures lie on each other, and only the newest one has names: a picture may still be on its way */
+  [data-moments='on'] .names {
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  [data-moments='on'] .now .names {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-moments='on'] .shot {
+  [data-moments='on'] :is(.shot, .names) {
     transition: none;
   }
 }

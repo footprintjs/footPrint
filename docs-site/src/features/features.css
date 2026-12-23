@@ -111,7 +111,9 @@
 .notes summary code {
   display: inline-block;
   min-width: 13.5rem;
+  max-width: 100%;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 /* On a phone the name has the first line for itself. */
 @media (max-width: 40rem) {

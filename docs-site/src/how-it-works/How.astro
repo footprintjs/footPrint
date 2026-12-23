@@ -15,7 +15,7 @@ import source from './shown.ts?raw';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const { before, labels, answer } = await story();
-const { step, fork, entry, kept, state, around } = await shown();
+const { step, fork, after, entry, kept, state, around } = await shown();
 /** "tier = standard", never broken into two lines. */
 const pair = (key: string, value: string) => `${key} = ${value}`.replaceAll(' ', '\u00a0');
 const pairs = (all: readonly (readonly [string, string])[]) => all.map(([key, value]) => pair(key, value)).join(', ');
@@ -53,7 +53,7 @@ const BUILT: Readonly<Record<string, string>> = {
   <div>
     <h2 id="turn">A fork says why it turned.</h2>
     <p>The rule “{fork.rule}” wanted {pair(fork.key, fork.wants)}. It saw {pair(fork.key, fork.value)}. So it did not match, and the run took the way for all others.</p>
-    <p>A recorder can keep that: <code>controlDepRecorder()</code>. Without it, a walk back ends at the step after the fork.</p>
+    <p>A recorder can keep that: <code>controlDepRecorder()</code>. Without it, a walk back from the last value of this order ends at “{after}”, the step after the fork.</p>
     <details><summary>What the recorder kept</summary><pre tabindex="0">{kept}</pre></details>
   </div>
   <Shot scene="default" labels={around} />
@@ -62,7 +62,7 @@ const BUILT: Readonly<Record<string, string>> = {
 <section class="idea" aria-labelledby="back">
   <div>
     <h2 id="back">Walk back from any value.</h2>
-    <p>Name a value, and ask why it is as it is. Who wrote it? What had that step read, and who wrote that? The answer has only the steps that had a part in it.</p>
+    <p>Name a value, and ask why it is as it is. Who wrote it? What had that step read, and who wrote that? The answer has only the steps whose values were read on the way to it, and the forks that picked the way.</p>
     <p>At the first step the way ends. The prices came from outside, and the answer says so.</p>
     <pre class="printed" tabindex="0">{answer}</pre>
     <details><summary>The code that asks</summary><Script code={region(askSource, 'ask')} /></details>

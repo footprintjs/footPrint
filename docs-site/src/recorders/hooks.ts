@@ -1,5 +1,5 @@
-/** All that a recorder can hear: the hooks of the library, when the flow calls each of them, and how often the long order did. */
-import { HOOK_NAMES, type HookName } from '../../../src/lib/recorder/hooks.ts';
+/** All that a recorder can hear: the hooks of the library, the moment each of them is for, and how often it came in the long order. */
+import { HOOK_NAMES, HOOKS, type HookName } from '../../../src/lib/recorder/hooks.ts';
 import type { Call } from '../long-order/calls.ts';
 
 export const GROUPS: readonly { readonly name: string; readonly hooks: readonly (readonly [hook: HookName, when: string])[] }[] = [
@@ -15,6 +15,10 @@ export const GROUPS: readonly { readonly name: string; readonly hooks: readonly 
 export function heard(calls: readonly Call[]) {
   const named = GROUPS.flatMap(({ hooks }) => hooks.map(([hook]) => hook));
   if ([...named].sort().join() !== [...HOOK_NAMES].sort().join()) throw new Error('The page does not have the hooks of the library, each of them once.');
-  const count = (hook: HookName) => calls.filter((call) => call.hook === hook).length;
+  // two channels tell the full recorder about a pause, its answer and an error, each on its own: that is one moment
+  const count = (hook: HookName) => {
+    const ids = calls.filter((call) => call.hook === hook).map(({ id }) => id);
+    return Object.keys(HOOKS[hook].on).length > 1 ? new Set(ids).size : ids.length;
+  };
   return { all: named.length, groups: GROUPS.map(({ name, hooks }) => ({ name, hooks: hooks.map(([hook, when]) => ({ hook, when, count: count(hook) })) })) };
 }

@@ -57,7 +57,7 @@ export const KINDS: readonly Kind[] = [
   },
   {
     id: 'ask', name: 'Ask a person', call: 'addPausableFunction()',
-    what: 'The flow stops, and all it knows becomes one piece of JSON. Keep it for a minute or a month.',
+    what: 'The flow stops. Its state, and the place where it waits, become one piece of JSON. Keep it for a minute or a month.',
     also: '`interrupt(scope, question)` asks in the middle of a step.',
     guide: ['guides/features/pause-resume/', 'Pause and resume'],
   },

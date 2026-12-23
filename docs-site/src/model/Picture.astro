@@ -14,3 +14,10 @@ const src = (light: string, kind: string) => files[`./pictures/${scene.replace(/
     <img src={src(light, 'webp')} {width} {height} alt="" loading="lazy" decoding="async" />
   </picture>
 ))}
+
+<script>
+  // On paper it is always day. A browser fetches a picture only when it is near the window, so for paper it has to get the others.
+  addEventListener('beforeprint', () => {
+    for (const image of document.querySelectorAll<HTMLImageElement>('[data-model] .day img')) image.loading = 'eager';
+  });
+</script>

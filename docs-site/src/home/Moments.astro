@@ -34,7 +34,7 @@ function cap(text: string): string { return text[0]!.toUpperCase() + text.slice(
           <h3>{name}</h3>
           {says.map((text) => <p>{text}</p>)}
           {scene === 'why' && <details><summary>The call, and what it prints</summary><Script code={region(source, 'ask')} /><pre class="printed" tabindex="0">{answer}</pre></details>}
-          {scene === 'fix' && <pre class="change" tabindex="0"><del aria-label={`Before: scope.total > ${total}`}>scope.total &gt; {total}</del>{'\n'}<ins aria-label={`After: scope.total >= ${total}`}>scope.total &gt;= {total}</ins></pre>}
+          {scene === 'fix' && <pre class="change" tabindex="0"><del><span class="sr-only">Before: </span>scope.total &gt; {total}</del>{'\n'}<ins><span class="sr-only">After: </span>scope.total &gt;= {total}</ins></pre>}
         </div>
         <Shot scene={`order-${scene}`} labels={labels[scene]} />
       </article>
@@ -47,7 +47,10 @@ function cap(text: string): string { return text[0]!.toUpperCase() + text.slice(
   const moments = document.querySelector<HTMLElement>('[data-moments]')!;
   const parts = [...moments.children];
   moments.dataset['moments'] = 'on';
-  const show = (at: number) => parts.forEach((part, i) => part.classList.toggle('shown', i <= at));
+  const show = (at: number) => parts.forEach((part, i) => {
+    part.classList.toggle('shown', i <= at);
+    part.classList.toggle('now', i === at);
+  });
   show(0);
   const middle = new IntersectionObserver((seen) => {
     for (const { target, isIntersecting } of seen) if (isIntersecting) show(parts.indexOf(target.parentElement!));

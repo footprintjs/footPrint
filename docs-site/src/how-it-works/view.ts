@@ -16,6 +16,12 @@ export function because(run: Run, id: string): readonly Because[] {
   return found;
 }
 
+/** What came out, for those who see the page and for those who hear it. */
+export function told(run: Run): string {
+  const [first, last] = [run.steps[0]!, run.steps.at(-1)!];
+  return `The ${first.writes[0]![0]} is ${first.writes[0]![1]}. ${run.steps.length} steps ran, and the order arrives ${last.writes[0]![1]}.`;
+}
+
 export function view(run: Run, picked: string): string {
   const named = (id: string) => safe(run.steps.find((step) => step.id === id)?.name ?? id);
   const step = run.steps.find(({ id }) => id === picked) ?? run.steps.at(-1)!;

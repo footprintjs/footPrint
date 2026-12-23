@@ -37,7 +37,8 @@ async function look() {
   // without the recorder, the walk back ends at the step after the fork
   const { commitLog, executionTree } = executor.getSnapshot();
   const { root } = sliceForKey(commitLog, 'arrives', keysReadFromExecutionTree(executionTree).lookup);
-  sure('How it works', flattenCausalDAG(root!).map(({ stageId }) => stageId).join() === 'day,standard');
+  const [, after, ...more] = flattenCausalDAG(root!);
+  sure('How it works', after?.stageId === 'standard' && !more.length);
 
   // the small picture of the fork has the steps around it, the same as in the whole order
   shows('default', { tier: 1, pick: 1, standard: 1 });
@@ -46,7 +47,7 @@ async function look() {
     const { name, says, quiet } = labels.run.find((label) => label.at === at)!;
     return { at, name, quiet, side: at === 'tier' ? 'above' : at === 'pick' ? 'corner' : 'below', ...(!quiet && { says }) };
   });
-  return { step, fork, entry: code(entry), kept: code(evidence!.rules), state: code(state), around };
+  return { step, fork, after: after!.stageName, entry: code(entry), kept: code(evidence!.rules), state: code(state), around };
 }
 
 let once: ReturnType<typeof look> | undefined;

@@ -5,7 +5,8 @@ import { execFile } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { because, view } from '../src/how-it-works/view.ts';
+import { because, told, view } from '../src/how-it-works/view.ts';
+import { region } from '../src/model/region.ts';
 
 const read = (path) => readFile(new URL(`../src/${path}`, import.meta.url), 'utf8');
 const parts = async (how) => {
@@ -52,6 +53,23 @@ test('the live part writes recorded text as text, never as markup', () => {
   const html = view(run, 'add#0');
   assert.doesNotMatch(html, /<img/);
   assert.equal(html.split('&lt;img src=x onerror=alert(1)&gt;&quot;&amp;').length > 5, true);
+});
+
+test('a new basket says something new, also when it arrives on the same day', () => {
+  assert.equal(told(before), 'The total is 100. 6 steps ran, and the order arrives in 5 days.');
+  assert.equal(told(after), 'The total is 100. 6 steps ran, and the order arrives tomorrow.');
+});
+
+test('a pause and its answer count once, although two channels tell the recorder', () => {
+  const count = new Map(oneByOne.get('the hooks').groups.flatMap(({ hooks }) => hooks.map(({ hook, count }) => [hook, count])));
+  assert.deepEqual(['onPause', 'onResume', 'onError', 'onRunStart', 'onRunEnd', 'onAttempt', 'onStageRetry'].map((hook) => count.get(hook)), [1, 1, 0, 2, 1, 2, 1]);
+});
+
+test('a region is cut from a source file without its indent, and a missing one stops the build', () => {
+  const source = 'a();\n  // #region one\n  b(() => {\n    c();\n  });\n  // #endregion\nd();';
+  assert.equal(region(source, 'one'), 'b(() => {\n  c();\n});');
+  assert.throws(() => region(source, 'two'), /There is no region "two"/);
+  assert.throws(() => region('// #region one\nb();', 'one'), /There is no region "one"/);
 });
 
 test('a picture that shows another run stops the build', async () => {
