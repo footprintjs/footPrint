@@ -1,5 +1,11 @@
 ---
-/** The end of a page: how to begin, and where to go next. */
+/** The end of a page with pictures: how to begin, and where to go next. */
+import './home.css';
+import '../motion/picture.css';
+import '../first/start.css';
+import { starts } from '../first/start.ts';
+import { colours, Sheet } from '../motion/frames.ts';
+import View from '../motion/View.astro';
 interface Props {
   title: string;
   /** Name, address and what waits there. An address that starts with a slash is a page of this site. */
@@ -7,16 +13,23 @@ interface Props {
 }
 const { title, next } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { wide, narrow } = starts();
+const still = 5.6;
+const sheet = new Sheet(wide, still);
+const second = sheet.also(narrow);
+const seen = 'A small helper brings the step that is missing. The owner waves, and footprints walk over all four steps.';
 const INSTALL = 'npm install footprintjs';
 ---
 
-<section class="begin" aria-labelledby="begin">
+<section class="home begin picture not-content" aria-labelledby="begin" style={colours(wide)} data-picture>
   <h2 id="begin">{title}</h2>
   <div class="install"><code>{INSTALL}</code><button type="button" data-copy={INSTALL} hidden><span aria-live="polite">Copy</span></button></div>
-  <p>Written in TypeScript. Runs in Node.js 22 or newer, and in the browser. Open source, MIT license.</p>
-  <ul>
-    {next.map(([name, href, what]) => <li><h3><a href={href.startsWith('/') ? base + href : href}>{name}</a></h3><p>{what}</p></li>)}
-  </ul>
+  <View class="wide-only" picture={wide} still={still} seen={seen} />
+  <View class="narrow-only" picture={narrow} still={still} seen={seen} first={second} />
+  <nav aria-label="Where to go next">
+    {next.map(([name, href, what]) => <a href={href.startsWith('/') ? base + href : href}><b>{name}</b><span>{what}</span></a>)}
+  </nav>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
 </section>
 
 <script>

@@ -16,7 +16,7 @@ export const frames = (scene: Scene): Readonly<Record<string, Frame>> => spots[s
 
 /** The width and the height of a picture, in pixels. */
 export const sizeOf = (scene: Scene): readonly [number, number] =>
-  scene.startsWith('start-tall') ? [1170, 960] : scene.startsWith('start') ? [2560, 1530] : scene.startsWith('order') ? [1400, 1600] : scene === 'one' ? [1200, 900] : [1200, 800];
+  scene.startsWith('order') ? [1400, 1600] : scene === 'one' ? [1200, 900] : [1200, 800];
 
 /** The name of a step in a picture. */
 export interface Label {

@@ -1,0 +1,30 @@
+---
+/** Seven of the kinds of flow, each as a moving picture of a real run. The Features page has all of them, with their code. */
+import '../motion/picture.css';
+import './home.css';
+import { KINDS } from '../kinds/kinds.ts';
+import Shared from '../motion/Shared.astro';
+import Tile from '../shapes/Tile.astro';
+import { SHAPES } from '../shapes/shapes.ts';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<section class="home shapes not-content" aria-labelledby="shapes">
+  <Shared />
+  <header>
+    <h2 id="shapes">Rules fork, loop and wait. So does your flow.</h2>
+    <div>
+      <p>Every picture here is a real run. footprintjs ran it while this page was built, and a recorder wrote down what happened.</p>
+      <button type="button" class="play" data-play-pictures hidden><i aria-hidden="true"></i><span>Pause the pictures</span></button>
+    </div>
+  </header>
+  <div class="bento">
+    {SHAPES.map((shape) => <Tile {shape} />)}
+  </div>
+  <p class="more"><a href={`${base}/features/`}>All {KINDS.length} kinds of flow, with their code</a></p>
+</section>
+
+<script>
+  import { playPictures } from '../motion/play.ts';
+  playPictures();
+</script>

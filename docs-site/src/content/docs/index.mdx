@@ -8,28 +8,24 @@ template: splash
 ---
 
 import '../../model/wide-page.css';
-import '../../model/model.css';
-import '../../home/home.css';
+import FlowFirst from '../../flow-first/FlowFirst.astro';
 import First from '../../home/First.astro';
-import Kinds from '../../home/Kinds.astro';
-import Moments from '../../home/Moments.astro';
-import Opening from '../../home/Opening.astro';
-import Recorders from '../../home/Recorders.astro';
+import Hands from '../../home/Hands.astro';
+import Listen from '../../home/Listen.astro';
+import Shapes from '../../home/Shapes.astro';
 import Start from '../../home/Start.astro';
 
-<div class="not-content" data-model data-wide-page>
-  <Opening />
-  <Moments />
-  <Kinds />
-  <First />
-  <Recorders />
-  <Start
-    title="Take the first step."
-    next={[
-      ['Quick start', '/getting-started/quick-start/', 'Your first flow in a few minutes.'],
-      ['How it works', '/how-it-works/', 'One run, step by step. Try it with your own values.'],
-      ['Features', '/features/', 'Every kind of flow, and all that a recorder can hear.'],
-      ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change the examples in the browser.'],
-    ]}
-  />
-</div>
+<FlowFirst />
+<Shapes />
+<Listen />
+<Hands />
+<First />
+<Start
+  title="Take the first step."
+  next={[
+    ['Quick start', '/getting-started/quick-start/', 'Your first flow in a few minutes.'],
+    ['How it works', '/how-it-works/', 'One run, step by step. Try it with your own values.'],
+    ['Features', '/features/', 'Every kind of flow, and all that a recorder can hear.'],
+    ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change the examples in the browser.'],
+  ]}
+/>

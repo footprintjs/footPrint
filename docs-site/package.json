@@ -14,9 +14,11 @@
     "@astrojs/starlight": "^0.42.5",
     "astro": "^7.4.7",
     "hast-util-from-html": "^2.0.3",
-    "hast-util-to-html": "^9.0.5"
+    "hast-util-to-html": "^9.0.5",
+    "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "esbuild": "^0.28.2",
     "terser": "5.51.4"
   },

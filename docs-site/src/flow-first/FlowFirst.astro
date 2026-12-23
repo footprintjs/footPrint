@@ -1,0 +1,49 @@
+---
+/** The film at the top of the home page: the old way and its problem, then one flowchart, from the idea to the live app and back. It plays by itself and can be paused. */
+import '../film/film.css';
+import './flow-first.css';
+import Live from '../film/Live.astro';
+import { record } from '../order/record.ts';
+import { fixed } from '../order/fixed.ts';
+import { agrees, beats, sentences } from './script.ts';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const PRICES = [60, 40];
+const runs = agrees({ before: await record(PRICES), after: await record(PRICES, fixed) });
+const all = beats(runs);
+---
+
+<section class="film flow-first not-content" aria-label="Flow first: a short film" data-flow-first data-wide-page>
+  <Live />
+  <div class="film-stage">
+    <canvas aria-hidden="true"></canvas>
+    <ol class="film-cards">
+      {all.map(({ id, k, h, s }, i) => (
+        <li data-card class:list={[id, { on: i === 0 }]}>
+          {k && <p class="flow-first-kind">{k}</p>}
+          <h2>{sentences(h).map((words) => <><span>{words.map(({ word, n }) => <><span style={`--n:${n}`}>{word}</span>{' '}</>)}</span>{' '}</>)}</h2>
+          {s && <p>{s}</p>}
+          {(i === 0 || i === all.length - 1) && (
+            <div class="flow-first-links">
+              <a href={`${base}/how-it-works/`}>See how it works</a>
+              <a href={`${base}/getting-started/quick-start/`}>Quick start</a>
+            </div>
+          )}
+        </li>
+      ))}
+    </ol>
+    <div class="flow-first-rail">
+      <button type="button" class="flow-first-play" data-play data-state="playing" aria-label="Pause the film"><i aria-hidden="true"></i></button>
+      <div class="film-stops">
+        {all.map(({ name }) => <button type="button" data-stop aria-label={`Go to: ${name}`}><span>{name}</span></button>)}
+      </div>
+    </div>
+  </div>
+  <script type="application/json" data-runs set:html={JSON.stringify(runs).replaceAll('<', '\\u003c')} />
+</section>
+
+<script>
+  import { play } from './play.ts';
+  import { flowFirst } from './scene/scene.ts';
+  const root = document.querySelector<HTMLElement>('[data-flow-first]');
+  if (root) play(root, JSON.parse(root.querySelector('[data-runs]')!.textContent!), flowFirst);
+</script>

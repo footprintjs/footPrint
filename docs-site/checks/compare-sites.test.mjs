@@ -362,8 +362,8 @@ test('refuses JavaScript growth on a page whatever its CSS does, and CSS growth 
   );
 });
 
-const MODEL = '<div data-model></div>';
-const ownPage = (body = MODEL) =>
+const WIDE = '<div data-wide-page></div>';
+const ownPage = (body = WIDE) =>
   `<!doctype html><html><head><title>Its own design</title></head><body><main>${body}</main><script type="module" src="/footPrint/_astro/own.js"></script></body></html>`;
 
 test('a named page with its own design has a ceiling in place of zero growth, and its own files stay out of the total', async (t) => {
@@ -388,7 +388,7 @@ test('data in such a page counts as its JavaScript', async (t) => {
   const before = await auditSite(root);
   const most = CEILINGS['index.html'].js;
   const data = `<script type="application/json">${' '.repeat(most + 1)}</script>`;
-  await writeFile(join(root, 'index.html'), ownPage(MODEL + data));
+  await writeFile(join(root, 'index.html'), ownPage(WIDE + data));
   await writeFile(join(root, '_astro/own.js'), '');
   assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
     `Page over its js ceiling: index.html ${most + 1} > ${most}`,
@@ -401,7 +401,7 @@ test('holds such a page to its ceiling on its first build too, though it has no 
   const most = CEILINGS['how-it-works/index.html'].css;
   await mkdir(join(root, 'how-it-works'));
   await writeFile(join(root, '_astro/own.js'), '');
-  await writeFile(join(root, 'how-it-works/index.html'), ownPage(`${MODEL}<style>${' '.repeat(most + 1)}</style>`));
+  await writeFile(join(root, 'how-it-works/index.html'), ownPage(`${WIDE}<style>${' '.repeat(most + 1)}</style>`));
   assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
     `Page over its css ceiling: how-it-works/index.html ${most + 1} > ${most}`,
   ]);
@@ -427,8 +427,8 @@ test('refuses files of such a page when another page loads them as well', async 
 });
 
 for (const [label, page, body] of [
-  ['a page with that design that is not named', 'guide', MODEL],
-  ['a named page without that design', 'how-it-works', '<p class="data-model">An ordinary page</p>'],
+  ['a page with that design that is not named', 'guide', WIDE],
+  ['a named page without that design', 'how-it-works', '<p class="data-wide-page">An ordinary page</p>'],
 ]) {
   test(`gives no ceiling to ${label}`, async (t) => {
     const root = await fixture(t);

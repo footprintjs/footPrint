@@ -10,27 +10,33 @@ const load = (path) => import(new URL(`../src/${path}`, import.meta.url).href);
 const { story } = await load('order/story.ts');
 const { said } = await load('kinds/said.ts');
 const { KINDS } = await load('kinds/kinds.ts');
-const { plugged } = await load('recorders/plugged.ts');
+const { SHAPES } = await load('shapes/shapes.ts');
+const { plugged } = await load('listen/plugged.ts');
+const { hands } = await load('listen/hands.ts');
+const { firstPicture } = await load('first/first-picture.ts');
 const { notes } = await load('recorders/notes.ts');
 const { race } = await load('recorders/race.ts');
 const { heard } = await load('recorders/hooks.ts');
 const { recorded } = await load('long-order/run.ts');
 const { shown } = await load('how-it-works/shown.ts');
 const { extras } = await load('features/extras.ts');
-const { first } = await load('home/first.ts');
 
 const PARTS = [
   ['the story of the order', story],
   ...KINDS.map(({ id }) => [`the kind "${id}"`, () => said(id)]),
-  ['four recorders', () => plugged(149)],
+  ...SHAPES.map(({ id, draw }) => [`the moving picture "${id}"`, draw]),
+  ['four recorders', () => plugged({ total: 149 })],
+  ['one pair of hands', hands],
   ['the notes', notes],
   ...['inline', 'deferred', 'worker'].map((way) => [`the race, ${way}`, () => race(way)]),
   ['the hooks', async () => heard((await recorded()).calls.all)],
   ['how it works', shown],
   ['the extras', extras],
-  ['the first flow', async () => { const lines = []; await first((line) => lines.push(line)); return lines; }],
+  ['the first flow', firstPicture],
 ];
+/** A picture is a function of its time, so it is asked for a few moments. */
+const flat = (_, value) => (value?.frames && typeof value.at === 'function' ? { ...value, at: [0, 0.5, 1].map((u) => value.at(u * value.seconds)) } : value);
 const made = [];
 if (process.argv[2] === 'at-once') made.push(...(await Promise.all(PARTS.map(async ([name, make]) => [name, await make()]))));
 else for (const [name, make] of PARTS) made.push([name, await make()]);
-process.stdout.write(JSON.stringify(made));
+process.stdout.write(JSON.stringify(made, flat));

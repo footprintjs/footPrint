@@ -1,0 +1,17 @@
+---
+/** How a recorder works, and four of them at work. */
+import './home.css';
+import '../motion/picture.css';
+import '../listen/listen.css';
+import Tape from '../listen/Tape.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<section class="home not-content" aria-labelledby="listen">
+  <header>
+    <h2 id="listen">Plug in a recorder. It writes while the flow runs.</h2>
+    <p>A recorder is a small object with hooks. The flow calls a hook each time something happens, so nothing has to be worked out afterwards. If a hook throws, the run goes on.</p>
+  </header>
+  <Tape />
+  <p class="more"><a href={`${base}/features/#recorders`}>All recorders, and everything they can hear</a></p>
+</section>

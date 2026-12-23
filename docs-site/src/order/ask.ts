@@ -1,4 +1,4 @@
-/** The question of the home page as code. What is between the marks is what the page shows, and it runs while the site is built. */
+/** The question of How it works as code. What is between the marks is what the page shows, and it runs while the site is built. */
 import { FlowChartExecutor } from 'footprintjs';
 import { controlDepRecorder } from 'footprintjs/trace';
 import { formatSlice, keysReadFromExecutionTree, sliceForKey } from 'foottrace';
