@@ -9,7 +9,7 @@
  * link to that door. It builds declaration stubs, never the library. `published-doors.test.ts` pins the door reader.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -34,7 +34,6 @@ interface Row {
 
 let check: { findProblems(root: string): Problem[] };
 let site: {
-  doorPage(door: string): string;
   referenceSidebar(rows: Row[]): { label: string; link: string; badge?: { text: string } }[];
 };
 
@@ -70,7 +69,6 @@ function writePackage(root: string): void {
     JSON.stringify({
       entryPoints: ['src/index.ts', 'src/extra.ts'],
       entryPointStrategy: 'resolve',
-      out: 'api-docs',
       json: 'api-docs.json',
       name: 'footprintjs',
       readme: 'none',
@@ -125,7 +123,7 @@ const codesAt = (root: string) => [...new Set(check.findProblems(root).map((p) =
 const runCheck = (root: string) => spawnSync(process.execPath, [CLI, '--root', root], { encoding: 'utf8' });
 
 describe('check:api-doors', () => {
-  it('real public door module headers generate the pages the sidebar names', async () => {
+  it('real public door module headers give the reference the names the sidebar uses', async () => {
     const { doorSpecifiers } = await import(join(REPO, 'scripts/doors.mjs'));
     const doors: Map<string, string> = doorSpecifiers(REPO);
     const root = mkdtempSync(join(tmpdir(), 'api-door-headers-'));
@@ -158,7 +156,6 @@ describe('check:api-doors', () => {
         .map((child) => child.name)
         .sort(),
     ).toEqual([...doors.keys()].sort());
-    for (const name of doors.keys()) expect(existsSync(join(root, 'api-docs', site.doorPage(name))), name).toBe(true);
   });
 
   it('passes a package whose reference lists every door, and exits 0', () => {
@@ -206,14 +203,6 @@ describe('check:api-doors', () => {
     writeFileSync(join(root, 'src/extra.ts'), door('extra', EXTRA_JOB, 'export const more = 2;'));
     buildReference(root);
     expect(codesAt(root)).toEqual(['door-unlisted', 'module-unknown']);
-  });
-
-  it('goes red when the door has no page', () => {
-    const root = copyOfBuilt();
-    rmSync(join(root, 'api-docs', site.doorPage('footprintjs/extra')));
-    expect(check.findProblems(root)).toEqual([
-      expect.objectContaining({ code: 'page-missing', file: 'api-docs/modules/footprintjs_extra.html' }),
-    ]);
   });
 
   it('goes red when the reference has not been built', () => {
@@ -270,8 +259,8 @@ describe('wiring', () => {
     const labelled = (label: string) => items.find((item) => item.label === label);
     expect(labelled('footprintjs/advanced')?.badge?.text).toBe('Engine internals');
     expect(labelled('footprintjs/recorders')?.badge).toBeUndefined();
-    expect(labelled('footprintjs/recorders')?.link).toMatch(/\/api\/modules\/footprintjs_recorders\.html$/);
-    expect(labelled('foottrace')?.link).toContain('github.com/footprintjs/foottrace');
+    expect(labelled('footprintjs/recorders')?.link).toBe('/api/footprintjs/recorders/');
+    expect(labelled('foottrace')?.link).toBe('https://footprintjs.github.io/foottrace/');
     expect(items.filter((item) => item.label.startsWith('foottrace/'))).toEqual([]);
   });
 });

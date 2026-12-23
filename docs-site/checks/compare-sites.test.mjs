@@ -144,7 +144,7 @@ test('refuses a double-prefixed link', async (t) => {
   assert.equal(compareSites(before, await auditSite(root)).passed, false);
 });
 
-test('resolves TypeDoc routes, assets and fragments after the merge', async (t) => {
+test('resolves the full address of a page, with a place on it', async (t) => {
   const root = await fixture(t);
   await mkdir(join(root, 'api/modules'), { recursive: true });
   await writeFile(
@@ -446,27 +446,6 @@ for (const [label, page, body] of [
     );
   });
 }
-
-test('reports TypeDoc data files without budgeting them, and still budgets TypeDoc code', async (t) => {
-  const root = await fixture(t);
-  await mkdir(join(root, 'api/assets'), { recursive: true });
-  await writeFile(
-    join(root, 'api/index.html'),
-    plainPage('<script src="assets/search.js"></script><script src="assets/main.js"></script>'),
-  );
-  await writeFile(join(root, 'api/assets/search.js'), 'data');
-  await writeFile(join(root, 'api/assets/main.js'), 'code');
-  const before = await auditSite(root);
-  await writeFile(join(root, 'api/assets/search.js'), 'more data');
-  const dataGrew = compareSites(before, await auditSite(root));
-  assert.deepEqual(dataGrew.failures, []);
-  assert.equal(dataGrew.budgets.after.apiData['api/assets/search.js'].bytes, 9);
-  await writeFile(join(root, 'api/assets/main.js'), 'more code');
-  assert.deepEqual(
-    compareSites(before, await auditSite(root)).budgetGrowth.map((growth) => growth.scope),
-    ['entire site', 'api/index.html'],
-  );
-});
 
 test('detects resources loaded through generated chunks', async (t) => {
   const root = await fixture(t);

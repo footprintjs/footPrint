@@ -117,7 +117,7 @@ test('the rules of a film come after those that both films share', async () => {
   const files = (await readdir(new URL('../src/', import.meta.url), { recursive: true })).filter((file) => /\.(astro|ts|css|mdx?)$/.test(file));
   assert.ok(files.length > 100);
   const ways = [];
-  for (const file of files) if (/import\s[^;]*film\.css['")]/.test(await read(file))) ways.push(file);
+  for (const file of files) if (/import\b[^;]*film\.css['")]/.test(await read(file))) ways.push(file);
   assert.deepEqual(ways.sort(), ['flow-first/flow-first.css', 'how-it-works/how.css']);
 });
 
