@@ -447,7 +447,8 @@ upcaster drops the two fields.
 
 - **The run's history.** The execution tree, the commit log and the finished
   subflows' results are served by `getSnapshot()`, not carried by the
-  checkpoint.
+  checkpoint. A subflow that finished inside a paused one is among them. A
+  subflow that is itself waiting has no result until it ends.
 
 - **Recorder state.** Checkpoints never capture recorder state. **Cross-
   executor resume** (a fresh executor/process restoring a stored checkpoint)

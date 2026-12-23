@@ -22,6 +22,16 @@ export function passOnBreak(mount: Mount, { traverser }: ChildEnd, breakFlag: Br
   return confirm;
 }
 
+/**
+ * File the results of the mounts INSIDE this one that have ended, whichever way this one ends: each of them is over, and
+ * its own log is closed. After an error a partial result helps to debug. After a pause they are all a snapshot has of
+ * them: a resume runs the rest of this mount in a new traversal, which does not run them again.
+ */
+export function fileInnerResults({ traverser }: ChildEnd, results: Map<string, SubflowResult>): void {
+  if (!traverser) return;
+  for (const [key, value] of traverser.getSubflowResults()) results.set(key, value);
+}
+
 /** What a snapshot shows of this mount. */
 export function resultOf(
   mount: Mount,

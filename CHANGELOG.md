@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `.loopTo()` right after `.addParallelForEach()` loops. It used to run the target's function once more and end the run, with no iteration count and no `onLoop`.
+- A sub-flow that finished INSIDE a paused one is in `getSnapshot().subflowResults`, while the run waits and after a resume on the same executor. Its result was dropped at the pause and did not come back, although the record of the run held it. So was that of a finished item inside a per-item step that paused. A sub-flow or item that is itself waiting has no result yet, as before.
 
 ### Migration
 

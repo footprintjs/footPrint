@@ -27,7 +27,7 @@ import type { StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps, ReturnedSubflowDefinition, SubflowResult, SubflowTraverserFactory } from '../types.js';
 import { type ChildEnd, childTraversal, closeChild, openChild, pauseChild, recordChildFailure } from './mount/child.js';
-import { fileResult, leaveMount, passOnBreak, resultOf } from './mount/exit.js';
+import { fileInnerResults, fileResult, leaveMount, passOnBreak, resultOf } from './mount/exit.js';
 import { mapInput, tellEntry } from './mount/input.js';
 import { type MountedDefinition, enterMount } from './mount/mount.js';
 import { mergeBack } from './mount/output.js';
@@ -95,6 +95,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
         end = { ...end, output: await traverser.execute() };
       } catch (error: unknown) {
         if (isPauseSignal(error)) {
+          fileInnerResults(end, subflowResultsMap);
           pauseChild(mount, child, error);
           throw error;
         }
@@ -104,9 +105,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
         protectMountedComputations(child.runtime.executionHistory, child.parentLog);
       }
       closeChild(mount, child, end);
-      // The results of the mounts inside, also after an error: a partial result helps to debug.
-      if (end.traverser)
-        for (const [key, value] of end.traverser.getSubflowResults()) subflowResultsMap.set(key, value);
+      fileInnerResults(end, subflowResultsMap);
       confirmStop = passOnBreak(mount, end, breakFlag);
 
       const ended = child.runtime.getSnapshot();
