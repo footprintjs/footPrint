@@ -17,8 +17,9 @@ export interface Look {
   readonly r?: number;
   readonly line?: number;
   readonly pan?: number;
+  readonly open?: number;
 }
-const REST = { o: 1, x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, line: 1, pan: 0 } as const;
+const REST = { o: 1, x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, line: 1, pan: 0, open: 1 } as const;
 type Name = keyof typeof REST;
 
 /** The ways to get from one look to the next, each as the four numbers of a cubic-bezier() in CSS. */
@@ -50,15 +51,17 @@ const PROPERTIES = {
   transform: ['x', 'y', 's', 'sx', 'sy', 'r'],
   strokeDashoffset: ['line'],
   translate: ['pan'],
+  clipPath: ['open'],
 } as const satisfies Record<string, readonly Name[]>;
 type Property = keyof typeof PROPERTIES;
 interface Key { readonly at: number; readonly look: Record<Name, number>; readonly way: Way }
 
 const short = (n: number) => String(Math.round(n * 1000) / 1000);
-function css(property: Property, { o, x, y, s, sx, sy, r, line, pan }: Record<Name, number>): string | number {
+function css(property: Property, { o, x, y, s, sx, sy, r, line, pan, open }: Record<Name, number>): string | number {
   if (property === 'opacity') return Number(short(o));
   if (property === 'strokeDashoffset') return Number(short(1 - line));
   if (property === 'translate') return pan ? `${short(-pan)}% 0` : 'none';
+  if (property === 'clipPath') return `inset(0 ${short(100 - 100 * open)}% 0 0)`;
   if (!x && !y && !r && s * sx === 1 && s * sy === 1) return 'none';
   return `translate(${short(x)}px,${short(y)}px) rotate(${short(r)}deg) scale(${short(s * sx)},${short(s * sy)})`;
 }
@@ -89,7 +92,7 @@ export class Track {
 
   constructor(start: Look = {}) {
     const look = { ...REST, ...start };
-    this.#keys = { opacity: [], transform: [], strokeDashoffset: [], translate: [] };
+    this.#keys = { opacity: [], transform: [], strokeDashoffset: [], translate: [], clipPath: [] };
     for (const property of ORDER) this.#keys[property].push({ at: 0, look, way: 'even' });
   }
 

@@ -315,7 +315,7 @@
 }
 /* On a phone the run stays in the window while the recorders go by. */
 @media (max-width: 700px) and (min-height: 640px) {
-  .listen {
+  :is(.picture, .home).listen {
     overflow: clip;
   }
   .listen-run {

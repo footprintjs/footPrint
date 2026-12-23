@@ -29,7 +29,7 @@ the site does:
 
 `pages.test.mjs` holds what these pages show to the runs it comes from. `parts.mjs`
 makes every such part once for it. `film*.test.mjs` and `pictures.test.mjs` check the
-film of the home page and the moving pictures.
+two films and the moving pictures.
 
 The `Docs site checks` pull-request workflow builds the exact PR base and
 candidate, runs the documentation snippets, merges the generated TypeDoc site
@@ -109,10 +109,10 @@ Three named exceptions, the first and third for every budget and the second for 
   must each not grow, and no page's JavaScript may grow.
 - The three pages with a design of their own: the home page, How it works and
   Features. They have a fixed ceiling in place of zero growth: `CEILINGS` in
-  `site-audit.mjs`, in raw bytes for each page. The film of the home page needs a 3D
-  library, and a moving picture has its numbers in the page, where they count as
-  JavaScript. How it works runs footprintjs itself in the browser, so its ceiling
-  leaves room for the engine to grow. Files that only these pages load are listed
+  `site-audit.mjs`, in raw bytes for each page. The films of the home page and of
+  How it works need a 3D library, and a moving picture has its numbers in the page,
+  where they count as JavaScript. How it works also runs footprintjs itself in the
+  browser, so its ceiling leaves room for the engine to grow. Files that only these pages load are listed
   under `ownOnly` and stay out of the site totals. As soon as another page loads one
   of them, it counts in the total and in that page's budget again, and the check
   fails. A page gets a ceiling only by name, and only while it has such a design

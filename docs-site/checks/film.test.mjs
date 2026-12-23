@@ -1,15 +1,17 @@
-/** The words, the timing and the invented parts of the home page film. */
+/** The words of both films, and the timing and the invented parts of the one of the home page. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as how from '../src/how-it-works/script.ts';
 import * as flow from '../src/flow-first/script.ts';
 import * as plan from '../src/flow-first/plan.ts';
 import * as cast from '../src/flow-first/cast.ts';
 import { world } from '../src/flow-first/worlds.ts';
-import { runs } from './film-run.mjs';
+import { run, runs } from './film-run.mjs';
 
-const words = (beats) => beats.map(({ h, s }) => `${h} ${s}`).join(' ');
-test('the words of the film take their values from the runs', () => {
+const words = (beats) => beats.map(({ h, s, code = '' }) => `${h} ${s} ${code}`).join(' ');
+test('the words of both films take their values from the runs', () => {
+  assert.match(words(how.beats(run({ total: '777' }))), /adds them up: 777\..*because 777\./);
   const told = words(flow.beats(runs({ total: '61' })));
   assert.match(told, /in 5 days, because standard, because no rule matched, because the total was 61\./);
   assert.match(told, /The next order of 61 arrives tomorrow\./);
@@ -19,7 +21,9 @@ test('the words of the film take their values from the runs', () => {
   assert.match(words(flow.beats(other)), /in 9 days, because by boat,/);
 });
 
-test('the film accepts the runs it tells of, and refuses others', () => {
+test('each film accepts the runs it tells of, and refuses others', () => {
+  assert.equal(how.agrees(run()).prices.length, 2);
+  assert.throws(() => how.agrees(run({ express: false })), /the fork matched its rule and took Express/);
   assert.equal(flow.agrees(runs()).before.prices.length, 2);
   const { before, after } = runs();
   const sameDay = after.steps.map((one) => (one.stage === 'day' ? { ...one, writes: before.steps[5].writes } : one));
@@ -32,6 +36,18 @@ test('the film accepts the runs it tells of, and refuses others', () => {
     { before, after: { ...after, steps: sameDay } }, // it takes Express and is not faster
   ])
     assert.throws(() => flow.agrees(wrong), /no longer agrees/);
+});
+
+for (const [label, change] of [
+  ['a step is missing', (one) => ({ ...one, steps: one.steps.filter(({ stage }) => stage !== 'note') })],
+  ['somebody reads the note', (one) => ({ ...one, steps: one.steps.map((step) => (step.stage === 'day' ? { ...step, reads: [...step.reads, ['note', 'Thank you!']] } : step)) })],
+  ['the walk back is shorter', (one) => ({ ...one, why: one.why.slice(1) })],
+  ['the walk back no longer says where it stops', (one) => ({ ...one, gaps: [] })],
+])
+  test(`How it works refuses a run where ${label}`, () => assert.throws(() => how.agrees(change(run())), /no longer shows/));
+
+test('the end of How it works names the libraries as the rest of the site does', () => {
+  assert.deepEqual(how.OTHERS.map(([name]) => name), ['agentfootprint', 'HACI Footprint', 'VizFootprint', 'Flow Lens']);
 });
 
 test('the code shown in each box of the home page film is in that step of the chart', () => {

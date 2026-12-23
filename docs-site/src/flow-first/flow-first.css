@@ -1,3 +1,7 @@
+/* First what the two films share. It is imported here, because its rules must come before these: two style sheets of one
+   page can be loaded in any order. `pages.test.mjs` checks it. */
+@import '../film/film.css';
+
 /* The home page film has skies of its own (worlds.ts), all of them dark, whatever the theme of the site. */
 .film.flow-first,
 :root[data-theme='light'] .film.flow-first {

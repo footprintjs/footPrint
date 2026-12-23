@@ -1,0 +1,53 @@
+---
+/** The chart of the film as code, the question as code with its answer, where to read about each part, and what is built on the record. */
+import { region } from '../model/region.ts';
+import Script from '../model/Script.astro';
+import askSource from '../order/ask.ts?raw';
+import { ask } from '../order/ask.ts';
+import orderSource from '../order/order.ts?raw';
+import { FAMILY } from '../site.ts';
+import { FILM_PRICES } from './goods.ts';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const answer = await ask(FILM_PRICES);
+const GUIDES = [
+  ['The chart', 'api/flowchart/', 'flowChart() and the builder: steps, forks, loops, and charts inside charts.'],
+  ['The run', 'api/executor/', 'FlowChartExecutor: run it, pause it, resume it, take the snapshot.'],
+  ['The fork', 'api/decide/', 'decide() and select(): the rules, and what each one saw.'],
+  ['The recorder', 'guides/features/recorders/', 'The recorders that come with the library, and how to write yours.'],
+  ['The walk back', 'blog/backward-causal-chain/', 'How a walk from a wrong value finds the step behind it.'],
+  ['What stays private', 'guides/features/redaction/', 'Name what must stay private, and the record keeps a placeholder.'],
+] as const;
+/** What each library does with such a record. The names and addresses are in ../site.ts. */
+const BUILT: Readonly<Record<string, string>> = {
+  foottrace: 'The record itself, and the tools to read it. footprintjs writes with it.',
+  agentfootprint: 'An agent framework. Follow a wrong answer back to the context that led to it.',
+  'HACI Footprint': 'Web apps that people and AI agents use together, with a record of what each action did.',
+  VizFootprint: 'Charts that a person and an agent work on together, one recorded step at a time.',
+  'Flow Lens': 'React components that put a recorded flow on the screen.',
+};
+---
+
+<section class="home code" aria-labelledby="chart">
+  <header>
+    <h2 id="chart">The same flow, in code.</h2>
+    <p>This is the file that the film and the basket ran.</p>
+  </header>
+  <div class="code-and-guides">
+    <div class="sheets">
+      <Script code={orderSource.slice(orderSource.indexOf('import')).trim()} />
+      <details>
+        <summary>Ask it why, in code</summary>
+        <Script code={region(askSource, 'ask')} />
+        <p>It prints:</p>
+        <pre class="printed" tabindex="0">{answer}</pre>
+      </details>
+    </div>
+    <dl>{GUIDES.map(([name, page, what]) => <div><dt><a href={`${base}/${page}`}>{name}</a></dt><dd>{what}</dd></div>)}</dl>
+  </div>
+</section>
+
+<section class="home built" aria-labelledby="built">
+  <header><h2 id="built">Others build on the same record.</h2></header>
+  <dl>{FAMILY.map(([name, href]) => <div><dt><a {href}>{name}</a></dt><dd>{BUILT[name]}</dd></div>)}</dl>
+</section>

@@ -11,11 +11,12 @@ export const siteRoot = 'https://footprintjs.github.io/footPrint/';
 const API_DATA = /^api\/assets\/(?:search|navigation|hierarchy)\.js$/;
 
 // The pages with a design of their own, and the most JavaScript and CSS each may load, in bytes. Zero growth cannot
-// hold for them. The numbers of a moving picture are in its page, where they count as JavaScript: the home page and
-// Features have such pictures, and the home page also has a film that needs a 3D library. How it works runs footprintjs itself in the browser, which grows too.
+// hold for them. The numbers of a moving picture are in its page, where they count as JavaScript: all
+// three have such pictures. The home page and How it works also have a film that needs a 3D library, and How it works
+// runs footprintjs itself in the browser, which grows too.
 export const CEILINGS = {
   'index.html': { js: 830_000, css: 105_000 },
-  'how-it-works/index.html': { js: 700_000, css: 95_000 },
+  'how-it-works/index.html': { js: 1_340_000, css: 107_000 },
   'features/index.html': { js: 200_000, css: 95_000 },
 };
 

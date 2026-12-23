@@ -1,19 +1,44 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import '../model/wide-page.css';
-import '../model/model.css';
+import '../motion/picture.css';
+import '../home/home.css';
 import '../how-it-works/how.css';
-import How from '../how-it-works/How.astro';
+import Hands from '../home/Hands.astro';
+import Start from '../home/Start.astro';
+import Code from '../how-it-works/Code.astro';
+import Film from '../how-it-works/Film.astro';
+import { FILM_PRICES } from '../how-it-works/goods.ts';
+import Live from '../how-it-works/Live.astro';
+import { agrees } from '../how-it-works/script.ts';
+import Shared from '../motion/Shared.astro';
+import { record } from '../order/record.ts';
+import Turns from '../turns/Turns.astro';
+
+// The film shows a real run: it is made here, while the site is built, and the build stops if the run and the film disagree.
+const run = agrees(await record(FILM_PRICES));
+const NEXT = [
+  ['Quick start', '/getting-started/quick-start/', 'Your first flow in a few minutes.'],
+  ['Features', '/features/', 'Every kind of flow, and all that a recorder can hear.'],
+  ['Guides', '/guides/building-blocks/stages/', 'Each part in depth, with more code.'],
+  ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change a flow in the browser, and watch it run.'],
+] as const;
 ---
 
 <StarlightPage frontmatter={{
   title: 'How footprintjs works',
-  description: 'One run of a flowchart, step by step: what a step leaves in the log, why a fork turned, how to walk back from a value to its cause, and how to stand at any step again.',
+  description: 'Watch one run walk a flowchart: what a step writes, how the log keeps it, why a fork was taken, how to walk back from a result, and how a recorder writes without holding up the run.',
   template: 'splash',
   prev: false,
   next: false,
 }}>
-  <div class="not-content" data-model data-wide-page>
-    <How />
+  <div class="not-content how" data-wide-page>
+    <Shared />
+    <Film run={run} />
+    <Live run={run} />
+    <Hands pause />
+    <Turns />
+    <Code />
+    <Start title="Now draw yours." next={NEXT} />
   </div>
 </StarlightPage>

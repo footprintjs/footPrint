@@ -1,6 +1,6 @@
 # The moving pictures
 
-The home page, below its film, and the Features page show flows as small worlds seen from above. Each picture is drawn as SVG when the site
+The home page and How it works, below their films, and the Features page show flows as small worlds seen from above. Each picture is drawn as SVG when the site
 is built, from a run that was recorded in that build. The page gets the drawing and a list of
 numbers, and a small player sets the looks from these numbers. There is no animation library.
 
@@ -15,6 +15,7 @@ numbers, and a small player sets the looks from these numbers. There is no anima
 | `../kinds/` | The names and words of all kinds, the charts that run (`charts.ts`), and what the record says about them (`said.ts`). |
 | `../kinds/tape.ts`, `clock.ts` | Runs a chart and keeps what its recorders heard. The clock is ours, the order of things is the library's. |
 | `../listen/` | Recorders: one run and what they write (`plugged.ts`), and who waits for a slow one (`hands.ts`, from the run in `../recorders/race.ts`). |
+| `../turns/` | When a recorder in the queue gets its turn: one line for all that is ready (How it works). |
 | `../first/`, `../home/` | The first flow, the end of the page, and the parts of the home page. |
 
 ## Rules
@@ -32,6 +33,9 @@ numbers, and a small player sets the looks from these numbers. There is no anima
   readers see without scripts, and when they have asked for less motion.
 - **Every kind of flow has its own colours** (`../shapes/worlds.ts`), so the eye finds it at once. On the home
   page the whole tile is a link to that kind on the Features page.
+- **No rule may depend on which style sheet comes first.** Astro puts sheets that several pages use into files of their
+  own, and a new page can change the order in which all pages load them. When two sheets say something about the same
+  thing, the rule that must win has one class more.
 - **A part has class names of its own.** The cards of the film have the names of its chapters as classes (`start`,
   `title`), so a rule for one of these would change the film. `pictures.test.mjs` checks the names.
 - **Look at it with its real letters**, as the film's notes say (`../film/README.md`).

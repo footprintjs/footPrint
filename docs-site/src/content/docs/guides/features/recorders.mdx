@@ -292,8 +292,8 @@ console.log(executor.getSnapshot().observerStats?.drops); // 0
 With `delivery: 'deferred'`:
 
 - **A step pays for a copy, not for your hook.** Each event is copied with `structuredClone` and put in one queue, which all queued recorders of an executor share.
-- **The notes get short turns.** When the step lets go of the thread, the queue is worked through for up to 2 ms (`flushBudgetMs`). What is left gets its next turn after everything else that is ready, so the next step and other promises come in between.
-- **Nothing is left behind.** The queue is emptied before `run()` gives you the result. If your hooks return promises, `await executor.drainObservers()` waits for them too.
+- **The notes get short turns.** When the step lets go of the thread, the queue is worked through for 2 ms (`flushBudgetMs`), and a hook that has begun is finished. What is left gets its next turn after everything else that is ready, so the next step and other promises come in between.
+- **Nothing is left behind.** What is still in the queue when the flow ends is worked through in one go, before `run()` gives you the result. If your hooks return promises, `await executor.drainObservers()` waits for them too.
 - **The queue has an end.** It holds 10,000 events (`maxQueue`). When it is full, the oldest ones give way. `overflow` can be `'drop-oldest'`, `'sample'` or `'block'`, and `getSnapshot().observerStats` counts what was dropped.
 
 <Aside type="caution">

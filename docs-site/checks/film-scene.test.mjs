@@ -1,4 +1,4 @@
-/** Plays the home page film without a screen: nothing is drawn, but everything is put where it is at each moment. */
+/** Plays both films without a screen: nothing is drawn, but everything is put where it is at each moment. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -9,7 +9,9 @@ import { SOLE, TOES } from '../src/flow-first/scene/sky.ts';
 import { walker } from '../src/flow-first/scene/walk.ts';
 import { TRAILS } from '../src/flow-first/plan.ts';
 import { T } from '../src/flow-first/script.ts';
-import { runs } from './film-run.mjs';
+import * as how from '../src/how-it-works/scene/scene.ts';
+import { LAST } from '../src/how-it-works/script.ts';
+import { run, runs } from './film-run.mjs';
 
 // Words and patches of light are painted on a canvas. This one takes everything and paints nothing.
 const pen = new Proxy(
@@ -22,7 +24,19 @@ const pen = new Proxy(
 globalThis.document = { createElement: () => ({ getContext: () => pen }), fonts: { check: () => true } };
 
 const every = (step, end) => Array.from({ length: Math.floor(end / step) + 1 }, (_, n) => n * step);
-const MOMENTS = every(0.1, T.end);
+/** Each film: the moments to look at, how fast the clock goes meanwhile, and how to put it on a table. */
+const FILMS = [
+  ['the home page film', every(0.1, T.end), 1, (scene) => home.parts(scene, runs())],
+  [
+    'How it works',
+    every(0.02, LAST),
+    12, // seconds a reader stays at each stop
+    (scene) => {
+      const play = how.parts(scene, run());
+      return (at, clock) => play(at, clock, false);
+    },
+  ],
+];
 
 /** All the numbers that say how a thing looks now. */
 const numbers = ({ position, rotation, scale, material, geometry, instanceMatrix }) => [
@@ -44,33 +58,35 @@ function seen(one, all = []) {
 }
 const what = (one) => `${one.type} ${one.id} at ${one.position.toArray().map((x) => x.toFixed(1))}`;
 
-test('every number is there at every moment, and everything in the film is seen at some moment', () => {
-  const scene = new Scene();
-  const play = home.parts(scene, runs());
-  const ever = new Set();
-  for (const t of MOMENTS) {
-    play(t, t);
-    scene.traverse((one) => assert.ok(numbers(one).every(Number.isFinite), `${what(one)}, at ${t.toFixed(2)}`));
-    for (const one of seen(scene)) ever.add(one);
-  }
-  assert.ok(ever.size > 100);
-  scene.traverse((one) => assert.ok(!one.material || ever.has(one), `nobody ever sees ${what(one)}`));
-});
+for (const [name, moments, pace, open] of FILMS) {
+  test(`${name}: every number is there at every moment, and everything in it is seen at some moment`, () => {
+    const scene = new Scene();
+    const play = open(scene);
+    const ever = new Set();
+    for (const t of moments) {
+      play(t, t * pace);
+      scene.traverse((one) => assert.ok(numbers(one).every(Number.isFinite), `${what(one)}, at ${t.toFixed(2)}`));
+      for (const one of seen(scene)) ever.add(one);
+    }
+    assert.ok(ever.size > 100);
+    scene.traverse((one) => assert.ok(!one.material || ever.has(one), `nobody ever sees ${what(one)}`));
+  });
 
-test('a frame depends only on its time', () => {
-  const scene = new Scene();
-  const play = home.parts(scene, runs());
-  const frame = (t) => {
-    play(t, 1);
-    scene.updateMatrixWorld(); // a thing is also moved by the group it is in
-    const picture = createHash('sha1');
-    for (const one of seen(scene)) picture.update(`${one.id}:${numbers(one)}:${one.matrixWorld.elements};`);
-    return picture.digest('hex');
-  };
-  const inOrder = MOMENTS.map(frame);
-  const mixed = MOMENTS.map((_, n) => [(n * 0.618034) % 1, n]).sort(([a], [b]) => a - b);
-  for (const [, n] of mixed) assert.equal(frame(MOMENTS[n]), inOrder[n], `at ${MOMENTS[n].toFixed(2)}`);
-});
+  test(`${name}: a frame depends only on its time`, () => {
+    const scene = new Scene();
+    const play = open(scene);
+    const frame = (t) => {
+      play(t, 1);
+      scene.updateMatrixWorld(); // a thing is also moved by the group it is in
+      const picture = createHash('sha1');
+      for (const one of seen(scene)) picture.update(`${one.id}:${numbers(one)}:${one.matrixWorld.elements};`);
+      return picture.digest('hex');
+    };
+    const inOrder = moments.map(frame);
+    const mixed = moments.map((_, n) => [(n * 0.618034) % 1, n]).sort(([a], [b]) => a - b);
+    for (const [, n] of mixed) assert.equal(frame(moments[n]), inOrder[n], `at ${moments[n].toFixed(2)}`);
+  });
+}
 
 test('the prints of a run stay: the first ones until the fix, the last ones until they rise and make the foot in the sky', () => {
   const scene = new Scene();
