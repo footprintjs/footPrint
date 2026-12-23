@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { play } from '../src/how-it-works/scroll.ts';
 
 function browser(t) {
-  const [frames, watchers] = [[], {}];
+  const [frames, watchers, watched] = [[], {}, {}];
   let [now, top] = [1000, 0];
   const watching = (name) => class {
     constructor(say) { watchers[name] = say; }
-    observe() {}
+    observe(...what) { watched[name] = what; }
   };
   const canvas = Object.assign(new EventTarget(), { clientWidth: 1440, clientHeight: 836 });
   const page = new EventTarget();
@@ -39,7 +39,7 @@ function browser(t) {
   const drawn = [];
   play(root, 12, () => ({ resize() {}, draw: (at, clock) => drawn.push({ at, clock }) }));
   return {
-    drawn, watchers, canvas, fonts,
+    drawn, watchers, watched, canvas, fonts,
     scroll: (to) => { top = to; page.dispatchEvent(new Event('scroll')); },
     /** So many seconds of the page, 50 frames each. It gives how often the film was drawn in them. */
     pass: (seconds) => {
@@ -79,6 +79,12 @@ for (const [label, change] of [
     page.pass(1);
     assert.ok(page.drawn.length > before);
   });
+
+test('the film watches the theme where the site sets it', (t) => {
+  const [where, { attributes, attributeFilter }] = browser(t).watched.theme;
+  assert.equal(where, document.documentElement);
+  assert.deepEqual([attributes, attributeFilter], [true, ['data-theme']]);
+});
 
 test('a film out of the window is not drawn', (t) => {
   const page = browser(t);
