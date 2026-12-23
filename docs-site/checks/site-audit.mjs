@@ -6,10 +6,6 @@ import { fromHtml } from 'hast-util-from-html';
 
 export const siteRoot = 'https://footprintjs.github.io/footPrint/';
 
-// TypeDoc's search, navigation and hierarchy files are data about the API. They grow
-// with every documented name, so they are reported but not budgeted. Its code stays in.
-const API_DATA = /^api\/assets\/(?:search|navigation|hierarchy)\.js$/;
-
 // The pages with a design of their own, and the most JavaScript and CSS each may load, in bytes. Zero growth cannot
 // hold for them. The numbers of a moving picture are in its page, where they count as JavaScript: all
 // three have such pictures. The home page and How it works also have a film that needs a 3D library, and How it works
@@ -162,7 +158,7 @@ export async function auditSite(root) {
     const budget = { js: { bytes: 0, gzipBytes: 0 }, css: { bytes: 0, gzipBytes: 0 } };
     for (const kind of ['js', 'css']) {
       const buffers = [...resources]
-        .filter((path) => path.endsWith(`.${kind}`) && !API_DATA.test(path))
+        .filter((path) => path.endsWith(`.${kind}`))
         .map((path) => files.get(path));
       buffers.push(...inline[kind].map((source) => Buffer.from(source)));
       for (const bytes of buffers) for (const key of ['bytes', 'gzipBytes']) budget[kind][key] += size(bytes)[key];
@@ -175,12 +171,11 @@ export async function auditSite(root) {
   for (const [page, resources] of loads)
     for (const path of resources) (ownPages.includes(page) ? ownLoads : otherLoads).add(path);
   const totals = { js: { bytes: 0, gzipBytes: 0 }, css: { bytes: 0, gzipBytes: 0 } };
-  const [apiData, ownOnly] = [{}, {}];
+  const ownOnly = {};
   for (const [path, bytes] of files) {
     const kind = path.endsWith('.js') ? 'js' : path.endsWith('.css') ? 'css' : undefined;
-    if (API_DATA.test(path)) apiData[path] = size(bytes);
     // One other page that loads the file is enough to put it back in the total.
-    else if (kind && ownLoads.has(path) && !otherLoads.has(path)) ownOnly[path] = size(bytes);
+    if (kind && ownLoads.has(path) && !otherLoads.has(path)) ownOnly[path] = size(bytes);
     else if (kind) for (const key of ['bytes', 'gzipBytes']) totals[kind][key] += size(bytes)[key];
   }
   return {
@@ -189,6 +184,6 @@ export async function auditSite(root) {
     feeds,
     feedProblems: feedProblems(feeds, posts, files, pages),
     brokenLinks: [...new Map(brokenLinks.map((link) => [JSON.stringify(link), link])).values()],
-    budgets: { totals, perPage, apiData, ownPages, ownOnly },
+    budgets: { totals, perPage, ownPages, ownOnly },
   };
 }

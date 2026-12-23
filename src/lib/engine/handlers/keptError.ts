@@ -7,8 +7,8 @@
  * from the branch it led to ends at the failure.
  *
  * What ends the run is never kept: a pause, a stop (cancelled, out of time, or a sibling failed in a `failFast`
- * fan-out), the depth cap, and a question asked where nobody can be asked (`refusedQuestion.ts`). Nor is a step whose
- * own writes cannot be stored: that commit throws past this file.
+ * fan-out), the depth cap, a question asked where nobody can be asked (`refusedQuestion.ts`), and an answer that its
+ * step refused (`refuseAnswer`). Nor is a step whose own writes cannot be stored: that commit throws past this file.
  *
  * Steps may share a key, so an error says which step kept it (`caughtBy`), and only that step takes it away.
  */

@@ -1,6 +1,7 @@
 export type { AnsweredQuestion } from './answers.js';
 export type { InterruptPayload } from './interrupt.js';
 export { interrupt, InterruptSignal, isInterruptSignal, provideInterruptAnswer } from './interrupt.js';
+export { dropRefusal, isRefusedAnswer, refuseAnswer } from './refuseAnswer.js';
 export type {
   FlowchartCheckpoint,
   PausableHandler,

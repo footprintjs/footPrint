@@ -65,6 +65,7 @@
 import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import { extractErrorInfo } from '../errors/errorInfo.js';
 import { isInterruptSignal } from '../pause/interrupt.js';
+import { isRefusedAnswer } from '../pause/refuseAnswer.js';
 import { isPauseSignal } from '../pause/types.js';
 import { setLongTimeout } from '../timers/longTimeout.js';
 import { anySignal } from './anySignal.js';
@@ -575,6 +576,8 @@ class AttemptInputReader {
   }
 
   #askRetryOn(): boolean {
+    // Another attempt would be given the same answer.
+    if (isRefusedAnswer(this.failed?.error)) return false;
     if (!this.policy.retryOn) return true;
     try {
       return this.policy.retryOn(this.failed?.error) === true;

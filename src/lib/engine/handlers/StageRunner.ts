@@ -15,6 +15,7 @@ import { stageRunFrameFor } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { prepareErrorSources } from '../../memory/stageErrorRetention/index.js';
 import { isInterruptSignal } from '../../pause/interrupt.js';
+import { dropRefusal } from '../../pause/refuseAnswer.js';
 import { isPauseResult, isPauseSignal, PauseSignal } from '../../pause/types.js';
 import { bindComponentScope } from '../../recorder/ComponentRunControl.js';
 import { createProtectedScope } from '../../scope/protection/createProtectedScope.js';
@@ -142,6 +143,8 @@ export class StageRunner<TOut = any, TScope = any> {
       context.endDeclaredAttemptInvocation();
       // The abort race may have ended only our wait. Its existing Promise handlers observe the original answer.
       if (!raced) observation?.settle();
+      // Only a resumed run has an answer that a step can refuse.
+      if (!this.deps.resume) dropRefusal(error);
       if (isInterruptSignal(error)) {
         // A keyless touching stage — or one that made a keyless touching call — may not be re-run by a resume (P3): its
         // interrupt fails the stage instead.

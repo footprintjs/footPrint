@@ -2,7 +2,8 @@
  * PROPERTY — a pause inside a branch changes nothing about where the run writes, reads and stops.
  *
  * Random graphs of ONE level: chains of steps, forks, selectors and deciders nested up to three deep, with or without
- * a step after each, some steps asking, some failing, some ending their branch with `$break`, some mounting a sub-flowchart; the
+ * a step after each, some steps asking (with `interrupt()`, by returning a question, or both in one step), some
+ * refusing an answer first, some failing, some ending their branch with `$break`, some mounting a sub-flowchart; the
  * whole graph run once or twice through a loop, at the top or inside a mount. The paused run must end in the same
  * state (every namespace included), give the same value or fail with the same error of the same step, and break at the
  * same steps as the run that never pauses.
@@ -18,14 +19,17 @@ import * as fc from 'fast-check';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import type { FlowChart, StageNode } from '../../../src/index.js';
-import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
+import { flowChart, FlowChartExecutor, interrupt, refuseAnswer } from '../../../src/index.js';
 import { resumePropertyParameters } from './resume-property-config.js';
 import type { ResumeMode } from './resume-real-chart-fixture.js';
 
 type S = Record<string, any>;
 interface Step {
   kind: 'stage' | 'mount' | 'fork' | 'selector' | 'decider';
+  /** How many questions its function asks with `interrupt()`. */
   asks: number;
+  /** Then it returns one more, which its `resume` handler answers. */
+  gate: boolean;
   breaks: boolean;
   /** After its answers and its write. */
   fails: boolean;
@@ -36,6 +40,8 @@ interface Plan {
   steps: Step[];
   passes: number;
   mounted: boolean;
+  /** Which questions get an answer first that their step refuses, counted over the run. */
+  refused: boolean[];
 }
 
 const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher: Step }>((tie) => ({
@@ -44,6 +50,7 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
   plain: fc.record({
     kind: fc.constantFrom('stage' as const, 'stage' as const, 'mount' as const),
     asks: fc.constantFrom(0, 1, 1, 2),
+    gate: fc.constantFrom(false, false, true),
     breaks: fc.constantFrom(false, false, false, true),
     fails: fc.constantFrom(false, false, false, false, true),
     failFast: fc.constant(false),
@@ -52,6 +59,7 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
   dispatcher: fc.record({
     kind: fc.constantFrom('fork' as const, 'selector' as const, 'decider' as const),
     asks: fc.constant(0),
+    gate: fc.constant(false),
     breaks: fc.constant(false),
     fails: fc.constant(false),
     failFast: fc.constantFrom(false, false, true),
@@ -62,11 +70,18 @@ const plans: fc.Arbitrary<Plan> = fc.record({
   steps: steps.map((all) => all.map(tame)),
   passes: fc.integer({ min: 1, max: 2 }),
   mounted: fc.boolean(),
+  refused: fc.array(fc.boolean(), { maxLength: 6 }),
 });
 
-const asking = (chain: Step[]): boolean => chain.some((step) => step.asks > 0 || step.branches.some(asking));
+const asking = (chain: Step[]): boolean =>
+  chain.some((step) => step.asks > 0 || step.gate || step.branches.some(asking));
 const asksDeeper = (chain: Step[]) => chain.some((step) => step.branches.some(asking));
-const silent = (step: Step): Step => ({ ...step, asks: 0, branches: step.branches.map((chain) => chain.map(silent)) });
+const silent = (step: Step): Step => ({
+  ...step,
+  asks: 0,
+  gate: false,
+  branches: step.branches.map((chain) => chain.map(silent)),
+});
 
 function tame(step: Step): Step {
   const branches = step.branches.slice(0, step.failFast ? 1 : undefined).map((chain) => chain.map(tame));
@@ -76,6 +91,9 @@ function tame(step: Step): Step {
 }
 
 const answerTo = (reason: string) => `yes, ${reason}`;
+const NOT_THIS = 'an answer to something else';
+const checked = (answer: string, reason: string): string =>
+  answer === NOT_THIS ? refuseAnswer(new TypeError(`${reason}: ${answer}`)) : answer;
 
 /** One level by hand: the builder never nests a fork in a branch of the same graph, a caller can. */
 function build(plan: Plan, answersAtOnce: boolean): FlowChart {
@@ -83,8 +101,27 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
   const answers = (s: S, id: string, asks: number) =>
     Array.from({ length: asks }, (_, n) => {
       const reason = `${id} question ${n}`;
-      return answersAtOnce ? answerTo(reason) : interrupt<string>(s as never, { reason });
+      return answersAtOnce ? answerTo(reason) : checked(interrupt<string>(s as never, { reason }), reason);
     });
+
+  /** `first`, then the step's own question when it has one, then `last` with its answer. */
+  const asksAfter = (step: Step, id: string, first: (s: S) => unknown, last: (s: S, answer?: string) => void) => {
+    const reason = `${id} gate`;
+    if (step.gate && !answersAtOnce) {
+      const fn = (s: S) => {
+        first(s);
+        return { reason };
+      };
+      return { fn, isPausable: true, resumeFn: (s: S, answer: string) => last(s, checked(answer, reason)) };
+    }
+    return {
+      fn: (s: S) => {
+        const gave = first(s);
+        last(s, step.gate ? answerTo(reason) : undefined);
+        return gave;
+      },
+    };
+  };
 
   const chain = (all: Step[], at: string, before: string[], end?: StageNode): StageNode | undefined => {
     if (all.length === 0) return end;
@@ -95,27 +132,38 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
     // What the next step can read: this one's row, and the rows of its branches.
     const rows = [id, ...step.branches.map((branch, i) => `${id}-${i}-${branch.length}`)];
     if (step.kind === 'mount') {
-      const inner = (s: S) => {
-        s.answers = answers(s, id, step.asks);
-        if (step.fails) throw new RangeError(`${id} broke`);
-      };
-      subflows[id] = { root: { id: `${id}/in`, name: 'In', fn: inner } as StageNode };
+      const inner = asksAfter(
+        step,
+        id,
+        (s) => {
+          s.answers = answers(s, id, step.asks);
+        },
+        (s, answer) => {
+          s.gate = answer;
+          if (step.fails) throw new RangeError(`${id} broke`);
+        },
+      );
+      subflows[id] = { root: { id: `${id}/in`, name: 'In', ...inner } as unknown as StageNode };
       Object.assign(node, {
         isSubflowRoot: true,
         subflowId: id,
         subflowName: id,
-        subflowMountOptions: { outputMapper: (out: S) => ({ [id]: { answers: out.answers } }) },
+        subflowMountOptions: { outputMapper: (out: S) => ({ [id]: { answers: out.answers, gate: out.gate } }) },
       });
     } else {
       const branchIds = step.branches.map((branch, i) => `${id}-${i}-${branch.length}`);
-      node.fn = (s: S) => {
+      const first = (s: S) => {
         const given = answers(s, id, step.asks);
         s[id] = { pass: s.pass, saw: saw(s), given };
-        if (step.fails) throw new RangeError(`${id} broke`);
-        if (step.breaks) s.$break(id);
         if (step.kind === 'decider') return branchIds[0];
         return step.kind === 'selector' ? branchIds : undefined;
       };
+      const last = (s: S, answer?: string) => {
+        if (step.gate) s[id] = { ...s[id], gate: answer };
+        if (step.fails) throw new RangeError(`${id} broke`);
+        if (step.breaks) s.$break(id);
+      };
+      Object.assign(node, asksAfter(step, id, first, last));
       if (step.kind === 'decider') node.deciderFn = true;
       else if (step.failFast) node.failFast = true;
       if (step.kind === 'selector') node.selectorFn = true;
@@ -172,20 +220,25 @@ async function finish(plan: Plan, mode: ResumeMode, answersAtOnce: boolean) {
   let executor = open();
   let result: any = await settle(executor.run());
   let pauses = 0;
+  let refusals = 0;
   for (; result?.paused === true; pauses++) {
     if (pauses > 200) throw new Error('the run never ends');
     const checkpoint = executor.getCheckpoint()!;
-    if (mode === 'cross') executor = open();
-    result = await settle(
-      executor.resume(
-        mode === 'cross' ? JSON.parse(JSON.stringify(checkpoint)) : checkpoint,
-        answerTo((checkpoint.pauseData as { reason: string }).reason),
-      ),
-    );
+    const { reason } = checkpoint.pauseData as { reason: string };
+    const answerWith = (answer: string) => {
+      if (mode === 'cross') executor = open();
+      return settle(executor.resume(mode === 'cross' ? JSON.parse(JSON.stringify(checkpoint)) : checkpoint, answer));
+    };
+    if (plan.refused[pauses]) {
+      // Whatever is around the step: `resume()` rejects with its error, and the same stop can be answered again.
+      expect(shape(await answerWith(NOT_THIS))).toEqual({ rejectedWith: `TypeError: ${reason}: ${NOT_THIS}` });
+      refusals++;
+    }
+    result = await answerWith(answerTo(reason));
   }
   const failedAt = executor.getFailureContext()?.stage?.runtimeStageId.split('#')[0];
   const state = executor.getSnapshot().sharedState;
-  return { pauses, gave: { result: shape(result), failedAt, breaks: breaks.sort(), state } };
+  return { pauses, refusals, gave: { result: shape(result), failedAt, breaks: breaks.sort(), state } };
 }
 
 const settle = (run: Promise<unknown>) => run.catch((error: Error) => ({ rejectedWith: error }));
@@ -208,16 +261,21 @@ for (const mode of ['same', 'cross'] as const) {
   const parameters = resumePropertyParameters(process.env);
   it(`a run that paused inside its branches ends as the run that never paused: ${mode}-executor (seed ${parameters.seed})`, async () => {
     let paused = 0;
+    let refused = 0;
     await fc.assert(
       fc.asyncProperty(plans, async (plan) => {
         const straight = await finish(plan, mode, true);
         const resumed = await finish(plan, mode, false);
         paused += resumed.pauses;
+        refused += resumed.refusals;
         expect(straight.pauses).toBe(0);
         expect(resumed.gave).toEqual(straight.gave);
       }),
       parameters,
     );
-    if (parameters.numRuns > 1) expect(paused, 'the charts really pause').toBeGreaterThan(100);
+    if (parameters.numRuns > 1) {
+      expect(paused, 'the charts really pause').toBeGreaterThan(100);
+      expect(refused, 'and really refuse').toBeGreaterThan(50);
+    }
   }, 60_000);
 }

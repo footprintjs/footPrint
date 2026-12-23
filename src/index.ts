@@ -477,6 +477,14 @@ export type { InterruptPayload } from './lib/pause/index.js';
 /** @category Pause/Resume */
 export { interrupt } from './lib/pause/index.js';
 
+/**
+ * @category Pause/Resume
+ *
+ * `refuseAnswer(error)` — a resumed step does not accept its answer. `resume()` rejects with `error` wherever the step
+ * is, and the same checkpoint can be answered again.
+ */
+export { refuseAnswer } from './lib/pause/index.js';
+
 /** @category ScopeRecorder */
 export type { CompositeSnapshot } from './lib/recorder/index.js';
 

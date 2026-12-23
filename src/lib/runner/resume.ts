@@ -353,12 +353,16 @@ function warnOtherQuestion(stageId: string): void {
  * its `next`) and its name, description and declared tags — with `fn` swapped
  * for the resume half.
  *
- * Dropped: `resumeFn` and `isPausable` (the resume half must not pause
- * because it returned a value — the original pausable contract); and, on the
- * `addPausableFunction` re-entry, the policies declared for the stage's OWN
- * function (`retry`, streaming) — that re-entry runs a different function
- * (`resumeFn`) under a different contract. The `interrupt()` re-entry re-runs
- * the stage's own function, so it keeps them.
+ * The `interrupt()` re-entry runs the stage's own function again, so nothing
+ * else changes: its `retry` and streaming policies hold, and so does its being
+ * pausable. What `execute` returns after its `interrupt()` was answered is a
+ * question like any other. Ignored, the run would go on past a gate that nobody
+ * had answered.
+ *
+ * The `addPausableFunction` re-entry runs a different function (`resumeFn`)
+ * under a different contract. It drops what belongs to `execute`: `resumeFn`
+ * and `isPausable` (a value returned by `resume` is no question), `retry` and
+ * streaming.
  *
  * Tags follow the stage on BOTH re-entries (9.21.0): a tag is the stage's
  * NAME, not a policy over its function, and the resumed execution is that
@@ -373,9 +377,9 @@ function standInFor<TOut, TScope>(
   const standIn = copyStageNode(pausedNode);
   copyRunComponentRoot(pausedNode, standIn);
   standIn.fn = fn;
-  delete standIn.resumeFn;
-  delete standIn.isPausable;
   if (!isInterruptResume) {
+    delete standIn.resumeFn;
+    delete standIn.isPausable;
     delete standIn.retry;
     delete standIn.isStreaming;
     delete standIn.streamId;

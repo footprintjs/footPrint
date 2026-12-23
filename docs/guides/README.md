@@ -28,7 +28,7 @@ footprint uses a few of its own terms — here's the standard concept behind eac
 | **[Error Handling](error-handling.md)** | Commit-on-error, declarative per-stage retry, DebugRecorder, error narrative, post-mortem snapshots |
 | **[Flow Recorders](flow-recorders.md)** | Pluggable observers for control flow narrative — 7 built-in loop strategies to control narrative size |
 | **[Contracts](contracts.md)** | `.contract()`, OpenAPI 3.1 generation, Zod vs JSON Schema |
-| **[API reference](https://footprintjs.github.io/footPrint/api/)** | Generated from the code, for all seven doors |
+| **[API reference](https://footprintjs.github.io/footPrint/api/)** | A page for every name that you can import, made from the code |
 | **[Import map](https://footprintjs.github.io/footPrint/api/import-map/)** | Which door to import from, for each job |
 | **[Performance](performance.md)** | Benchmarks — read/write throughput, pipeline latency, structuredClone costs |
 | **[Execution Model](execution-model.md)** | The operating envelope: what one executor is for, the depth budget, what each read/write costs, what a pause checkpoint captures |

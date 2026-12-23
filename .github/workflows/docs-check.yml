@@ -64,8 +64,8 @@ jobs:
           npm run docs -- --gitRevision main
           npm ci --prefix docs-site
           npm run build --prefix docs-site
-          mkdir -p docs-site/dist/api
-          cp -r api-docs/. docs-site/dist/api/
+          # Before the site made its own reference, TypeDoc's pages were copied into it.
+          if [ -d api-docs ]; then mkdir -p docs-site/dist/api && cp -r api-docs/. docs-site/dist/api/; fi
 
       - name: Build candidate docs and API
         working-directory: candidate
@@ -77,8 +77,6 @@ jobs:
           npm ci --prefix docs-site
           npm ls --all --prefix docs-site
           npm run build --prefix docs-site
-          mkdir -p docs-site/dist/api
-          cp -r api-docs/. docs-site/dist/api/
 
       # Advisory: a red result warns on the pull request and does not fail the job.
       - name: API reference lists the package's doors (advisory)
@@ -88,7 +86,7 @@ jobs:
 
       - name: Type-check native blog modules
         working-directory: candidate/docs-site
-        run: ../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/pages/blog/rss.xml.ts
+        run: ../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --allowJs --allowImportingTsExtensions --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/reference/*.ts src/pages/blog/rss.xml.ts src/pages/api/*.ts
 
       - name: Type-check the pages that run the library
         working-directory: candidate/docs-site

@@ -436,6 +436,12 @@ let amount = interrupt<number>(scope, { reason: 'Amount?' });
 while (amount > 100) amount = interrupt<number>(scope, { reason: 'Over the limit of 100. Amount?' });
 ```
 
+A step made with `addPausableFunction` may do both: ask with `interrupt()` in
+`execute`, then return its own question, which `resume` answers. `execute` runs
+from its top until it returns, and what it returns is asked like any other
+question. An `interrupt()` in the `resume` handler runs `execute` again, not
+`resume`, so the step asks its own question again.
+
 The engine tells the questions apart by the JSON text of their payload. Give a
 question an `id` when two have the same text, or when the text changes from run
 to run (a time, a model's wording): `interrupt(scope, { id: 'city', reason })`.
@@ -444,6 +450,21 @@ ever. A question with an `id` takes only an answer given for that `id`. For an
 approval, put what is approved in it (`refund-4200`), so a changed amount is
 asked again. A question whose text changed and has no `id` still gets the new
 answer, and dev mode warns.
+
+A step that does not accept its answer calls `refuseAnswer(error)`:
+
+```typescript
+resume: (scope, answer) => {
+  const { by } = answer as { by: string };
+  if (by !== scope.approver) refuseAnswer(new Error('Not the right person'));
+  scope.approvedBy = by;
+},
+```
+
+`resume()` rejects with that error, wherever the step is, and nothing after the
+step runs. The question stays open: call `resume()` again with the same
+checkpoint. Any other error is a failed step. In a branch without `failFast`,
+or under a `catchError`, the run then goes on, and the question is closed.
 
 The checkpoint's size is the state's, never the run's length (format 2, the lean
 checkpoint). The earlier answers of a stage that asks more than once are in it

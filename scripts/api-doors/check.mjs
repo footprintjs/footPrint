@@ -15,12 +15,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { importMapProblems } from '../ai-instructions/facts.mjs';
 import { doorSpecifiers, publicNames } from '../doors.mjs';
-import { doorPage, IMPORT_MAP, isEngineDoor } from './site.mjs';
+import { IMPORT_MAP, isEngineDoor } from './site.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const CONFIG = 'typedoc.json';
 const OUTPUT = 'api-docs.json';
-const SITE = 'api-docs';
 const MODULE_KIND = 2;
 
 const problem = (code, file, message) => ({ code, file, message });
@@ -42,14 +41,10 @@ function configProblems(doors, entryPoints) {
   ];
 }
 
-/** One door's listing: its page, every name it hands out, and the job the import map gives it. */
-function doorProblems(root, door, module, names, job) {
-  const page = doorPage(door);
+/** One door's listing: every name it hands out, and the job the import map gives it. */
+function doorProblems(door, module, names, job) {
   const listed = new Set((module.children ?? []).map((child) => child.name));
   return [
-    ...(existsSync(join(root, SITE, page))
-      ? []
-      : [problem('page-missing', `${SITE}/${page}`, `The sidebar links here, and ${door} has no such page.`)]),
     ...[...names]
       .filter((name) => !listed.has(name))
       .map((name) =>
@@ -74,7 +69,7 @@ function outputProblems(root, doors, names, rows) {
   return [
     ...[...doors].flatMap(([door, file]) =>
       modules.has(door)
-        ? doorProblems(root, door, modules.get(door), names.get(door), jobs.get(door))
+        ? doorProblems(door, modules.get(door), names.get(door), jobs.get(door))
         : [problem('door-unlisted', OUTPUT, `The reference lists no ${door}. Check the @module tag in ${file}.`)],
     ),
     ...[...modules.keys()]

@@ -240,21 +240,24 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // bytes; who carries on after it, `resumedBranch.ts`, 411; the rest is the entry, the traverser and the fan-out asking it).
 // Against that head with the same tools: index 462,218 → 462,850, advanced 273,056 → 273,688, detach 359,264 → 359,940, the
 // minimal app 427,634 → 428,266. Those four ceilings move, by the same rule.
+// A step can refuse its answer (`pause/refuseAnswer.ts`; the rest is the stage, the retry rules and the fan-out asking
+// it). With the same tools: index 462,850 → 463,160, advanced 273,688 → 273,888, detach 359,940 → 360,183, the minimal app
+// 428,266 → 428,466. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 462_900,
-  advanced: 273_800,
+  index: 463_200,
+  advanced: 274_000,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 360_000,
+  detach: 360_300,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 428_300;
+const MINIMAL_APP_BUDGET_BYTES = 428_500;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';
