@@ -3,12 +3,13 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { doorPage, IMPORT_MAP, referenceSidebar } from '../scripts/api-doors/site.mjs';
 import stackedTables from './scripts/stacked-tables.mjs';
+import referencePages from './src/reference/build.ts';
 import { head } from './src/about.ts';
 import { AUTHOR, NPM, REPOSITORY } from './src/site.ts';
 
 // The sidebar's doors come from the import map, so the site keeps no list of its own.
 const importMap = JSON.parse(readFileSync(new URL(`../${IMPORT_MAP}`, import.meta.url), 'utf8'));
-const doorUrl = (door) => `/footPrint/api/${doorPage(door)}`;
+const doorUrl = (door) => `/footPrint${doorPage(door)}`;
 
 export default defineConfig({
   // Must match GitHub repository name. Update base + site if repo is renamed
@@ -46,20 +47,25 @@ export default defineConfig({
   },
   integrations: [
     stackedTables(),
+    referencePages(),
     starlight({
       title: 'footprintjs',
       description: 'The flowchart pattern for backend code. Self-explainable systems that AI can reason about.',
-      routeMiddleware: './src/blog/navigation.ts',
+      routeMiddleware: ['./src/blog/navigation.ts', './src/reference/menu.ts'],
       social: [
         { icon: 'github', label: 'GitHub', href: REPOSITORY },
         { icon: 'npm', label: 'npm', href: NPM },
         { icon: 'linkedin', label: `${AUTHOR.name} on LinkedIn`, href: AUTHOR.linkedin },
         { icon: 'rss', label: 'RSS', href: 'https://footprintjs.github.io/footPrint/blog/rss.xml' },
       ],
+      // A name in the title of a page counts by its weight, which src/reference/build.ts sets, and not once more on top of that:
+      // else the many short titles of the reference stand before every guide.
+      pagefind: { ranking: { pageLength: 0.3, metaWeights: { title: 0 } } },
       components: {
         SiteTitle: './src/components/HeaderLinks.astro',
         Banner: './src/components/SmallNav.astro',
         Hero: './src/components/NoHero.astro',
+        LanguageSelect: './src/components/NoLanguages.astro',
         Footer: './src/components/Footer.astro',
       },
       customCss: ['./src/styles/custom.css', './src/styles/blog.css'],
@@ -108,7 +114,7 @@ export default defineConfig({
           label: 'API Reference',
           items: [
             { label: 'Import map', slug: 'api/import-map' },
-            { label: 'Generated from the code', items: referenceSidebar(importMap) },
+            { label: 'Every name, by door', items: referenceSidebar(importMap) },
             {
               label: 'By topic',
               items: [

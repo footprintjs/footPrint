@@ -1,0 +1,47 @@
+# reference
+
+The API reference: a page for every name that a reader can import, made from the code when the site is built.
+
+```sh
+npm run docs                       # in the root: TypeDoc reads the code and writes api-docs.json
+npm run build --prefix docs-site   # the site makes the pages
+```
+
+TypeDoc only reads the code. The pages are ours, so they have the menu, the search, the two themes and the phone layout of every other page of the docs.
+
+| File | One job |
+|---|---|
+| `core/` | From TypeDoc's JSON to Markdown. It knows no site and no library, and it imports nothing from outside its folder. |
+| `site.ts` | What `core/` must be told: our guides and examples, where the code is, where foottrace is, which door is internal. |
+| `pages.ts` | The pages, given to Astro's loader of the docs. |
+| `menu.ts` | On the page of a name, marks its door in the menu. |
+| `build.ts` | Links from every text to the names it mentions, how the search weighs these pages, and the old addresses. |
+| `../../public/reference.css` | The look. Only these pages load it. |
+
+The parts of `core/`, in the order in which they work:
+
+| File | One job |
+|---|---|
+| `typedoc.ts` | The part of TypeDoc's JSON that is read. Another version of its schema stops the build. |
+| `book.ts` | All names, the door of each one and its address. |
+| `outline.ts` | The headings of a page and their anchors. |
+| `print.ts`, `type.ts` | A type as text that knows where it may be broken. |
+| `comment.ts` | A comment of the code as Markdown. |
+| `page.ts` | What the page of a name says, piece by piece. |
+| `write.ts` | The pieces as Markdown: rich for the site, plain for an AI. |
+| `door.ts` | The page of a door, and the list of everything. |
+| `names.ts`, `uses.ts` | Which name a piece of code in a text means, and which texts use a name. |
+
+## Addresses
+
+`/footPrint/api/<door>/<kind>/<name>/`. The kind is in it because `FlowChart` and `flowChart` are two names, and some disks take them for one. Next to each page is the same text without a design, at the same address with `.md` in place of the last `/`, and `/footPrint/api/llms.txt` lists all of them. TypeDoc's own addresses, from before, lead to the new ones and keep the place on the page.
+
+## A link must be sure
+
+A name in a text becomes a link the first time that a section says it, and only when it can mean one thing. `FlowChartExecutor`, `decide()` and `executor.run()` are sure. `name` and `run` are ordinary words, so they stay as they are. A new word that stands for a thing in our examples goes into `words` in `site.ts`.
+
+## What it does not do
+
+It does not write what the code does not say. A name without a comment has a page with its type and its uses, and no description.
+
+Tests: [`checks/reference.test.mjs`](../../checks/reference.test.mjs).

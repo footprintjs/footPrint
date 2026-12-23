@@ -16,7 +16,7 @@ After the Astro build generates `.astro/types.d.ts`, run the strict source check
 from `docs-site` (the repository's root TypeScript is already installed):
 
 ```sh
-../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/pages/blog/rss.xml.ts
+../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --allowJs --allowImportingTsExtensions --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/reference/*.ts src/pages/blog/rss.xml.ts src/pages/api/*.ts
 ```
 
 The home page, How it works and Features run flows while they are built. They have
@@ -27,17 +27,20 @@ the site does:
 ../node_modules/.bin/tsc -p tsconfig.pages.json
 ```
 
+`reference.test.mjs` checks how the pages of the API reference are made. It reads
+`api-docs.json`, so run `npm run docs` in the root first.
+
 `pages.test.mjs` holds what these pages show to the runs it comes from. `parts.mjs`
 makes every such part once for it. `film*.test.mjs` and `pictures.test.mjs` check the
 two films and the moving pictures.
 
 The `Docs site checks` pull-request workflow builds the exact PR base and
-candidate, runs the documentation snippets, merges the generated TypeDoc site
-into each, and uploads the report even on failure. TypeDoc uses `--gitRevision
-main` for both builds so source links match the published documentation rather
-than the temporary checkout branch. It also runs `npm run check:api-doors`, which
+candidate, runs the documentation snippets, and uploads the report even on
+failure. `npm run docs` comes before each build, because the site makes its
+reference from `api-docs.json`. It also runs `npm run check:api-doors`, which
 warns when the reference and the package's doors disagree. See
-[its notes](../../scripts/api-doors/README.md).
+[its notes](../../scripts/api-doors/README.md), and
+[how a page of the reference is made](../src/reference/README.md).
 
 ## What fails
 
@@ -79,7 +82,7 @@ tests how a post is turned into feed content.
 
 ## Links and size
 
-The link checker resolves local routes, assets and fragments against the merged
+The link checker resolves local routes, assets and fragments against the built
 site. Other projects on the same host, external sites and non-HTTP actions are
 not fetched. All pre-existing broken links are reported individually; the check
 fails on every newly introduced failure. This is a **no-new-regressions** result,
@@ -94,12 +97,8 @@ own and counts only toward the total. Gzip figures are also reported, but raw by
 are the deterministic gate: a changed content hash can alone alter gzip compression.
 No percentage allowance or fixed extra kilobytes are granted.
 
-Three named exceptions, the first and third for every budget and the second for page budgets only:
+Two named exceptions, the first for page budgets only and the second for every budget:
 
-- TypeDoc's `api/assets/search.js`, `navigation.js` and `hierarchy.js` are data
-  about the API, and they grow with every documented name. The report lists them
-  under `apiData` and no budget counts them. TypeDoc's code, such as `main.js`,
-  stays in the budget.
 - A page that moves bytes from scripts to styles. Each page's CSS may grow by as
   many bytes as that page's JavaScript shrank in the same comparison with the
   baseline, never more: the page's raw JavaScript and CSS bytes together do not

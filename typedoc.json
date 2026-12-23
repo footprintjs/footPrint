@@ -19,7 +19,6 @@
   ],
   "entryPointStrategy": "resolve",
   "sortEntryPoints": false,
-  "out": "api-docs",
   "json": "api-docs.json",
   "name": "footprintjs",
   "readme": "none",
@@ -28,34 +27,5 @@
   "excludeInternal": true,
   "excludeExternals": true,
   "includeVersion": true,
-  "categorizeByGroup": false,
-  "searchInComments": true,
-  "useFirstParagraphOfCommentAsSummary": true,
-  "includeHierarchySummary": false,
-  "hideGenerator": true,
-  "customFooterHtml": "Created by <a href=\"https://sanjay1909.github.io/\">Sanjay Krishna Anbalagan</a>. Part of the <a href=\"https://footprintjs.github.io/\">FootprintJS ecosystem</a>.",
-  "suppressCommentWarningsInDeclarationFiles": true,
-  "categoryOrder": [
-    "Quick Start",
-    "Decision Branching",
-    "Run",
-    "Observe: Data",
-    "Observe: Flow",
-    "Self-Describing",
-    "Snapshot & Composition",
-    "Contract & Validation",
-    "Error Utilities",
-    "Dev Tools",
-    "*"
-  ],
-  "navigation": {
-    "includeFolders": false
-  },
-  "navigationLinks": {
-    "Docs": "https://footprintjs.github.io/footPrint/",
-    "Import map": "https://footprintjs.github.io/footPrint/api/import-map/",
-    "GitHub": "https://github.com/footprintjs/footPrint",
-    "npm": "https://www.npmjs.com/package/footprintjs",
-    "Playground": "https://footprintjs.github.io/footprint-playground/"
-  }
+  "suppressCommentWarningsInDeclarationFiles": true
 }
