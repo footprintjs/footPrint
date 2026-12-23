@@ -64,9 +64,10 @@ async function runTerminal(api, mode, { synthesizeWriter = false } = {}) {
         const table = memoryTraversal.stageMap;
         const target = 'final/memory/store';
         table.set(target, alternate);
+        const { get } = table;
         table.get = function (key) {
           if (key === target) dispatch.fallbackReads++;
-          return Map.prototype.get.call(this, key);
+          return get.call(this, key);
         };
       },
       'before-store',
@@ -84,15 +85,19 @@ async function runTerminal(api, mode, { synthesizeWriter = false } = {}) {
   const mutate = (part, runtime = executor.traverser) => {
     const definition = 'final/memory';
     if (part === 'callable') runtime.stageMap.set(definition + '/store', alternate);
-    else if (part === 'definition') runtime.subflows[definition] = { root: alternateWriter.root };
+    else if (part === 'definition') runtime.subflows.set(definition, { root: alternateWriter.root });
     else if (part === 'definition-getter')
-      Object.defineProperty(runtime.subflows, definition, {
-        configurable: true,
-        get() {
-          counts.getters++;
-          throw new Error('live definition getter');
-        },
-      });
+      // The table holds data only, so the getter is on the entry: refused by identity, before its root is read.
+      runtime.subflows.set(
+        definition,
+        Object.defineProperty({}, 'root', {
+          configurable: true,
+          get() {
+            counts.getters++;
+            throw new Error('live definition getter');
+          },
+        }),
+      );
     else if (part === 'placement') route.children[1] = { ...route.children[1] };
     else if (part === 'mapper')
       Object.defineProperty(route.children[1], 'subflowMountOptions', {

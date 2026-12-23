@@ -2,11 +2,12 @@ import { joinPath } from 'foottrace';
 
 import { prefixNodeTree } from '../graph/prefixNodeTree.js';
 import type { StageFunction, StageNode } from '../types.js';
+import type { RunTable } from './runTable.js';
 
 /** A returned graph registers its existing keys; lazy and generated graphs install prefixed keys. */
 export function mergeSubflowBindings<TOut, TScope>(
-  stageMap: Map<string, StageFunction<TOut, TScope>>,
-  definitions: Record<string, { root: StageNode<TOut, TScope> }>,
+  stageMap: RunTable<StageFunction<TOut, TScope>>,
+  definitions: RunTable<{ root: StageNode<TOut, TScope> }>,
   chart: {
     stageMap?: ReadonlyMap<string, StageFunction<TOut, TScope>>;
     subflows?: Record<string, { root: StageNode }>;
@@ -24,10 +25,13 @@ export function mergeSubflowBindings<TOut, TScope>(
   if (chart.subflows) {
     for (const [key, def] of Object.entries(chart.subflows)) {
       const id = prefix ? joinPath(prefix, key) : key;
-      if (replace || !definitions[id])
-        definitions[id] = prefix
-          ? { root: prefixNodeTree(def.root as StageNode<TOut, TScope>, prefix) }
-          : (def as { root: StageNode<TOut, TScope> });
+      if (replace || !definitions.get(id))
+        definitions.set(
+          id,
+          prefix
+            ? { root: prefixNodeTree(def.root as StageNode<TOut, TScope>, prefix) }
+            : (def as { root: StageNode<TOut, TScope> }),
+        );
     }
   }
 }
