@@ -59,7 +59,7 @@ function state(to: Group, run: Run) {
       well.opacity = here * (0.35 + 0.65 * much);
       fade(name, here * (0.45 + 0.55 * much));
       fade(says, much * here);
-      const ink = win(0.25, 0.45, flash); // at once, or the words are as light as the gold for a while
+      const ink = win(0.3, 0.36, flash); // at once, or the words are as light as the gold for a while
       says.material.color.copy(colour.words).lerp(colour.onGold, ink);
       name.material.color.copy(colour.dim).lerp(colour.onGold, ink);
       says.position.z = 0.08 + (1 - ease.out(kept)) * 1.2;

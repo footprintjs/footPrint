@@ -92,6 +92,7 @@
   .is-live .film-stops::before {
     inset: -12px -60px -18px;
     background: linear-gradient(transparent, var(--sky) 24px);
+    pointer-events: none;
   }
 }
 /* On its side a phone has the words beside the picture, also a small one, and no room for the name of the stop. */
@@ -99,6 +100,10 @@
   .is-live .film-cards li:not(.start) {
     right: auto;
     width: 30vw;
+  }
+  /* The last one has a button too. With more room beside it, it ends above the stops. */
+  .is-live .film-cards li:last-child {
+    width: 50vw;
   }
   .is-live .film-stops span {
     display: none;
