@@ -24,11 +24,12 @@ export function endFailedMapper(mount: Mount, mapper: MapperRole, thrown: unknow
       `[footprint] Subflow mount "${subflowName}": interrupt() cannot be called inside its ${mapper}, where nobody can ` +
       'answer. Ask in a step before or after the mount, or in a step of the sub-flow.',
   );
+  // First: a mapper sees more than the mount's own reads (what the sub-flow ended with), so this hides the text of its
+  // error under any policy that selects something, and every later report of the same error stays hidden with it.
   recordBoundaryError(parent, error, `${mapper}Error`);
   if (parent.catchError) writeWhereParentDoes(parent);
   const kept = failStage(deps, { id: node.id, name: subflowName }, parent, undefined, traversal, error, {
     phase: 'exit',
-    unknownSources: true,
     headline: `Error in ${mapper} for subflow (${subflowId}):`,
   });
   if (!kept) throw error;

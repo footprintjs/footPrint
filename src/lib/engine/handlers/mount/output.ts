@@ -97,9 +97,9 @@ function landMerge({ parent, options, settlement }: Mount, mapped: Record<string
     if (settlement) settlement.commit();
     else commitStageWrites(parent);
   } catch (error: unknown) {
-    // A value that cannot be stored is still staged here. The mount's exit commit, which lands the mount's own error,
-    // would throw on it again.
-    parent.discardStaged();
+    // A value that cannot be stored is still staged here, and the mount's exit commit, which lands the mount's own error,
+    // would throw on it again. What the mappers READ stays: the walk back from that error follows it.
+    parent.takeBackWrites([...Object.keys(mapped ?? {}), ...(parent.catchError ? [parent.catchError.into] : [])]);
     throw error;
   }
 }

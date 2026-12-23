@@ -69,7 +69,7 @@ function makeContext(registerFrame = true): any {
     addError: vi.fn(),
     addDiagnostic: vi.fn(),
     markStageFailure: vi.fn(),
-    discardStaged: vi.fn(),
+    takeBackWrites: vi.fn(),
     commit: vi.fn(),
     updateObject: vi.fn(),
     stageName: 'test-stage',

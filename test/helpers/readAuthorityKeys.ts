@@ -14,6 +14,8 @@ export function expectedReadAuthorityKeys(parent: ParentKeys) {
       'endDeclaredAttemptInvocation',
       // `catchError` asks whether an earlier pass left an error under its key (`handlers/keptError.ts`).
       'peek',
+      // A mount whose result cannot be stored keeps what its mappers read (`handlers/mount/output.ts`).
+      'takeBackWrites',
       'useDeclaredWrites',
     ].sort(),
     facadeProto: [...parent.facadeProto, 'declaredFailureOwner'].sort(),

@@ -665,7 +665,7 @@ The same holds for a node that a step returns at run time. The returned node its
 
 A step that never gives up the thread holds up the timer of the deadline too. When it throws late, its error is kept, just as its answer would have been.
 
-**With redaction.** State holds the real error, so that a branch does not depend on what a rule hides. The record hides the key when the rule names it, and also when the rule hides the error's own text or a field the error carries. Naming only the key does not hide the text elsewhere: the narrative and `onError` tell the same error. A selector on the error's text covers all of them: `diagnostics: { keys: ['errors.stageExecutionError'] }`. For a mount whose mapper can fail, add `'errors.inputMapperError'` and `'errors.outputMapperError'`. An `outputMapper` sees the state of the sub-flow, which the parent's record knows nothing about, so with any policy that selects something the text of its error is hidden.
+**With redaction.** State holds the real error, so that a branch does not depend on what a rule hides. The record hides the key when the rule names it, and also when the rule hides the error's own text or a field the error carries. Naming only the key does not hide the text elsewhere: the narrative and `onError` tell the same error. A selector on the error's text covers all of them: `diagnostics: { keys: ['errors.stageExecutionError'] }`. For a mount whose mapper can fail, add `'errors.inputMapperError'` and `'errors.outputMapperError'`. With any policy that selects something, the text of a mapper's error is hidden, for both mappers. A mapper sees more than the mount's own record knows about: an `outputMapper` sees the state of the sub-flow.
 
 Runnable: [examples/errors/05-go-on-after-a-failure.ts](../../examples/errors/05-go-on-after-a-failure.ts).
 
@@ -689,7 +689,7 @@ A mapper fails when:
 - it gives a value that cannot be stored, such as a function;
 - it calls `interrupt()`. Nobody can answer there. Ask in a step before or after the mount, or inside the sub-flow.
 
-An `outputMapper`'s result lands whole or not at all. When one field of it cannot be stored, no field is written.
+An `outputMapper`'s result lands whole or not at all. When one field of it cannot be stored, no field is written. What the mapper read stays on the record, so a walk back from the kept error goes on to the steps that wrote it.
 
 When an `inputMapper` fails, no step of the sub-flow runs, and there is no `onSubflowEntry`. When an `outputMapper` fails, the sub-flow has run: what its steps did stays done, its own record is in `getSnapshot().subflowResults`, and `onSubflowExit` fires before `onError`.
 

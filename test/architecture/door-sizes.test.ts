@@ -223,25 +223,26 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // on. Index 453,733 → 457,325, advanced 265,284 → 268,157, detach 351,024 → 354,121, the minimal app 419,150 → 422,741.
 // Those four ceilings move, to the next 100 bytes.
 // A mapper that fails is the failed step it belongs to, and its record says so (`engine/handlers/mount/failedMapper.ts`,
-// 459 bytes; what `SubflowInputMapper` asks of it, 394; the refusal of a question asked in a mapper, 134); a sub-flowchart
-// that finished inside a paused one is listed with the others (`mount/exit.ts`, 139). Against 518a7557 with the same tools:
-// index 457,325 → 458,295, advanced 268,157 → 269,198, detach 354,121 → 355,178, the minimal app 422,741 → 423,711. Those
+// 441 bytes; what `SubflowInputMapper` asks of it, 394; the refusal of a question asked in a mapper, 134). A result that
+// cannot be stored is taken back while the mount's reads stay (`StageContext · takeBackWrites`, 287). A sub-flowchart that
+// finished inside a paused one is listed with the others (`mount/exit.ts`, 139). Against 518a7557 with the same tools:
+// index 457,325 → 458,588, advanced 268,157 → 269,491, detach 354,121 → 355,466, the minimal app 422,741 → 424,004. Those
 // four ceilings move, to the next 100 bytes with at least 20 to spare.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 458_400,
-  advanced: 269_300,
+  index: 458_700,
+  advanced: 269_600,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 355_200,
+  detach: 355_500,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 423_800;
+const MINIMAL_APP_BUDGET_BYTES = 424_100;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

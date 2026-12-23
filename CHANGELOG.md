@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-- **A sub-flow's mapper that fails is a failed step.** An `outputMapper` that threw was only logged: the run went on without the sub-flow's result and finished as if nothing had failed. Now `onError` names the mount, `run()` rejects with what was thrown, and `getFailureContext()` names the mount. The result lands whole or not at all. An `inputMapper` that threw already ended the run, but no event named the mount. In a fork without `failFast` the failure stays in its branch, as any other does. `catchError` on the mount keeps the failure of both mappers.
+- **A sub-flow's mapper that fails is a failed step.** An `outputMapper` that threw was only logged: the run went on without the sub-flow's result and finished as if nothing had failed. Now `onError` names the mount, `run()` rejects with what was thrown, and `getFailureContext()` names the mount. The result lands whole or not at all. The same holds for an `outputMapper` whose result cannot be stored, such as one that holds a function. On a linear mount that already ended the run. In a decider's branch it was only logged, and the run finished. Now it rejects with a `DataCloneError`. An `inputMapper` that failed already ended the run, but no event named the mount, and outside a fork the commit log and a stored record had no entry for it. Now both have one. In a fork without `failFast` the failure stays in its branch, as any other does. `catchError` on the mount keeps the failure of both mappers.
 - **A mapper that gives a promise fails.** A mapper was never awaited, so an `async` one counted as an empty result: the sub-flow started with nothing, or its result never arrived. The error says what to do.
-- **`interrupt()` in a mapper or in the `items` of a per-item step ends the run everywhere.** Nobody can answer there. In a fork without `failFast`, and in any `outputMapper`, the question was lost and the run went on.
+- **`interrupt()` in a mapper or in the `items` of a per-item step ends the run everywhere.** Nobody can answer there. In a fork without `failFast`, and in any `outputMapper`, the question was lost and the run went on. A question asked while a lazy chart is loaded, through a scope kept from an earlier step, ends the run too.
 - An `inputMapper` that gives a value that cannot be stored fails before `onSubflowEntry`, not after it.
 
 ### Added
@@ -31,11 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `.loopTo()` right after `.addParallelForEach()` loops. It used to run the target's function once more and end the run, with no iteration count and no `onLoop`.
-- A sub-flow that finished INSIDE a paused one is in `getSnapshot().subflowResults`, while the run waits and after a resume on the same executor. Its result was dropped at the pause and did not come back, although the record of the run held it. So was that of a finished item inside a per-item step that paused. A sub-flow or item that is itself waiting has no result yet, as before.
+- A sub-flow that finished INSIDE a paused one is in `getSnapshot().subflowResults`, while the run waits and after a resume on the same executor. Its result was dropped at the pause and did not come back, although the record of the run held it. The same holds for a per-item step that paused: the results of its finished items are there when the step is inside a sub-flow, and so is a sub-flow that finished inside the item that waits. A sub-flow or item that is itself waiting has no result yet, as before.
 
 ### Migration
 
-- Look at each `outputMapper` that can throw, for example when it reads a field of a result that may be missing. Such a run now rejects. Give the missing case a value in the mapper, or put `catchError` on the mount and decide in the next step.
+- Look at each `outputMapper` that can throw, for example when it reads a field of a result that may be missing, or that can return something that cannot be stored, such as a function, a class instance that holds one, or a promise under a key. Such a run now rejects. Give the missing case a value in the mapper, or put `catchError` on the mount and decide in the next step.
 - Look for `async` mappers. Load in a step before the mount, and await in the last step of the sub-flow.
 - Move an `interrupt()` out of a mapper, into a step before or after the mount or into the sub-flow.
 

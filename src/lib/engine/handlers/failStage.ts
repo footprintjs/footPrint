@@ -12,7 +12,6 @@
 import type { CommitPhase } from 'foottrace';
 
 import type { AttemptCategory } from '../../attempt/types.js';
-import { invalidateFailureReceipt } from '../../errors/failureRetention/index.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { isPauseSignal } from '../../pause/types.js';
 import type { StageNode } from '../graph/StageNode.js';
@@ -53,11 +52,6 @@ export interface FailureDetail {
   readonly category?: AttemptCategory;
   /** What the commit is, when it may not be the first one of this execution. */
   readonly phase?: CommitPhase;
-  /**
-   * The error may hold values that the step did not read through a scope of its own, such as what a sub-flow ended
-   * with. Then no redaction policy can call its text clear, and one that selects anything hides it.
-   */
-  readonly unknownSources?: boolean;
   /** What the logger is told, in place of the stage's name. */
   readonly headline?: string;
 }
@@ -70,11 +64,10 @@ export function failStage(
   branchPath: string | undefined,
   traversalContext: TraversalContext | undefined,
   error: unknown,
-  { category, phase, unknownSources, headline }: FailureDetail = {},
+  { category, phase, headline }: FailureDetail = {},
 ): boolean {
   // Before the commit: a commit observer must not change what the failure is classed as.
   captureStageFailure(context, error, false, category);
-  if (unknownSources) invalidateFailureReceipt(context.failureState);
   const kept = keepsError(context, error, deps.signal);
   if (kept) keepError(context, error);
   commitStageWrites(context, phase);

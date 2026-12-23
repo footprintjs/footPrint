@@ -1438,21 +1438,46 @@ export class StageContext {
    */
   discardStaged(): void {
     this.record.discard();
-    this.#declaredWrites?.discard();
-    this.#declaredWrites = undefined;
-    // The staged deletes go with the rest: a delete that never landed ends no redaction mark.
-    this._stagedDeletes = undefined;
-    this._trail?.discard();
-    if (this.pendingDerivation) this.pendingDerivation = undefined;
+    this.#forgetWrites();
     this._untrackedSources = undefined;
-    this._pendingWrites = undefined;
-    this._stageWrites = {};
     this._stageReads = {};
     this._nestedReads = undefined;
     this.unsetNestedReads = undefined;
     this._viewReads = undefined;
     this._liveReads = undefined;
     this.keptReads.release();
+  }
+
+  /**
+   * The commit refused what this stage staged under `keys` (a value that cannot be stored). Take it back and keep what
+   * the stage READ, with the time it read it: the stage goes on to record its error, and a walk back from that error
+   * follows the reads. {@link discardStaged} is for a retry, where the reads go too.
+   *
+   * Each key gets the value it had before, which the record sees as no change: it writes no row for it. A write lands
+   * at the frame's address or, by {@link setGlobal}, at the root. Only a place that was staged is put back.
+   */
+  takeBackWrites(keys: Iterable<string>): void {
+    for (const key of keys) {
+      const here = this.record.at([], key);
+      for (const at of here.length > 1 ? [here, [key]] : [here]) {
+        if (!this.record.wasStaged(at)) continue;
+        const before = this.record.baseAt(at.slice(0, -1)) as Record<string, unknown> | undefined;
+        const had = before !== undefined && Object.hasOwn(before, key);
+        this.record.write(at, had ? before[key] : undefined, had ? 'set' : 'delete');
+      }
+    }
+    this.#forgetWrites();
+  }
+
+  /** What the frame keeps of the writes it staged. The deletes too: one that never landed ends no redaction mark. */
+  #forgetWrites(): void {
+    this.#declaredWrites?.discard();
+    this.#declaredWrites = undefined;
+    this._stagedDeletes = undefined;
+    this._trail?.discard();
+    if (this.pendingDerivation) this.pendingDerivation = undefined;
+    this._pendingWrites = undefined;
+    this._stageWrites = {};
   }
 
   // ── Attempts (10.1) ────────────────────────────────────────────────────

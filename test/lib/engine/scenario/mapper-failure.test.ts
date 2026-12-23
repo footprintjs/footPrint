@@ -7,8 +7,13 @@
 import { formatSlice, keysReadFromExecutionTree, sliceForKey } from 'foottrace';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { FlowChart, FlowErrorEvent, SubflowMountOptions } from '../../../../src/index.js';
-import { flowChart, FlowChartExecutor, interrupt } from '../../../../src/index.js';
+import type {
+  FlowChart,
+  FlowChartExecutorOptions,
+  FlowErrorEvent,
+  SubflowMountOptions,
+} from '../../../../src/index.js';
+import { createRunLifecycle, flowChart, FlowChartExecutor, interrupt } from '../../../../src/index.js';
 
 const quiet = () => {};
 const down = () => Object.assign(new TypeError('the bank is down'), { code: 'EDOWN' });
@@ -320,17 +325,142 @@ describe('with catchError', () => {
     expect(state.err).toMatchObject({ name: 'DataCloneError', caughtBy: 'pay' });
   });
 
-  it.each(ROLES)('walks back from the error to what the mapper read: %s', async (role) => {
-    const fail = (parent: any) => {
-      throw new Error(`no rate for ${parent.amount}`);
-    };
-    const options =
-      role === 'inputMapper' ? { inputMapper: fail } : { outputMapper: (_: any, parent: any) => fail(parent) };
-    const { snapshot } = await runOf(mounted({ ...rule, ...options }));
-    const walk = sliceForKey(snapshot.commitLog, 'err', keysReadFromExecutionTree(snapshot.executionTree).lookup);
-    const told = formatSlice(walk);
-    expect(told).toContain('pay#');
-    expect(told).toContain('start#0');
+  /** Three ways for a mapper that has read `amount` to fail. The last one fails when its result is stored. */
+  const readsAndFails: Record<string, SubflowMountOptions> = {
+    'inputMapper throws': { inputMapper: (parent: any) => throwing(parent.amount) },
+    'outputMapper throws': { outputMapper: (_: any, parent: any) => throwing(parent.amount) },
+    'the result cannot be stored': { outputMapper: (_: any, parent: any) => ({ total: parent.amount, fn: quiet }) },
+  };
+  const throwing = (amount: number): never => {
+    throw new Error(`no rate for ${amount}`);
+  };
+
+  it.each(Object.entries(readsAndFails))(
+    'walks back from the error to what the mapper read: %s',
+    async (_name, fail) => {
+      for (const place of PLACES) {
+        const { snapshot } = await runOf(mounted({ ...rule, ...fail }, place));
+        const walk = sliceForKey(snapshot.commitLog, 'err', keysReadFromExecutionTree(snapshot.executionTree).lookup);
+        const told = formatSlice(walk);
+        expect(told).toContain('pay#');
+        expect(told).toContain('start#0');
+      }
+    },
+  );
+
+  it('ends the component of the mount as failed, although the run goes on', async () => {
+    const child = charge();
+    const ends: string[] = [];
+    const owner = createRunLifecycle(child, {
+      runnerId: 'charge',
+      componentSetup: (component) => {
+        component.onFinalize((end) => {
+          ends.push(end.kind);
+        });
+        return {};
+      },
+    });
+    owner.slot('component');
+    const run = (outputMapper: SubflowMountOptions['outputMapper']) =>
+      runOf(
+        flowChart<any>('Start', quiet, 'start')
+          .addSubFlowChartNext('pay', child, 'Pay', { ...rule, outputMapper })
+          .build(),
+      );
+    expect((await run(() => throwing(1))).state.err.caughtBy).toBe('pay');
+    expect((await run(() => ({ ok: 1 }))).state).toEqual({ ok: 1 });
+    expect(ends).toEqual(['failed', 'completed']);
+  });
+});
+
+/** Nothing of such a result may land, and the record keeps what it keeps for a mapper that throws. */
+describe('the record of a result that cannot be stored', () => {
+  const held = { amount: 2, rate: 3, box: { x: 1 }, list: [1], when: new Date(0) };
+  const results: Record<string, () => Record<string, unknown>> = {
+    'under a new key': () => ({ total: 3, fn: quiet }),
+    'merged into an object': () => ({ box: { x: 5, y: 2, fn: quiet } }),
+    'deep in an object': () => ({ box: { inner: { fn: quiet } } }),
+    'added to a list': () => ({ list: [2, quiet] }),
+    'over a date': () => ({ when: { fn: quiet } }),
+    'over a key the mapper read': () => ({ amount: 9, rate: { fn: quiet } }),
+    'under the key of the error': () => ({ err: { fn: quiet }, ok: 1 }),
+  };
+  const dials: Array<[string, FlowChartExecutorOptions]> = [
+    ['full values', { writeProvenance: 'reads-prefix' }],
+    ['changes only', { writeProvenance: 'reads-prefix', commitValues: 'delta', readTracking: 'off' }],
+  ];
+  const seed = (scope: any) => {
+    Object.assign(scope, structuredClone(held));
+  };
+  const start = () => flowChart<any>('Start', seed, 'start');
+  type Mount = SubflowMountOptions & { catchError?: { into: string } };
+  const places: Record<string, (mount: Mount) => FlowChart<any, any>> = {
+    linear: (mount) => start().addSubFlowChartNext('pay', charge(), 'Pay', mount).build(),
+    'on a branch': (mount) =>
+      start()
+        .addDeciderFunction('How?', () => 'pay', 'how')
+        .addSubFlowChartBranch('pay', charge(), 'Pay', mount)
+        .setDefault('pay')
+        .end()
+        .build(),
+    'beside another branch': (mount) =>
+      start()
+        .addSubFlowChart('pay', charge(), 'Pay', mount)
+        .addSubFlowChart('b', charge(), 'B', { outputMapper: () => ({ beside: 1 }) })
+        .build(),
+  };
+  const reads = (make: () => Record<string, unknown>): SubflowMountOptions => ({
+    inputMapper: (parent: any) => ({ amt: parent.amount }),
+    outputMapper: (_: any, parent: any) => (parent.rate > 0 ? make() : {}),
+  });
+  const EACH = Object.keys(places).flatMap((place) => dials.map(([name, options]) => ({ place, name, options })));
+
+  it.each(EACH)('keeps every read, and no write but the error: $place, $name', async ({ place, options }) => {
+    for (const [name, make] of Object.entries(results)) {
+      const executor = new FlowChartExecutor(places[place]({ ...reads(make), catchError: { into: 'err' } }), options);
+      await executor.run();
+      const { sharedState, commitLog } = executor.getSnapshot();
+      const { err, beside, ...state } = sharedState as any;
+      expect(state, name).toEqual(held);
+      expect(err, name).toMatchObject({ name: 'DataCloneError', caughtBy: 'pay' });
+      const rows = commitLog.filter((bundle) => bundle.stageId === 'pay').flatMap((bundle) => bundle.trace);
+      expect(new Set(rows.map((row) => row.path)), name).toEqual(new Set(['err']));
+      for (const row of rows) expect(row.readKeys, name).toEqual(expect.arrayContaining(['amount', 'rate']));
+    }
+  });
+
+  it('keeps every read when the run rejects', async () => {
+    for (const [name, make] of Object.entries(results)) {
+      const executor = new FlowChartExecutor(places.linear(reads(make)));
+      await expect(executor.run(), name).rejects.toHaveProperty('name', 'DataCloneError');
+      const { sharedState, commitLog, executionTree } = executor.getSnapshot();
+      expect(sharedState, name).toEqual(held);
+      expect(commitLog.filter((bundle) => bundle.stageId === 'pay').flatMap((bundle) => bundle.trace)).toEqual([]);
+      expect((executionTree as any).next.stageReads, name).toMatchObject({ amount: 2, rate: 3 });
+    }
+  });
+
+  it('leaves the error of an earlier pass in place when the run is cancelled', async () => {
+    const stop = new AbortController();
+    let pass = 0;
+    const chart = start()
+      .addSubFlowChartNext('pay', charge(), 'Pay', {
+        catchError: { into: 'err' },
+        outputMapper: () => {
+          if (++pass === 1) throw down();
+          stop.abort(new Error('stopped'));
+          return { fn: quiet };
+        },
+      })
+      .addDeciderFunction('Again?', () => 'again', 'again?')
+      .addFunctionBranch('again', 'Again', quiet, undefined, { loopTo: 'pay' })
+      .setDefault('again')
+      .end()
+      .build();
+    const executor = new FlowChartExecutor(chart);
+    await expect(executor.run({ signal: stop.signal })).rejects.toBeDefined();
+    expect(pass).toBe(2);
+    expect((executor.getSnapshot().sharedState as any).err).toMatchObject({ message: 'the bank is down' });
   });
 });
 
