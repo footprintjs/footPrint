@@ -16,10 +16,16 @@ const parts = async (how) => {
 };
 const [oneByOne, atOnce] = await Promise.all([parts('one-by-one'), parts('at-once')]);
 const { before, after } = oneByOne.get('the story of the order');
+const afterTheEnd = oneByOne.get('after the end');
+oneByOne.delete('after the end');
 
 test('the parts of the pages are the same when they are made at once, as the site does it', () => {
   assert.equal(atOnce.size, oneByOne.size);
   for (const [name, part] of oneByOne) assert.deepEqual(atOnce.get(name), part, `${name} is different`);
+});
+
+test('a flow on the side is still at work when the main one has ended', () => {
+  assert.deepEqual(afterTheEnd, { aside: 40, together: 0 });
 });
 
 test('the fix of the story is one sign in one step, and nothing else', async () => {

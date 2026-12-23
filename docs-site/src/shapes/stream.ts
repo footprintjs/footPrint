@@ -11,7 +11,8 @@ export async function streamPicture(): Promise<Shown> {
   const run = await tape(stream);
   const words = run.heard.filter(({ hook }) => hook === 'onToken').map(({ value }) => value!.trim());
   const [answer] = wrote(run, 'answer', 'answer');
-  sure('stream', words.length === 4 && answer === words.join(' '));
+  const [lastWord, end] = [run.heard.findLastIndex(({ hook }) => hook === 'onToken'), run.heard.findIndex(({ hook, id }) => hook === 'onStageEnd' && id.startsWith('answer#'))];
+  sure('stream', words.length === 4 && answer === words.join(' ') && lastWord < end);
 
   const s = new Scene(WORLDS.stream);
   s.way([[[-250, 0], [-40, 0]]]);

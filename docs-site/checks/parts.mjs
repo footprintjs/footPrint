@@ -7,7 +7,10 @@ import { register } from '../../node_modules/tsx/dist/esm/api/index.mjs';
 
 register({ tsconfig: fileURLToPath(new URL('../tsconfig.pages.json', import.meta.url)) });
 const load = (path) => import(new URL(`../src/${path}`, import.meta.url).href);
+const { FlowChartExecutor } = await load('../../src/index.ts');
 const { story } = await load('order/story.ts');
+const { aside, together } = await load('kinds/charts.ts');
+const { time } = await load('kinds/clock.ts');
 const { said } = await load('kinds/said.ts');
 const { KINDS } = await load('kinds/kinds.ts');
 const { SHAPES } = await load('shapes/shapes.ts');
@@ -34,9 +37,18 @@ const PARTS = [
   ['the extras', extras],
   ['the first flow', firstPicture],
 ];
+/** For how many milliseconds something is still at work when the run itself has ended. All runs share one clock, so only a run on its own can tell. */
+async function after(chart) {
+  let ended = 0;
+  await time.run(() => new FlowChartExecutor(chart).run().finally(() => { ended = time.now; }));
+  return time.now - ended;
+}
 /** A picture is a function of its time, so it is asked for a few moments. */
 const flat = (_, value) => (value?.frames && typeof value.at === 'function' ? { ...value, at: [0, 0.5, 1].map((u) => value.at(u * value.seconds)) } : value);
 const made = [];
 if (process.argv[2] === 'at-once') made.push(...(await Promise.all(PARTS.map(async ([name, make]) => [name, await make()]))));
-else for (const [name, make] of PARTS) made.push([name, await make()]);
+else {
+  for (const [name, make] of PARTS) made.push([name, await make()]);
+  made.push(['after the end', { aside: await after(aside), together: await after(together) }]);
+}
 process.stdout.write(JSON.stringify(made, flat));

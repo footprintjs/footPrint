@@ -7,6 +7,7 @@ import { WORLDS } from './worlds.ts';
 
 export async function asidePicture(): Promise<Shown> {
   const run = await tape(aside);
+  // nobody on the main way hears the mail. That it is still being sent when the main way has ended is in checks/pages.test.mjs
   sure('aside', order(run, 'onStageStart').join() === 'take,mail,thanks');
 
   const s = new Scene(WORLDS.aside);

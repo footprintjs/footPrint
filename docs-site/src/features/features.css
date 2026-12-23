@@ -65,19 +65,27 @@
   border-radius: 6px;
 }
 
-/* ---- A kind of flow. What is open has a row for itself, and the others close up. */
-.kinds .bento {
-  grid-auto-flow: row dense;
+/* ---- A kind of flow. When one is opened, the line that was pressed stays where it is: the tile grows downwards, and nothing changes its place. */
+.kinds .bento:has(details[open]) {
+  align-items: start;
+}
+@media (min-width: 701px) {
+  .kinds .bento .tile:first-child > .tile-words {
+    align-self: start;
+    padding-top: clamp(28px, 4.5vw, 72px);
+  }
 }
 .kinds .tile {
   scroll-margin-top: calc(var(--sl-nav-height) + 16px);
+}
+.kinds .view {
+  overflow-anchor: none; /* it stands in the middle of a tile that grows, so the browser must not hold on to it */
 }
 .kinds .tile-words > code {
   margin-bottom: 0.6rem;
 }
 .kinds details {
   width: 100%;
-  margin-top: auto;
 }
 .kinds summary {
   width: fit-content;
@@ -130,17 +138,6 @@
 .kinds details p {
   margin-top: 14px;
   font-size: 0.94rem;
-}
-@media (min-width: 701px) {
-  .bento .tile:has(details[open]) {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    align-items: center;
-  }
-  .bento .tile:has(details[open]) .tile-words {
-    padding: 28px 28px 28px 4px;
-  }
 }
 
 /* ---- The recorders: paper on a wooden table. */
