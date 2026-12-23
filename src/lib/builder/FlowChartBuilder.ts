@@ -2018,10 +2018,11 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
    * the last error that was kept, and `caughtBy` names the step that kept it. Under a redaction rule the key holds the
    * real text in state, and the record hides what the rule hides.
    *
-   * On a mount it keeps any failure of the sub-flow; on `addParallelForEach`, a failure of the fan-out (with
-   * `failFast`, of a branch).
+   * On a mount it keeps any failure of the sub-flow and of its mappers; on `addParallelForEach`, a failure of the
+   * fan-out (with `failFast`, of a branch).
    *
-   * Never kept: a pause or a question, a run that was cancelled or is out of time, and a value that cannot be stored.
+   * Never kept: a pause or a question, and a run that was cancelled or is out of time. A step cannot keep the failure
+   * when what it wrote itself cannot be stored. A mount keeps such a failure of its mappers and of the steps inside it.
    *
    * Applies to the CURRENT cursor, like `.retry()`. A branch, a fork-child mount and the first step of a chart have
    * the same rule as an option. Refused on a decider, a selector and a function that is a branch of a fan-out.
