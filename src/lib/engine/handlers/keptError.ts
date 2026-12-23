@@ -21,15 +21,14 @@ import type { StageContext } from '../../memory/StageContext.js';
 import { isPauseSignal } from '../../pause/types.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps } from '../types.js';
-import { isRefusedQuestion } from './refusedQuestion.js';
+import { endsTheRun } from './branchFailure.js';
 import { servedStageError } from './stageError.js';
 import { stopSignalOf } from './stopSignal.js';
-import { isTraversalDepthError } from './TraversalDepthError.js';
 
 /** Does the run go on after this step failed with `error`? `run` is the run's own stop signal. */
 export function keepsError(context: StageContext, error: unknown, run: AbortSignal | undefined): boolean {
   if (context.catchError === undefined) return false;
-  if (isPauseSignal(error) || isRefusedQuestion(error) || isTraversalDepthError(error)) return false;
+  if (isPauseSignal(error) || endsTheRun(error)) return false;
   return !stopSignalOf(context, run)?.aborted;
 }
 

@@ -21,7 +21,10 @@ type Ask = (s: S, reason?: string) => string;
 const asks: Ask = (s, reason = 'q') => interrupt<string>(s, { reason });
 const answersAtOnce: Ask = () => 'yes';
 const stage = (id: string, fn: (s: S) => unknown) => ({ id, name: id, fn });
-const seed = () => flowChart('Seed', () => undefined, 'seed') as any;
+const log: string[] = [];
+const silent = () => undefined;
+const logger = { debug: silent, log: silent, warn: silent, error: silent, info: (line: string) => log.push(line) };
+const seed = () => flowChart('Seed', () => undefined, 'seed').setLogger(logger as never) as any;
 const withJoin = (b: any): FlowChart =>
   b
     .addFunction(
@@ -42,13 +45,11 @@ const breaksAfter = (ask: Ask, error: Error) =>
   });
 
 async function finish(chart: FlowChart, mode: ResumeMode, edit = (checkpoint: any) => checkpoint) {
-  const log: string[] = [];
   const throttled: unknown[] = [];
   const open = () => {
     const executor = new FlowChartExecutor(chart, {
       throttlingErrorChecker: (error: unknown) => (error as { code?: string }).code === 'SLOW_DOWN',
     } as never);
-    executor.setLogger?.({ ...console, info: (line: string) => log.push(line) } as never);
     executor.attachFlowRecorder({
       id: 'throttled',
       onThrottled: (event: any) => {
@@ -68,7 +69,7 @@ async function finish(chart: FlowChart, mode: ResumeMode, edit = (checkpoint: an
       .resume(mode === 'cross' ? JSON.parse(JSON.stringify(checkpoint)) : checkpoint, 'yes')
       .catch((error: unknown) => ({ rejectedWith: error }));
   }
-  return { result, questions, throttled, log, state: executor.getSnapshot().sharedState as S, executor };
+  return { result, questions, throttled, state: executor.getSnapshot().sharedState as S, executor };
 }
 
 const failedStage = (executor: FlowChartExecutor) => executor.getFailureContext()?.stage?.runtimeStageId.split('#')[0];
@@ -94,6 +95,7 @@ describe.each<ResumeMode>(['same', 'cross'])('a branch that fails after the answ
     ],
   ])('%s goes on: the step after it runs, and what the branch wrote stays', async (_name, build) => {
     for (const ask of [answersAtOnce, asks]) {
+      log.length = 0;
       const run = await finish(withJoin(build(ask)), mode);
 
       expect(run.result).toBeUndefined();
@@ -101,6 +103,7 @@ describe.each<ResumeMode>(['same', 'cross'])('a branch that fails after the answ
       expect(run.executor.getFailureContext()).toBeUndefined();
       // Whoever a fan-out tells is told once.
       expect(run.throttled).toEqual([['left', 'broke']]);
+      expect(log.filter((line) => line.includes('Error for id'))).toEqual([expect.stringContaining('left')]);
     }
   });
 
@@ -176,6 +179,80 @@ describe.each<ResumeMode>(['same', 'cross'])('a branch that fails after the answ
 
     expect(questions).toEqual(['q']);
     expect(result.rejectedWith).toBe(broke);
+  });
+
+  it('`failFast` on the inner fan-out only: that one fails, and the outer one keeps it', async () => {
+    for (const ask of [answersAtOnce, asks]) {
+      const inner = seed()
+        .addListOfFunction([breaksAfter(ask, broke), beside], { failFast: true })
+        .build();
+      const run = await finish(withJoin(seed().addSubFlowChart('sf', inner, 'SF').addListOfFunction([beside])), mode);
+
+      expect(run.result).toBeUndefined();
+      expect(run.state.joined).toBe(true);
+    }
+  });
+
+  // The two ways to refuse an answer that the change log names.
+  describe('an answer that is not accepted keeps its question open', () => {
+    const answerInTurn = async (chart: FlowChart, answers: string[]) => {
+      let executor = new FlowChartExecutor(chart);
+      await executor.run();
+      const asked: unknown[] = [];
+      const refused: string[] = [];
+      let checkpoint = JSON.parse(JSON.stringify(executor.getCheckpoint()));
+      for (const answer of answers) {
+        asked.push(checkpoint.pauseData);
+        if (mode === 'cross') executor = new FlowChartExecutor(chart);
+        await executor.resume(checkpoint, answer).catch((error: Error) => refused.push(error.message));
+        // A rejected resume leaves the caller with the checkpoint it had.
+        if (executor.isPaused()) checkpoint = JSON.parse(JSON.stringify(executor.getCheckpoint()));
+      }
+      return { asked, refused, state: executor.getSnapshot().sharedState as S };
+    };
+
+    it('a `resume` handler throws, and every fan-out around it has `failFast`', async () => {
+      const gate = (who: string) =>
+        flowChart(who, () => undefined, who)
+          .addPausableFunction(
+            'Ask',
+            {
+              execute: () => ({ who }),
+              resume: (s: S, answer: string) => {
+                if (answer !== who) throw new Error(`${answer} may not answer for ${who}`);
+                s.by = answer;
+              },
+            },
+            'ask',
+          )
+          .build();
+      const chart = withJoin(
+        seed()
+          .addSubFlowChart('ann', gate('ann'), 'Ann', { outputMapper: (out: S) => ({ ann: out.by }) })
+          .addSubFlowChart('bob', gate('bob'), 'Bob', { outputMapper: (out: S) => ({ bob: out.by }) })
+          .addListOfFunction([beside], { failFast: true }),
+      );
+      const run = await answerInTurn(chart, ['eve', 'ann', 'eve', 'bob']);
+
+      expect(run.asked).toEqual([{ who: 'ann' }, { who: 'ann' }, { who: 'bob' }, { who: 'bob' }]);
+      expect(run.refused).toEqual(['eve may not answer for ann', 'eve may not answer for bob']);
+      expect(run.state).toMatchObject({ ann: 'ann', bob: 'bob', joined: true });
+    });
+
+    it('an ordinary step asks again with `interrupt()`', async () => {
+      const gate = (who: string) =>
+        stage(who, (s) => {
+          let answer = interrupt<string>(s, { reason: who });
+          while (answer !== who) answer = interrupt<string>(s, { reason: `${who}, not ${answer}` });
+          s.by = answer;
+        });
+      const chart = withJoin(seed().addListOfFunction([gate('ann'), gate('bob')]));
+      const run = await answerInTurn(chart, ['eve', 'ann', 'eve', 'bob']);
+
+      expect(run.asked).toEqual(['ann', 'ann, not eve', 'bob', 'bob, not eve'].map((reason) => ({ reason })));
+      expect(run.refused).toEqual([]);
+      expect(run.state).toMatchObject({ joined: true, runs: { ann: { by: 'ann' }, bob: { by: 'bob' } } });
+    });
   });
 
   it('a later step that fails is what the run fails with, even with the very same error', async () => {

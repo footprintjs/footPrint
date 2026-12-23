@@ -381,6 +381,7 @@ for every placement of every subflow on the path):
 | a write in a branch of a fork or selector | the branch's own place, `runs.<branch id>`, not its parent's keys |
 | a `$break` in such a branch | the end of that branch; the step after the fan-out runs |
 | a failure in such a branch | that branch's result, and the run goes on; with `failFast` the fan-out fails |
+| a resume that is cancelled or out of time | fails, whatever the fan-outs say; no sibling is asked |
 | a decider-level `loopTo` continuation | a LOOP edge (`onLoop`, counted toward `maxIterations`) |
 | `interrupt()` inside a decider / selector / fork-parent function | the stage re-runs AND dispatches |
 | several parallel siblings paused | asked in turn; the join after the last |

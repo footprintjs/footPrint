@@ -21,7 +21,8 @@
  *      a place of its own, and the resume reads its place from the chart. It
  *      goes on under the wrong `runs.<branch>`, its answer can be lost, and
  *      the step after the inner pass of the fan-out does not run. (16.0.0
- *      was wrong here in another way: the answer went to the parent's keys.)
+ *      was wrong here too: the answer of `interrupt()` was lost in the same
+ *      way, that of a pausable step went to the parent's keys.)
  *
  * What USED to be here and is fixed in 9.28.0: a paused subflow mounted as a
  * decider branch (its decider's `next` ran inside the subflow) or as a fork

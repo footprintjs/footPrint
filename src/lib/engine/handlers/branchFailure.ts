@@ -2,7 +2,7 @@
  * branchFailure — a branch of a fork or selector failed: may the run go on without it, and who is told.
  *
  * One place for the two walks that ask: a fan-out that runs its branches (`ChildrenExecutor`), and a resume that goes
- * on inside one of them (`resumedBranch.ts`).
+ * on inside one of them (`resumedBranch.ts`). `catchError` asks {@link endsTheRun} too (`keptError.ts`).
  */
 import type { StageContext } from '../../memory/StageContext.js';
 import type { StageNode } from '../graph/StageNode.js';

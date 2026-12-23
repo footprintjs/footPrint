@@ -238,11 +238,11 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // minimal app 426,210 → 427,634. Those four ceilings move, by the same rule.
 // A resumed branch that fails is handled as its fan-out handles any failed branch (`engine/handlers/branchFailure.ts`, 239
 // bytes; who carries on after it, `resumedBranch.ts`, 411; the rest is the entry, the traverser and the fan-out asking it).
-// Against that head with the same tools: index 462,218 → 462,788, advanced 273,056 → 273,626, detach 359,264 → 359,883, the
-// minimal app 427,634 → 428,204. Those four ceilings move, by the same rule.
+// Against that head with the same tools: index 462,218 → 462,850, advanced 273,056 → 273,688, detach 359,264 → 359,940, the
+// minimal app 427,634 → 428,266. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
   index: 462_900,
-  advanced: 273_700,
+  advanced: 273_800,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.

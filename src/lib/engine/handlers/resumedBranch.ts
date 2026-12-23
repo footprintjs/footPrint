@@ -96,6 +96,8 @@ export interface LevelWalker<TOut = any, TScope = any> {
   askWaiting(waiting: readonly QueuedPause[], context: StageContext): PauseSignal;
   /** A branch failed: tell whoever a fan-out tells. */
   branchFailed(branch: ResumedFanOut['branch'], context: StageContext, error: unknown): void;
+  /** The run was cancelled, or is out of time. */
+  hasStopped(): boolean;
 }
 
 /**
@@ -107,6 +109,11 @@ export interface LevelWalker<TOut = any, TScope = any> {
  *     re-runs; its question comes back as it was asked. A pause raised from inside the branch (the resumed step asking
  *     again) carries every waiting sibling instead, so none is dropped.
  *   - Otherwise the step after the fan-out runs, or, with none, the fan-out gives the table of its branches.
+ *
+ * A STOPPED run is not a failed branch: the level fails, whatever the fan-outs say, and no sibling is asked. Kept as a
+ * result, a resume that was cancelled before the answer reached its step would use the answer up. A run keeps a question
+ * asked before it was cancelled, because the question would be gone with it. Here the caller still has the checkpoint,
+ * with this question and the siblings' in it.
  */
 export async function walkResumedLevel<TOut, TScope>(
   level: ResumedLevel<TOut, TScope>,
@@ -131,7 +138,7 @@ export async function walkResumedLevel<TOut, TScope>(
         tables?.carry(error);
         throw error;
       }
-      if (endsTheRun(error)) throw error;
+      if (endsTheRun(error) || walker.hasStopped()) throw error;
       return { result: error, isError: true };
     }
   };
@@ -149,7 +156,7 @@ export async function walkResumedLevel<TOut, TScope>(
         continue;
       }
     }
-    const table = tables?.close(id, ended, context);
+    const table = waiting || join ? undefined : tables?.close(id, ended, context);
     const last = lastFrame(context);
     // The run goes on without it, so it is not what the run fails with, should it fail later.
     if (ended.isError) last.failureState.release(ended.result);

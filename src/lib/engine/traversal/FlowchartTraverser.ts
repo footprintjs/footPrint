@@ -749,6 +749,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       // The fan-out ran in the leg that paused, so the notice carries this leg's own identity.
       branchFailed: (branch, context, error) =>
         reportBranchFailure(this.deps, branch, context, error, rootTraversalContext(this.runId, this.correlation)),
+      hasStopped: () => this.signal?.aborted === true,
     };
   }
 
