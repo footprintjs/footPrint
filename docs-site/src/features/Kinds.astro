@@ -1,12 +1,37 @@
 ---
-/** All kinds of flow, in the order of the street above them. */
-import '../home/home.css';
-import '../motion/picture.css';
-import './features.css';
-import { SHAPES } from '../shapes/shapes.ts';
-import Kind from './Kind.astro';
+/** Every kind of flow: a picture of one recorded run, what the record says about it, and the code that ran. */
+import { KINDS, marked } from '../kinds/kinds.ts';
+import { said } from '../kinds/said.ts';
+import source from '../kinds/charts.ts?raw';
+import { region } from '../model/region.ts';
+import Script from '../model/Script.astro';
+import Shot from '../model/Shot.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const kinds = await Promise.all(KINDS.map(async (kind) => ({ ...kind, ...(await said(kind.id)) })));
 ---
 
-<section class="home kinds-all not-content" aria-label="Each kind of flow with its code">
-  {SHAPES.map((shape) => <Kind shape={shape} />)}
+<section class="all" aria-labelledby="all">
+  <header>
+    <h1 id="all">Every way a flow can go.</h1>
+    <p>There are {KINDS.length} kinds of steps, and you put them together as you like. Each picture shows a real run: footprintjs ran these flows while this page was built.</p>
+  </header>
+  <ul class="names-of-all">{kinds.map(({ id, name }) => <li><a href={`#${id}`}>{name}</a></li>)}<li><a href="#recorders">Recorders</a></li><li><a href="#more">And more</a></li></ul>
+  <div class="grid">
+    {kinds.map(({ id, name, what, call, also, guide: [path, title], scene, labels, lines }) => (
+      <article id={id}>
+        <Shot {scene} {labels} />
+        <div>
+          <h2>{name}</h2>
+          <p>{what}</p>
+          <p class="call"><code>{call}</code></p>
+          <details>
+            <summary>The code, and what the record says</summary>
+            <Script code={region(source, id)} />
+            <ol class="lines">{lines.map((line) => <li>{line}</li>)}</ol>
+            <p><Fragment set:html={marked(also)} /> <a href={`${base}/${path}`}>Guide: {title}</a></p>
+          </details>
+        </div>
+      </article>
+    ))}
+  </div>
 </section>

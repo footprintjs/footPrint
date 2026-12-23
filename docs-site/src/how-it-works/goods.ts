@@ -1,7 +1,6 @@
-/** What can go in the basket of the live part. The film's run has the first two. */
+/** What can go in the basket. The order of the story has the first two. */
 export const GOODS = [
-  { name: 'Cap', price: 99, inFilm: true },
-  { name: 'Socks', price: 50, inFilm: true },
-  { name: 'Mug', price: 12, inFilm: false },
+  { name: 'Cap', price: 60, first: true },
+  { name: 'Socks', price: 40, first: true },
+  { name: 'Mug', price: 12, first: false },
 ] as const;
-export const FILM_PRICES = GOODS.filter(({ inFilm }) => inFilm).map(({ price }) => price);

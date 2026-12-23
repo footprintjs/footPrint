@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "target": "esnext",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": [],
+    "paths": { "footprintjs": ["../src/index.ts"], "footprintjs/*": ["../src/*.ts"] }
+  },
+  "files": [".astro/types.d.ts", "src/env.d.ts"],
+  "include": ["src/model/*.ts", "src/order/*.ts", "src/kinds/*.ts", "src/long-order/*.ts", "src/recorders/*.ts", "src/home/*.ts", "src/how-it-works/*.ts", "src/features/*.ts"]
+}

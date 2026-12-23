@@ -28,7 +28,8 @@ export interface Because {
 export interface Run {
   readonly prices: readonly number[];
   readonly steps: readonly Step[];
-  readonly fork: { readonly id: string; readonly took: string; readonly rule: string; readonly key: string; readonly value: string; readonly matched: boolean };
+  /** The first fork: the way it took, the name of its rule, the value the rule wanted, and the value it saw. */
+  readonly fork: { readonly id: string; readonly took: string; readonly rule: string; readonly key: string; readonly wants: string; readonly value: string; readonly matched: boolean };
   readonly why: readonly Because[];
   /** Where the walk back could not follow, in the library's words: the step, and what it also used. */
   readonly gaps: readonly { readonly id: string; readonly used: string }[];
@@ -69,15 +70,15 @@ export async function record(prices: readonly number[], chart = order): Promise<
   const [decision] = control.getDecisions();
   const rule = decision?.evidence?.rules[0];
   const asked = rule?.type === 'filter' ? rule.conditions[0] : undefined;
-  if (!decision || !rule || !asked) throw new Error('How it works: the fork kept no evidence.');
+  if (!decision || !rule || !asked) throw new Error('The order: the fork kept no evidence.');
 
   const last = findLastWriter(commitLog, RESULT);
   const chain = last && causalChain(commitLog, last.runtimeStageId, keysReadFromExecutionTree(snapshot.executionTree).lookup, { controlDeps: control.asLookup() });
-  if (!chain) throw new Error(`How it works: no walk back from "${RESULT}".`);
+  if (!chain) throw new Error(`The order: no walk back from "${RESULT}".`);
   const nodes = flattenCausalDAG(chain);
   return {
     prices, steps,
-    fork: { id: decision.deciderRuntimeStageId, took: String(decision.chosen), rule: rule.label ?? '', key: asked.key, value: asked.actualSummary.replaceAll('"', ''), matched: rule.matched },
+    fork: { id: decision.deciderRuntimeStageId, took: String(decision.chosen), rule: rule.label ?? '', key: asked.key, wants: String(asked.threshold), value: asked.actualSummary.replaceAll('"', ''), matched: rule.matched },
     why: nodes.flatMap((node) => (node.parentEdges ?? []).map(({ parent, kind, key }) => ({ from: node.runtimeStageId, to: parent.runtimeStageId, kind: kind as Because['kind'], key: key ?? '' }))),
     gaps: nodes.flatMap((node) => (node.incompleteSources ?? []).map((used) => ({ id: node.runtimeStageId, used }))),
   };

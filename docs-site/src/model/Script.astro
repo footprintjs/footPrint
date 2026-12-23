@@ -1,0 +1,8 @@
+---
+/** Code in quiet colours: ink, with a softer tone for the words of the language and amber for texts. */
+import { Code } from 'astro:components';
+interface Props { code: string }
+const { code } = Astro.props;
+---
+
+<Code class="script" {code} lang="ts" theme="css-variables" />

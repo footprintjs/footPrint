@@ -1,0 +1,23 @@
+---
+/** One picture of the model, by day and by night. The browser loads only the one that it shows. */
+import { sizeOf, type Scene } from './places.ts';
+interface Props { scene: Scene; class?: string }
+const { scene, class: more } = Astro.props;
+const [width, height] = sizeOf(scene);
+const files = import.meta.glob<string>('./pictures/*', { eager: true, query: '?url', import: 'default' });
+const src = (light: string, kind: string) => files[`./pictures/${scene.replace(/(-plain)?$/, `-${light}$1`)}.${kind}`];
+---
+
+{['day', 'night'].map((light) => (
+  <picture class:list={[light, more]}>
+    <source srcset={src(light, 'avif')} type="image/avif" />
+    <img src={src(light, 'webp')} {width} {height} alt="" loading="lazy" decoding="async" />
+  </picture>
+))}
+
+<script>
+  // On paper it is always day. A browser fetches a picture only when it is near the window, so for paper it has to get the others.
+  addEventListener('beforeprint', () => {
+    for (const image of document.querySelectorAll<HTMLImageElement>('[data-model] .day img')) image.loading = 'eager';
+  });
+</script>

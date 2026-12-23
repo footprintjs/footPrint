@@ -16,6 +16,12 @@ export function because(run: Run, id: string): readonly Because[] {
   return found;
 }
 
+/** What came out, for those who see the page and for those who hear it. */
+export function told(run: Run): string {
+  const [first, last] = [run.steps[0]!, run.steps.at(-1)!];
+  return `The ${first.writes[0]![0]} is ${first.writes[0]![1]}. ${run.steps.length} steps ran, and the order arrives ${last.writes[0]![1]}.`;
+}
+
 export function view(run: Run, picked: string): string {
   const named = (id: string) => safe(run.steps.find((step) => step.id === id)?.name ?? id);
   const step = run.steps.find(({ id }) => id === picked) ?? run.steps.at(-1)!;
@@ -41,7 +47,7 @@ export function view(run: Run, picked: string): string {
   <ol class="live-why">${joins.map((join) => `<li>${says(join)}</li>`).join('')}${gaps.join('') || '<li>It read nothing, so nothing before it had a part in this.</li>'}</ol>
   <h3>The state after this step</h3>
   <dl>${step.state.map(([key, value]) => `<div><dt>${safe(key)}</dt><dd>${safe(value)}</dd></div>`).join('')}</dl>
-  <h3>What the listener wrote</h3>
+  <h3>What the narrative says</h3>
   <p class="live-says">${step.says.map((text) => safe(text.trim())).join('<br>')}</p>
 </div>`;
 }

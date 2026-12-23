@@ -1,0 +1,37 @@
+---
+/** What a chart can do besides running, each with its real answer. */
+import { marked } from '../kinds/kinds.ts';
+import { extras } from './extras.ts';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { secret, time, tool, drawing, killed, back } = await extras();
+const ms = (value: number) => `${value.toLocaleString('en-US')} ms`;
+const code = (value: object) => JSON.stringify(value).replace(/"(\w+)":/g, '$1: ').replaceAll('"', "'").replaceAll(',', ', ').replace(/^\{/, '{ ').replace(/\}$/, ' }');
+const wide = Math.max(...time.steps.map(({ name }) => name.length));
+const NAMES: Readonly<Record<string, string>> = { air: 'By air', ship: 'Ship', order: 'Order' };
+const EXTRAS: readonly { name: string; what: string; call: string; answer: string; also?: string; guide?: readonly [string, string] }[] = [
+  { name: 'Keep secrets out of the notes', what: 'Name the keys. The story, the log and the file get a placeholder. The step itself still reads the real value.', call: "setRedactionPolicy({ keys: ['card', 'cardNumber'] })", answer: secret.hidden.join('\n'), guide: ['guides/features/redaction', 'Redaction'] },
+  { name: 'Know how long it may take', what: 'Give each step a time limit. The chart adds up the slowest way through it, before it runs. A limit cannot stop a step that keeps JavaScript busy.', call: 'chart.timeBudget()', answer: [...time.steps.map(({ name, tries, limit, waits, worst }) => `${name.padEnd(wide)}  ${ms(worst)}${tries > 1 ? ` (${tries} tries of ${ms(limit)}, ${ms(waits)} waiting)` : ''}`), `${'In all'.padEnd(wide)}  ${ms(time.whole)}`].join('\n') },
+  { name: 'Hand it to an AI as a tool', what: 'The chart describes itself. An AI reads what it does, and calls it. Your API docs come from the same place.', call: 'chart.toMCPTool() and chart.toOpenAPI()', answer: [`${tool.name}(${Object.entries(tool.input.properties).map(([key, { type }]) => `${key}: ${type}`).join(', ')})`, ...tool.description, '', `gives ${code(tool.answer)}`].join('\n'), guide: ['guides/features/self-describing', 'Self-describing APIs'] },
+  { name: 'Get the drawing for free', what: 'It is made from the chart itself, so it is never out of date.', call: 'chart.toMermaid()', answer: drawing.join('\n') },
+  { name: 'The record outlives the program', what: `Each step goes to a file as soon as it is done. If the program is killed, you can still read every step that reached the file. This was in it while “${killed.during}” was still at work.`, call: "new FlowChartExecutor(chart, { sink: fileSink('orders.jsonl') })", answer: killed.lines.map(({ kind, of, tells }) => [kind.padEnd(6), of, tells && `(${tells})`].filter(Boolean).join('  ')).join('\n'), also: 'From `footprintjs/sinks`, for Node.' },
+  { name: 'Walk back from any value', what: 'Ask where a value came from. You get the steps whose values were read on the way to it, and the rules that picked the way.', call: 'causalChain(commitLog, step, reads, { controlDeps })', answer: back.steps.map((step, i) => `${NAMES[step]}${back.why[i - 1] ? `  ${back.why[i - 1]}` : ''}`).join('\n'), also: 'From `foottrace`. The rules come from a `controlDepRecorder()`.', guide: ['how-it-works', 'How it works'] },
+];
+---
+
+<section class="extras" id="more" aria-labelledby="extras">
+  <header>
+    <h2 id="extras">A flow you can hold.</h2>
+    <p>The way through your code is not hidden in it. It is a chart, so it can do more than run. This is one small checkout, and these are its real answers.</p>
+  </header>
+  <ul>
+    {EXTRAS.map(({ name, what, call, answer, also, guide }) => (
+      <li>
+        <h3>{name}</h3>
+        <p>{what}</p>
+        <p class="call"><code>{call}</code></p>
+        <pre class="printed" tabindex="0">{answer}</pre>
+        {(also || guide) && <p class="small">{also && <Fragment set:html={marked(also)} />} {guide && <a href={`${base}/${guide[0]}/`}>Guide: {guide[1]}</a>}</p>}
+      </li>
+    ))}
+  </ul>
+</section>

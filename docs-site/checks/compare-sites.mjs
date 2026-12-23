@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { MOTION_CEILINGS, auditSite } from './site-audit.mjs';
+import { CEILINGS, auditSite } from './site-audit.mjs';
 
 const added = (from, to) => to.filter((item) => !from.includes(item));
 const hasContent = (site) => site.pages.length > 0 && Object.keys(site.feeds).length > 0;
@@ -42,7 +42,7 @@ export function compareSites(before, after) {
     ['entire site', before.budgets.totals, after.budgets.totals],
     ...Object.entries(before.budgets.perPage).map(([path, budget]) => [path, budget, after.budgets.perPage[path]]),
   ]) {
-    if (!newBudget || after.budgets.motionPages.includes(scope)) continue;
+    if (!newBudget || after.budgets.ownPages.includes(scope)) continue;
     // One page may move bytes from scripts to styles: its CSS may grow by what its
     // JavaScript shrank, never more, so the page is no heavier. The whole site gets
     // no such room, and JavaScript never grows anywhere.
@@ -55,10 +55,10 @@ export function compareSites(before, after) {
     }
   }
   if (budgetGrowth.length) failures.push(`JS/CSS no-growth budgets exceeded: ${budgetGrowth.length}`);
-  // A page that moves has a ceiling in place of zero growth, on its first build too.
-  for (const page of after.budgets.motionPages) {
+  // A page with a design of its own has a ceiling in place of zero growth, on its first build too.
+  for (const page of after.budgets.ownPages) {
     for (const kind of ['js', 'css']) {
-      const [now, most] = [after.budgets.perPage[page][kind].bytes, MOTION_CEILINGS[page][kind]];
+      const [now, most] = [after.budgets.perPage[page][kind].bytes, CEILINGS[page][kind]];
       if (now > most) failures.push(`Page over its ${kind} ceiling: ${page} ${now} > ${most}`);
     }
   }

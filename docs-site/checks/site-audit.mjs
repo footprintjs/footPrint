@@ -10,13 +10,12 @@ export const siteRoot = 'https://footprintjs.github.io/footPrint/';
 // with every documented name, so they are reported but not budgeted. Its code stays in.
 const API_DATA = /^api\/assets\/(?:search|navigation|hierarchy)\.js$/;
 
-// The pages that move, and the most JavaScript and CSS each may load, in bytes. Zero growth cannot hold for them:
-// a 3D film needs a 3D library, and a moving picture has its numbers in the page, which count as JavaScript.
-// How it works also runs footprintjs itself in the browser.
-export const MOTION_CEILINGS = {
-  'index.html': { js: 830_000, css: 105_000 },
-  'how-it-works/index.html': { js: 1_300_000, css: 107_000 },
-  'features/index.html': { js: 260_000, css: 105_000 },
+// The pages with a design of their own, and the most JavaScript and CSS each may load, in bytes. Zero growth would
+// forbid every change of their styles, and How it works runs footprintjs itself in the browser, which grows too.
+export const CEILINGS = {
+  'index.html': { js: 115_000, css: 95_000 },
+  'how-it-works/index.html': { js: 700_000, css: 95_000 },
+  'features/index.html': { js: 115_000, css: 95_000 },
 };
 
 async function paths(root, prefix = '') {
@@ -44,14 +43,9 @@ function elements(node, predicate = () => true) {
 const isPost = (tree) =>
   elements(tree, (node) => node.properties?.className?.includes('sl-blog-post-footer')).length > 0;
 
-// A named page has its ceiling only while it plays a film or has a moving picture. Without them it is an ordinary page.
-const moves = (page, tree) =>
-  Object.hasOwn(MOTION_CEILINGS, page) &&
-  elements(
-    tree,
-    ({ tagName, properties }) =>
-      (tagName === 'section' && properties.className?.includes('film')) || 'dataPicture' in properties,
-  ).length > 0;
+// A named page has its ceiling only while it has that design (`data-model`). Without it, it is an ordinary page.
+const isOwn = (page, tree) =>
+  Object.hasOwn(CEILINGS, page) && elements(tree, ({ properties }) => 'dataModel' in properties).length > 0;
 
 function localUrl(reference, page) {
   if (!reference || /^(?:data|mailto|tel|javascript):/i.test(reference)) return undefined;
@@ -174,17 +168,17 @@ export async function auditSite(root) {
     perPage[page] = budget;
     loads.set(page, resources);
   }
-  const motionPages = [...pages].filter(([page, tree]) => moves(page, tree)).map(([page]) => page);
-  const [motionLoads, otherLoads] = [new Set(), new Set()];
+  const ownPages = [...pages].filter(([page, tree]) => isOwn(page, tree)).map(([page]) => page);
+  const [ownLoads, otherLoads] = [new Set(), new Set()];
   for (const [page, resources] of loads)
-    for (const path of resources) (motionPages.includes(page) ? motionLoads : otherLoads).add(path);
+    for (const path of resources) (ownPages.includes(page) ? ownLoads : otherLoads).add(path);
   const totals = { js: { bytes: 0, gzipBytes: 0 }, css: { bytes: 0, gzipBytes: 0 } };
-  const [apiData, motionOnly] = [{}, {}];
+  const [apiData, ownOnly] = [{}, {}];
   for (const [path, bytes] of files) {
     const kind = path.endsWith('.js') ? 'js' : path.endsWith('.css') ? 'css' : undefined;
     if (API_DATA.test(path)) apiData[path] = size(bytes);
     // One other page that loads the file is enough to put it back in the total.
-    else if (kind && motionLoads.has(path) && !otherLoads.has(path)) motionOnly[path] = size(bytes);
+    else if (kind && ownLoads.has(path) && !otherLoads.has(path)) ownOnly[path] = size(bytes);
     else if (kind) for (const key of ['bytes', 'gzipBytes']) totals[kind][key] += size(bytes)[key];
   }
   return {
@@ -193,6 +187,6 @@ export async function auditSite(root) {
     feeds,
     feedProblems: feedProblems(feeds, posts, files, pages),
     brokenLinks: [...new Map(brokenLinks.map((link) => [JSON.stringify(link), link])).values()],
-    budgets: { totals, perPage, apiData, motionPages, motionOnly },
+    budgets: { totals, perPage, apiData, ownPages, ownOnly },
   };
 }
