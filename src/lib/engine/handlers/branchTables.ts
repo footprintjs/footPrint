@@ -120,6 +120,9 @@ function thrownError({ message, name, code }: NonNullable<SettledBranch['error']
   return code === undefined ? error : Object.assign(error, { code });
 }
 
+/** How a branch ended: with a value, or with what it threw. */
+export type EndedBranch = Pick<NodeResultType, 'result'> & { readonly isError: boolean };
+
 /** One fan-out a resumed level goes on inside of, whose table is its value. */
 export interface OpenBranchTable {
   readonly fanOutId: string;
@@ -139,9 +142,10 @@ export class ResumedBranchTables {
    */
   constructor(private readonly open: readonly OpenBranchTable[], private readonly waitingAt?: string) {}
 
-  /** The level's walk ended with `value`: what the fan-outs around it give. */
-  close(value: unknown, context: StageContext): unknown {
-    return this.open.reduce((inner, table) => tableOf(table, inner, context), value);
+  /** What the fan-out gives now that the branch the resume is in has `ended`; `undefined` when its table is not open. */
+  close(fanOutId: string, ended: EndedBranch, context: StageContext): Record<string, NodeResultType> | undefined {
+    const table = this.open.find((open) => open.fanOutId === fanOutId);
+    return table && tableOf(table, ended, context);
   }
 
   /** A pause raised inside the resumed branch: every table stays open. */
@@ -149,14 +153,14 @@ export class ResumedBranchTables {
     for (const table of this.open) signal.addSettledFanOut(stored(table, table.settled));
   }
 
-  /** The resumed branch ended with `value` and a waiting sibling is asked next: its table gains this branch. */
-  carryEnded(signal: PauseSignal, value: unknown): void {
+  /** The resumed branch has `ended` and a waiting sibling is asked next: its table gains this branch. */
+  carryEnded(signal: PauseSignal, ended: EndedBranch): void {
     const [innermost] = this.open;
     // A waiting fan-out with a step after it has no table to gain a branch.
     if (innermost?.fanOutId === this.waitingAt) {
       const { branchId, settled } = innermost;
-      const ended = settledBranches({ [branchId]: { id: branchId, result: value, isError: false } });
-      signal.addSettledFanOut(stored(innermost, [...settled, ...ended]));
+      const branches = [...settled, settledBranch({ id: branchId, ...ended })];
+      signal.addSettledFanOut(stored(innermost, branches));
     }
     this.carry(signal); // the first entry added for a fan-out stands
   }
@@ -167,12 +171,12 @@ function stored(table: OpenBranchTable, branches: readonly SettledBranch[]): Set
   return { fanOutId: table.fanOutId, subflowPath: [], branches };
 }
 
-function tableOf(table: OpenBranchTable, resumed: unknown, context: StageContext): Record<string, NodeResultType> {
+function tableOf(table: OpenBranchTable, ended: EndedBranch, context: StageContext): Record<string, NodeResultType> {
   const entries = new Map(table.settled.map((branch) => [branch.id, branch]));
   const out: Record<string, NodeResultType> = {};
   for (const id of table.branchIds) {
     const branch = entries.get(id);
-    if (id === table.branchId) out[id] = { id, result: resumed, isError: false };
+    if (id === table.branchId) out[id] = retainChildResult(context, { id, ...ended });
     else if (branch) out[id] = tableEntry(branch, context);
   }
   return asBranchTable(out);

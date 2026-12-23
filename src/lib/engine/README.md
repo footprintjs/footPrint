@@ -297,10 +297,13 @@ is planned with it, and never registered anywhere:
 - **A branch of a fork or selector** has a place of its own: it writes under
   `runs.<branch id>`, and a `$break` in it ends that branch, not the run. The
   entry is the child alone, and `ResumedBranch` (`handlers/resumedBranch.ts`)
-  says where it runs and what follows each fan-out around it.
-  `walkResumedLevel` runs the branch, then those steps outward, each back in its
-  fan-out's place. So the step after the fan-out reads its parent's values, and
-  the branch's under `runs.<branch id>`, as without the pause.
+  says where it runs and which fan-outs are around it.
+  `walkResumedLevel` runs the branch, then goes outward and does what each
+  fan-out does once a branch has ended: keep its failure or fail with it
+  (`failFast`), ask a sibling that waits, run the step after it back in its own
+  place, or give the table of its branches. So the step after the fan-out reads
+  its parent's values, and the branch's under `runs.<branch id>`, as without the
+  pause.
 
 The continuation is read
 from the CHART (`ResumeEntry.plan` indexes each level's graph: node →
@@ -377,6 +380,7 @@ for every placement of every subflow on the path):
 | a mount (or the paused stage) that is a decider / selector branch or a fork child | the dispatcher's continuation, at its own level |
 | a write in a branch of a fork or selector | the branch's own place, `runs.<branch id>`, not its parent's keys |
 | a `$break` in such a branch | the end of that branch; the step after the fan-out runs |
+| a failure in such a branch | that branch's result, and the run goes on; with `failFast` the fan-out fails |
 | a decider-level `loopTo` continuation | a LOOP edge (`onLoop`, counted toward `maxIterations`) |
 | `interrupt()` inside a decider / selector / fork-parent function | the stage re-runs AND dispatches |
 | several parallel siblings paused | asked in turn; the join after the last |
@@ -406,9 +410,7 @@ restarts with it; `TraversalContext.loopIteration` stays monotonic.
 
 **Known limitations (pinned in `test/lib/pause/resume-known-limitations.test.ts`):**
 a pause inside a LAZY subflow or an `addParallelForEach` branch is refused
-(their graphs are resolved at run time, not in the chart a resume walks); and
-the resumed child of a fan-out runs outside the fan-out's `allSettled`, so a
-failure after the resume fails the run. Each as in 9.27.0. And where a branch loops back
+(their graphs are resolved at run time, not in the chart a resume walks); and where a branch loops back
 above its own fork or selector, and nothing follows that fan-out, a resume gives
 the table of the last pass, without the tables of the passes around it.
 

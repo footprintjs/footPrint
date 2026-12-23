@@ -43,6 +43,7 @@ import { snapshotRunInput } from '../../scope/protection/readonlyInput.js';
 import type { ScopeProtectionMode } from '../../scope/protection/types.js';
 import { prefixNodeTree } from '../graph/prefixNodeTree.js';
 import { copyStageNode, isStageNodeReturn } from '../graph/StageNode.js';
+import { reportBranchFailure } from '../handlers/branchFailure.js';
 import type { ResumedBranchTables } from '../handlers/branchTables.js';
 import { createBreakHandler, startBreakState } from '../handlers/breakFlag.js';
 import { ChildrenExecutor } from '../handlers/ChildrenExecutor.js';
@@ -731,6 +732,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         );
         return raiseQueuedPause(waiting);
       },
+      // The fan-out ran in the leg that paused, so the notice carries this leg's own identity.
+      branchFailed: (branch, context, error) =>
+        reportBranchFailure(this.deps, branch, context, error, rootTraversalContext(this.runId, this.correlation)),
     };
   }
 

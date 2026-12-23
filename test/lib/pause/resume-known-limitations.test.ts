@@ -10,11 +10,7 @@
  *      found") instead of guessing. (The same holds for a pause inside an
  *      `addParallelForEach` branch — its branch charts are generated at run
  *      time too.)
- *   2. The resumed child of a fan-out runs outside the fan-out's
- *      `Promise.allSettled`: if it FAILS after the resume, the run fails —
- *      on the run, a failing fork child was contained and the join ran.
- *      (As in 9.27.0.)
- *   3. A branch that loops back ABOVE its own fork or selector, with nothing
+ *   2. A branch that loops back ABOVE its own fork or selector, with nothing
  *      after that fan-out: each pass is then a table inside the table of the
  *      pass before. A resume gives the table of the last pass only. (Before
  *      15.4.1 it gave the resumed branch's own value.) The tables of the
@@ -25,8 +21,9 @@
  * decider branch (its decider's `next` ran inside the subflow) or as a fork
  * child (the join never ran) — see resume-dispatchers.test.ts. And fixed after
  * 16.0.0: a paused STAGE in a branch of a fork or selector wrote over its
- * dispatcher's keys instead of its own `runs.<branch>` — see
- * resume-in-branch.test.ts.
+ * dispatcher's keys instead of its own `runs.<branch>` (resume-in-branch.test.ts),
+ * and a resumed branch that failed always failed the run
+ * (resume-branch-failure.test.ts).
  *
  * WHEN A TEST HERE FAILS, the limitation is fixed: move the chart into the
  * suite with its healthy expectation, delete it here, and update the engine
@@ -71,39 +68,7 @@ describe.each<ResumeMode>(['same', 'cross'])('KNOWN LIMITATION — %s-executor',
     await expect(executor.resume(checkpoint, { n: 1 })).rejects.toThrow(/Cannot resume: stage 'lz\/sf-ask' not found/);
   });
 
-  it('2: a resumed fork child that FAILS fails the run (on the run, the fork contained it)', async () => {
-    const failing = flowChart('Start', () => undefined, 'sf-start')
-      .addPausableFunction(
-        'Ask',
-        {
-          execute: () => ({ question: 'q' }),
-          resume: () => {
-            throw new Error('the resumed child failed');
-          },
-        },
-        'sf-ask',
-      )
-      .build();
-    const chart = flowChart('Seed', () => undefined, 'seed')
-      .addSubFlowChart('fa', failing, 'FA')
-      .addFunction(
-        'Join',
-        (s: S) => {
-          s.joined = true;
-        },
-        'join',
-      )
-      .build();
-    const first = new FlowChartExecutor(chart);
-    await first.run();
-    const checkpoint = mode === 'cross' ? JSON.parse(JSON.stringify(first.getCheckpoint())) : first.getCheckpoint()!;
-    const executor = mode === 'cross' ? new FlowChartExecutor(chart) : first;
-
-    // Healthy: contained, the join runs. Today: the failure reaches the caller.
-    await expect(executor.resume(checkpoint, {})).rejects.toThrow('the resumed child failed');
-  });
-
-  it('3: a branch that loops back above its own selector keeps the table of the last pass only', async () => {
+  it('2: a branch that loops back above its own selector keeps the table of the last pass only', async () => {
     const run = async (ask: boolean) => {
       let pass = 0;
       const build = () =>

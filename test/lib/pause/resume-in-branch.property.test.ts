@@ -2,18 +2,20 @@
  * PROPERTY — a pause inside a branch changes nothing about where the run writes, reads and stops.
  *
  * Random graphs of ONE level: chains of steps, forks, selectors and deciders nested up to three deep, with or without
- * a step after each, some steps asking, some ending their branch with `$break`, some mounting a sub-flowchart; the
+ * a step after each, some steps asking, some failing, some ending their branch with `$break`, some mounting a sub-flowchart; the
  * whole graph run once or twice through a loop, at the top or inside a mount. The paused run must end in the same
- * state (every namespace included), give the same value and break at the same steps as the run that never pauses.
+ * state (every namespace included), give the same value or fail with the same error of the same step, and break at the
+ * same steps as the run that never pauses.
  *
  * Every step keeps what it read from the steps before it under its own id, so a step that ran in the wrong place shows
  * twice: its own row is elsewhere, and the rows it read are missing.
  *
  * Left out, because a resume refuses it: two branches asking at once when one of them asks inside a dispatcher of its
- * own. {@link tame} keeps the first.
+ * own. And, because the run itself is a race then: a `failFast` fan-out of more than one branch. {@link tame} keeps the
+ * first branch in both.
  */
 import * as fc from 'fast-check';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 import type { FlowChart, StageNode } from '../../../src/index.js';
 import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
@@ -25,6 +27,9 @@ interface Step {
   kind: 'stage' | 'mount' | 'fork' | 'selector' | 'decider';
   asks: number;
   breaks: boolean;
+  /** After its answers and its write. */
+  fails: boolean;
+  failFast: boolean;
   branches: Step[][];
 }
 interface Plan {
@@ -40,12 +45,16 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
     kind: fc.constantFrom('stage' as const, 'stage' as const, 'mount' as const),
     asks: fc.constantFrom(0, 1, 1, 2),
     breaks: fc.constantFrom(false, false, false, true),
+    fails: fc.constantFrom(false, false, false, false, true),
+    failFast: fc.constant(false),
     branches: fc.constant([]),
   }),
   dispatcher: fc.record({
     kind: fc.constantFrom('fork' as const, 'selector' as const, 'decider' as const),
     asks: fc.constant(0),
     breaks: fc.constant(false),
+    fails: fc.constant(false),
+    failFast: fc.constantFrom(false, false, true),
     branches: fc.array(tie('steps'), { minLength: 1, maxLength: 3 }),
   }),
 }));
@@ -60,7 +69,7 @@ const asksDeeper = (chain: Step[]) => chain.some((step) => step.branches.some(as
 const silent = (step: Step): Step => ({ ...step, asks: 0, branches: step.branches.map((chain) => chain.map(silent)) });
 
 function tame(step: Step): Step {
-  const branches = step.branches.map((chain) => chain.map(tame));
+  const branches = step.branches.slice(0, step.failFast ? 1 : undefined).map((chain) => chain.map(tame));
   if (step.kind === 'decider' || !branches.some(asksDeeper)) return { ...step, branches };
   const first = branches.findIndex(asking);
   return { ...step, branches: branches.map((chain, i) => (i === first ? chain : chain.map(silent))) };
@@ -88,6 +97,7 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
     if (step.kind === 'mount') {
       const inner = (s: S) => {
         s.answers = answers(s, id, step.asks);
+        if (step.fails) throw new RangeError(`${id} broke`);
       };
       subflows[id] = { root: { id: `${id}/in`, name: 'In', fn: inner } as StageNode };
       Object.assign(node, {
@@ -101,11 +111,13 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
       node.fn = (s: S) => {
         const given = answers(s, id, step.asks);
         s[id] = { pass: s.pass, saw: saw(s), given };
+        if (step.fails) throw new RangeError(`${id} broke`);
         if (step.breaks) s.$break(id);
         if (step.kind === 'decider') return branchIds[0];
         return step.kind === 'selector' ? branchIds : undefined;
       };
       if (step.kind === 'decider') node.deciderFn = true;
+      else if (step.failFast) node.failFast = true;
       if (step.kind === 'selector') node.selectorFn = true;
       if (step.branches.length > 0) {
         node.children = step.branches.map((branch, i) => ({
@@ -158,19 +170,38 @@ async function finish(plan: Plan, mode: ResumeMode, answersAtOnce: boolean) {
     return executor;
   };
   let executor = open();
-  let result: any = await executor.run();
+  let result: any = await settle(executor.run());
   let pauses = 0;
   for (; result?.paused === true; pauses++) {
     if (pauses > 200) throw new Error('the run never ends');
     const checkpoint = executor.getCheckpoint()!;
     if (mode === 'cross') executor = open();
-    result = await executor.resume(
-      mode === 'cross' ? JSON.parse(JSON.stringify(checkpoint)) : checkpoint,
-      answerTo((checkpoint.pauseData as { reason: string }).reason),
+    result = await settle(
+      executor.resume(
+        mode === 'cross' ? JSON.parse(JSON.stringify(checkpoint)) : checkpoint,
+        answerTo((checkpoint.pauseData as { reason: string }).reason),
+      ),
     );
   }
-  return { pauses, gave: { result, breaks: breaks.sort(), state: executor.getSnapshot().sharedState } };
+  const failedAt = executor.getFailureContext()?.stage?.runtimeStageId.split('#')[0];
+  const state = executor.getSnapshot().sharedState;
+  return { pauses, gave: { result: shape(result), failedAt, breaks: breaks.sort(), state } };
 }
+
+const settle = (run: Promise<unknown>) => run.catch((error: Error) => ({ rejectedWith: error }));
+
+/** An `Error` by its name and message: a stored checkpoint does not keep its identity. */
+function shape(value: any): any {
+  if (value instanceof Error) return `${value.name}: ${value.message}`;
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]));
+}
+
+beforeEach(() => {
+  vi.spyOn(console, 'info').mockImplementation(() => undefined); // the logger is told of every branch that fails
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  return () => vi.restoreAllMocks();
+});
 
 for (const mode of ['same', 'cross'] as const) {
   // The seed is in the name, so a failure can be run again (RESUME_PROPERTY_SEED).

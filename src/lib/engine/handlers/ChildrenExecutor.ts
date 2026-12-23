@@ -14,15 +14,14 @@ import { isPauseSignal } from '../../pause/types.js';
 import type { Selector, StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps, NodeResultType } from '../types.js';
+import { endsTheRun, reportBranchFailure } from './branchFailure.js';
 import { asBranchTable, settledBranches } from './branchTables.js';
 import { commitStageWrites } from './commitStage.js';
 import { inTurn } from './inTurn.js';
-import { isRefusedQuestion } from './refusedQuestion.js';
 import { selectionProblem } from './selectionProblem.js';
-import { loggableStageError, retainChildResult, servedStageError } from './stageError.js';
+import { retainChildResult } from './stageError.js';
 import { raceAbort } from './StageRunner.js';
 import { type SiblingStop, refuseFailedFanOut, refuseStopped, siblingStop, stopSignalOf } from './stopSignal.js';
-import { isTraversalDepthError } from './TraversalDepthError.js';
 import type { ExecuteNodeFn } from './types.js';
 
 export type { ExecuteNodeFn };
@@ -125,24 +124,11 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
             if (isPauseSignal(error)) throw error;
             // `failFast`: the first failure stops the others, those that still wait for their turn too.
             siblings?.stop(child.name);
-            // A reached depth cap is a RUN failure, never a contained child
-            // result: the child never ran, so there is nothing to record.
-            if (isTraversalDepthError(error)) throw error;
-            // So is a question that nobody could be asked: contained, it would be lost.
-            if (isRefusedQuestion(error)) throw error;
-            // The same for a branch stopped before its first stage: it has no execution to name.
+            if (endsTheRun(error)) throw error;
+            // No commit for a branch stopped before its first stage: it has no execution to name.
             if (childContext.runtimeStageId) commitChild();
             updateParentBreakFlag();
-            this.deps.logger.info(`TREE PIPELINE: executeNodeChildren - Error for id: ${child?.id}`, {
-              error: loggableStageError(childContext, error),
-            });
-            // Throttling is telemetry (R9): an event, not a state key. Before
-            // 9.39.0 this wrote `monitor.isThrottled` AFTER the child's last
-            // commit, so it landed nowhere.
-            if (this.deps.throttlingErrorChecker && this.deps.throttlingErrorChecker(error)) {
-              const served = servedStageError(childContext, error);
-              this.deps.narrativeGenerator.onThrottled?.(child.name, child.id as string, served, traversalContext);
-            }
+            reportBranchFailure(this.deps, child, childContext, error, traversalContext);
             return { id: child.id!, result: error, isError: true };
           });
       return start(run);

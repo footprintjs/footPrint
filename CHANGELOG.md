@@ -10,9 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 
 - **A step that pauses in a branch of a fork or selector keeps its own place after the resume.** Such a step writes under `runs.<branch id>`. After a resume it wrote over its parent's values instead: `scope.status = 'approved'` in the branch `review` changed the parent's `status`, and `runs.review` kept only what was written before the question. Now a paused run ends in the same state as a run that never paused. A `$break` in such a branch also ended the whole run after a resume. Now it ends the branch, and the step after the fan-out runs. A decider's branch and a mounted sub-flow's `outputMapper` are as before.
+- **A branch that fails after its question was answered no longer fails the run.** A fork or selector without `failFast` keeps a failed branch as that branch's result and runs the step after it. After a resume the same failure made `resume()` reject: that step never ran, and a sibling that still waited was never asked. Now the run goes on, as without the pause. With `failFast` `resume()` rejects as before. It also rejects as before for a checkpoint stored by 15.4.0 or older when nothing follows the fan-out, because that checkpoint does not say what the other branches gave.
 
 ### Migration
 
+- If you count on `resume()` rejecting when such a branch fails, set `failFast: true` on the fork or selector. That is also what makes `run()` reject.
 - Look at each step after a fork or selector that reads what a branch wrote **after** its question. `scope.approved` found it only because the resume wrote it in the wrong place, and is now `undefined`, without an error. Read `scope.$read('runs.review.approved')`, or `{ when: (s) => s.$read('runs.review.approved') === true, … }` in a rule. This is the path a run without a pause always used.
 
 ## [16.0.0] - 2026-12-23
