@@ -6,7 +6,7 @@
  * the shared dict, causing races when two FlowChartExecutor instances shared
  * the same compiled FlowChart.
  *
- * Fix: both are now shallow-copied in the FlowchartTraverser constructor so that
+ * Fix: each FlowchartTraverser has tables of its own (`engine/traversal/runTable.ts`), so
  * per-run mutations stay scoped to the individual traverser.
  *
  * Secondary fix (P1-2 review action): `node.subflowResolver = undefined` was written
@@ -103,7 +103,7 @@ describe('subflow isolation — boundary: concurrent runs produce correct indepe
     const ex1 = new FlowChartExecutor(chart);
     const ex2 = new FlowChartExecutor(chart);
 
-    // Neither should throw — shared subflows object is now copy-on-write per traverser
+    // Neither should throw: each traverser has a subflows table of its own
     await expect(Promise.all([ex1.run(), ex2.run()])).resolves.toBeDefined();
   });
 });

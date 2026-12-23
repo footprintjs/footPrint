@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A step that pauses in a branch of a fork or selector keeps its own place after the resume.** Such a step writes under `runs.<branch id>`. After a resume it wrote over its parent's values instead: `scope.status = 'approved'` in the branch `review` changed the parent's `status`, and `runs.review` kept only what was written before the question. Now the branch goes on in its own place, as in a run that never paused. A `$break` in such a branch also ended the whole run after a resume. Now it ends the branch, and the step after the fan-out runs. A decider's branch and a mounted sub-flow's `outputMapper` are as before. One shape is still wrong, as before: when a branch loops back above its own fork or selector and a step then asks, the resume puts that step where the chart shows it, not where it ran. Its answer can be lost, and a step after the fan-out can be skipped. Ask before such a loop.
 - **`footprintjs/advanced`: `ResumeEntry.plan(…).start` no longer carries the step after a fork or selector.** A host that builds its own `FlowchartTraverser` from a plan must also pass `branch: plan.startBranch`. Without it that step does not run. `FlowChartExecutor` does this for you.
 
+### Changed
+
+- **Large batches cost less.** Starting a child chart (an item of `addParallelForEach`, a mounted sub-flow, a lazy chart) no longer copies the run's lists of stages and sub-flows. In a batch those lists hold an entry for every item, so every item copied an entry for every other item, and that work grew with the square of the number of items. Now starting a child costs about the same, however many came before it. What a child chart can see has not changed.
+
+### Fixed
+
+- A sub-flowchart that a stage returns under an id such as `constructor` or `toString` is registered like any other: `onSubflowRegistered` fires for it, and a later step can refer to it by its id. It was taken for one that was already there.
+
 ### Migration
 
 - Look at each step after a fork or selector that reads what a branch wrote **after** its question. `scope.approved` found it only because the resume wrote it in the wrong place, and is now `undefined`, without an error. Read `scope.$read('runs.review.approved')`, or `{ when: (s) => s.$read('runs.review.approved') === true, … }` in a rule. This is the path a run without a pause always used.
