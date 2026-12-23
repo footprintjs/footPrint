@@ -1,6 +1,6 @@
 /** The reference: from the JSON that TypeDoc writes to the pages. A small library, made here, stands for a real one. */
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createSatteriMarkdownProcessor } from '@astrojs/markdown-satteri';
@@ -166,6 +166,10 @@ test('a comment cannot put anything on the page but words, code and links to pag
     'an address that runs, after a \\': [text(`[x\\](${run}) and [x\\\\](${run}) and [x\\\\\\](${run})`)],
     'an address in another place': [text(`[x] and [y] and [z]\n\n[x]: ${run}\n> [y]: ${run}\n\n- [z\\\\]: <${run}>`)],
     'an address in <>': [text(`<${run}>`)],
+    'a < and what comes after it from a {@link}': [text('<'), link('img src=x onerror=alert(1)'), text('> and <'), link('b'), text('>')],
+    'a link whose words and address have an empty {@label} between them': [text('[x]'), link(''), text(`(${run})`)],
+    'a \\ before a piece of code': [text('a \\'), link('b'), text(' c \\'), code('`<img src=x>`')],
+    'code that has a list in it': [text('a '), code('`x\n- <img src=x>`'), text(' b '), code('`y\n\n<img src=x>`')],
     'the words of a link': [link('<img src=x>', '/a'), link('a](/b) ` [', '/a'), link(`a\\](${run})`, '/a'), link('Foo <img src=x> bar')],
     'the address of a link': [link('x', run), link('x', 'data:text/html,x'), link('x', `/a) [y](${run}`), link('x', '/a <b>')],
   };
@@ -174,8 +178,34 @@ test('a comment cannot put anything on the page but words, code and links to pag
     for (const one of elements) assert.match(one, /^(?:p|code|ul|li|blockquote|a \/a)$/, name);
   }
   // What a comment may have.
+  assert.deepEqual((await shown(markdown([text('Array\\<T\\> and <https://a.dev/x> and a[0] and 1 < 2')], () => undefined))), { elements: ['p', 'a https://a.dev/x'], words: 'Array<T> and https://a.dev/x and a[0] and 1 < 2\n' });
+  assert.throws(() => markdown([text('[guide]('), { kind: 'relative-link', text: '../x.md' }, text(')')], () => undefined), /\.\.\/x\.md.*needs its whole address/);
   const { elements } = await shown(markdown([text('A [guide](https://a.dev/b), [one](#c), **much** and [d].\n\n[d]: /e\n\n- a list')], () => undefined));
   assert.deepEqual(elements, ['p', 'a https://a.dev/b', 'a #c', 'strong', 'a /e', 'ul', 'li']);
+});
+
+test('a page with anything else than our elements stops the build', () => {
+  for (const [html, found] of Object.entries({
+    '<p>a <img src=x></p>': '<img>', '<p>a <script>x</script></p>': '<script>', '<script src="/footPrint/_astro/ec.x.js">x</script>': '<script>', '<script src="https://a.dev/_astro/ec.x.js"></script>': '<script>',
+    '<iframe src="/a"></iframe>': '<iframe>', '<style>a{}</style>': '<style>', '<link rel="stylesheet" href="/a.css">': '<link>', '<b onclick="x()">a</b>': '<b onClick>',
+    '<a href="javascript:x()">a</a>': '<a href="javascript:x()">', '<a href=" JAVASCRIPT:x()">a</a>': '<a href=" JAVASCRIPT:x()">', '<svg><a xlink:href="javascript:x()">a</a></svg>': '<a xLinkHref="javascript:x()">',
+    '<svg><animate href="#a"/></svg>': '<animate>', 'a <!-- b -->': 'a comment of HTML', '<form action="/a"></form>': '<form>',
+  })) assert.equal(stranger(html), found, html);
+  assert.equal(stranger('<p class="a">a <a href="/b">b</a> <code>c</code></p><script type="module" src="/footPrint/_astro/ec.a1.js"></script><link rel="stylesheet" href="/footPrint/_astro/ec.b2.css">'), undefined);
+});
+
+test('a list that is too long says how many more there are', () => {
+  const links = [{ title: 'A', href: '/a' }];
+  assert.equal(toMarkdown([{ is: 'links', title: 'Guides', links, more: 7 }], { rich: false }), '**Guides:**\n\n- [A](/a)\n- and 7 more\n');
+  assert.doesNotMatch(toMarkdown([{ is: 'links', title: 'Guides', links, more: 0 }], { rich: false }), /more/);
+});
+
+test('a parameter is optional when a call can do without it, and not when another way to call it names it otherwise', () => {
+  const [one, two] = [given('path', basic('string')), given('paths', basic('string'))];
+  const read = node('read', 64, { signatures: [call('read', [one], basic('void')), call('read', [two, given('limit', basic('number'))], basic('void'))] });
+  const small = readBook({ schemaVersion: '2.0', name: 'a', children: [node('a', 2, { children: [read] })] });
+  const { items } = pageOf(small.entries[0], { ...site, book: small }).find(({ is }) => is === 'items');
+  assert.deepEqual(items.map(({ name, notes }) => [name, ...notes]), [['path'], ['paths'], ['limit', 'optional']]);
 });
 
 test('the plain text says a comment as the code does', () => {
@@ -192,6 +222,9 @@ test('a comment keeps its code, loses its headings, and has a first sentence', (
   assert.equal(first('Use `a. B` and e.g. This one. Then more.'), 'Use `a. B` and e.g. This one.');
   assert.equal(first('run — starts `a. B` now. More.', 'run'), 'Starts `a. B` now.');
   assert.equal(first('`run()` - starts. More.', 'run'), 'Starts.');
+  assert.equal(first('$run.a\\b — starts. More.', '$run.a\\b'), 'Starts.');
+  assert.equal(first('[KEY] — starts. More.', '[KEY]'), 'Starts.');
+  assert.equal(first('K — starts. More.', '[KEY]'), 'K — starts.', 'another name');
   assert.equal(firstSentence({ summary: [{ kind: 'text', text: 'Odd ` tick ' }, { kind: 'code', text: '`<img src=x>. B`' }, { kind: 'text', text: ' end. More.' }] }), 'Odd \\` tick `<img src=x>. B` end.');
   assert.equal(markdown([{ kind: 'inline-tag', tag: '@link', text: 'Policy', target: 4 }], (id) => `/p${id}`), '[`Policy`](/p4)');
   assert.equal(markdown([{ kind: 'text', text: 'A <T> of it' }], () => undefined), 'A &lt;T> of it');
@@ -261,7 +294,7 @@ test('a door lists all that it hands out, also a name that lives at another door
 });
 
 // --- the reference of footprintjs itself. It needs api-docs.json: `npm run docs` in the root.
-const [{ linkedNames, oldAddresses, quiet }, { isEngineDoor, namesOf, reference, rows }, { pages }] = await Promise.all(['build', 'site', 'pages'].map((file) => import(new URL(`../src/reference/${file}.ts`, import.meta.url).href)));
+const [{ stranger }, { linkedNames, oldAddresses, quiet }, { isEngineDoor, namesOf, reference, rows }, { pages }] = await Promise.all(['guard', 'build', 'site', 'pages'].map((file) => import(new URL(`../src/reference/${file}.ts`, import.meta.url).href)));
 
 test('every name that the import map shows has a page', () => {
   const doors = rows.filter(({ door }) => isEngineDoor(door));
@@ -269,10 +302,20 @@ test('every name that the import map shows has a page', () => {
   for (const row of doors) for (const { name, href: to } of namesOf(row)) assert.ok(to, `${row.door} ${name}`);
 });
 
-test('each name has a plain text, and a link in it works outside the site', () => {
+test('each name and each door has a plain text, and a link in it leads to something, also from outside the site', () => {
   const texts = pages().filter(({ text }) => text);
-  assert.equal(texts.length, reference().book.entries.length);
-  for (const { id, text } of texts) for (const [, link] of text.replace(/^( *)```[\s\S]*?^\1```/gm, '').matchAll(/\]\((?!#)([^)\s]+)\)/g)) assert.match(link, /^https:\/\//, id);
+  const { book: { entries, doors } } = reference();
+  assert.equal(texts.length, entries.length + doors.length);
+  const there = new Set(texts.map(({ id }) => `${id}.md`));
+  for (const { id, text } of texts) {
+    assert.doesNotMatch(text.replace(/`[^`]*`/g, ''), /<\/?(?:div|span|p)\b/, id);
+    for (const [, link] of text.replace(/^( *)```[\s\S]*?^\1```/gm, '').matchAll(/\]\((?!#)([^)\s]+)\)/g)) {
+      assert.match(link, /^https:\/\//, id);
+      const [, own] = /^https:\/\/footprintjs\.github\.io\/footPrint\/([^#]*)/.exec(link) ?? [];
+      if (own?.endsWith('.md')) assert.ok(there.has(own), `${id} leads to ${own}, and there is none`);
+      else if (own !== undefined) assert.ok(existsSync(new URL(`../src/content/docs/${own.replace(/\/$/, '')}.mdx`, import.meta.url)) || existsSync(new URL(`../src/content/docs/${own}index.mdx`, import.meta.url)), `${id} leads to ${own}, and there is none`);
+    }
+  }
 });
 
 test('no page lists two examples or two guides with one title', () => {

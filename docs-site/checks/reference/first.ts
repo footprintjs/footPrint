@@ -86,6 +86,7 @@ export class Runner<T extends string = string> extends Base implements Closable 
   /**
    * @deprecated Use {@link Base.run}.
    * @throws When it is closed.
+   * @returns How fast it is.
    */
   start(): number {
     return this.#speed;

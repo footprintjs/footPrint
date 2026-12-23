@@ -14,6 +14,7 @@ TypeDoc only reads the code. The pages are ours, so they have the menu, the sear
 | `core/` | From TypeDoc's JSON to Markdown. It knows no site and no library, and it imports nothing from outside its folder. |
 | `site.ts` | What `core/` must be told: our guides and examples, where the code is, where foottrace is, which door is internal. |
 | `pages.ts` | The pages, given to Astro's loader of the docs. |
+| `guard.ts` | Looks at the finished HTML of each page. Anything that is not ours stops the build. |
 | `menu.ts` | On the page of a name, marks its door in the menu. |
 | `build.ts` | Links from every text to the names it mentions, how the search weighs these pages, and the old addresses. |
 | `../../public/reference.css` | The look. Only these pages load it. |
@@ -31,10 +32,11 @@ The parts of `core/`, in the order in which they work:
 | `write.ts` | The pieces as Markdown: rich for the site, plain for an AI. |
 | `door.ts` | The page of a door, and the list of everything. |
 | `names.ts`, `uses.ts` | Which name a piece of code in a text means, and which texts use a name. |
+| `exactly.ts` | A name as a part of a pattern. |
 
 ## Addresses
 
-`/footPrint/api/<door>/<kind>/<name>/`. The kind is in it because `FlowChart` and `flowChart` are two names, and some disks take them for one. Next to each page is the same text without a design, at the same address with `.md` in place of the last `/`, and `/footPrint/api/llms.txt` lists all of them. TypeDoc's own addresses, from before, lead to the new ones and keep the place on the page.
+`/footPrint/api/<door>/<kind>/<name>/`. The kind is in it because `FlowChart` and `flowChart` are two names, and some disks take them for one. Next to the page of each name and each door is the same text without a design, at the same address with `.md` in place of the last `/`, and `/footPrint/api/llms.txt` lists all the names. TypeDoc's own addresses, from before, lead to the new ones. They keep the place on the page, except for a member that comes from another name: its page tells about it now.
 
 ## A link must be sure
 
@@ -44,7 +46,7 @@ A name in a text becomes a link the first time that a section says it, and only 
 
 A page tells what the code tells, also what the reference does not know. A tag that has no place of its own is shown with its own name. Some doors hand out a thing under another name than its home does: its page says both, and the door shows the one that you import there. A new kind of type stops the build.
 
-A comment is only words here. It cannot put HTML on a page, and its links lead only to `http`, `https`, `mailto` or this site.
+A comment is only words here: its HTML is shown as text, and its links lead only to `http`, `https`, `mailto` or this site. Markdown has many corners, so `guard.ts` does not trust that. It reads each finished page, and an element or an address that may not be there stops the build. So does a link to a file (`../x.md`) in a comment, because the reference cannot know where it leads: write the whole address.
 
 ## What it does not do
 

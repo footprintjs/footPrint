@@ -4,8 +4,6 @@ A library that has every shape once. The pages made from it are in `expected.md`
 
 ## Functions
 
-<div class="ref-names ref-function">
-
 - [`attempt()`](/first/functions/attempt/) Tries it until it works.
 - [`isPolicy()`](/first/functions/isPolicy/)
 - [`make()`](/first/functions/make/) Returns `Runner`.
@@ -14,21 +12,13 @@ A library that has every shape once. The pages made from it are in `expected.md`
 - [`runner()`](/first/functions/runner/) Another thing than `Runner`.
 - [`takes()`](/first/functions/takes/)
 
-</div>
-
 ## Classes
-
-<div class="ref-names ref-class">
 
 - [`Base`](/first/classes/Base/) Runs things.
 - [`Runner`](/first/classes/Runner/) Runs things by a `Policy`.
 - [`Shown`](/first/classes/Shown/)
 
-</div>
-
 ## Types
-
-<div class="ref-names ref-type">
 
 - [`Both`](/first/types/Both/) Two ways to call it.
 - [`Closable`](/first/interfaces/Closable/) A thing that can be closed.
@@ -46,16 +36,10 @@ A library that has every shape once. The pages made from it are in `expected.md`
 - [`Schema`](/first/interfaces/Schema/) What JSON can say about a value.
 - [`Whole`](/first/types/Whole/)
 
-</div>
-
 ## Values
-
-<div class="ref-names ref-value">
 
 - [`LIMIT`](/first/variables/LIMIT/)
 - [`words`](/first/variables/words/) The words.
-
-</div>
 
 ---
 
@@ -65,35 +49,19 @@ The door beside it.
 
 ## Functions
 
-<div class="ref-names ref-function">
-
 - [`runner()`](/first/functions/runner/) Another thing than `Runner`. Its home is `first`.
-
-</div>
 
 ## Classes
 
-<div class="ref-names ref-class">
-
 - [`Engine`](/first/classes/Runner/) Runs things by a `Policy`. Its home is `first`, where its name is `Runner`.
-
-</div>
 
 ## Types
 
-<div class="ref-names ref-type">
-
 - [`Policy`](/first/interfaces/Policy/) The rules of a try. Its home is `first`.
-
-</div>
 
 ## Values
 
-<div class="ref-names ref-value">
-
 - [`defaults`](/second/variables/defaults/) It takes what another door has.
-
-</div>
 
 ---
 
@@ -228,6 +196,8 @@ start(): number
 ```
 
 **Deprecated:** Use [`Base.run`](/first/classes/Base/#run).
+
+**Returns:** How fast it is.
 
 **Throws:** When it is closed.
 
@@ -887,8 +857,8 @@ read(paths: readonly string[], limit?: number): string[]
 
 ## Parameters
 
-- `path`: `string` (optional)
-- `paths`: `readonly string[]` (optional)
+- `path`: `string`
+- `paths`: `readonly string[]`
 - `limit`: `number` (optional)
 
 ## Returns

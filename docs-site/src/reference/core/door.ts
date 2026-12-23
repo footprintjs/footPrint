@@ -13,24 +13,25 @@ export const handsOut = ({ entries, again }: Door): Again[] => [...entries.map((
 export const named = (door: Door, names: string[]): Again[] =>
   names.flatMap((name) => handsOut(door).filter((one) => one.name === name).sort((a, b) => Number(a.entry.label === 'Type') - Number(b.entry.label === 'Type')).slice(0, 1));
 
-/** `names`: the ones to show first. */
-export function doorPage(door: Door, names: string[], { book, href }: Pick<Site, 'book' | 'href'>): string {
+/** `names`: the ones to show first. `plain`: without the frames that only the design needs. */
+export function doorPage(door: Door, names: string[], { book, href, plain }: Pick<Site, 'book' | 'href' | 'plain'>): string {
   const all = handsOut(door);
   const linkOf = (target: number | Foreign) => { const place = typeof target === 'number' ? book.place(target) : undefined; return place && href(place.entry.at, place.anchor); };
   const row = ({ name, title, entry }: Again) => {
-    const [line, from] = [lineOf(entry), entry.door === door.name ? '' : ` Its home is \`${entry.door}\`${name === entry.name ? '' : `, where its name is \`${entry.name}\``}.`];
+    const [line, from] = [lineOf(entry, plain), entry.door === door.name ? '' : ` Its home is \`${entry.door}\`${name === entry.name ? '' : `, where its name is \`${entry.name}\``}.`];
     return `- [\`${title}\`](${href(entry.at)})${line || from ? ` ${line}${from}` : ''}`;
   };
   const first = named(door, names);
   const values = first.filter(({ entry }) => entry.label !== 'Type').slice(0, 3).map(({ name }) => name);
-  const about = markdown(summary(door.node.comment), linkOf);
+  const about = markdown(summary(door.node.comment), linkOf, plain);
+  const framed = (look: string, rows: string) => (plain ? rows : `<div class="ref-names ref-${look}">\n\n${rows}\n\n</div>`);
   return `${[
     about,
     ...(values.length && !about.includes('```') ? [`\`\`\`ts\nimport { ${values.join(', ')} } from '${door.name}';\n\`\`\``] : []),
-    ...(first.length && all.length > 8 ? ['## Start here', `<div class="ref-names ref-start">\n\n${first.map(row).join('\n')}\n\n</div>`] : []),
+    ...(first.length && all.length > 8 ? ['## Start here', framed('start', first.map(row).join('\n'))] : []),
     ...GROUPS.flatMap(([title, label]) => {
       const group = all.filter(({ entry }) => entry.label === label).sort(byName);
-      return group.length ? [`## ${title}`, `<div class="ref-names ref-${label.toLowerCase()}">\n\n${group.map(row).join('\n')}\n\n</div>`] : [];
+      return group.length ? [`## ${title}`, framed(label.toLowerCase(), group.map(row).join('\n'))] : [];
     }),
   ].filter(Boolean).join('\n\n')}\n`;
 }

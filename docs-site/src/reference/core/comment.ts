@@ -1,32 +1,41 @@
 /** A comment of the code as Markdown. */
+import { exactly } from './exactly.ts';
 import type { Comment, Foreign, Part } from './typedoc.ts';
 
 const isCode = (text: string) => /^[\w$.()#[\]<>]+$/.test(text);
 /** A link may lead to a page, and to nothing that runs. */
-const SAFE = /^(?:https?:\/\/|mailto:|[/#])/i;
-/** `mark` as a letter. After an odd number of \ it is one already, and one more \ would make it a mark again. */
-const letter = (before: string, mark: string) => (before.length % 2 ? `${before}${mark}` : `${before}\\${mark}`);
-/** The words of a comment. TypeDoc gives its code apart from them, so a \` in them is only a letter, and so is a < that would begin HTML. */
+export const isSafe = (to: string) => /^(?:https?:\/\/|mailto:|[/#])/i.test(to);
+/** After an odd number of \ a mark is a letter already, and one more \ would make it a mark again. */
+const isLetter = (before: string) => before.length % 2 === 1;
+/**
+ * The words of a comment. TypeDoc gives its code and its {@link}s apart from them, so a \` or a < in them is only a letter.
+ * What comes after the words is not known here: a ] or a \ at their end may not become a mark by it.
+ */
 const letters = (text: string) =>
   text
-    .replace(/<(?=[a-z/!?])/gi, '&lt;')
-    .replace(/(\\*)`/g, (_, before: string) => letter(before, '`'))
+    // `<https://a.dev>` is a link. No other < begins one, and none begins HTML.
+    .replace(/(\\*)<(?!(?:https?:\/\/|mailto:)[^\s<>]*>)/g, (_, before: string) => `${isLetter(before) ? before.slice(1) : before}&lt;`)
+    .replace(/(\\*)`/g, (all, before: string) => (isLetter(before) ? all : `${before}\\\``))
     // `[a](to)`, and `[a]: to` for a link that has its address somewhere else in the text.
-    .replace(/(\\*)\](?=\(\s*<?([^)\s]*)|:\s*<?(\S*))/g, (all, before: string, here?: string, there?: string) => (SAFE.test(here ?? there ?? '') ? all : letter(before, ']')));
+    .replace(/(\\*)\](?=\(\s*<?([^)\s]*)|:\s*<?(\S*)|$)/g, (all, before: string, here?: string, there?: string) => (isLetter(before) || isSafe(here ?? there ?? '') ? all : `${before}\\]`))
+    .replace(/\\+$/, (end) => (isLetter(end) ? `${end}\\` : end));
 /** The words of a link. They have no marks at all. */
 const label = (text: string) => text.replace(/[\\`[\]]/g, '\\$&').replaceAll('<', '&lt;');
+/** A piece of code in a line stays in that line, because a new line can begin a list in the middle of it. A block of code has lines. */
+const inLine = (code: string) => (/^(?:```|~~~).*\n/.test(code) ? code : code.replace(/\s*\n\s*/g, ' '));
 
 /** Markdown of the parts of a comment. A comment does not make headings, because the page has its own. `plain`: for a reader that shows no HTML, so nothing in it can do harm. */
 export function markdown(parts: Part[], linkOf: (target: number | Foreign) => string | undefined, plain = false): string {
   const words = plain ? (one: string) => one : letters;
   const text = parts.map((part) => {
     if (part.kind === 'text') return words(part.text).replace(/^#{1,6}[ \t]+(.+?)[ \t#]*$/gm, '**$1**');
-    if (part.kind === 'code') return part.text;
+    if (part.kind === 'code') return inLine(part.text);
+    if (part.kind !== 'inline-tag') throw new Error(`A comment has "${(part as Part).text}", a ${(part as Part).kind}, and the reference cannot show it. A link to a file needs its whole address.`);
     const { target } = part;
     const to = typeof target === 'string' ? target : target === undefined ? undefined : linkOf(target);
     const name = part.text.replace(/^import\(.*\)\./, '');
     const shown = isCode(name) ? `\`${name}\`` : plain ? name : label(name);
-    return to && SAFE.test(to) && !/[\s()<>]/.test(to) ? `[${shown}](${to})` : shown;
+    return to && isSafe(to) && !/[\s()<>]/.test(to) ? `[${shown}](${to})` : shown;
   });
   return level(text.join('')).trim();
 }
@@ -48,7 +57,7 @@ export function firstSentence(comment: Comment | undefined, name = '', plain = f
   const open = text.replace(/\\.|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, (one) => `\u0000${hidden.push(one) - 1}\u0000`);
   const end = open.search(/(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s+[\p{Lu}`\u0000(]|$)/u);
   const one = (end < 0 ? open : open.slice(0, end + 1)).replace(/\u0000(\d+)\u0000/g, (_, i) => hidden[i]!);
-  const rest = one.replace(new RegExp(`^\`?${name.replace(/[$()]/g, '\\$&')}(?:\\(\\))?\`?(?:\\(\\))?\\s+[—–-]\\s+`), '');
+  const rest = one.replace(new RegExp(`^\`?${exactly(name)}(?:\\(\\))?\`?(?:\\(\\))?\\s+[—–-]\\s+`), '');
   return rest === one ? one : rest.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 }
 

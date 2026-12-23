@@ -11,8 +11,8 @@ import { register } from '../../node_modules/tsx/dist/esm/api/index.mjs';
 
 register({ tsconfig: fileURLToPath(new URL('../tsconfig.pages.json', import.meta.url)) });
 const from = (file) => import(new URL(`../src/reference/${file}.ts`, import.meta.url).href);
-const [{ readBook }, { pageOf }, { doorPage }, { plain }, { toMarkdown }, { default: referencePages, oldAddresses }, { forText, reference }, { onRequest }] =
-  await Promise.all(['core/book', 'core/page', 'core/door', 'core/print', 'core/write', 'build', 'site', 'menu'].map(from));
+const [{ readBook }, { pageOf }, { doorPage }, { plain }, { toMarkdown }, { default: referencePages, oldAddresses }, { forText, reference }, { onRequest }, { withReference }] =
+  await Promise.all(['core/book', 'core/page', 'core/door', 'core/print', 'core/write', 'build', 'site', 'menu', 'pages'].map(from));
 const file = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 // --- a library with every shape once, in TypeScript, read by the real TypeDoc
@@ -178,7 +178,7 @@ test('the build weighs each page for the search, and an old address leads to the
     for (const { at } of [...book.entries, ...book.doors]) assert.match(readFileSync(join(dir, 'api', at, 'index.html'), 'utf8'), /data-pagefind-weight="0\.1".*data-pagefind-weight="(?:5|10)"/, at);
     for (const [old, to] of oldAddresses()) {
       const stub = readFileSync(join(dir, 'api', old), 'utf8');
-      assert.ok(stub.includes(`location.replace("${to}"+location.hash)`) && stub.includes(`content="0;url=${to}"`), old);
+      assert.ok(stub.includes(`location.replace("${to}"+location.hash)`) && stub.includes(`content="0;url=${to}"`) && stub.includes('content="noindex"'), old);
       assert.ok(readFileSync(join(dir, to.replace('/footPrint/', ''), 'index.html'), 'utf8'), old);
     }
   } finally { rmSync(dir, { recursive: true }); }
@@ -190,6 +190,21 @@ test('the build stops when the search has read the pages before they are weighed
     mkdirSync(join(dir, 'pagefind'));
     assert.throws(() => finish(dir), /must come before starlight/);
   } finally { rmSync(dir, { recursive: true }); }
+});
+
+test('the docs get each page with its look, its place in the search and its door, and none with something strange on it', async () => {
+  const load = async (html) => {
+    const stored = [];
+    const context = { store: { set: (one) => stored.push(one) }, parseData: async ({ data }) => data, generateDigest: String, renderMarkdown: async () => ({ html }) };
+    await withReference({ name: 'docs', load: async () => stored.push('the docs') }).load(context);
+    return stored;
+  };
+  const [docs, ...stored] = await load('<p>a</p>');
+  assert.equal(docs, 'the docs');
+  assert.equal(stored.length, 1 + book.doors.length + book.entries.length);
+  for (const { id, data } of stored) assert.ok(data.pagefind && data.head.some(({ attrs }) => attrs.href === '/footPrint/reference.css'), id);
+  for (const { id, body } of stored) if (id.split('/').length > 3) assert.equal(body.includes('Engine internals'), id.startsWith('api/footprintjs/advanced/'), id);
+  await assert.rejects(load('<p>a<img src="x"></p>'), /The page api has <img>/);
 });
 
 test('on the page of a name, the menu marks its door, and only there', async () => {

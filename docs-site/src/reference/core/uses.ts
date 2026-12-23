@@ -1,5 +1,6 @@
 /** Where is a name at work? In examples: what they import. In guides: what they import or name in their text. */
 import type { Entry } from './book.ts';
+import { exactly } from './exactly.ts';
 import type { Link } from './page.ts';
 import type { NameFinder } from './names.ts';
 
@@ -18,7 +19,7 @@ export function imported(code: string): Set<string> {
 }
 
 /** How often a file of code says a name. For its length, this tells how much the file is about that name. A letter, a digit, `_` or `$` next to it makes another name of it. */
-const said = (code: string, name: string) => code.split(new RegExp(`(?<![\\w$.])${name.replaceAll('$', '\\$')}(?![\\w$])`)).length - 1;
+const said = (code: string, name: string) => code.split(new RegExp(`(?<![\\w$.])${exactly(name)}(?![\\w$])`)).length - 1;
 
 /**
  * For each name, the texts that use it. First the ones that are most about it: a guide by how often its text has the name,

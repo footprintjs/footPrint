@@ -105,7 +105,9 @@ export function pageOf(entry: Entry, site: Site): Block[] {
   const parameters = (of: Node): { item: Item; more: Item[] }[] =>
     parameterNames(of).map((name) => {
       const all = calls(of).flatMap(({ parameters: given = [] }) => given.filter((one) => one.name === name));
-      const missing = calls(of).some(({ parameters: given = [] }) => !given.some((one) => one.name === name));
+      // Another way to call it may have another name in the same place. Only a way that has fewer of them does without it.
+      const at = Math.min(...calls(of).map(({ parameters: given = [] }) => given.findIndex((one) => one.name === name)).filter((found) => found >= 0));
+      const missing = calls(of).some(({ parameters: given = [] }) => given.length <= at);
       const optional = missing || all.some(({ flags, defaultValue }) => flags?.isOptional || defaultValue !== undefined);
       const shown = name === '__namedParameters' ? 'options' : name;
       return {

@@ -5,6 +5,7 @@ import { bare, firstSentence } from './core/comment.ts';
 import { doorPage } from './core/door.ts';
 import { lineOf, pageOf } from './core/page.ts';
 import { toMarkdown } from './core/write.ts';
+import { stranger } from './guard.ts';
 import { API, entriesOf, FOOTTRACE_DOCS, forText, isEngineDoor, jobOf, reference, rows } from './site.ts';
 
 export interface Page { id: string; title: string; description: string; body: string; text?: string }
@@ -26,21 +27,28 @@ For an AI: [every name as plain text](${API}llms.txt).
 `;
 }
 
+const asText = (at: string) => `\n<p class="ref-text"><a href="${API}${at}.md">This page as plain text, for an AI</a></p>\n`;
+
+/** `text`: the page of a name or of a door as plain text. */
 export function pages(): Page[] {
   const site = reference();
   const { book } = site;
   const plain = forText(site);
   return [
     { id: 'api', title: 'API reference', description: 'Every name that you can import from footprintjs, made from the code.', body: overview() },
-    ...book.doors.map((door): Page => ({
-      id: `api/${door.at}`, title: door.name, description: bare(jobOf(door) || firstSentence(door.node.comment, '', true)),
-      body: doorPage(door, rows.find((row) => row.door === door.name)?.names ?? [], site),
-    })),
+    ...book.doors.map((door): Page => {
+      const first = rows.find((row) => row.door === door.name)?.names ?? [];
+      return {
+        id: `api/${door.at}`, title: door.name, description: bare(jobOf(door) || firstSentence(door.node.comment, '', true)),
+        body: doorPage(door, first, site) + asText(door.at),
+        text: `# ${door.name}\n\n${doorPage(door, first, plain)}`,
+      };
+    }),
     ...book.entries.map((entry): Page => {
       return {
         id: `api/${entry.at}`, title: entry.title,
         description: bare(lineOf(entry, true)) || `${entry.label} from ${entry.door}.`,
-        body: `${toMarkdown(pageOf(entry, site), { rich: true })}\n<p class="ref-text"><a href="${API}${entry.at}.md">This page as plain text, for an AI</a></p>\n`,
+        body: toMarkdown(pageOf(entry, site), { rich: true }) + asText(entry.at),
         text: `# ${entry.title}\n\n${toMarkdown(pageOf(entry, plain), { rich: false })}`,
       };
     }),
@@ -58,7 +66,10 @@ export function withReference(docs: Loader): Loader {
         const filePath = `src/content/docs/${id === 'api' ? 'api/index' : id}.md`;
         const head = [{ tag: 'link' as const, attrs: { rel: 'stylesheet', href: '/footPrint/reference.css' } }];
         const data = await parseData({ id, data: { title, description, editUrl: false, head, pagefind: true } });
-        store.set({ id, data, body, filePath, digest: generateDigest(body + title), rendered: await renderMarkdown(body, { fileURL: pathToFileURL(filePath) }) });
+        const rendered = await renderMarkdown(body, { fileURL: pathToFileURL(filePath) });
+        const strange = stranger(rendered.html);
+        if (strange) throw new Error(`The page ${id} has ${strange}, which no page of the reference may have. Look for it in the comments of the code.`);
+        store.set({ id, data, body, filePath, digest: generateDigest(body + title), rendered });
       }
     },
   };
