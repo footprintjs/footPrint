@@ -7,31 +7,35 @@
 import type { SettledScopeMapping } from '../../../memory/nativeMountPort.js';
 import { createNativeMappingBinding } from '../../../memory/RunFrame.js';
 import type { IExecutionRuntime, SubflowResult } from '../../types.js';
+import { commitStageWrites } from '../commitStage.js';
 import { dropKeptError } from '../keptError.js';
 import { type MapperScope, mapperScope } from '../mapperScope.js';
 import { writeWhereParentDoes } from '../mountAddress.js';
 import { mapperChildOutput, OutputHandoff } from '../outputHandoff.js';
-import { recordBoundaryError } from '../stageError.js';
-import { applyOutputMapping } from '../SubflowInputMapper.js';
+import { mapOutput, mergeOutput } from '../SubflowInputMapper.js';
 import type { ChildEnd, ChildRun } from './child.js';
 import type { Mount } from './mount.js';
 
 type ChildSnapshot = ReturnType<IExecutionRuntime['getSnapshot']>;
 
-/**
- * Merge the child's output back into the parent's state, and note that the child has settled. A mapper that throws is
- * logged, and the run goes on.
- */
+/** What came of the merge-back. A failure is told by the mount's exit, after the sub-flow's result is filed. */
+export interface MergedBack {
+  readonly handoff?: SubflowResult['outputHandoff'];
+  /** Boxed, like the child's: a mapper may throw any value. */
+  readonly failure?: { readonly error: unknown };
+}
+
+/** Merge the child's output back into the parent's state, and note that the child has settled. */
 export function mergeBack(
   mount: Mount,
   child: ChildRun,
   { traverser, output, failure }: ChildEnd,
   ended: ChildSnapshot,
-): SubflowResult['outputHandoff'] {
+): MergedBack {
   const { deps, options, parent, settlement, policy, explanation } = mount;
   mount.capture?.settled(options, child.address, ended.commitLog.length, failure !== undefined, output != null);
   if (failure && options?.outputMapper) explanation?.mark('outputHandoff', 'missing-child');
-  if (failure || !(settlement?.childSettled(traverser) ?? true) || !options?.outputMapper) return undefined;
+  if (failure || !(settlement?.childSettled(traverser) ?? true) || !options?.outputMapper) return {};
   // Open until the merge-back is committed: the commit is where a value the mapper returned is
   // copied, and a getter inside it may still read the parent's state then.
   let parentView: MapperScope<unknown> | undefined;
@@ -58,17 +62,15 @@ export function mergeBack(
     const noteEscape = policy.nestedReadTracking
       ? child.runtime.rootStageContext.capture?.explanation?.noteUntrackedNestedRead
       : undefined;
-    applyOutputMapping(
+    const mapped = mapOutput(
       mapperChildOutput(childOutput, output != null, handoff, noteEscape, settledScope),
       parentView.scope,
-      parent,
       options,
       policy.redaction,
       createNativeMappingBinding(mount.frame),
       preparation,
     );
-
-    (settlement ?? parent).commit();
+    landMerge(mount, mapped);
     if (handoff) {
       const landed = deps.executionRuntime.lastHandoffCommit?.();
       if (landed?.idx === parentCommitIdx) landedHandoff = handoff.finish(landed, parentCommitIdx);
@@ -78,19 +80,28 @@ export function mergeBack(
     }
     explanation?.handoff('outputHandoff', landedHandoff);
   } catch (error: unknown) {
-    // A merge-back that failed to commit (an uncloneable value) leaves its writes staged on the mount's frame, and the
-    // mount's exit commit would throw them again, outside this catch. So they are dropped. A linear mount's frame is
-    // left as it always was.
-    if (settlement || (parent.branchId && parent.parent)) parent.discardStaged();
     explanation?.mark('outputHandoff', 'capture-failed', 'failed');
-    const retained = recordBoundaryError(parent, error, 'outputMapperError');
-    deps.logger.error(`Error in outputMapper for subflow (${mount.subflowId}):`, { error: retained });
+    return { failure: { error } };
   } finally {
     settledScope?.close();
     handoff?.close();
     parentView?.close();
   }
-  return landedHandoff;
+  return { handoff: landedHandoff };
+}
+
+/** Write what the mapper gave and commit it: all of it, or nothing. */
+function landMerge({ parent, options, settlement }: Mount, mapped: Record<string, unknown> | undefined): void {
+  try {
+    if (mapped) mergeOutput(mapped, parent, options);
+    if (settlement) settlement.commit();
+    else commitStageWrites(parent);
+  } catch (error: unknown) {
+    // A value that cannot be stored is still staged here, and the mount's exit commit, which lands the mount's own error,
+    // would throw on it again. What the mappers READ stays: the walk back from that error follows it.
+    parent.takeBackWrites([...Object.keys(mapped ?? {}), ...(parent.catchError ? [parent.catchError.into] : [])]);
+    throw error;
+  }
 }
 
 /** Which of the child's reads each merged value came from, when the run records it and both logs have an address. */

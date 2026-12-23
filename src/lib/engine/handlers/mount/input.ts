@@ -7,13 +7,10 @@
  */
 import type { InputObservation } from '../../../capture/subflowCapability.js';
 import { createNativeMappingBinding } from '../../../memory/RunFrame.js';
-import { commitStageWrites } from '../commitStage.js';
-import { keepError, keepsError, tellKeptError } from '../keptError.js';
 import { detachMappedInput } from '../mappedInput.js';
 import { mapperScope } from '../mapperScope.js';
-import { writeWhereParentDoes } from '../mountAddress.js';
-import { recordBoundaryError } from '../stageError.js';
 import { getInitialScopeValues } from '../SubflowInputMapper.js';
+import { endFailedMapper } from './failedMapper.js';
 import type { Mount } from './mount.js';
 
 export interface MountInput {
@@ -43,24 +40,12 @@ export function mapInput(mount: Mount): MountInput | undefined {
     );
     return { values, observed };
   } catch (error: unknown) {
-    endFailedInput(mount, error);
+    mount.explanation?.mark('inputHandoff', 'capture-failed', 'failed');
+    endFailedMapper(mount, 'inputMapper', error);
     return undefined;
   } finally {
     parentView.close();
   }
-}
-
-/** The mapper failed. The mount keeps its error, or it goes on up. */
-function endFailedInput(mount: Mount, error: unknown): void {
-  const { deps, parent } = mount;
-  mount.explanation?.mark('inputHandoff', 'capture-failed', 'failed');
-  const retained = recordBoundaryError(parent, error, 'inputMapperError');
-  deps.logger.error(`Error in inputMapper for subflow (${mount.subflowId}):`, { error: retained });
-  if (!keepsError(parent, error, deps.signal)) throw error;
-  writeWhereParentDoes(parent);
-  keepError(parent, error);
-  commitStageWrites(parent, 'exit');
-  tellKeptError(deps, mount.subflowName, parent, mount.traversal, error);
 }
 
 /** Tell the observers: this mount ran, with this input. The sub-flow's own stages come after, as stages of their own. */

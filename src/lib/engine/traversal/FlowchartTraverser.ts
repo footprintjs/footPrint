@@ -1451,9 +1451,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       } catch (error: unknown) {
         // The mount is the step that failed. Without this a fork went on with no event that said a branch never ran.
         // A load the deadline cut ran out of time, as a stage it cuts does.
-        const known = isDeadlineReason(error) ? 'timeout' : undefined;
+        const category = isDeadlineReason(error) ? 'timeout' : undefined;
         if (context.catchError) writeWhereParentDoes(context);
-        if (!failStage(this.deps, node, context, branchPath, traversalContext, error, known)) throw error;
+        if (!failStage(this.deps, node, context, branchPath, traversalContext, error, { category })) throw error;
         return this.hopPast(visit);
       }
     }

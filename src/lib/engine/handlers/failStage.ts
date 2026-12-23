@@ -9,6 +9,8 @@
  * WHY the event is told before the logger: the logger is the app's own code, and one that throws (a `JSON.stringify` of
  * an error that holds itself) must not take the event, and the narrative's error line, with it.
  */
+import type { CommitPhase } from 'foottrace';
+
 import type { AttemptCategory } from '../../attempt/types.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { isPauseSignal } from '../../pause/types.js';
@@ -44,10 +46,17 @@ export function endThrownStage(
   return false;
 }
 
-/**
- * The stage failed. Does the run go on? `known` is the failure's category when the caller knows it and the error alone
- * does not say.
- */
+/** What the caller of {@link failStage} knows about the failure, beyond the error. */
+export interface FailureDetail {
+  /** The failure's category, when the error alone does not say it. */
+  readonly category?: AttemptCategory;
+  /** What the commit is, when it may not be the first one of this execution. */
+  readonly phase?: CommitPhase;
+  /** What the logger is told, in place of the stage's name. */
+  readonly headline?: string;
+}
+
+/** The stage failed. Does the run go on? */
 export function failStage(
   deps: Reporters,
   node: Named,
@@ -55,18 +64,18 @@ export function failStage(
   branchPath: string | undefined,
   traversalContext: TraversalContext | undefined,
   error: unknown,
-  known?: AttemptCategory,
+  { category, phase, headline }: FailureDetail = {},
 ): boolean {
   // Before the commit: a commit observer must not change what the failure is classed as.
-  captureStageFailure(context, error, false, known);
+  captureStageFailure(context, error, false, category);
   const kept = keepsError(context, error, deps.signal);
   if (kept) keepError(context, error);
-  commitStageWrites(context);
+  commitStageWrites(context, phase);
   const served = recordStageError(context, error);
   const told = [node.name, served.message, served.structuredError, traversalContext] as const;
   if (kept) deps.narrativeGenerator.onError(...told, context.catchError!.into);
   else deps.narrativeGenerator.onError(...told);
-  deps.logger.error(`Error in pipeline (${branchPath}) stage [${node.name}]:`, {
+  deps.logger.error(headline ?? `Error in pipeline (${branchPath}) stage [${node.name}]:`, {
     error: loggableStageError(context, error),
   });
   if (kept) context.failureState.release(error);

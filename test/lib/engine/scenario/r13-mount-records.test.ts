@@ -85,9 +85,13 @@ const shape = (log: CommitBundle[]) => log.map((b) => [b.runtimeStageId, b.trace
 describe.each(Object.keys(SHAPES) as (keyof typeof SHAPES)[])('R13 on a %s mount', (name) => {
   const build = SHAPES[name];
 
-  it('a merge-back that cannot commit is dropped and the run goes on — the log the published package records', async () => {
+  it('a merge-back that cannot commit is dropped whole, and the mount fails with the log it always had', async () => {
     const uncloneable = () => ({ fn: () => 1 });
-    const now = await run(CURRENT, build(CURRENT, uncloneable));
+    const executor = new CURRENT.FlowChartExecutor(build(CURRENT, uncloneable) as any);
+    // A branch beside others fails alone. On a decider's branch the run fails with it: 15.x went on.
+    if (name === 'forkChild') await executor.run();
+    else await expect(executor.run()).rejects.toHaveProperty('name', 'DataCloneError');
+    const now = executor.getSnapshot();
     const then = await run(PUBLISHED, build(PUBLISHED, uncloneable));
     expect(shape(now.commitLog as CommitBundle[])).toEqual(shape(then.commitLog as CommitBundle[]));
     expect((now.sharedState as any).fn).toBeUndefined();

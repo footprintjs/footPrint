@@ -317,8 +317,13 @@ describe('mapper failures keep their own origin and continuation law', () => {
     );
     expect(mappings).toBe(1);
     expect(bodies).toBe(mapping === 'input' ? 0 : 1);
-    expect(next).toBe(mapping === 'input' ? 0 : 1);
-    expect(result.rejected).toBe(mapping === 'input' ? error : undefined);
+    expect(next).toBe(0);
+    expect(result.rejected).toBe(error);
+    // The mount is the step that failed, and the observers are told what the record keeps.
+    const told = result.events.filter(({ kind }) => kind === 'error').map(({ event }) => event);
+    expect(told.map((event) => event.stageName)).toEqual(['Child']);
+    expect(told[0].message).toBe(policy ? '[REDACTED]' : `Error: ${message}`);
+    if (policy) for (const text of Object.values(result.retained)) expect(text).not.toContain(message);
     expect(result.retained.tree).toContain(`${mapping}MapperError`);
     const logs = parentLogs(result.retained.logger, `Error in ${mapping}Mapper`);
     expect(logs).toHaveLength(1);

@@ -7,9 +7,8 @@
  * from the branch it led to ends at the failure.
  *
  * What ends the run is never kept: a pause, a stop (cancelled, out of time, or a sibling failed in a `failFast`
- * fan-out), and the depth cap. Nor is a question asked where nobody can be asked, as in a mapper: kept, it would pass
- * for a failure and the run would go on without an answer. Nor is a step whose own writes cannot be stored: that commit
- * throws past this file.
+ * fan-out), the depth cap, and a question asked where nobody can be asked (`refusedQuestion.ts`). Nor is a step whose
+ * own writes cannot be stored: that commit throws past this file.
  *
  * Steps may share a key, so an error says which step kept it (`caughtBy`), and only that step takes it away.
  */
@@ -19,28 +18,18 @@ import { terminalCategory } from '../../attempt/category.js';
 import type { CaughtError } from '../../errors/caughtError.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import type { StageContext } from '../../memory/StageContext.js';
-import { isInterruptSignal } from '../../pause/interrupt.js';
 import { isPauseSignal } from '../../pause/types.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps } from '../types.js';
+import { isRefusedQuestion } from './refusedQuestion.js';
 import { servedStageError } from './stageError.js';
 import { stopSignalOf } from './stopSignal.js';
 import { isTraversalDepthError } from './TraversalDepthError.js';
 
-/** The engine's own refusals to ask a question, which no step on the way up may keep. */
-const refusals = new WeakSet<object>();
-
-/** Marks `refusal` as an answer to a question asked where nobody can be asked. No `catchError` keeps it. */
-export function neverKept<E extends Error>(refusal: E): E {
-  refusals.add(refusal);
-  return refusal;
-}
-
 /** Does the run go on after this step failed with `error`? `run` is the run's own stop signal. */
 export function keepsError(context: StageContext, error: unknown, run: AbortSignal | undefined): boolean {
   if (context.catchError === undefined) return false;
-  if (isPauseSignal(error) || isInterruptSignal(error) || isTraversalDepthError(error)) return false;
-  if (refusals.has(error as object)) return false;
+  if (isPauseSignal(error) || isRefusedQuestion(error) || isTraversalDepthError(error)) return false;
   return !stopSignalOf(context, run)?.aborted;
 }
 

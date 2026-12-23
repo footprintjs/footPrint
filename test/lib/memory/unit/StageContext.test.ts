@@ -27,6 +27,44 @@ describe('StageContext', () => {
     expect(ctx.taintedReads).toBe(0);
   });
 
+  describe('takeBackWrites', () => {
+    /** A frame that writes under `runs/<id>`, on state that already holds `tags` at both addresses. */
+    function namespaced() {
+      const mem = new SharedMemory();
+      const log = new EventLog({});
+      const before = new StageContext('b1', 'before', 'before', mem, 'b1', log);
+      before.setObject([], 'tags', ['here']);
+      before.setGlobal('tags', ['root']);
+      before.commit();
+      const ctx = new StageContext('b1', 'stage1', 'stage1', mem, 'b1', log);
+      return { ctx, log, state: () => structuredClone(mem.getState()) };
+    }
+
+    it('takes a write back at the address of the frame and at the root', () => {
+      const { ctx, log, state } = namespaced();
+      const held = state();
+      expect(held).toEqual({ tags: ['root'], runs: { b1: { tags: ['here'] } } });
+      ctx.setObject([], 'tags', () => 1);
+      ctx.setGlobal('tags', () => 1);
+      ctx.setGlobal('fresh', () => 1);
+      ctx.takeBackWrites(['tags', 'fresh', 'neverWritten']);
+      ctx.commit();
+      expect(state()).toEqual(held);
+      expect(log.list().at(-1)!.trace).toEqual([]);
+      expect(ctx.getSnapshot().stageWrites).toBeUndefined();
+    });
+
+    it('leaves the writes of other keys alone, and a key can be written again', () => {
+      const { ctx, state } = namespaced();
+      ctx.setGlobal('tags', () => 1);
+      ctx.takeBackWrites(['tags']);
+      ctx.setGlobal('tags', ['new']);
+      ctx.setGlobal('other', 1);
+      ctx.commit();
+      expect(state()).toMatchObject({ tags: ['new'], other: 1 });
+    });
+  });
+
   describe('write and read', () => {
     it('setObject and getValue within namespace', () => {
       const { ctx } = createCtx();

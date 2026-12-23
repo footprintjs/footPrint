@@ -8,7 +8,9 @@ import { propagateMountedBreak } from '../mountBreak.js';
 import { createChildTreeContext, serveCompletedChild } from '../servedSubflowResults.js';
 import type { BreakFlag } from '../types.js';
 import type { ChildEnd, ChildRun } from './child.js';
+import { endFailedMapper } from './failedMapper.js';
 import type { Mount } from './mount.js';
+import type { MergedBack } from './output.js';
 
 /** With `propagateBreak`, a break inside the child breaks the parent too. What it returns confirms the stop, at the end. */
 export function passOnBreak(mount: Mount, { traverser }: ChildEnd, breakFlag: BreakFlag): (() => void) | undefined {
@@ -18,6 +20,16 @@ export function passOnBreak(mount: Mount, { traverser }: ChildEnd, breakFlag: Br
     mount.deps.narrativeGenerator.onBreak(mount.subflowName, mount.traversal, reason, mount.subflowId),
   );
   return confirm;
+}
+
+/**
+ * File the results of the mounts INSIDE this one that have ended, whichever way this one ends: each of them is over, and
+ * its own log is closed. After an error a partial result helps to debug. After a pause they are all a snapshot has of
+ * them: a resume runs the rest of this mount in a new traversal, which does not run them again.
+ */
+export function fileInnerResults({ traverser }: ChildEnd, results: Map<string, SubflowResult>): void {
+  if (!traverser) return;
+  for (const [key, value] of traverser.getSubflowResults()) results.set(key, value);
 }
 
 /** What a snapshot shows of this mount. */
@@ -60,11 +72,17 @@ export function fileResult(
 
 /**
  * Commit the mount's EXIT: a continuation of the mount's execution, named as one on the record (9.39.0) so no reader
- * infers it from the log's shape. Then the child's failure is kept by the mount, or goes on up as it was thrown.
+ * infers it from the log's shape. Then a failure of the child, or of the mount's own `outputMapper`, is kept by the
+ * mount, or goes on up as it was thrown.
  */
-export function leaveMount(mount: Mount, child: ChildRun, { failure }: ChildEnd): void {
+export function leaveMount(mount: Mount, child: ChildRun, { failure }: ChildEnd, mapper: MergedBack['failure']): void {
   const { deps, parent } = mount;
   const childFailure = child.runtime.rootStageContext.failureState;
+  if (mapper) {
+    childFailure.complete();
+    endFailedMapper(mount, 'outputMapper', mapper.error);
+    return;
+  }
   if (parent.catchError) writeWhereParentDoes(parent);
   if (!failure) {
     dropKeptError(parent);

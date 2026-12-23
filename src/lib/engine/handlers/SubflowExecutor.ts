@@ -5,6 +5,7 @@
  *   mount/input.ts    the `inputMapper`, and the word to the observers that the sub-flow is entered
  *   mount/child.ts    the child's own runtime: opened, seeded, walked, closed
  *   mount/output.ts   the `outputMapper` and its merge-back
+ *   mount/failedMapper.ts  a mapper that failed: the mount is the step that failed
  *   mount/exit.ts     the child's result, the exit event, the mount's last bundle, and a failure kept or passed on
  *
  * The child has a state and a log of its own. It is walked by a traverser of the SAME kind as the top level's (through
@@ -26,7 +27,7 @@ import type { StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps, ReturnedSubflowDefinition, SubflowResult, SubflowTraverserFactory } from '../types.js';
 import { type ChildEnd, childTraversal, closeChild, openChild, pauseChild, recordChildFailure } from './mount/child.js';
-import { fileResult, leaveMount, passOnBreak, resultOf } from './mount/exit.js';
+import { fileInnerResults, fileResult, leaveMount, passOnBreak, resultOf } from './mount/exit.js';
 import { mapInput, tellEntry } from './mount/input.js';
 import { type MountedDefinition, enterMount } from './mount/mount.js';
 import { mergeBack } from './mount/output.js';
@@ -94,6 +95,7 @@ export class SubflowExecutor<TOut = any, TScope = any> {
         end = { ...end, output: await traverser.execute() };
       } catch (error: unknown) {
         if (isPauseSignal(error)) {
+          fileInnerResults(end, subflowResultsMap);
           pauseChild(mount, child, error);
           throw error;
         }
@@ -103,16 +105,14 @@ export class SubflowExecutor<TOut = any, TScope = any> {
         protectMountedComputations(child.runtime.executionHistory, child.parentLog);
       }
       closeChild(mount, child, end);
-      // The results of the mounts inside, also after an error: a partial result helps to debug.
-      if (end.traverser)
-        for (const [key, value] of end.traverser.getSubflowResults()) subflowResultsMap.set(key, value);
+      fileInnerResults(end, subflowResultsMap);
       confirmStop = passOnBreak(mount, end, breakFlag);
 
       const ended = child.runtime.getSnapshot();
-      const outputHandoff = mergeBack(mount, child, end, ended);
-      fileResult(mount, child, resultOf(mount, child, ended, outputHandoff), subflowResultsMap);
-      leaveMount(mount, child, end);
-      if (!end.failure) {
+      const merged = mergeBack(mount, child, end, ended);
+      fileResult(mount, child, resultOf(mount, child, ended, merged.handoff), subflowResultsMap);
+      leaveMount(mount, child, end, merged.failure);
+      if (!end.failure && !merged.failure) {
         componentEnd = { kind: 'completed' };
         componentOutput = end.output;
       }

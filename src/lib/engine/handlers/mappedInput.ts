@@ -29,8 +29,12 @@
 export function detachMappedInput(input: Record<string, unknown>): Record<string, unknown> {
   let out: Record<string, unknown> | undefined = withGettersRead(input);
   for (const [key, value] of Object.entries(out ?? input)) {
-    if (!isDetachable(value)) continue;
-    (out ??= { ...input })[key] = structuredClone(value);
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function' && typeof value !== 'symbol'))
+      continue;
+    // Asked also of a value that is passed on as it is: one that cannot be stored fails the mapper here, and not the
+    // seed later, when the observers have been told that the sub-flow is entered.
+    const copy = structuredClone(value);
+    if (isDetachable(value)) (out ??= { ...input })[key] = copy;
   }
   return out ?? input;
 }

@@ -352,7 +352,10 @@ function assertTrial(row, writer) {
       /withheld|edited-presence|unavailable-parent|parent-accessor|parent-edit|returned-proxy|depth|wide$/.test(mode));
   assert.equal(mapper, checked && explicit ? 0 : 1);
   assert.equal(successor, failed ? 0 : 1);
-  assert.equal(row.failure, failed ? 'Native mount has no admitted parent settlement' : undefined);
+  const refusal = explicit
+    ? 'Native mount settlement declaration unavailable'
+    : 'Native mount preparation value is unavailable or unsupported';
+  assert.equal(row.failure, failed ? refusal : undefined);
   if (writer) assert.equal(row.installed, checked && !failed ? 1 : 0);
   if (failed) assert.equal(row.mountWrites, 0);
   if (mode.endsWith('-void') || mode.endsWith('-null')) {
