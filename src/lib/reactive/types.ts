@@ -106,10 +106,11 @@ export interface ScopeMethods {
    */
   $setValue(key: string, value: unknown, shouldRedact?: boolean, description?: string): void;
   /**
-   * Adds to a value instead of replacing it. A list gets the items it does not have yet, an object the new keys.
+   * Merges into a value. A list gets the items it does not have yet, an object the new and the changed keys. A number
+   * or a text is replaced.
    *
    * @param key - The key in the state.
-   * @param value - What to add.
+   * @param value - What to merge in.
    * @param description - A note about the change.
    */
   $update(key: string, value: unknown, description?: string): void;
@@ -301,7 +302,7 @@ export interface ScopeMethods {
    * replaced with `'[REDACTED]'` before dispatch. No recorder ever sees
    * the raw value for redacted event names.
    *
-   * @param name - A name for the event, such as `'myapp.billing.spend'`. See the naming convention above.
+   * @param name - A name for the event, such as `'myapp.billing.spend'`.
    * @param payload - What you want to tell. Its shape is yours: the library does not look inside.
    *
    * @example
@@ -349,7 +350,7 @@ export interface ScopeMethods {
 
   // Pipeline control
   /**
-   * Stops the flow after this step. It is how a loop ends.
+   * Stops the flow after this step: no later step runs. This also ends a loop.
    *
    * Stop the current execution context.
    *

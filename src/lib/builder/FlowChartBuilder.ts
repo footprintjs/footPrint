@@ -1190,7 +1190,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   }
 
   /**
-   * Says what goes in and what comes out. The input is checked before the first step.
+   * Says what goes in and what comes out. When a run gets an input, it is checked before the first step.
    *
    * Declare the API contract — input validation, output shape, and output mapper, in one call.
    *
@@ -1672,7 +1672,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
      *  `addDeciderFunction`: this method returns a sub-builder, so a chained
      *  `.retry()` would be ambiguous; `{ tags }` likewise. */
     options?: StageDeclarationOptions & {
-      /** With `true`, the first error ends the run. Without it, the other branches still finish. */
+      /** With `true`, the first error ends the run. Without it, the other branches still finish, and the run goes on. */
       failFast?: boolean;
     },
   ): SelectorFnList<TOut, TScope> {
@@ -1722,7 +1722,7 @@ export class FlowChartBuilder<TOut = any, TScope = any> {
   addListOfFunction(
     children: SimplifiedParallelSpec<TOut, TScope>[],
     options?: {
-      /** With `true`, the first error ends the run. Without it, the others still finish. */
+      /** With `true`, the first error ends the run. Without it, the others still finish, and the run goes on. */
       failFast?: boolean;
     },
   ): this {

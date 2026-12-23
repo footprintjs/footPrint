@@ -640,7 +640,8 @@ export interface FlowRecorder {
    */
   onError?(event: FlowErrorEvent): void;
   /**
-   * Called after every try, with what happened and what comes next.
+   * Called after every try, with what happened and what comes next. A step has tries when it has a `retry()` or a time
+   * limit, or makes a `$call()`.
    *
    * Called at the end of EVERY attempt — a stage's own, and the calls and
    * observed attempts it makes during the stage (filter on `record.kind`) —

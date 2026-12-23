@@ -15,8 +15,8 @@ export interface Api {
   readonly of?: readonly string[];
   /** The options that most people need, and all that nobody can leave out. The others stand behind "more options". */
   readonly first?: readonly string[];
-  /** Has it a long tail of special cases? Then the page of the name tells about the others. */
-  readonly rest?: 'on its page';
+  /** Has it a long tail of special cases? Then the page of this type tells about the others. */
+  readonly rest?: string;
 }
 export type Group = 'Ways a flow can go' | 'Write it, run it' | 'And more';
 export interface Feature {
@@ -60,7 +60,7 @@ const FLOWS: Readonly<Record<KindId, Pick<Feature, 'api' | 'deeper'>>> = {
       { call: 'DeciderList.end' },
       { call: 'decideFromFacts()' },
     ],
-    deeper: [['Decisions', 'guides/building-blocks/decisions/'], ['decide() and select()', 'api/decide/']],
+    deeper: [['Decisions', 'guides/building-blocks/decisions/#decide--first-match-branching'], ['decide() and select()', 'api/decide/']],
   },
   several: {
     api: [
@@ -181,7 +181,7 @@ const OTHERS: readonly Omit<Feature, 'slug'>[] = [
     what: 'Give it an input, and wait for the end. Then ask it for the state and the whole record.',
     api: [
       { call: 'executor.run()', of: ['RunOptions'], first: ['input', 'timeoutMs', 'signal'] },
-      { call: 'FlowChartExecutor.constructor', of: ['FlowChartExecutorOptions'], first: ['flowChart', 'streamHandlers', 'sink'], rest: 'on its page' },
+      { call: 'FlowChartExecutor.constructor', of: ['FlowChartExecutorOptions'], first: ['flowChart', 'streamHandlers', 'sink'], rest: 'FlowChartExecutorOptions' },
       { call: 'executor.getSnapshot()' },
       { call: 'RunnableFlowChart.run' },
       { call: 'RunnableFlowChart.recorder' },

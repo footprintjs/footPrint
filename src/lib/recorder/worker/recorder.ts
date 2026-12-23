@@ -20,13 +20,13 @@ export interface WorkerRecorderOptions {
    */
   readonly hooks: readonly HookName[];
   /**
-   * How many messages may be on their way to the thread at the same time.
+   * How many messages may be on their way to the thread at the same time. Without it, that is 64.
    *
    * Messages posted and awaiting a reply, across all runs. Default 64.
    */
   readonly maxPending?: number;
   /**
-   * How many events may wait while the thread is busy.
+   * How many events may wait while the thread is busy. Without it, that is 4,096.
    *
    * Events held on the sending side while the worker is at `maxPending`, in order.
    * One flush hands over a whole burst before any reply can arrive, so this is what
@@ -35,7 +35,7 @@ export interface WorkerRecorderOptions {
    */
   readonly maxWaiting?: number;
   /**
-   * How long the thread may be silent before it counts as lost, in milliseconds.
+   * How long the thread may be silent before it counts as lost, in milliseconds. Without it, that is 30 seconds.
    *
    * No reply for this long while a message is outstanding closes this transport and
    * fails outstanding work. Each reply restarts it. Default 30 seconds.

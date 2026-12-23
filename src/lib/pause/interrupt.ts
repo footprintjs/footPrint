@@ -159,7 +159,7 @@ export function provideInterruptAnswer(scope: unknown, resume: ResumeAnswer): vo
 }
 
 /**
- * Stops in the middle of a step and asks for an answer.
+ * Stops in the middle of a step and asks for an answer. When the answer is there, the step runs again from its top.
  *
  * Pause the run and ask for an answer.
  *

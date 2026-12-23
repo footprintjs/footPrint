@@ -96,7 +96,7 @@ export interface StreamHandlers {
   onToken?: StreamTokenHandler;
   /** Called when a stream begins. */
   onStart?: StreamLifecycleHandler;
-  /** Called when a stream ends, with its whole text. */
+  /** Called when a stream ends, with its whole text. When the step fails, it is not called. */
   onEnd?: StreamLifecycleHandler;
 }
 
@@ -160,7 +160,7 @@ export interface ParallelForEachConfig<TItem = any, TScope = any> {
    */
   into: string;
   /**
-   * With `true`, the first error ends the step. Without it, the other branches still finish.
+   * With `true`, the first error ends the step. Without it, the others still finish, and the result of that branch is `undefined`.
    *
    * Fan-out error policy — the SAME policy the existing parallel fan-out uses.
    * `true` = the first failing branch stops the others and is what the stage
@@ -655,7 +655,7 @@ export interface RunOptions {
    */
   env?: ExecutionEnv;
   /**
-   * How deep flows and branches may lie inside each other in this run.
+   * How deep flows and branches may lie inside each other in this run. Without it, that is 500.
    *
    * Override the maximum nested `executeNode` depth for this run.
    * Defaults to `FlowchartTraverser.MAX_EXECUTE_DEPTH` (500).

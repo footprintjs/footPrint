@@ -143,7 +143,8 @@ interface PendingChild {
 let _counter = 0;
 
 /**
- * Draws the map of the way that the run really took.
+ * Keeps the map of a run as data: its inner flows, its forks, the ways that it took, and the steps that it had to try
+ * again. A plain step is not on it.
  *
  * @param options - The name of this recorder, as `id`.
  */

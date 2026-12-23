@@ -26,8 +26,8 @@ export interface Card {
   readonly door?: string;
   readonly first: readonly Option[];
   readonly more: readonly Option[];
-  /** Has it more options than the card tells about? */
-  readonly onItsPage: boolean;
+  /** Where the others are, when it has more options than the card tells about. */
+  readonly others?: string;
 }
 
 const partsOf = (type: Type | undefined): Type[] => (!type ? [] : type.type === 'union' || type.type === 'intersection' ? type.types.flatMap(partsOf) : [type]);
@@ -56,12 +56,14 @@ export function cardOf({ call, as, of = [], first = [], rest }: Api): Card {
   const here = href(entry.at, anchor);
   const line = (one: Node) => opening(said(one), MOST, one.name);
 
-  const option = (one: Node, to: string, needed = !one.flags?.isOptional): Option =>
-    ({ name: one.name, type: one.kind === KIND.method ? 'function' : words(typeOf(one), book), needed, line: line(one), href: to });
+  const lettersOf = (...nodes: Node[]) => nodes.flatMap(({ typeParameters = [] }) => typeParameters);
+  const letters = lettersOf(...calls(node), entry.node);
+  const option = (one: Node, to: string, needed: boolean, its = letters): Option =>
+    ({ name: one.name, type: one.kind === KIND.method ? 'function' : words(typeOf(one), book, its), needed, line: line(one), href: to });
   const ofType = (name: string, needed: boolean): Option[] => {
     const type = find(name)?.entry;
     if (!type) throw new Error(`"${call}" takes its options from "${name}", and the reference does not know that.`);
-    return members(type.node).map((one) => option(one, href(type.at, find(`${name}.${one.name}`)?.anchor), needed && !one.flags?.isOptional));
+    return members(type.node).map((one) => option(one, href(type.at, find(`${name}.${one.name}`)?.anchor), needed && !one.flags?.isOptional, lettersOf(type.node)));
   };
   // Nobody but the library gives a recorder its event.
   const isMoment = entry.node.kind === KIND.interface && /^on[A-Z]/.test(last);
@@ -74,7 +76,7 @@ export function cardOf({ call, as, of = [], first = [], rest }: Api): Card {
     const fields = all.flatMap(({ type }) => fieldsIn(type)).map((one) => option(one, here, needed && !one.flags?.isOptional));
     if (fields.length && all.every(({ type }) => type?.type === 'reflection')) return fields;
     const told = all.find((one) => one.comment);
-    return [...fields, { name: all[0]!.flags?.isRest ? `...${name}` : name, type: words(all[0]!.type, book), needed, line: told ? opening(told.comment, MOST, name) : '', href: here }];
+    return [...fields, { name: all[0]!.flags?.isRest ? `...${name}` : name, type: words(all[0]!.type, book, letters), needed, line: told ? opening(told.comment, MOST, name) : '', href: here }];
   };
   const isShape = !member && [KIND.interface, KIND.type].some((kind) => kind === entry.node.kind);
   const taken = calls(node).flatMap(({ parameters = [] }) => parameters);
@@ -90,7 +92,7 @@ export function cardOf({ call, as, of = [], first = [], rest }: Api): Card {
     // Without a list of the first ones there are few, and nothing to hide.
     first: first.length ? known : options,
     more: first.length && !rest ? others : [],
-    onItsPage: Boolean(first.length && rest && others.length),
+    ...(rest && { others: href((find(rest) ?? wrong(`"${call}" leaves its other options to "${rest}", and the reference does not know that.`)).entry.at) }),
   };
 }
 const wrong = (text: string): never => { throw new Error(text); };

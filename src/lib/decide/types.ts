@@ -25,8 +25,10 @@ export type FilterOps<V> = {
   /** Not the same value as the threshold. */
   ne?: V;
   /**
-   * Greater than. The four ordered operators hold only between two numbers, two bigints, two strings or two
-   * Dates; nothing is coerced, so a missing value (`null`, `undefined`) satisfies none of them.
+   * Greater than. It compares two numbers, two bigints, two strings or two Dates, and nothing else.
+   *
+   * So do the other three ordered operators. Nothing is coerced, so a missing value (`null`, `undefined`) satisfies
+   * none of them.
    */
   gt?: V;
   /** Greater than or equal (same rule as `gt`). */
@@ -41,7 +43,11 @@ export type FilterOps<V> = {
    * The same value (as `eq`) as one member of the array.
    */
   in?: V[];
-  /** None of the values in this list. */
+  /**
+   * None of the values in this list.
+   *
+   * The same value (as `eq`) as no member of the array.
+   */
   notIn?: V[];
 };
 
@@ -56,11 +62,11 @@ export type WhereFilter<T extends object = Record<string, unknown>> = {
 export type WhenClause<T extends object = Record<string, unknown>> = ((s: T) => boolean) | WhereFilter<T>;
 
 export interface DecideRule<T extends object = Record<string, unknown>> {
-  /** What must be true: a filter such as `{ total: { gt: 100 } }`, or a function that returns `true` or `false`. */
+  /** What must be true for this rule: a filter such as `{ total: { gt: 100 } }`, or a function that returns `true` or `false`. */
   when: WhenClause<T>;
   /** The id of the branch that this rule picks. */
   then: string;
-  /** The rule in your own words, such as "Good credit". The story shows it. */
+  /** This rule in your own words, such as "Good credit". The story shows it. */
   label?: string;
 }
 

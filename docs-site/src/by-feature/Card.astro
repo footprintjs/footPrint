@@ -4,7 +4,7 @@ import { cardOf, type Option } from './cards.ts';
 import type { Api } from './list.ts';
 import { breakable, marked } from './marked.ts';
 interface Props { api: Api }
-const { name, line, href, door, first, more, onItsPage } = cardOf(Astro.props.api);
+const { name, line, href, door, first, more, others } = cardOf(Astro.props.api);
 const groups: readonly [open: boolean, options: readonly Option[]][] = [[true, first], [false, more]];
 ---
 
@@ -24,6 +24,6 @@ const groups: readonly [open: boolean, options: readonly Option[]][] = [[true, f
     );
     return open || !list ? list : <details><summary>{options.length === 1 ? 'One more option' : `${options.length} more options`}</summary>{list}</details>;
   })}
-  {onItsPage && <p class="small"><a {href}>More options are on its own page</a></p>}
+  {others && <p class="small"><a href={others}>All of its options</a></p>}
   {door && <p class="small">From <code>{door}</code></p>}
 </section>

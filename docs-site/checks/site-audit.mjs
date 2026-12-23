@@ -17,8 +17,11 @@ export const CEILINGS = {
   'features/*/index.html': { js: 125_000, css: 90_000 },
 };
 /** The ceiling of a page, or nothing for an ordinary one. */
-export const ceilingOf = (page) =>
-  CEILINGS[Object.keys(CEILINGS).find((name) => new RegExp(`^${name.replaceAll('.', '\\.').replace('*', '[^/]+')}$`).test(page))];
+export function ceilingOf(page) {
+  const parts = page.split('/');
+  const fits = (name) => name.split('/').length === parts.length && name.split('/').every((one, i) => one === parts[i] || (one === '*' && parts[i] !== ''));
+  return CEILINGS[Object.keys(CEILINGS).find(fits)];
+}
 
 async function paths(root, prefix = '') {
   const entries = await readdir(join(root, prefix), { withFileTypes: true });

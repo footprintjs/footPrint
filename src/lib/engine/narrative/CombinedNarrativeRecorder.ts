@@ -92,7 +92,10 @@ interface BufferedOp {
 export interface CombinedNarrativeRecorderOptions {
   /** With `false`, the sentences have no step numbers. */
   includeStepNumbers?: boolean;
-  /** With `false`, the story has the names of the keys and not their values. */
+  /**
+   * With `false`, reads and writes show only the names of the keys. Decisions and errors can still show values. To
+   * hide secrets, use `setRedactionPolicy()`.
+   */
   includeValues?: boolean;
   /** How many letters of a value the story shows. Without it, that is 80. */
   maxValueLength?: number;

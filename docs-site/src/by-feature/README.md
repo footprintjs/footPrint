@@ -21,7 +21,7 @@ The docs, one page for each feature: its moving picture, its code, what the run 
 
 ## The rules
 
-- **Few options first.** `first` names those that most people need, and all that nobody can leave out. The others stand behind "more options", and a class with a long tail sends its reader to its own page.
+- **Few options first.** `first` names those that most people need, and all that nobody can leave out. The others stand behind "more options", and a call with a long tail of special cases (`rest`) sends its reader to the page of all its options.
 - **The words are in the code.** A card shows the sentences that the comment begins with, up to 170 letters. When a card is hard to read, change the comment.
 - **Nothing is forgotten.** Each thing that a chart, a branch, a scope and an executor can do is on a page, or on a list with the reason in [`checks/by-feature.test.mjs`](../../checks/by-feature.test.mjs). So a new method of the library fails that test until it has a place.
 - **A wrong name stops the build.** So does an option that the library no longer has, and a feature without a sample.

@@ -35,7 +35,8 @@ export interface StructuredErrorInfo {
 }
 
 /**
- * Turns anything that was thrown into one plain shape, with a message and, when there is one, a name and a code.
+ * Turns anything that was thrown into one shape: a message and, when there is one, a name and a code. `raw` is the
+ * thrown value itself.
  *
  * Extract structured error info from any thrown value.
  *

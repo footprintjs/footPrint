@@ -340,10 +340,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
-   * Lists what was hidden in the last run.
+   * Lists the names that were hidden, and the fields and patterns that the policy asks for. It says nothing about
+   * `$emit()`, `$log()` and the like.
    *
-   * Returns a compliance-friendly report of all redaction activity from the
-   * most recent run. Never includes actual values.
+   * For the most recent run. Never includes actual values. `redactedKeys` are the state keys that the run marked;
+   * `fieldRedactions` and `patterns` come from the policy, also when nothing matched them (a mapper can hand fields on).
    */
   getRedactionReport(): RedactionReport {
     return this.redactionRule.report();
@@ -1082,7 +1083,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * 2^31 − 1 ms is waited in full (`timers/longTimeout.ts`).
    */
   drainObservers(opts?: {
-    /** The longest to wait, in milliseconds. */
+    /** The longest to wait, in milliseconds. Without it, that is 30 seconds. */
     timeoutMs?: number;
   }): Promise<ObserverDrainResult> {
     const tier = this.observers.deferredTier;
@@ -1110,7 +1111,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * ```
    */
   flushRecord(opts?: {
-    /** The longest to wait, in milliseconds. */
+    /** The longest to wait, in milliseconds. Without it, there is no limit. */
     timeoutMs?: number;
   }): Promise<RecordFlushResult> {
     if (!this.record) return Promise.resolve({ done: true, failed: false, pending: false });

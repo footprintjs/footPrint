@@ -58,17 +58,17 @@ export interface MCPToolDescription {
  */
 export interface RunnableFlowChart<TOut = any, TScope = any> extends FlowChart<TOut, TScope> {
   /**
-   * Plugs in a recorder for the next run. You can add more, and then call `run()`.
+   * Gives you a run with a recorder plugged in: `chart.recorder(narrative()).run()`. You can add more before `run()`.
    *
-   * Attach a recorder for the next run. Returns a chainable RunContext.
+   * Returns a chainable RunContext. The chart itself keeps nothing: a later `chart.run()` knows nothing of the recorder.
    *
    * @param r - The recorder, such as `narrative()`.
    */
   recorder(r: ScopeRecorder | FlowRecorder): RunContext<TOut, TScope>;
   /**
-   * Says what must stay out of the notes of the next run.
+   * Gives you a run that keeps these out of its notes: `chart.redact(policy).run()`. The chart itself does not remember it.
    *
-   * Set redaction policy for the next run. Returns a chainable RunContext.
+   * Returns a chainable RunContext. A later `chart.run()` knows nothing of the policy.
    *
    * @param policy - What to hide, as for `setRedactionPolicy()`.
    */

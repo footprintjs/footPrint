@@ -80,13 +80,13 @@ export type ObserverDelivery = 'inline' | 'deferred';
 export interface AttachRecorderOptions {
   /**
    * `'inline'` tells the recorder at once. `'deferred'` puts each event in a queue, so that a slow recorder does not
-   * hold up the step.
+   * hold up the step. Without it, `'inline'`.
    *
    * `'deferred'` = capture → queue → next-checkpoint delivery. Default `'inline'`.
    */
   readonly delivery?: ObserverDelivery;
   /**
-   * How an event is kept in the queue: as a copy, as a short summary, or as it is.
+   * How an event is kept in the queue: as a copy, as a short summary, or as it is. Without it, as a copy.
    *
    * Payload materialization at capture time. Default `'clone'` — your
    * recorder's hooks receive the SAME event shape as inline delivery
@@ -106,7 +106,7 @@ export interface AttachRecorderOptions {
    * Overflow policy at `maxQueue` — default `'drop-oldest'`.
    */
   readonly overflow?: OverflowPolicy;
-  /** For `overflow: 'sample'`: when the queue is full, take one of this many new events. */
+  /** For `overflow: 'sample'`: when the queue is full, take one of this many new events. Without it, that is 10. */
   readonly sampleEvery?: number;
   /**
    * How long the queue may work in one turn, in milliseconds. Without it, that is 2.

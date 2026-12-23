@@ -32,6 +32,44 @@ test('each card and each option says in a sentence or two what it does', () => {
   assert.ok(count > 400);
 });
 
+/** Where the code says what an option is when nobody gives it. The number stands in the first ( ) of the pattern. */
+const DEFAULTS = {
+  'run({ maxIterations })': ['engine/handlers/ContinuationResolver.ts', /DEFAULT_MAX_ITERATIONS = ([\d_]+)/],
+  'executor.run() maxIterations': ['engine/handlers/ContinuationResolver.ts', /DEFAULT_MAX_ITERATIONS = ([\d_]+)/],
+  'executor.run() maxDepth': ['engine/traversal/FlowchartTraverser.ts', /MAX_EXECUTE_DEPTH = ([\d_]+)/],
+  'windowed() maxEntries': ['engine/narrative/recorders/WindowedNarrativeFlowRecorder.ts', /constructor\(head = (\d+), tail = 2,/],
+  'exponentialBackoff() multiplier': ['attempt/backoff.ts', /\{ baseDelayMs, multiplier = (\d+), maxDelayMs, jitter = 'none', random = drawMathRandom \}/],
+  'flushAllDetached() timeoutMs': ['detach/flush.ts', /timeoutMs \?\? ([\d_]+)/],
+  'executor.attachCombinedRecorder() flushBudgetMs': ['observer-queue/flushDriver.ts', /flushBudgetMs \?\? (\d+)/],
+  'executor.attachCombinedRecorder() maxQueue': ['observer-queue/mergedQueue.ts', /DEFAULT_MAX_QUEUE = ([\d_]+)/],
+  'executor.attachCombinedRecorder() sampleEvery': ['observer-queue/ring.ts', /DEFAULT_SAMPLE_EVERY = (\d+)/],
+  'narrative() maxValueLength': ['engine/narrative/CombinedNarrativeRecorder.ts', /maxValueLength \?\? (\d+)/],
+  'attempts() maxRows': ['recorder/AttemptRecorder.ts', /option\(options\.maxRows, ([\d_]+)/],
+  'attempts() exemplars': ['recorder/AttemptRecorder.ts', /option\(options\.exemplars, (\d+)/],
+  'attempts() maxPending': ['recorder/AttemptRecorder.ts', /option\(options\.maxPending, (\d+)/],
+  'attempts() storeTimeoutMs': ['recorder/AttemptRecorder.ts', /option\(options\.storeTimeoutMs, ([\d_]+)/],
+  'workerRecorder() maxPending': ['recorder/worker/recorder.ts', /maxPending = (\d+)/],
+  'workerRecorder() maxWaiting': ['recorder/worker/recorder.ts', /maxWaiting = ([\d_]+)/],
+  'workerRecorder() timeoutMs': ['recorder/worker/recorder.ts', /timeoutMs = ([\d_]+)/],
+  'executor.drainObservers() timeoutMs': ['observer-queue/deferredDispatcher.ts', /timeoutMs \?\? ([\d_]+)/],
+  'fileSink() maxBytes': ['sinks/fileSink.ts', /DEFAULT_FILE_SINK_MAX_BYTES = ([\d_ *]+)/],
+  'fileSink() maxEntryBytes': ['sinks/fileSink.ts', /DEFAULT_FILE_SINK_MAX_ENTRY_BYTES = ([\d_ *]+)/],
+  'fileSink() maxQueuedBytes': ['sinks/fileSink.ts', /DEFAULT_FILE_SINK_MAX_QUEUED_BYTES = ([\d_ *]+)/],
+  'fileSink() flushTimeoutMs': ['sinks/fileSink.ts', /DEFAULT_FILE_SINK_FLUSH_TIMEOUT_MS = ([\d_]+)/],
+  'readRecordFile() maxBytes': ['sinks/fileSink.ts', /DEFAULT_READ_MAX_BYTES = ([\d_ *]+)/],
+  'qualityTrace() maxDepth': ['recorder/qualityTrace.ts', /maxDepth = (\d+)/],
+};
+test('a number that a card gives for an option that is left out is the number of the code', () => {
+  const told = new Map(cards.flatMap(({ cards: all }) => all).flatMap((card) => [[card.name, card.line], ...optionsOf(card).map(({ name, line }) => [`${card.name} ${name}`, line])]).filter(([, line]) => /Without it, that is \d/.test(line)));
+  assert.deepEqual([...told.keys()].sort(), Object.keys(DEFAULTS).sort());
+  for (const [name, [file, where]] of Object.entries(DEFAULTS)) {
+    const [, code] = where.exec(readFileSync(inside(`../../src/lib/${file}`), 'utf8')) ?? assert.fail(`${file} has no ${where}`);
+    const [, number, unit] = /Without it, that is ([\d,]+)(?: (seconds|MiB))?\./.exec(told.get(name));
+    const inCode = code.replaceAll('_', '').split('*').map(Number).reduce((all, one) => all * one);
+    assert.equal(Number(number.replaceAll(',', '')) * ({ seconds: 1000, MiB: 2 ** 20 }[unit] ?? 1), inCode, `${name}: “${told.get(name)}”, and ${file} has ${code}`);
+  }
+});
+
 test('a page has no card twice, and a card no option twice', () => {
   for (const { slug, cards: all } of cards) {
     assert.equal(new Set(all.map(({ name }) => name)).size, all.length, slug);
@@ -41,18 +79,27 @@ test('a page has no card twice, and a card no option twice', () => {
 
 test('a card begins with few options, and tells where the others are', () => {
   for (const { slug, cards: all } of cards) {
-    for (const { name, first, more, onItsPage } of all) {
+    for (const { name, first, more } of all) {
       assert.ok(first.length <= 6, `${slug}: ${name} begins with ${first.length} options. Name the most used ones in \`first\`.`);
-      assert.ok(!(more.length && onItsPage), name);
       assert.deepEqual(more.filter(({ needed }) => needed).map((one) => one.name), [], `${slug}: ${name} hides options that nobody can leave out. Name them in \`first\`.`);
     }
   }
+});
+
+test('a call with a long tail of options leads to all of them', () => {
+  const card = cards.find(({ slug }) => slug === 'run-a-flow').cards.find(({ name }) => name === 'new FlowChartExecutor()');
+  assert.deepEqual([card.more, card.others], [[], '/footPrint/api/footprintjs/interfaces/FlowChartExecutorOptions/']);
+  assert.match(readFileSync(inside('by-feature/Card.astro'), 'utf8'), /\{others && <p[^>]*><a href=\{others\}>/);
+  assert.throws(() => cardOf({ call: 'FlowChartExecutor.constructor', rest: 'NoSuchType' }), /leaves its other options to "NoSuchType"/);
 });
 
 test('an option that is needed says so, and one that is not does not', () => {
   const needed = (slug, name) => optionsOf(cards.find((one) => one.slug === slug).cards.find((one) => one.name === name)).filter((one) => one.needed).map((one) => one.name);
   assert.deepEqual(needed('try-again', '.retry()'), ['attempts']);
   assert.deepEqual(needed('step-by-step', 'flowChart()'), ['name', 'fn', 'id']);
+  // A parameter with a default can be left out.
+  assert.deepEqual(needed('recorders', 'topologyRecorder()'), []);
+  assert.deepEqual(needed('walk-back-from-any-value', 'qualityTrace()'), ['commitLog', 'qualityRecorder', 'startId']);
   // Nobody but the library calls a recorder.
   assert.deepEqual(needed('try-again', 'recorder.onAttempt'), []);
 });
@@ -208,10 +255,12 @@ test('a type is told in a word or two', () => {
     [type('Readonly', { typeArguments: [type('Partial', { typeArguments: [type('X')] })] }), 'object'],
     [type('ReadonlyArray', { typeArguments: [basic('number')] }), 'list of number'],
     [type('T', { refersToTypeParameter: true }), 'any value'],
+    [type('L', { refersToTypeParameter: true }), 'object'],
+    [{ type: 'array', elementType: type('L', { refersToTypeParameter: true }) }, 'list of object'],
     [{ type: 'reflection', declaration: { signatures: [{}] } }, 'function'],
     [{ type: 'reflection', declaration: { children: [] } }, 'object'],
     [type('AbortSignal'), 'AbortSignal'],
-  ]) assert.equal(words(one, book), expected);
+  ]) assert.equal(words(one, book, [{ name: 'T' }, { name: 'L', type: basic('object') }]), expected);
   for (const { cards: all } of cards) for (const card of all) for (const { name, type: said } of optionsOf(card)) assert.ok(said.length > 0 && said.length < 70, `${card.name} ${name}: ${said}`);
 });
 

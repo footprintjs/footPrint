@@ -130,7 +130,7 @@ function stageLine(stage: SerializedPipelineStructure, mount?: ChartMount): stri
 }
 
 /**
- * Writes a README for a chart, with its drawing and a list of its steps.
+ * Gives you the text of a README for a chart, with its drawing and a list of its steps.
  *
  * Generate a Markdown README for one built chart. The drawing uses the chart's
  * default Mermaid export. Stage and loop details describe this chart, with eager

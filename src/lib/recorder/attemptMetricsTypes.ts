@@ -123,7 +123,7 @@ export interface AttemptAggregate {
 export interface AttemptRecorderOptions {
   /** How many tries to name as examples of each number. Without it, that is 10. */
   readonly exemplars?: number;
-  /** How many tries to keep. Without it, that is 10,000. */
+  /** How many notes to keep: one for each try, run and decision. Without it, that is 10,000. */
   readonly maxRows?: number;
   /** How many calls to the store may be open at the same time. Without it, that is 8. */
   readonly maxPending?: number;

@@ -53,13 +53,13 @@ export interface BackoffSpec {
    */
   readonly baseDelayMs: number;
   /**
-   * How many times longer each wait may be than the one before.
+   * How many times longer each wait may be than the one before. Without it, that is 2.
    *
    * How much each ceiling grows over the one before — a finite number >= 1. Default `2`.
    */
   readonly multiplier?: number;
   /**
-   * The longest that any wait may be, in milliseconds.
+   * The longest that any wait may be, in milliseconds. Without it, the waits go on getting longer.
    *
    * The most a ceiling may grow to, in milliseconds — a finite number >= `baseDelayMs`. It caps the SCHEDULE before
    * the jitter is drawn, so waits at the cap still spread (`'equal'` between `maxDelayMs / 2` and `maxDelayMs`). It
@@ -68,13 +68,13 @@ export interface BackoffSpec {
    */
   readonly maxDelayMs?: number;
   /**
-   * How much of each wait is random, so that many callers do not come back at the same moment.
+   * How much of each wait is random, so that many callers do not come back at the same moment. Without it, nothing is.
    *
    * How much of each wait is random. Default `'none'`: the wait IS the ceiling.
    */
   readonly jitter?: BackoffJitter;
   /**
-   * Where the random part comes from: a function that returns a number from 0 to 1.
+   * Where the random part comes from: a function that returns a number from 0 to 1. Without it, `Math.random`.
    *
    * The jitter's random source, answering in [0, 1]. Default `Math.random`, looked up at each draw; a fixed one makes a
    * test exact. A draw outside [0, 1] (or a throw) makes that wait the ceiling — never 0.

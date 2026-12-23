@@ -132,18 +132,25 @@ export function manifest(): ManifestInstance {
 
 // ---- Flow recorder strategies ----
 
-/** Keeps the story of a long loop short: the first five rounds, and then every tenth. */
+/**
+ * Tells a story of its own, for long loops. Of the lines "On pass 7" it has the first five, and then every tenth.
+ * Read it with `getSentences()`.
+ */
 export function adaptive() {
   return new AdaptiveNarrativeFlowRecorder();
 }
-/** Keeps the story of a long loop short: the first round, and every tenth. */
+/**
+ * Tells a story of its own, for long loops. Of the lines "On pass 7" it has the first one and every tenth. Read it
+ * with `getSentences()`.
+ */
 export function milestone() {
   return new MilestoneNarrativeFlowRecorder();
 }
 /**
- * Keeps the story of a long loop short: the first rounds, and the last two.
+ * Tells a story of its own, for long loops. Of the lines "On pass 7" it has the first ones and the last two. Read it
+ * with `getSentences()`.
  *
- * @param maxEntries - How many of the first rounds to keep. Without it, that is 3.
+ * @param maxEntries - How many of the first ones to keep. Without it, that is 3.
  */
 export function windowed(maxEntries?: number) {
   return new WindowedNarrativeFlowRecorder(maxEntries);

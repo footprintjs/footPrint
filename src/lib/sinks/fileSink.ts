@@ -67,7 +67,7 @@ const DEFAULT_READ_MAX_BYTES = 256 * 1024 * 1024;
 /** `fileSink`'s options — every resource the sink can spend, bounded. */
 export interface FileSinkOptions {
   /**
-   * The most that the file may hold, in bytes. Without it, that is 64 MB.
+   * The most that the file may hold, in bytes. Without it, that is 64 MiB.
    *
    * The most bytes the file may hold (the bytes already in it count). Once an entry would pass it, the file is FULL:
    * that entry and every later one is refused and counted by the run, never written — except a closing entry, which
@@ -75,13 +75,13 @@ export interface FileSinkOptions {
    */
   readonly maxBytes?: number;
   /**
-   * The most that one line may hold, in bytes. Without it, that is 8 MB.
+   * The most that one line may hold, in bytes. Without it, that is 8 MiB.
    *
    * The largest ONE entry's line may be; a larger entry is refused whole (`maxEntryBytes` named). Default 8 MiB.
    */
   readonly maxEntryBytes?: number;
   /**
-   * How much may wait to be written, in bytes. Without it, that is 16 MB.
+   * How much may wait to be written, in bytes. Without it, that is 16 MiB.
    *
    * The most bytes accepted and not yet on disk. Writes are asynchronous, so a sink slower than the run queues; past
    * this bound an entry is DROPPED and counted (never buffered without limit, never a stall). Default 16 MiB.
@@ -504,7 +504,7 @@ export interface RecordFile {
 export function readRecordFile(
   path: string,
   options?: {
-    /** The most to read, in bytes. A larger file is refused. */
+    /** The most to read, in bytes. A larger file is refused. Without it, that is 256 MiB. */
     readonly maxBytes?: number;
   },
 ): RecordFile {

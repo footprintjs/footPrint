@@ -324,7 +324,11 @@ export type SimplifiedParallelSpec<TOut = any, TScope = any> = {
    * Declared tags for this fork child — each child's bundle carries its own.
    */
   tags?: readonly string[];
-  /** What this step takes from outside and the record cannot replay, such as a clock. */
+  /**
+   * Names for what this step takes from outside and the record cannot replay, such as `'clock'`.
+   *
+   * Public names of outside inputs this fork child takes.
+   */
   outsideInputs?: readonly string[];
 };
 
