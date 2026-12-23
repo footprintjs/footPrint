@@ -4,6 +4,8 @@ export const SCHEMA = '2.0';
 export type Part =
   | { kind: 'text'; text: string }
   | { kind: 'code'; text: string }
+  /** What stands in the round brackets of `[guide](../x.md)`, and of `list[i](x)`. */
+  | { kind: 'relative-link'; text: string }
   | { kind: 'inline-tag'; tag: string; text: string; target?: number | string | Foreign };
 export interface Tag { tag: string; content: Part[] }
 export interface Comment { summary?: Part[]; blockTags?: Tag[]; modifierTags?: string[] }

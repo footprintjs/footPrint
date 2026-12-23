@@ -46,7 +46,7 @@ A name in a text becomes a link the first time that a section says it, and only 
 
 A page tells what the code tells, also what the reference does not know. A tag that has no place of its own is shown with its own name. Some doors hand out a thing under another name than its home does: its page says both, and the door shows the one that you import there. A new kind of type stops the build.
 
-A comment is only words here: its HTML is shown as text, and its links lead only to `http`, `https`, `mailto` or this site. Markdown has many corners, so `guard.ts` does not trust that. It reads each finished page, and an element or an address that may not be there stops the build. So does a link to a file (`../x.md`) in a comment, because the reference cannot know where it leads: write the whole address.
+A comment is only words here: its HTML is shown as text, and its links lead only to `http`, `https`, `mailto` or this site. Markdown has many corners, so `guard.ts` does not trust that. It reads each finished page as a browser does, and the build stops at an element, an address or a loose end that may not be there. What Markdown can do and a comment here cannot (an image, a footnote, a box to tick, `:::note`) is shown as it is written. So is a link to a file, `[guide](../x.md)`: nobody here knows where it leads, so write the whole address.
 
 ## What it does not do
 

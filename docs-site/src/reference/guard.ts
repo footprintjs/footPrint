@@ -10,15 +10,22 @@ type Node = { type: string; tagName?: string; properties?: Record<string, unknow
 const ELEMENTS = new Set([
   ...['p', 'a', 'b', 'strong', 'em', 'del', 'code', 'pre', 'br', 'wbr', 'hr', 'span', 'div', 'ul', 'ol', 'li', 'blockquote'],
   ...['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
-  // The frame that Starlight puts around a block of code, with a button to copy it.
-  ...['figure', 'figcaption', 'button', 'svg', 'path'],
+  // The frame that Starlight puts around a block of code, with a button to copy it, and its marks in the code.
+  ...['figure', 'figcaption', 'button', 'svg', 'path', 'mark', 'ins'],
 ]);
 /** Starlight's own script and style for a block of code. */
 const OWN: Record<string, [string, RegExp]> = { script: ['src', /^\/footPrint\/_astro\/ec\.\w+\.js$/], link: ['href', /^\/footPrint\/_astro\/ec\.\w+\.css$/] };
 
-/** What a page has that it may not have, or nothing. */
+/** What a page has that it may not have, or nothing. It is read as a browser reads it: inside a whole document, with something after it. */
 export function stranger(html: string): string | undefined {
-  const all: Node[] = [fromHtml(html, { fragment: true }) as Node];
+  const document = fromHtml(`<!doctype html><html><head></head><body><main>${html}</main><footer></footer></body></html>`) as Node;
+  const root = document.children!.find(({ tagName }) => tagName === 'html')!;
+  const body = root.children!.at(-1)!;
+  // A `<body onload>` in the middle of a page gives its attributes to the body of the page.
+  for (const { tagName, properties = {} } of [root, body]) for (const property of Object.keys(properties)) return `<${tagName} ${property}>`;
+  const [main, footer, ...more] = body.children!;
+  if (footer?.tagName !== 'footer' || footer.children!.length || more.length) return 'an element that does not end, or an end without its beginning';
+  const all: Node[] = [...root.children![0]!.children!, ...main!.children!];
   for (let node; (node = all.pop()); ) {
     all.push(...(node.children ?? []));
     const { type, tagName = '', properties = {} } = node;
