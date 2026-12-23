@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { because, told, view } from '../src/how-it-works/view.ts';
@@ -114,7 +114,11 @@ test('the rules of a film come after those that both films share', async () => {
     assert.equal(first, "@import '../film/film.css';", sheet);
   }
   // a second way in would give it a file of its own, and nobody knows which file of a page is loaded first
-  for (const file of ['flow-first/FlowFirst.astro', 'how-it-works/Film.astro', 'pages/how-it-works.astro']) assert.doesNotMatch(await read(file), /film\/film\.css/, file);
+  const files = (await readdir(new URL('../src/', import.meta.url), { recursive: true })).filter((file) => /\.(astro|ts|css|mdx?)$/.test(file));
+  assert.ok(files.length > 100);
+  const ways = [];
+  for (const file of files) if (/import[^;]*film\.css['"]/.test(await read(file))) ways.push(file);
+  assert.deepEqual(ways.sort(), ['flow-first/flow-first.css', 'how-it-works/how.css']);
 });
 
 test('the file holds the finished steps while the next one is at work', () => {
