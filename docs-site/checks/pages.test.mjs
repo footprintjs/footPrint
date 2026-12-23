@@ -6,6 +6,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { because, told, view } from '../src/how-it-works/view.ts';
+import { KINDS } from '../src/kinds/kinds.ts';
 import { region } from '../src/model/region.ts';
 
 const read = (path) => readFile(new URL(`../src/${path}`, import.meta.url), 'utf8');
@@ -63,6 +64,11 @@ test('a new basket says something new, also when it arrives on the same day', ()
 test('a pause and its answer count once, although two channels tell the recorder', () => {
   const count = new Map(oneByOne.get('the hooks').groups.flatMap(({ hooks }) => hooks.map(({ hook, count }) => [hook, count])));
   assert.deepEqual(['onPause', 'onResume', 'onError', 'onRunStart', 'onRunEnd', 'onAttempt', 'onStageRetry'].map((hook) => count.get(hook)), [1, 1, 0, 2, 1, 2, 1]);
+});
+
+test('the long order has every kind of flow in it', async () => {
+  const order = await read('long-order/order.ts');
+  for (const { name, call } of KINDS) assert.match(order, new RegExp(`\\b${call.replace('()', '')}\\b`), `${name} is missing`);
 });
 
 test('a region is cut from a source file without its indent, and a missing one stops the build', () => {

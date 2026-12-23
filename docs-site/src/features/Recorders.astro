@@ -37,7 +37,7 @@ const RECORDERS: readonly { call: string; door?: string; what: string; wrote: re
     </div>
   </div>
   <h3 class="over">What each one wrote about one long order</h3>
-  <p>This order goes through all {KINDS.length} kinds of flow. Its bank fails once, and a person has to say yes. <a href={`${REPOSITORY}/blob/main/docs-site/src/long-order/order.ts`}>The code of the order</a></p>
+  <p>This order goes through all {KINDS.length} kinds of flow. Its bank fails once, and it waits for a person’s answer. <a href={`${REPOSITORY}/blob/main/docs-site/src/long-order/order.ts`}>The code of the order</a></p>
   <div class="notes">
     {RECORDERS.map(({ call, door, what, wrote, note }) => (
       <details name="notes">
