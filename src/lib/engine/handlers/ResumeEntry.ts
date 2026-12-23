@@ -20,13 +20,19 @@
  * whatever DISPATCHED the paused stage (or the mount of the next subflow on
  * the path) — a decider, a selector, a fork — ran its own continuation once
  * that child's chain ended: the decider's `next`, the fork's join. A resume
- * enters AT the child, so that continuation must be carried: the entry is
- * the child with the enclosing dispatcher's continuation attached at the end
- * of its own chain (`{ ...child, next: dispatcher.next }` for a chart the
- * builder made). It is read from the CHART, level by level — never from the
- * checkpoint, so an edited checkpoint cannot redirect a run — and it lands
- * at the level it belongs to: a top-level decider's `next` runs at the top
- * level, after the subflow's outputMapper, not inside the subflow.
+ * enters AT the child, so that continuation must be carried. It is read from
+ * the CHART, level by level — never from the checkpoint, so an edited
+ * checkpoint cannot redirect a run — and it lands at the level it belongs to:
+ * a top-level decider's `next` runs at the top level, after the subflow's
+ * outputMapper, not inside the subflow.
+ *
+ *   • A DECIDER runs its branch in its own place, so its `next` is attached
+ *     where the child's chain ends (`{ ...child, next: decider.next }` for a
+ *     chart the builder made).
+ *   • A FORK or a SELECTOR gives each branch a place of its own: a namespace
+ *     to write in, and a `$break` that ends the branch alone. The entry is
+ *     then the branch only, and `ResumedBranch` says where it runs and what
+ *     follows each fan-out around it (`resumedBranch.ts`).
  *
  * PARALLEL SIBLINGS THAT PAUSED TOO (9.28.0). When two children of one
  * fan-out paused, the checkpoint asks the first and carries the others
@@ -72,6 +78,7 @@ import type { PendingPause, SettledFanOut } from '../../pause/types.js';
 import { isPausedExecution, isSameFanOut, PauseSignal } from '../../pause/types.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import { type OpenBranchTable, ResumedBranchTables } from './branchTables.js';
+import type { ResumedBranch, ResumedJoin } from './resumedBranch.js';
 
 /**
  * A parallel sibling's pause, queued at the level of its fan-out: raised
@@ -102,12 +109,14 @@ export interface ResumeHop<TOut = any, TScope = any> {
   /**
    * Where this subflow's traversal starts on the re-entry: the mount of the
    * next subflow on the path, or — on the last hop — the paused stage's
-   * stand-in, each with its dispatcher's continuation attached (see the
+   * stand-in, each with its decider's continuation attached (see the
    * module doc). Absent: the subflow's own root — a seed-only hop (see
    * {@link ResumeEntry.fromCaptures}), or an outer subflow whose capture the
    * checkpoint lacks.
    */
   readonly entry?: StageNode<TOut, TScope>;
+  /** Set when `entry` is inside a branch of a fork or selector: where it runs, and what follows. */
+  readonly branch?: ResumedBranch<TOut, TScope>;
   /**
    * Pauses of parallel siblings whose fan-out sits in THIS subflow, raised in
    * order once `entry`'s chain ends (the first is raised, the rest wait
@@ -122,10 +131,12 @@ export class ResumeEntry<TOut = any, TScope = any> {
   /**
    * Where the resumed TOP-LEVEL traversal starts: the stand-in (a top-level
    * pause) or the mount of the first subflow on the path — each with its
-   * dispatcher's continuation attached. `undefined` for a seed-only entry —
+   * decider's continuation attached. `undefined` for a seed-only entry —
    * the traversal starts at its root.
    */
   readonly start: StageNode<TOut, TScope> | undefined;
+  /** Set when `start` is inside a branch of a fork or selector of the TOP level. */
+  readonly startBranch: ResumedBranch<TOut, TScope> | undefined;
   /** Sibling pauses whose fan-out sits at the TOP level — raised once `start`'s chain ends. */
   readonly startPendingPauses: readonly QueuedPause[] | undefined;
   /** The tables of branches the TOP level must still build. */
@@ -147,8 +158,10 @@ export class ResumeEntry<TOut = any, TScope = any> {
     startPendingPauses?: readonly QueuedPause[],
     stepsBeforeStandIn?: number,
     startBranchTables?: ResumedBranchTables,
+    startBranch?: ResumedBranch<TOut, TScope>,
   ) {
     this.start = start;
+    this.startBranch = startBranch;
     this.startPendingPauses = startPendingPauses;
     this.startBranchTables = startBranchTables;
     this.stepsBeforeStandIn = stepsBeforeStandIn;
@@ -212,14 +225,17 @@ export class ResumeEntry<TOut = any, TScope = any> {
     // 2. Queue every waiting sibling pause at the level of its fan-out.
     const queues = queueSiblingPauses(args.pendingPauses, { chart, subflows, root, path, graphs, mounts, paused });
 
-    // 3. The one-shot entry of every level: the child, then its dispatcher's
-    //    continuation — up to the fan-out when siblings wait there.
+    // 3. The one-shot entry of every level: the child, then its decider's
+    //    continuation; and the branch it is in, when a fan-out is around it.
     const childAt = (level: number) => (level < leafLevel ? mounts[level] : paused);
     const entryAt = (level: number): StageNode<TOut, TScope> => {
       const child = childAt(level);
       const replacement = level < leafLevel ? mounts[level] : standIn;
-      if (!child) return replacement;
-      return chart.entry(graphs[level], child, replacement, queues[level]?.fanOut);
+      return child ? chart.entry(graphs[level], child, replacement) : replacement;
+    };
+    const branchAt = (level: number): ResumedBranch<TOut, TScope> | undefined => {
+      const child = childAt(level);
+      return child && chart.branch(graphs[level], child);
     };
     const tablesAt = (level: number): ResumedBranchTables | undefined => {
       const child = childAt(level);
@@ -243,10 +259,12 @@ export class ResumeEntry<TOut = any, TScope = any> {
       }
       const waiting = queues[i + 1]?.pauses;
       const branchTables = tablesAt(i + 1);
+      const branch = branchAt(i + 1);
       hops.push({
         subflowId,
         ...(seed !== undefined && { seed }),
         entry: entryAt(i + 1),
+        ...(branch && { branch }),
         ...(waiting && { pendingPauses: waiting }),
         ...(branchTables && { branchTables }),
       });
@@ -254,7 +272,7 @@ export class ResumeEntry<TOut = any, TScope = any> {
     // Every level entered at its entry: one execution (the mount) per level
     // runs before the stand-in.
     const steps = everyLevelAtItsEntry ? path.length : undefined;
-    return new ResumeEntry(entryAt(0), hops, queues[0]?.pauses, steps, tablesAt(0));
+    return new ResumeEntry(entryAt(0), hops, queues[0]?.pauses, steps, tablesAt(0), branchAt(0));
   }
 
   /**
@@ -436,26 +454,41 @@ class ChartIndex<TOut, TScope> {
   /**
    * The one-shot entry for `child` (a mount on the path, or the paused stage)
    * in `root`'s graph: `replacement` (the node that runs — the mount itself,
-   * or the stand-in) with what ran after `child`'s chain on the original run
-   * attached where that chain ends — `{ ...child, next: dispatcher.next }` for
-   * a chart the builder made:
+   * or the stand-in) with what still runs in the same place attached where its
+   * chain ends:
    *
    *   • on the level's spine: nothing to attach — the spine goes on by itself;
-   *   • a DECIDER's or SELECTOR's branch: the dispatcher's `next`;
-   *   • a FORK child: the fork's `next` — its join.
+   *   • a DECIDER's branch: the decider's `next`, and past a decider with no
+   *     `next` that of the one enclosing it, up to the first fan-out;
+   *   • a FORK's or SELECTOR's branch: nothing — what follows the fan-out runs
+   *     in another place ({@link branch}).
    *
-   * Past a dispatcher with no `next`, the walk goes on OUTWARD to the one
-   * enclosing it. It stops at `stopAt` — the fan-out where siblings still
-   * wait, whose join must not run yet. Nothing to attach: `replacement`
-   * itself.
+   * Nothing to attach: `replacement` itself.
    */
   entry(
     root: StageNode<TOut, TScope>,
     child: StageNode<TOut, TScope>,
     replacement: StageNode<TOut, TScope>,
-    stopAt: StageNode<TOut, TScope> | undefined,
   ): StageNode<TOut, TScope> {
-    return appendAtChainEnd(replacement, this.after(root, child, stopAt));
+    return appendAtChainEnd(replacement, this.after(root, child)?.next);
+  }
+
+  /** The branch that holds `child`, and what follows each fan-out around it. `undefined`: no fan-out is. */
+  branch(root: StageNode<TOut, TScope>, child: StageNode<TOut, TScope>): ResumedBranch<TOut, TScope> | undefined {
+    const joins: (ResumedJoin<TOut, TScope> | undefined)[] = [];
+    const dispatcher = this.dispatcherOf(root, child);
+    let path = '';
+    let inner = child;
+    for (let at = dispatcher; at !== undefined; at = this.dispatcherOf(root, at)) {
+      if (!at.deciderFn) {
+        joins.push(this.follow(root, at));
+        path = branchHolding(at, inner)!.id; // the outermost fan-out has the last word
+      }
+      inner = at;
+    }
+    if (joins.length === 0) return undefined;
+    const isFirstStep = !dispatcher!.deciderFn && dispatcher!.children!.includes(child);
+    return { path, ...(isFirstStep && { mergesInto: joins.length === 1 ? '' : path }), joins };
   }
 
   /**
@@ -490,20 +523,20 @@ class ChartIndex<TOut, TScope> {
     return tables;
   }
 
-  /**
-   * What runs once `node`'s chain ends: its dispatcher's `next` chain, then —
-   * where THAT ends — the continuation of the dispatcher enclosing it, outward,
-   * up to `stopAt` (exclusive). `undefined` on the spine.
-   */
-  private after(
-    root: StageNode<TOut, TScope>,
-    node: StageNode<TOut, TScope>,
-    stopAt: StageNode<TOut, TScope> | undefined,
-  ): StageNode<TOut, TScope> | undefined {
+  /** What runs in the same place once `node`'s chain ends: the `next` of the deciders around it, up to a fan-out. */
+  private after(root: StageNode<TOut, TScope>, node: StageNode<TOut, TScope>): ResumedJoin<TOut, TScope> | undefined {
     const dispatcher = this.dispatcherOf(root, node);
-    if (dispatcher === undefined || dispatcher === stopAt) return undefined;
-    const outer = this.after(root, dispatcher, stopAt);
-    return dispatcher.next ? appendAtChainEnd(dispatcher.next, outer) : outer;
+    return dispatcher?.deciderFn ? this.follow(root, dispatcher) : undefined;
+  }
+
+  /** What follows `dispatcher`: its own `next` chain, then — where that ends — what runs {@link after} it. */
+  private follow(
+    root: StageNode<TOut, TScope>,
+    dispatcher: StageNode<TOut, TScope>,
+  ): ResumedJoin<TOut, TScope> | undefined {
+    const outer = this.after(root, dispatcher);
+    if (!dispatcher.next) return outer;
+    return { from: dispatcher, next: appendAtChainEnd(dispatcher.next, outer?.next) };
   }
 }
 

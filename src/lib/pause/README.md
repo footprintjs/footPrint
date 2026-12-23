@@ -23,7 +23,7 @@ await new FlowChartExecutor(chart).resume(JSON.parse(stored), answer);
 // A malformed one is refused before anything is touched:
 //   Invalid checkpoint: pendingPauses[0].pausedStageId must be a non-empty string.
 ```
-- *What a resume does not rebuild is pinned* — a pause inside a lazy subflow is refused, a paused branch stage resumes in its dispatcher's namespace, a failing resumed fork child fails the run, a branch that loops back above its own fork or selector keeps the table of the last pass only (`test/lib/pause/resume-known-limitations.test.ts`) — and for the chart family in `resume-real-chart.property.test.ts` a paused-and-resumed run has the same trace and final state as the never-paused one (the commit record still differs by design: the stand-in is one more execution of the paused stage).
+- *What a resume does not rebuild is pinned* — a pause inside a lazy subflow is refused, a failing resumed fork child fails the run, a step that asks after its branch looped back above its own fork or selector goes on where the chart shows it, not where it ran (its answer can be lost), and such a fan-out keeps the table of the last pass only (`test/lib/pause/resume-known-limitations.test.ts`) — and for the chart family in `resume-real-chart.property.test.ts` a paused-and-resumed run has the same trace and final state as the never-paused one, and `resume-in-branch.property.test.ts` says the same of random nested forks, selectors and deciders (the commit record still differs by design: the stand-in is one more execution of the paused stage).
 
 ```typescript
 import { flowChart, FlowChartExecutor, interrupt } from 'footprintjs';

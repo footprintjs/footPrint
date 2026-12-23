@@ -1,4 +1,5 @@
 import { type SubflowCapturePort, subflowCaptureFor } from '../capture/subflowCapability.js';
+import { type ResumedBranch, firstFrame } from '../engine/handlers/resumedBranch.js';
 import { canServeRetainedChild, servedSubflowResults } from '../engine/handlers/servedSubflowResults.js';
 import type { FlowchartTraverser } from '../engine/traversal/FlowchartTraverser.js';
 import type { StageNode, SubflowResult } from '../engine/types.js';
@@ -80,12 +81,13 @@ export function continueRuntime(
   root: StageNode,
   policy: RunPolicy,
   runId: string,
+  branch?: ResumedBranch,
 ): ExecutionRuntime {
   admitArchive(runtime, runtime.rootStageContext.getPolicy(), settled);
   runtime.preserveSnapshotRoot();
   let leaf = runtime.rootStageContext;
   while (leaf.next) leaf = leaf.next;
-  runtime.rootStageContext = leaf.createNext('', root.name, root.id);
+  runtime.rootStageContext = firstFrame(runtime, root, branch, leaf);
   const prior =
     policy.mirror || (policy.readSources && policy.writeProvenance === 'reads-prefix')
       ? observeRedactionDisclosure(leaf.getPolicy().redaction)

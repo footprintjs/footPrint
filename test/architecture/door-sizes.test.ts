@@ -232,21 +232,25 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // `engine/traversal/persistentMap.ts`, 784; the rest is the traverser asking them). Against 8774abeb with the same tools:
 // index 458,588 → 460,794, advanced 269,491 → 271,697, detach 355,466 → 357,748, the minimal app 424,004 → 426,210. Those
 // four ceilings move, to the next 100 bytes with at least 20 to spare.
+// A resume inside a branch goes on in the branch's own place (`engine/handlers/resumedBranch.ts`, 682 bytes; which place
+// that is, read from the chart, `ResumeEntry.ts`, 431; the rest is the traverser, the executor and the mounts asking it).
+// Against 421ec1d1 with the same tools: index 460,794 → 462,218, advanced 271,697 → 273,056, detach 357,748 → 359,264, the
+// minimal app 426,210 → 427,634. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 460_900,
-  advanced: 271_800,
+  index: 462_300,
+  advanced: 273_100,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 357_800,
+  detach: 359_300,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 426_300;
+const MINIMAL_APP_BUDGET_BYTES = 427_700;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

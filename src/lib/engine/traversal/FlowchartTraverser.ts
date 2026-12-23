@@ -56,8 +56,10 @@ import { lazyChart } from '../handlers/lazyChart.js';
 import { writeWhereParentDoes } from '../handlers/mountAddress.js';
 import { NodeResolver } from '../handlers/NodeResolver.js';
 import { ParallelForEachHandler } from '../handlers/ParallelForEachHandler.js';
+import type { LevelWalker, ResumedBranch, ResumedLevel } from '../handlers/resumedBranch.js';
+import { walkResumedLevel } from '../handlers/resumedBranch.js';
 import type { QueuedPause, ResumeEntry } from '../handlers/ResumeEntry.js';
-import { queueBehind, raiseQueuedPause } from '../handlers/ResumeEntry.js';
+import { raiseQueuedPause } from '../handlers/ResumeEntry.js';
 import { RuntimeStructureManager } from '../handlers/RuntimeStructureManager.js';
 import { SelectorHandler } from '../handlers/SelectorHandler.js';
 import { servedPause } from '../handlers/servedPause.js';
@@ -70,7 +72,7 @@ import type { BreakFlag } from '../handlers/types.js';
 import { FlowRecorderDispatcher } from '../narrative/FlowRecorderDispatcher.js';
 import { NarrativeFlowRecorder } from '../narrative/NarrativeFlowRecorder.js';
 import type { FlowRecorder, IControlFlowNarrative, TraversalContext } from '../narrative/types.js';
-import { rootTraversalContext, traversalContextFor } from '../traversalContext.js';
+import { type TraversalStamp, rootTraversalContext, traversalContextFor } from '../traversalContext.js';
 import type {
   BranchChart,
   HandlerDeps,
@@ -127,6 +129,8 @@ export interface TraverserOptions<TOut = any, TScope = any> {
   pendingPauses?: readonly QueuedPause[];
   /** The forks and selectors around `entry` whose table of branches this level must still build. As `pendingPauses`. */
   branchTables?: ResumedBranchTables;
+  /** The branch `entry` is in, and what follows the fan-outs around it. As `pendingPauses`. */
+  branch?: ResumedBranch<TOut, TScope>;
   stageMap: ReadonlyMap<string, StageFunction<TOut, TScope>>;
   boundEager?: true;
   scopeFactory: ScopeFactory<TScope>;
@@ -293,10 +297,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
   private readonly root: StageNode<TOut, TScope>;
   /** Where the next `execute()` starts when not at `root` — one-shot (see TraverserOptions.entry). */
   private entry: StageNode<TOut, TScope> | undefined;
-  /** Siblings' pauses raised once `entry`'s chain ends — one-shot (see TraverserOptions.pendingPauses). */
-  private entryPendingPauses: readonly QueuedPause[] | undefined;
-  /** The tables of branches around `entry` — one-shot (see TraverserOptions.branchTables). */
-  private entryBranchTables: ResumedBranchTables | undefined;
+  /** What a resume does around `entry` — one-shot (see TraverserOptions `branch`, `pendingPauses`, `branchTables`). */
+  private around: Pick<ResumedLevel<TOut, TScope>, 'branch' | 'waiting' | 'tables'> | undefined;
   /** The resume's one-shot re-entry, shared with nested traversers. Undefined on a normal run. */
   private readonly resume: ResumeEntry<TOut, TScope> | undefined;
   private readonly stageMap: RunTable<StageFunction<TOut, TScope>>;
@@ -455,8 +457,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     this.root = opts.root;
     this.boundEager = opts.boundEager === true;
     this.entry = opts.entry;
-    this.entryPendingPauses = opts.entry ? opts.pendingPauses : undefined;
-    this.entryBranchTables = opts.entry ? opts.branchTables : undefined;
+    if (opts.entry && (opts.branch || opts.pendingPauses || opts.branchTables)) {
+      this.around = { branch: opts.branch, waiting: opts.pendingPauses, tables: opts.branchTables };
+    }
     this.resume = opts.resume;
     // Tables of THIS traverser: what it adds while it runs (lazy charts, returned sub-flowcharts, the charts of a
     // batch) must not reach the FlowChart object, which concurrent runs share, nor the parent or a sibling. A chart's
@@ -566,6 +569,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         ...(subflowOpts.entry && { entry: subflowOpts.entry }), // a resume hop's entry point
         ...(subflowOpts.pendingPauses && { pendingPauses: subflowOpts.pendingPauses }),
         ...(subflowOpts.branchTables && { branchTables: subflowOpts.branchTables }),
+        ...(subflowOpts.branch && { branch: subflowOpts.branch }),
         ...(eager && { boundEager: true }),
         stageMap: eager?.stageMap ?? (own?.stageMap ? stageMap.with(own.stageMap) : stageMap),
         scopeFactory: parentOpts.scopeFactory,
@@ -652,14 +656,12 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     // The entry is one-shot: the first execute() starts there, never again —
     // and so are the sibling pauses waiting behind it.
     const start = this.entry ?? this.root;
-    const waiting = this.entryPendingPauses;
-    const tables = this.entryBranchTables;
+    const around = this.around;
     this.entry = undefined;
-    this.entryPendingPauses = undefined;
-    this.entryBranchTables = undefined;
+    this.around = undefined;
     const walk = (): Promise<TraversalResult> =>
-      waiting || tables
-        ? this.walkResumedBranch(start, context, waiting, tables, branchPath)
+      around
+        ? walkResumedLevel({ entry: start, context, breakFlag: this._topBreakFlag, ...around }, this.levelWalker())
         : this.executeNode(start, context, this._topBreakFlag, branchPath ?? '');
 
     // Fire onRunStart ONLY at the top-level traversal — subflow traversers
@@ -719,49 +721,31 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     return result;
   }
 
-  /**
-   * A resume's entry chain at a level that re-enters a fan-out: one branch runs, and what the fan-out does around it
-   * is done here.
-   *
-   * With parallel siblings' pauses waiting (9.28.0), the chain is the resumed child only (the fan-out's join is NOT
-   * attached), and then the first waiting pause is raised again, the rest behind it. Nothing of the sibling re-runs;
-   * its question comes back as it was asked. A pause raised from inside the chain (the resumed child asking again)
-   * carries every waiting sibling instead, so none is ever dropped.
-   *
-   * With `tables`, a fork or selector around the chain has nothing after it, so the level gives the table of its
-   * branches, as it does without a pause. Each pause raised here carries what the table already holds.
-   */
-  private async walkResumedBranch(
-    start: StageNode<TOut, TScope>,
-    context: StageContext,
-    waiting: readonly QueuedPause[] | undefined,
-    tables: ResumedBranchTables | undefined,
-    branchPath?: string,
-  ): Promise<TraversalResult> {
-    let result: TraversalResult;
-    try {
-      result = await this.executeNode(start, context, this._topBreakFlag, branchPath ?? '');
-    } catch (error: unknown) {
-      if (isPauseSignal(error)) {
-        if (waiting) queueBehind(error, waiting);
-        tables?.carry(error);
-      }
-      throw error;
-    }
-    if (!waiting) return tables ? (tables.close(result, context) as TraversalResult) : result;
-    const { pause, stageName } = waiting[0];
-    this.narrativeGenerator.onPause(
-      stageName,
-      pause.pausedStageId,
-      servedPause(context, pause.pauseData),
-      pause.subflowPath,
-      // This leg re-raised a queued sibling; it did not execute that sibling again. Keep the original
-      // pausedExecution on the signal, and stamp this notification with the current leg's root identity.
-      rootTraversalContext(this.runId, this.correlation),
-    );
-    const next = raiseQueuedPause(waiting);
-    tables?.carryEnded(next, result);
-    throw next;
+  /** What a resume that goes on inside a branch needs of this traverser (`handlers/resumedBranch.ts`). */
+  private levelWalker(): LevelWalker<TOut, TScope> {
+    return {
+      run: (node, context, breakFlag, branchPath) => this.executeNode(node, context, breakFlag, branchPath),
+      moveOn: ({ from, next }, last, branchPath) =>
+        this.moveTo(next, {
+          node: from,
+          context: last,
+          branchPath,
+          traversalContext: traversalContextFor(this.identityOf(last)),
+        }),
+      askWaiting: (waiting, context) => {
+        const { pause, stageName } = waiting[0];
+        this.narrativeGenerator.onPause(
+          stageName,
+          pause.pausedStageId,
+          servedPause(context, pause.pauseData),
+          pause.subflowPath,
+          // This leg re-raised a queued sibling; it did not execute that sibling again. Keep the original
+          // pausedExecution on the signal, and stamp this notification with the current leg's root identity.
+          rootTraversalContext(this.runId, this.correlation),
+        );
+        return raiseQueuedPause(waiting);
+      },
+    };
   }
 
   /**
@@ -1421,29 +1405,42 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     context.catchError = node.deciderFn || node.selectorFn ? undefined : catchErrorOf(node);
     setDeclaredOutsideInputs(context, readDeclaredOutsideInputs(node));
 
-    // How many times THIS stage has run before in this run: undefined on the first visit, 1 on the first loop-back.
     // Counted for EVERY kind of step (any node can be a loop target), and shared across subflow re-mounts.
     const stageId = node.id ?? context.stageId;
-    const visitCount = (this._visitCounts.get(stageId) ?? 0) + 1;
-    this._visitCounts.set(stageId, visitCount);
+    this._visitCounts.set(stageId, (this._visitCounts.get(stageId) ?? 0) + 1);
 
-    const stamp = {
+    const stamp = this.identityOf(context, stageId, node.name, branchPath);
+    const traversalContext = traversalContextFor(stamp);
+    bindTraversalStage(context, this.deps.executionRuntime.runFrame, node, stamp);
+    return traversalContext;
+  }
+
+  /**
+   * Who a step is, on every event about it: its own, and a move out of it that something else makes later
+   * (`levelWalker`). Asked while the step's visit is the latest one of its stage.
+   */
+  private identityOf(
+    context: StageContext,
+    stageId = context.stageId,
+    stageName = context.stageName,
+    branchPath: string | undefined = context.runId,
+  ): TraversalStamp {
+    const visitCount = this._visitCounts.get(stageId) ?? 0;
+    return {
       runId: this.runId,
       stageId,
       runtimeStageId: context.runtimeStageId,
-      stageName: node.name,
+      stageName,
       parentStageId: context.parent?.stageId,
       // RFC-003 D1: the previous execution step. A subflow's root has no parent context, so it falls back to its
       // MOUNT, and ancestor chains cross the boundary. `||`, not `??`: a parent that never ran still has `''`.
       parentRuntimeStageId: context.parent?.runtimeStageId || this.parentMountRuntimeStageId,
+      // How many times THIS stage has run before in this run: undefined on the first visit, 1 on the first loop-back.
       loopIteration: visitCount > 1 ? visitCount - 1 : undefined,
       subflowId: context.subflowId ?? this.parentSubflowId,
       subflowPath: branchPath || undefined,
       ...(this.correlation && { correlation: this.correlation }),
     };
-    const traversalContext = traversalContextFor(stamp);
-    bindTraversalStage(context, this.deps.executionRuntime.runFrame, node, stamp);
-    return traversalContext;
   }
 
   // ─────────────────────── One step per kind of node ───────────────────────
@@ -1779,7 +1776,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
    */
   private moveTo(
     nextNode: StageNode<TOut, TScope>,
-    { node, context, branchPath, traversalContext }: Visit<TOut, TScope>,
+    { node, context, branchPath, traversalContext }: Omit<Visit<TOut, TScope>, 'breakFlag'>,
   ): ContinuationHop<TOut, TScope> {
     if (nextNode.isLoopRef) return this.loopHop(nextNode, node, context, branchPath, traversalContext);
     this.narrativeGenerator.onNext(node.name, nextNode.name, nextNode.description, traversalContext);

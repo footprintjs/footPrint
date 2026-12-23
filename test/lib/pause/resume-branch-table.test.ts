@@ -540,7 +540,7 @@ const { level } = fc.letrec<{ level: Level; branch: Leaf | Level }>((tie) => ({
 function buildLevel(spec: Level, asking: boolean, handed: Record<string, unknown>, path = 'top'): FlowChart {
   const parallel = spec.end !== 'decider';
   const stage = (one: Leaf) => (s: S) => {
-    // A failing branch never asks: a branch that fails after a resume is a known limit (limitation 3).
+    // A failing branch never asks: a branch that fails after a resume is a known limit (limitation 2).
     if (parallel && one.fails) throw new RangeError(`broke in ${path}`);
     const answers = [];
     for (let n = 0; n < one.asks; n++) answers.push(asking ? interrupt(s, { q: n }) && n : n);

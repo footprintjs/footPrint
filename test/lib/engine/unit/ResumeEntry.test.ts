@@ -279,13 +279,15 @@ describe('ResumeEntry.plan — each dispatcher’s continuation lands at its own
     expect(mountA.next).toBeUndefined();
   });
 
-  it('a mount that is a FORK child enters with the fork’s join as its next', () => {
-    const { root, subflows, standIn, mountB, join } = dispatched();
+  it('a mount that is a FORK child enters alone: the join runs in the fork’s place, after the branch', () => {
+    const { root, subflows, standIn, mountB, fork, join } = dispatched();
     const entry = ResumeEntry.plan({ root, subflows, path: ['sf-a', 'sf-a/sf-b'], captures: { 'sf-a': {} }, standIn });
 
     const hop = entry.enterSubflow('sf-a');
-    expect(hop?.entry).toMatchObject({ id: 'sf-a/sf-b', next: join });
-    expect(mountB.next).toBeUndefined();
+    expect(hop?.entry).toBe(mountB);
+    // Entered at the branch's first step: what the mount brings back lands where the fork is (no namespace: '').
+    expect(hop?.branch).toEqual({ path: 'sf-a/sf-b', mergesInto: '', joins: [{ from: fork, next: join }] });
+    expect(entry.startBranch).toBeUndefined(); // the level above is in a decider's branch only
   });
 
   it('the stand-in takes ITS OWN level’s continuation only — never a dispatcher from above', () => {
@@ -313,24 +315,49 @@ describe('ResumeEntry.plan — each dispatcher’s continuation lands at its own
     const join: StageNode = { name: 'Join', id: 'join', fn };
     const leafStage: StageNode = { name: 'Leaf', id: 'leaf', fn };
     const inner: StageNode = { name: 'Inner', id: 'inner', fn, deciderFn: true, children: [leafStage] };
-    const outer: StageNode = { name: 'Outer', id: 'outer', fn, children: [inner], next: join };
+    const outer: StageNode = { name: 'Outer', id: 'outer', fn, deciderFn: true, children: [inner], next: join };
+    const standIn: StageNode = { name: 'Leaf', id: 'leaf', fn };
+    const plan = () => ResumeEntry.plan({ root: outer, subflows: {}, path: [], captures: {}, standIn });
+
+    expect(plan().start).toMatchObject({ id: 'leaf', next: join });
+    expect(plan().startBranch).toBeUndefined();
+
+    // A fork around the decider: the leaf runs alone in the branch that holds it, and the join after.
+    delete outer.deciderFn;
+    expect(plan().start).toBe(standIn);
+    // Not the branch's first step (the decider is), so nothing it mounts belongs to the fork.
+    expect(plan().startBranch).toEqual({ path: 'inner', joins: [{ from: outer, next: join }] });
+  });
+
+  it('every fan-out around the entry has its own step after it, and the outermost one names the place', () => {
+    const join: StageNode = { name: 'Join', id: 'join', fn };
+    const innerJoin: StageNode = { name: 'InnerJoin', id: 'inner-join', fn };
+    const leafStage: StageNode = { name: 'Leaf', id: 'leaf', fn };
+    const inner: StageNode = { name: 'Inner', id: 'inner', fn, children: [leafStage], next: innerJoin };
+    const middle: StageNode = { name: 'Middle', id: 'middle', fn, children: [inner] };
+    const outer: StageNode = { name: 'Outer', id: 'outer', fn, children: [middle], next: join };
     const standIn: StageNode = { name: 'Leaf', id: 'leaf', fn };
 
     const entry = ResumeEntry.plan({ root: outer, subflows: {}, path: [], captures: {}, standIn });
 
-    expect(entry.start).toMatchObject({ id: 'leaf', next: join });
+    expect(entry.start).toBe(standIn);
+    expect(entry.startBranch).toEqual({
+      path: 'middle',
+      mergesInto: 'middle', // the inner fork is itself inside a branch
+      joins: [{ from: inner, next: innerJoin }, undefined, { from: outer, next: join }],
+    });
   });
 
   it('a stand-in with its own chain keeps it, and the continuation is attached where that chain ends', () => {
-    const join: StageNode = { name: 'Join', id: 'join', fn };
+    const after: StageNode = { name: 'After', id: 'after', fn };
     const tail: StageNode = { name: 'Tail', id: 'tail', fn };
     const leafStage: StageNode = { name: 'Leaf', id: 'leaf', fn, next: tail };
-    const fork: StageNode = { name: 'Fork', id: 'fork', fn, children: [leafStage], next: join };
+    const route: StageNode = { name: 'Route', id: 'route', fn, deciderFn: true, children: [leafStage], next: after };
     const standIn: StageNode = { name: 'Leaf', id: 'leaf', fn, next: tail };
 
-    const entry = ResumeEntry.plan({ root: fork, subflows: {}, path: [], captures: {}, standIn });
+    const entry = ResumeEntry.plan({ root: route, subflows: {}, path: [], captures: {}, standIn });
 
-    expect(entry.start).toMatchObject({ id: 'leaf', next: { id: 'tail', next: join } });
+    expect(entry.start).toMatchObject({ id: 'leaf', next: { id: 'tail', next: after } });
     expect(tail.next).toBeUndefined(); // copied, never edited
   });
 });
@@ -415,8 +442,8 @@ describe('ResumeEntry.plan — sibling pauses wait at their fan-out', () => {
 
     const hop = entry.enterSubflow('sf-a');
     expect(hop?.entry).toMatchObject({ id: 'sf-a/sf-b' });
-    expect(hop?.entry?.next).toBeUndefined(); // NOT the join: the sibling still waits
-    expect(hop?.entry?.next).not.toBe(join);
+    expect(hop?.entry?.next).toBeUndefined();
+    expect(hop?.branch?.joins).toMatchObject([{ next: join }]); // planned; the walk leaves it while a sibling waits
     expect(hop?.pendingPauses).toEqual([{ pause: pendingSib, level: 1, stageName: 'sf-a/Sib' }]);
   });
 

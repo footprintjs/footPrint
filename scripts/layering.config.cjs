@@ -115,6 +115,7 @@ const LAYERS = [
       'src/lib/memory/detachedMapperPreparation.ts',
       'src/lib/memory/settledMapperScope.ts',
       'src/lib/memory/nativeMountSettlement.ts',
+      'src/lib/memory/mergeFrame.ts',
       // Fixed attention facts are stamped while the frame executes, never inferred by a snapshot reader.
       'src/lib/memory/attention.ts',
       // The run's policy — the dials, the rule, the mirror flag — handed to every frame by reference (F5).

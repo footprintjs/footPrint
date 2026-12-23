@@ -10,6 +10,7 @@ import {
   isCheckedMountExecution,
 } from './declaredMountSuccessor.js';
 import { detachedMapperPreparation } from './detachedMapperPreparation.js';
+import { mergeFrameOf } from './mergeFrame.js';
 import {
   type MapperPreparation,
   type MountNode,
@@ -236,13 +237,9 @@ export class NativeMountSettlement {
       if (!canObserveMountWriter(writer)) throw new TypeError('Native mount writer unavailable');
       this.writer = writer;
       this.entryAddress = [...writer.address];
-      this.parentWriter = mountRecordFor(this.outputOwner());
+      this.parentWriter = mountRecordFor(mergeFrameOf(context));
       this.expectedAddress = [...this.parentWriter.address];
     }
-  }
-
-  private outputOwner(): StageContext {
-    return (this.context.branchId && this.context.parent) || this.context;
   }
 
   verify(phase: 'entry' | 'mapping' | 'write' | 'admission'): void {
@@ -250,7 +247,7 @@ export class NativeMountSettlement {
     this.signal?.throwIfAborted();
     this.declared.verify();
     const writer = mountRecordFor(this.context);
-    const parent = mountRecordFor(this.outputOwner());
+    const parent = mountRecordFor(mergeFrameOf(this.context));
     const expected = phase === 'entry' || phase === 'mapping' ? this.entryAddress! : this.expectedAddress!;
     if (
       writer !== this.writer ||

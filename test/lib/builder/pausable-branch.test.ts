@@ -238,7 +238,6 @@ describe('SelectorFnList.addPausableFunctionBranch', () => {
     interface S {
       amount: number;
       flags: string[];
-      approved?: boolean;
       result?: string;
     }
 
@@ -262,7 +261,8 @@ describe('SelectorFnList.addPausableFunctionBranch', () => {
       .addFunction(
         'Done',
         async (scope) => {
-          scope.result = scope.approved ? 'ok' : 'pending';
+          // A selected branch writes in its own place, so that is where the answer is.
+          scope.result = scope.$read('runs.review.approved') ? 'ok' : 'pending';
         },
         'done',
       )
@@ -274,12 +274,7 @@ describe('SelectorFnList.addPausableFunctionBranch', () => {
     expect(executor.isPaused()).toBe(true);
 
     await executor.resume(executor.getCheckpoint()!, { approved: true, approver: 'Bob' });
-    expect(executor.getSnapshot().sharedState?.approved).toBe(true);
-    // Post-selector stages may or may not execute depending on resume behavior
-    const snap = executor.getSnapshot();
-    if (snap.sharedState?.result !== undefined) {
-      expect(snap.sharedState?.result).toBe('ok');
-    }
+    expect(executor.getSnapshot().sharedState).toMatchObject({ runs: { review: { approved: true } }, result: 'ok' });
   });
 
   it('pattern 3: conditional — selector branch not selected, no pause', async () => {
