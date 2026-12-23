@@ -26,7 +26,7 @@
   color: #fff;
   font: 500 clamp(0.92rem, 3.6vw, 1.2rem) / 1.4 var(--sl-font-mono);
 }
-.begin .install button {
+.home.begin .install button {
   min-width: 92px;
   min-height: 46px;
   margin-left: 4px;
@@ -37,7 +37,7 @@
   font: 650 1rem/1 var(--sl-font);
   cursor: pointer;
 }
-.begin .install button:hover {
+.home.begin .install button:hover {
   background: #ffd977;
 }
 .begin .narrow-only {
@@ -89,7 +89,7 @@
   .begin .install {
     padding-left: 16px;
   }
-  .begin .install button {
+  .home.begin .install button {
     min-width: 76px;
     margin-left: 0;
   }
