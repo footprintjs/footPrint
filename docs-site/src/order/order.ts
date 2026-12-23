@@ -1,7 +1,4 @@
-/**
- * The order on the How it works page, as a real chart. The page runs it while the site is built, and the film draws
- * what that run recorded. The live part of the page runs the same chart again in the browser.
- */
+/** The order of the home page and of How it works, as a real chart. It runs while the site is built, and again in the browser where a reader can try it. */
 import { decide, flowChart } from 'footprintjs';
 
 interface Order {

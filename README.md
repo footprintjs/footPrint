@@ -2,6 +2,7 @@
   <h1>FootPrint</h1>
   <p><strong>Connected runtime logs for people and AI agents.</strong></p>
   <p><em>Don't make the agent guess connections your program already knew.</em></p>
+  <p>Created by <a href="https://sanjay1909.github.io/"><strong>Sanjay Krishna Anbalagan</strong></a> &middot; <a href="https://www.linkedin.com/in/sanjay-krishna-anbalagan/">LinkedIn</a> &middot; <a href="https://github.com/sanjay1909">GitHub</a></p>
 
   <p>
     <a href="https://github.com/footprintjs/footPrint/actions/workflows/ci.yml"><img src="https://github.com/footprintjs/footPrint/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
@@ -13,8 +14,14 @@
   </p>
 
   <p>
-    <a href="https://footprintjs.github.io/footPrint/"><strong>Documentation</strong></a> &middot;
+    <a href="https://footprintjs.github.io/footPrint/"><strong>Website</strong></a> &middot;
+    <a href="https://footprintjs.github.io/footPrint/how-it-works/"><strong>How it works</strong></a> &middot;
+    <a href="https://footprintjs.github.io/footPrint/features/"><strong>Features</strong></a> &middot;
+    <a href="https://footprintjs.github.io/footPrint/overview/"><strong>Documentation</strong></a> &middot;
     <a href="https://footprintjs.github.io/footprint-playground/"><strong>Playground</strong></a> &middot;
+    <a href="https://footprintjs.github.io/"><strong>Ecosystem</strong></a>
+  </p>
+  <p>
     <a href="https://github.com/footprintjs/footPrint/tree/main/ai-instructions"><strong>AI instructions</strong></a> &middot;
     <a href="https://github.com/footprintjs/footPrint/blob/main/docs/provenance-governance-and-limits.md"><strong>Provenance and limits</strong></a>
   </p>
@@ -178,7 +185,7 @@ A running agent can consume workflow results and their evidence to investigate o
 
 ## An ecosystem of reusable libraries
 
-FootPrint can be the execution foundation for a reusable library, as well as an application. Use it at meaningful workflow boundaries, not necessarily around every helper function. A library can expose a focused API while retaining the recorded steps and decisions behind its results.
+FootPrint can be the execution foundation for a reusable library, as well as an application. Use it at meaningful workflow boundaries, not necessarily around every helper function. A library can expose a focused API while retaining the recorded steps and decisions behind its results. The [ecosystem page](https://footprintjs.github.io/) shows them together.
 
 | Library | What it adds |
 | --- | --- |
@@ -188,7 +195,7 @@ FootPrint can be the execution foundation for a reusable library, as well as an 
 | [Blueprint](https://www.npmjs.com/package/footprint-blueprint) | A modular platform framework with shared execution evidence and focused import paths. |
 | [Smallbusiness](https://www.npmjs.com/package/smallbusiness-footprint) | Configurable commerce workflows built on Blueprint for different shop types. |
 | [Datapipeline](https://www.npmjs.com/package/footprintjs-datapipeline) | Collection and derivation flows with traceable execution evidence. |
-| [HCI Footprint](https://github.com/footprintjs/hcifootprint) | Explicit application actions and journeys for human–agent interaction. |
+| [HACI Footprint](https://github.com/footprintjs/hcifootprint) | Explicit application actions and journeys for human–agent interaction. |
 | [VizFootprint](https://github.com/footprintjs/vizfootprint) | Analysis workflows and recorded exploration. |
 
 These libraries have different dependencies and maturity. They do not all require AgentFootprint: StoryReel and Datapipeline use FootPrint directly, Smallbusiness builds on Blueprint, and StoryDeck makes its FootPrint integration optional. StoryReel's [pipeline](https://github.com/footprintjs/storyreel/blob/main/src/pipeline.mjs) is a concrete example beyond agent applications.
@@ -200,7 +207,7 @@ When those workflows capture the required evidence, a person or coding agent can
 | Package | Responsibility |
 | --- | --- |
 | `footprintjs` | Executes flowcharts: stages, tracked scope, decisions, and runtime recorders. |
-| `foottrace` | Owns execution-record primitives and readers for replay, time travel, and dependency queries. |
+| [`foottrace`](https://footprintjs.github.io/foottrace/) | Owns execution-record primitives and readers for replay, time travel, and dependency queries. |
 
 Foottrace reads supported saved records without the original flowchart engine or an AI provider. Its `foottrace/write` entry also owns record-writing primitives. Import it directly when using its queries.
 

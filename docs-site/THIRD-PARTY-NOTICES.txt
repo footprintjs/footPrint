@@ -26,8 +26,8 @@ SOFTWARE.
 
 ------------------------------------------------------------------------
 
-The films of the home page and of How it works (src/flow-first and
-src/how-it-works) are drawn with three.js, which is bundled into their scripts:
+The film of the home page (src/flow-first) is drawn with three.js, which is
+bundled into its script:
 https://github.com/mrdoob/three.js
 
 The MIT License

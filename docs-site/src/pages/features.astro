@@ -1,0 +1,31 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import '../model/wide-page.css';
+import '../model/model.css';
+import '../features/features.css';
+import Extras from '../features/Extras.astro';
+import Kinds from '../features/Kinds.astro';
+import Recorders from '../features/Recorders.astro';
+import Start from '../model/Start.astro';
+
+const NEXT = [
+  ['Quick start', '/getting-started/quick-start/', 'Your first flow in a few minutes.'],
+  ['How it works', '/how-it-works/', 'One run, step by step, and a flow that you can run on the page.'],
+  ['Playground', 'https://footprintjs.github.io/footprint-playground/', 'Change a flow in the browser, and watch it run.'],
+] as const;
+---
+
+<StarlightPage frontmatter={{
+  title: 'Features',
+  description: 'The eleven kinds of steps in footprintjs, each with a recorded run and its code, the recorders and what they write, and what else a flow can do.',
+  template: 'splash',
+  prev: false,
+  next: false,
+}}>
+  <div class="not-content" data-model data-wide-page>
+    <Kinds />
+    <Recorders />
+    <Extras />
+    <Start title="Now draw yours." next={NEXT} />
+  </div>
+</StarlightPage>

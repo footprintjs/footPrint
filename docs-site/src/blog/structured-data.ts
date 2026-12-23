@@ -1,16 +1,12 @@
+import { PERSON } from '../site';
 import { author, blogHref, type BlogPost } from './posts';
 
-/** The public URLs identify the same blog, author and articles before and after migration. */
+/** The blog and its articles are named by their public URLs. The author is the same person as in the data of the whole site (about.ts). */
 export function structuredData(site: URL, pathname: string, post?: BlogPost, authorPage = false) {
   const url = (path: string) => new URL(path, site).href;
   const blogUrl = url(blogHref());
   const blog = { '@id': `${blogUrl}#blog`, '@type': 'Blog', name: 'Blog', url: blogUrl };
-  const person = {
-    '@type': 'Person',
-    '@id': `${url(blogHref(`authors/${author.slug}`))}#author`,
-    name: author.name,
-    url: author.url,
-  };
+  const person = { '@type': 'Person', '@id': PERSON, name: author.name, url: author.url };
   const graph = post
     ? [
         {

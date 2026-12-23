@@ -1,0 +1,33 @@
+---
+/** The end of a page with pictures: how to begin, and where to go next. */
+import './home.css';
+import '../motion/picture.css';
+import '../first/start.css';
+import { starts } from '../first/start.ts';
+import { colours, Sheet } from '../motion/frames.ts';
+import View from '../motion/View.astro';
+import Install from '../model/Install.astro';
+interface Props {
+  title: string;
+  /** Name, address and what waits there. An address that starts with a slash is a page of this site. */
+  next: readonly (readonly [name: string, href: string, what: string])[];
+}
+const { title, next } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { wide, narrow } = starts();
+const still = 5.6;
+const sheet = new Sheet(wide, still);
+const second = sheet.also(narrow);
+const seen = 'A small helper brings the step that is missing. The owner waves, and footprints walk over all four steps.';
+---
+
+<section class="home begin picture not-content" aria-labelledby="begin" style={colours(wide)} data-picture>
+  <h2 id="begin">{title}</h2>
+  <Install />
+  <View class="wide-only" picture={wide} still={still} seen={seen} />
+  <View class="narrow-only" picture={narrow} still={still} seen={seen} first={second} />
+  <nav aria-label="Where to go next">
+    {next.map(([name, href, what]) => <a href={href.startsWith('/') ? base + href : href}><b>{name}</b><span>{what}</span></a>)}
+  </nav>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</section>

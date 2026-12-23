@@ -16,6 +16,7 @@ const head = [{ tag: 'script' as const, attrs: { type: 'application/ld+json' }, 
   :global(body:has([data-blog-page]) .right-sidebar-panel),
   :global(body:has([data-blog-page]) mobile-starlight-toc) { display: none; }
   :global(body:has([data-blog-page]) .main-frame) { padding-top: var(--sl-nav-height); }
-  :global(body:has([data-blog-page='posts']) .content-panel:first-of-type) { display: none; }
+  /* The heading of the list is only for screen readers. */
+  :global(body:has([data-blog-page='posts']) .content-panel:first-of-type) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   :global(body:has([data-blog-page='posts']) .content-panel:nth-of-type(2)) { border-top: none; }
 </style>

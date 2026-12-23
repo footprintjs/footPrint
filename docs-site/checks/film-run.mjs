@@ -1,6 +1,6 @@
-/** The recorded runs the tests of the two films use. */
+/** The recorded runs that the tests of the film use. */
 
-// The shape `record()` gives, by hand. The site build makes the real ones and puts both through `agrees`.
+// The shape `record()` gives, by hand. The site build makes the real ones and puts them through `agrees`.
 const step = (id, name, writes = [], reads = [], state = writes) => ({
   id,
   stage: id.split('#')[0],
@@ -10,7 +10,7 @@ const step = (id, name, writes = [], reads = [], state = writes) => ({
   says: [`Ran ${name}.`],
   state,
 });
-export const run = ({ express = true, total = '149' } = {}) => {
+const run = ({ express = true, total = '149' } = {}) => {
   const [tier, ship, arrives] = express ? ['premium', 'express', 'tomorrow'] : ['standard', 'standard', 'in 5 days'];
   const [took, branch] = express ? ['Express', 'express#4'] : ['Standard', 'standard#4'];
   return {

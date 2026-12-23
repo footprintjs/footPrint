@@ -1,0 +1,101 @@
+---
+/** One idea after the other, all of them on the order from the film of the home page. Code and long answers are folded. */
+import { FAMILY } from '../site.ts';
+import Picture from '../model/Picture.astro';
+import Script from '../model/Script.astro';
+import { region } from '../model/region.ts';
+import Shot from '../model/Shot.astro';
+import askSource from '../order/ask.ts?raw';
+import orderSource from '../order/order.ts?raw';
+import { story } from '../order/story.ts';
+import Hands from './Hands.astro';
+import Live from './Live.astro';
+import { shown } from './shown.ts';
+import source from './shown.ts?raw';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { before, labels, answer } = await story();
+const { step, fork, after, entry, kept, state, around } = await shown();
+/** "tier = standard", never broken into two lines. */
+const pair = (key: string, value: string) => `${key} = ${value}`.replaceAll(' ', '\u00a0');
+const pairs = (all: readonly (readonly [string, string])[]) => all.map(([key, value]) => pair(key, value)).join(', ');
+const ENTRY = [['Which step it was', step.id], ['What it read', pairs(step.reads)], ['What it wrote', pairs(step.writes)]] as const;
+const GUIDES = [
+  ['The chart', 'api/flowchart/', 'flowChart() and the builder: steps, forks, loops, and charts inside charts.'],
+  ['The run', 'api/executor/', 'FlowChartExecutor: run it, pause it, resume it, take the snapshot.'],
+  ['The fork', 'api/decide/', 'decide() and select(): the rules, and what each one saw.'],
+  ['The recorder', 'guides/features/recorders/', 'The recorders that come with the library, and how to write yours.'],
+  ['The walk back', 'blog/backward-causal-chain/', 'How a walk from a wrong value finds the step behind it.'],
+  ['What stays private', 'guides/features/redaction/', 'Name what must stay private, and the record keeps a placeholder.'],
+] as const;
+/** What each library does with such a record. The names and addresses are in ../site.ts. */
+const BUILT: Readonly<Record<string, string>> = {
+  foottrace: 'The record itself, and the tools to read it. footprintjs writes with it.',
+  agentfootprint: 'An agent framework. Follow a wrong answer back to the context that led to it.',
+  'HACI Footprint': 'Web apps that people and AI agents use together, with a record of what each action did.',
+  VizFootprint: 'Charts that a person and an agent work on together, one recorded step at a time.',
+  'Flow Lens': 'React components that put a recorded flow on the screen.',
+};
+---
+
+<section class="one">
+  <div>
+    <h1>How footprintjs works</h1>
+    <p>When a step is done, footprintjs makes one entry in the log of the run. It says which step it was, and what it wrote. What the step read is kept beside it.</p>
+    <dl>{ENTRY.map(([what, value]) => <div><dt>{what}</dt><dd><code>{value}</code></dd></div>)}</dl>
+    <p>Nobody had to write a line for that. The step just set <code>scope.tier</code>.</p>
+    <details><summary>The entry as it is in the log</summary><pre tabindex="0">{entry}</pre></details>
+  </div>
+  <div class="big"><Picture scene="one" /></div>
+</section>
+
+<section class="idea other" aria-labelledby="turn">
+  <div>
+    <h2 id="turn">A fork says why it turned.</h2>
+    <p>The rule “{fork.rule}” wanted {pair(fork.key, fork.wants)}. It saw {pair(fork.key, fork.value)}. So it did not match, and the run took the way for all others.</p>
+    <p>A recorder can keep that: <code>controlDepRecorder()</code>. Without it, a walk back from the last value of this order ends at “{after}”, the step after the fork.</p>
+    <details><summary>What the recorder kept</summary><pre tabindex="0">{kept}</pre></details>
+  </div>
+  <Shot scene="default" labels={around} />
+</section>
+
+<section class="idea" aria-labelledby="back">
+  <div>
+    <h2 id="back">Walk back from any value.</h2>
+    <p>Name a value, and ask why it is as it is. Who wrote it? What had that step read, and who wrote that? The answer has only the steps whose values were read on the way to it, and the forks that picked the way.</p>
+    <p>At the first step the way ends. The prices came from outside, and the answer says so.</p>
+    <pre class="printed" tabindex="0">{answer}</pre>
+    <details><summary>The code that asks</summary><Script code={region(askSource, 'ask')} /></details>
+  </div>
+  <Shot scene="order-why" labels={labels.why} />
+</section>
+
+<section class="idea other" aria-labelledby="stand">
+  <div>
+    <h2 id="stand">Stand at any step again.</h2>
+    <p>The log has every change, so it can rebuild the state after each step. Here is the state after “{step.name}”: there is a total and a tier, and nobody has thought of shipping yet.</p>
+    <Script code={region(source, 'stand')} />
+    <pre class="printed" tabindex="0">{state}</pre>
+  </div>
+  <Shot scene="order-back" labels={labels.back} />
+</section>
+
+<Live run={before} />
+<Hands />
+
+<section class="chart" aria-labelledby="chart">
+  <header>
+    <h2 id="chart">The same flow, in code.</h2>
+    <p>This file is behind the pictures on this page, and it runs in your browser when you change the basket.</p>
+  </header>
+  <div>
+    <div class="paper"><Script code={orderSource.slice(orderSource.indexOf('import')).trim()} /></div>
+    <dl>{GUIDES.map(([name, page, what]) => <div><dt><a href={`${base}/${page}`}>{name}</a></dt><dd>{what}</dd></div>)}</dl>
+  </div>
+</section>
+
+<section class="built" aria-labelledby="built">
+  <h2 id="built">Others build on the same record.</h2>
+  <dl>{FAMILY.map(([name, href]) => <div><dt><a {href}>{name}</a></dt><dd>{BUILT[name]}</dd></div>)}</dl>
+  <p class="on"><a class="go" href={`${base}/getting-started/quick-start/`}>Draw your first flow</a><a href={`${base}/features/`}>All features</a></p>
+</section>

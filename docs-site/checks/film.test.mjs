@@ -1,17 +1,15 @@
+/** The words, the timing and the invented parts of the home page film. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as how from '../src/how-it-works/script.ts';
 import * as flow from '../src/flow-first/script.ts';
 import * as plan from '../src/flow-first/plan.ts';
 import * as cast from '../src/flow-first/cast.ts';
 import { world } from '../src/flow-first/worlds.ts';
-import { because, view } from '../src/how-it-works/view.ts';
-import { run, runs } from './film-run.mjs';
+import { runs } from './film-run.mjs';
 
-const words = (beats) => beats.map(({ h, s, code = '' }) => `${h} ${s} ${code}`).join(' ');
-test('the words of both films take their values from the run', () => {
-  assert.match(words(how.beats(run({ total: '777' }))), /adds them up: 777\..*because 777\./);
+const words = (beats) => beats.map(({ h, s }) => `${h} ${s}`).join(' ');
+test('the words of the film take their values from the runs', () => {
   const told = words(flow.beats(runs({ total: '61' })));
   assert.match(told, /in 5 days, because standard, because no rule matched, because the total was 61\./);
   assert.match(told, /The next order of 61 arrives tomorrow\./);
@@ -21,10 +19,8 @@ test('the words of both films take their values from the run', () => {
   assert.match(words(flow.beats(other)), /in 9 days, because by boat,/);
 });
 
-test('each film accepts the run it tells of, and refuses the other one', () => {
-  assert.equal(how.agrees(run()).prices.length, 2);
+test('the film accepts the runs it tells of, and refuses others', () => {
   assert.equal(flow.agrees(runs()).before.prices.length, 2);
-  assert.throws(() => how.agrees(run({ express: false })), /the fork matched its rule and took Express/);
   const { before, after } = runs();
   const sameDay = after.steps.map((one) => (one.stage === 'day' ? { ...one, writes: before.steps[5].writes } : one));
   for (const wrong of [
@@ -36,40 +32,6 @@ test('each film accepts the run it tells of, and refuses the other one', () => {
     { before, after: { ...after, steps: sameDay } }, // it takes Express and is not faster
   ])
     assert.throws(() => flow.agrees(wrong), /no longer agrees/);
-});
-
-for (const [label, change] of [
-  ['a step is missing', (one) => ({ ...one, steps: one.steps.filter(({ stage }) => stage !== 'note') })],
-  ['the walk back is shorter', (one) => ({ ...one, why: one.why.slice(1) })],
-  ['the walk back no longer says where it stops', (one) => ({ ...one, gaps: [] })],
-]) {
-  test(`How it works refuses a run where ${label}`, () =>
-    assert.throws(() => how.agrees(change(run())), /no longer shows/));
-}
-
-test('the way to a step holds only what led to it', () => {
-  assert.deepEqual(
-    because(run(), 'pick#3').map(({ to }) => to),
-    ['tier#1', 'add#0'],
-  );
-  assert.deepEqual(because(run(), 'note#2'), []);
-});
-
-test('the live part names the rule, or the default, and where the record ends', () => {
-  assert.match(view(run(), 'day#5'), /matched the rule “Premium order”/);
-  assert.match(
-    view(run({ express: false }), 'day#5'),
-    /no rule matched at <b>Pick shipping<\/b>, so it took the default/,
-  );
-  assert.match(view(run(), 'day#5'), /It stops at <b>Add up<\/b>/);
-  assert.match(view(run(), 'note#2'), /It read nothing/);
-  assert.doesNotMatch(view(run(), 'note#2'), /It stops at/);
-});
-
-test('the live part writes recorded text as text, never as markup', () => {
-  const html = view(run({ total: '<img src=x>"&' }), 'add#0');
-  assert.doesNotMatch(html, /<img/);
-  assert.match(html, /&lt;img src=x&gt;&quot;&amp;/);
 });
 
 test('the code shown in each box of the home page film is in that step of the chart', () => {
@@ -87,13 +49,11 @@ test('the code shown in each box of the home page film is in that step of the ch
   }
 });
 
-test('the fix in the home page film is one sign in one step, and nothing else', () => {
-  const [before, after] = ['../src/order/order.ts', '../src/flow-first/fixed.ts'].map((path) => {
-    const source = readFileSync(new URL(path, import.meta.url), 'utf8');
-    return source.slice(source.indexOf('import { decide'));
-  });
-  assert.equal(before.split(plan.CHANGE.before).length, 2);
-  assert.equal(after, before.replace(plan.CHANGE.before, plan.CHANGE.after).replace('const order =', 'const fixed ='));
+test('the film shows the sign that the fix really changed', () => {
+  // that nothing else is different is checked in pages.test.mjs
+  const [before, after] = ['order', 'fixed'].map((name) => readFileSync(new URL(`../src/order/${name}.ts`, import.meta.url), 'utf8'));
+  assert.ok(before.includes(plan.CHANGE.before) && !before.includes(plan.CHANGE.after));
+  assert.ok(after.includes(plan.CHANGE.after) && !after.includes(plan.CHANGE.before));
 });
 
 test('the helper looks at one thing at a time, and all it looked at lands on the pile', () => {

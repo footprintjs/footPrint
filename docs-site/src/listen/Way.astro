@@ -1,0 +1,38 @@
+---
+/** One way to attach a recorder: who has the hands when, as a moving picture and as a strip that fills up with it. */
+import Call from '../home/Call.astro';
+import { colours, Sheet } from '../motion/frames.ts';
+import { Track } from '../motion/track.ts';
+import View from '../motion/View.astro';
+import { when, type Hands } from './hands.ts';
+interface Props { hands: Hands; end: number; name: string; what: string; call: string; seen: string }
+const { hands: { race: { spans, done }, picture, still }, end, name, what, call, seen } = Astro.props;
+const sheet = new Sheet(picture, still);
+const part = (ms: number) => `${Math.round((ms / end) * 10000) / 100}%`;
+const bars = (row: 'step' | 'recorder') => spans
+  .filter(({ what: kind }) => (kind === 'note') === (row === 'recorder'))
+  .map(({ what: kind, hands: whose, from, to }) => {
+    const grows = new Track({ sx: 0 }).to(when(from), when(to) - when(from), { sx: 1 }, 'even').to(picture.seconds - 0.3, 0.3, { o: 0 });
+    // the strip is a chart: before anything moves, it is complete
+    return { kind, whose, at: `left:${part(from)};width:${part(to - from)}`, moves: sheet.add(grows, when(end)), says: `${from} to ${to} ms` };
+  });
+const rows = [{ name: 'Step', bars: bars('step') }, { name: 'Recorder', bars: bars('recorder') }];
+const mark = sheet.add(new Track({ o: 0 }).to(when(done), 0.2, { o: 1 }).to(picture.seconds - 0.3, 0.3, { o: 0 }), when(end));
+---
+
+<article class="picture tile hands" style={colours(picture)} data-picture>
+  <View picture={picture} still={still} seen={seen} />
+  <div class="busy" role="img" aria-label={`Who is busy when. ${rows.map((row) => `${row.name}: ${row.bars.map(({ kind, says }) => `${kind === 'wait' ? 'waits ' : ''}${says}`).join(', ')}`).join('. ')}. The result is there at ${done} ms.`}>
+    {rows.map((row) => (
+      <b>{row.name}</b>
+      <div>{row.bars.map(({ kind, whose, at, moves, says }) => <i class:list={[kind, `hands-${whose}`]} style={at} title={says}><s {...moves} />{kind === 'wait' && <span>the bank</span>}</i>)}</div>
+    ))}
+    <div class="busy-axis"><u data-m={mark['data-m']} style={`right:${part(end - done)};${mark.style}`}>result at {done} ms</u></div>
+  </div>
+  <div class="tile-words">
+    <h3>{name}</h3>
+    <p>{what}</p>
+    <Call call={call} />
+  </div>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</article>

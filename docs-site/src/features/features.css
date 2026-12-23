@@ -1,0 +1,207 @@
+/* The page "Features", on the table of ../model/model.css. */
+.names-of-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-top: 1.75rem !important;
+}
+.names-of-all a {
+  display: inline-block;
+  padding-block: 0.55rem;
+}
+[data-model] :is(.grid, .listen, .extras) p {
+  color: var(--soft);
+}
+[data-model] .call {
+  margin-top: 0.6rem;
+}
+[data-model] :is(.call, .notes summary) code {
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+/* ---- The kinds of flow. */
+.grid {
+  display: grid;
+  gap: clamp(3rem, 6vw, 5.5rem) clamp(2rem, 5vw, 5rem);
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+}
+.grid > *,
+.grid article > *,
+:is(.two, .notes, .hooks) > * {
+  min-width: 0;
+}
+.grid article {
+  scroll-margin-top: 6rem;
+}
+/* room for the names of the lowest steps */
+.grid .shot {
+  margin-bottom: 1.5rem;
+}
+[data-model] .grid h2 {
+  margin-bottom: 0.4rem;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.grid details > * + * {
+  margin-top: 1rem;
+}
+.lines {
+  padding-inline-start: 1rem !important;
+  border-inline-start: 3px solid var(--mark);
+  color: var(--ink);
+  font-size: 0.9375rem;
+}
+.lines li + li {
+  margin-top: 0.35rem !important;
+}
+@media (min-width: 60rem) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* eleven of them: the first one has a row of its own */
+  .grid article:first-child {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+}
+
+/* ---- The recorders. */
+.listen,
+.extras {
+  scroll-margin-top: 3rem;
+}
+.two {
+  display: grid;
+  gap: 2.5rem clamp(2rem, 5vw, 5rem);
+  margin-top: 2.5rem;
+}
+@media (min-width: 60rem) {
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.own p {
+  margin-block: 0.4rem 1rem;
+}
+.over {
+  margin-top: clamp(3rem, 6vw, 4.5rem) !important;
+}
+.over + p {
+  margin-top: 0.4rem;
+}
+.notes {
+  margin-top: 1.25rem;
+}
+.notes details {
+  border-top: 1px solid var(--hair);
+}
+.notes details:last-child {
+  border-bottom: 1px solid var(--hair);
+}
+[data-model] .notes summary {
+  width: auto;
+  padding-block: 0.85rem;
+  color: var(--soft);
+  font-weight: 400;
+}
+.notes summary code {
+  display: inline-block;
+  min-width: 13.5rem;
+  max-width: 100%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* On a phone the name has the first line for itself. */
+@media (max-width: 40rem) {
+  .notes summary code {
+    min-width: calc(100% - 1.5rem);
+  }
+}
+/* Beside the name, a second line begins where the first one does. */
+@media (min-width: 40.01rem) {
+  [data-model] .notes summary {
+    padding-inline-start: 15rem;
+    text-indent: -15rem;
+  }
+  .notes summary code {
+    text-indent: 0;
+  }
+}
+.notes details > div {
+  padding: 0.25rem 0 1.5rem 1.15rem;
+}
+.notes details p {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+}
+.listen .more {
+  max-width: 60rem;
+  margin-top: 1.5rem;
+}
+.hooks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 2rem clamp(2rem, 5vw, 4rem);
+  margin-top: 2rem;
+}
+.hooks h4 {
+  margin: 0 0 0.5rem;
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.hooks dl div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 1rem;
+  padding-block: 0.45rem;
+  border-top: 1px solid var(--hair);
+}
+.hooks dd {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+.hooks dt,
+.hooks dd:not(.count) {
+  grid-column: 1;
+}
+[data-model] .hooks .count {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  color: var(--amber);
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-model] .hooks .never .count {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+/* ---- What else a chart can do. */
+.extras ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 3rem clamp(2rem, 5vw, 5rem);
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+}
+.extras li {
+  min-width: 0;
+}
+.extras h3 + p {
+  margin-top: 0.4rem;
+}
+.extras .printed {
+  margin-top: 1rem;
+  padding: 1rem 1.15rem;
+  border-radius: 0.75rem;
+  background: var(--sheet);
+}
+.extras .small {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+}

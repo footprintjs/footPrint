@@ -1,0 +1,26 @@
+/* The page takes the whole width, below the site's own header. Its title is for search engines and screen readers. */
+body:has([data-wide-page]) main {
+  padding: 0;
+}
+body:has([data-wide-page]) .content-panel {
+  padding: 0;
+  border: 0;
+}
+body:has([data-wide-page]) .content-panel .sl-container {
+  max-width: none;
+}
+body:has([data-wide-page]) .content-panel:first-of-type {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Of the footer, only who makes the library stays: these pages have no neighbours in the sidebar, no date and no link to edit. */
+body:has([data-wide-page]) .content-panel footer:not(.maker) {
+  display: none;
+}
+body:has([data-wide-page]) .maker {
+  margin-top: 0;
+  padding-inline: max(1.25rem, 5vw, (100vw - 82rem) / 2);
+}
