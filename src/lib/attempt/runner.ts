@@ -147,8 +147,8 @@ export interface AttemptRunOptions {
    * The outside system the target touches (P3, design §3.3). Every record then says what its attempt did to it
    * (`effect`) and names the system and the RECORDED key; every attempt's context carries the REAL key. A series
    * that ends without an answer after any attempt of unknown effect fails with `UnknownEffectError` (its `cause` the attempt's own error) —
-   * except a pause, which stays a pause, and a question that could not be asked (`pause/refusedQuestion.ts`). A
-   * touching series that may retry without a key is refused before anything runs: the law's last door.
+   * except a pause, which stays a pause, and a refusal (`pause/refusal.ts`), which ends the run as itself. A touching
+   * series that may retry without a key is refused before anything runs: the law's last door.
    */
   readonly effect?: EffectTarget;
   /** Internal capture-only observer; no Promise hop and never changes the answer. */
