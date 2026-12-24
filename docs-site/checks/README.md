@@ -42,6 +42,11 @@ guide without its feature. It reads `api-docs.json` too.
 makes every such part once for it. `film*.test.mjs` and `pictures.test.mjs` check the
 two films and the moving pictures.
 
+`playground-links.test.mjs` holds the names of the playground samples that the pages link
+to. The playground opens its first sample for a name it does not know, so a wrong link
+looks like a working one. The test reads only this repository: it cannot see that the
+playground gave a sample another name.
+
 The `Docs site checks` pull-request workflow builds the exact PR base and
 candidate, runs the documentation snippets, and uploads the report even on
 failure. `npm run docs` comes before each build, because the site makes its

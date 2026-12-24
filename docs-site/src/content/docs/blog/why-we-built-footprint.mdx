@@ -117,7 +117,7 @@ Building this taught us a few things the hard way:
 
 **We started with too many dependencies.** The first version used lodash. Every enterprise conversation hit the same wall: "how many transitive deps?" By v4.0, we removed everything. `dependencies: {}` in package.json. That single change unlocked more adoption conversations than any feature we shipped.
 
-**We built docs before a playground.** The docs are good — 14 pages, 108+ code examples. But the [interactive playground](https://footprintjs.github.io/footprint-playground/) with 37+ runnable samples and a [live LLM demo](https://footprintjs.github.io/footprint-playground/samples/llm-agent-tool) converts 10x better. If you're building a developer tool, build the playground first.
+**We built docs before a playground.** The docs are good — 14 pages, 108+ code examples. But the [interactive playground](https://footprintjs.github.io/footprint-playground/) with 37+ runnable samples and a [live LLM demo](https://footprintjs.github.io/footprint-playground/samples/llm-agent-tool) lets people try the library before they install it. If you're building a developer tool, build the playground first.
 
 **We underestimated how important `decide()` would be.** We originally had decisions as plain `if/else`. But without structured evidence capture, the trace just said "chose branch A" with no *why*. Adding `decide()` with declarative rules — `{ when: { score: { gt: 700 } }, then: 'approved' }` — made the traces actually useful for explanation.
 
