@@ -40,10 +40,11 @@ export class AnswerRefusal {
 }
 
 /**
- * How `refuseAnswer(scope, …)` reaches the run that `scope` belongs to: by the objects that speak for a step, and by the
- * step's own frame, which any other view of it shares. Only the steps of a resumed run are here: any other run has no
- * answer to refuse. On the global object, so the package's CommonJS and ESM builds (two module instances in one
- * process) share it.
+ * How `refuseAnswer(scope, …)` reaches the run that `scope` belongs to: by the scope that the step was given, and by
+ * the step's own frame, which any other view of it shares. A key must belong to ONE step: a refusal that reaches
+ * another run ends the resume of somebody whose answer was good. Only the steps of a resumed run are here: any other
+ * run has no answer to refuse. On the global object, so the package's CommonJS and ESM builds (two module instances in
+ * one process) share it.
  */
 const RUNS: WeakMap<object, (error: Error) => void> = ((globalThis as Record<symbol, unknown>)[
   Symbol.for('footprintjs.answerRefusals')

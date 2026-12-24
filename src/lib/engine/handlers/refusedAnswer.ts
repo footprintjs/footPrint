@@ -6,22 +6,21 @@ import { terminalCategory } from '../../attempt/category.js';
 import { stageRunFrameFor } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { letRefuse } from '../../pause/answerRefusal.js';
-import { requireScopeRuntime } from '../../scope/runtime.js';
 import type { HandlerDeps } from '../types.js';
 
 type Resumed = Pick<HandlerDeps, 'resume'>;
 
 /**
- * Whoever holds `rawScope` or `scope`, the port behind them, or any other view of the step may refuse the answer in the
- * name of the step that `context` runs. Every view of a step shares its frame.
+ * Whoever holds one of `scopes`, or any other view of the step, may refuse the answer in the name of the step that
+ * `context` runs. Every view of a step shares its frame. The port behind a scope does not count: an app may use one
+ * port for all its runs, and a refusal must never end another run.
  */
-export function hearRefusals({ resume }: Resumed, context: StageContext, rawScope: unknown, scope: unknown): void {
+export function hearRefusals({ resume }: Resumed, context: StageContext, ...scopes: unknown[]): void {
   if (!resume) return;
   const { refusal } = resume;
   const at = context.failureIdentity;
   const refuse = (error: Error) => refusal.refuse(context, { error, at });
-  const { target } = requireScopeRuntime(rawScope);
-  for (const key of [rawScope, scope, target, stageRunFrameFor(context)]) if (key) letRefuse(key, refuse);
+  for (const key of [...scopes, stageRunFrameFor(context)]) if (key) letRefuse(key, refuse);
   context.answerRefused = () => refusal.of(context) !== undefined;
 }
 

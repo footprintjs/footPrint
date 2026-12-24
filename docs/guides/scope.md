@@ -120,7 +120,7 @@ const customFactory: ScopeFactory<{ read(key: string): unknown; write(key: strin
   };
 ```
 
-Use `handlesAssignments: true` only when your proxy already routes assignments into managed state. An optional `setBreak` callback receives the current stage's stop function. A deliberately data-only scope may register `target: {}` but offers no scope-level events or filter reads. An unregistered scope fails with migration guidance. `attachScopeMethods(target, ctx, name, input, env)` is the simpler route when standard facade method names fit: it registers and binds one facade for you. Both forms require a real `StageContext`; only low-level state adapters accept `StageContextLike`.
+Use `handlesAssignments: true` only when your proxy already routes assignments into managed state. An optional `setBreak` callback receives the current stage's stop function. A deliberately data-only scope may register `target: {}` but offers no scope-level events or filter reads. Return a new scope object for every step, also when they share a port: `interrupt()` and `refuseAnswer()` know a step by its scope, so one object for two runs mixes up their answers. An unregistered scope fails with migration guidance. `attachScopeMethods(target, ctx, name, input, env)` is the simpler route when standard facade method names fit: it registers and binds one facade for you. Both forms require a real `StageContext`; only low-level state adapters accept `StageContextLike`.
 
 ---
 

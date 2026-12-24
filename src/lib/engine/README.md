@@ -382,7 +382,7 @@ for every placement of every subflow on the path):
 | a `$break` in such a branch | the end of that branch; the step after the fan-out runs |
 | a failure in such a branch | that branch's result, and the run goes on; with `failFast` the fan-out fails |
 | a cancel or a deadline that cuts the answered step, or a later one in its row | the resume fails, whatever the fan-outs say; no sibling is asked. A fork further on in the branch keeps a step that was cut, as on a run |
-| a refused answer (`refuseAnswer(scope, error)`) | the resume fails with that error, wherever the step is; no other step starts, and `onPause` tells no other question, neither a waiting sibling's nor one from a step that still runs |
+| a refused answer (`refuseAnswer(scope, error)`) | the resume fails with that error, wherever the step is; no other step starts, and `onPause` tells no question that comes after it, neither a waiting sibling's nor one from a step that still runs |
 | a branch whose first step wrote a value that cannot be stored | the fan-out fails, as on a run: it commits that step once more when the branch ends |
 | a decider-level `loopTo` continuation | a LOOP edge (`onLoop`, counted toward `maxIterations`) |
 | `interrupt()` inside a decider / selector / fork-parent function | the stage re-runs AND dispatches |

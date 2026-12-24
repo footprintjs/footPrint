@@ -508,18 +508,26 @@ the question is closed.
   another error that comes after it.
 - A step that already runs beside it finishes, with the retries it has. What it
   did outside the run is done, and it runs again with the next answer. If it asks
-  a question of its own, `onPause` tells nobody: that question could not be
-  answered.
+  a question after the refusal, `onPause` tells nobody: that question could not
+  be answered.
 - It counts as long as the resume goes on, also from a step whose own time limit
   has passed. That step can no longer read its scope then, so read what the check
   needs first. When the resume has already ended, it is too late.
-- Pass the scope that the step was given for this answer, or any other view of
-  it, such as `scope.$toRaw()`. A mapper of a sub-flow has none: check the answer
-  in a step.
-- With anything else, also a scope kept from before the pause, the run stops with
-  an error that says so, even in a rule of `decide()` or in an `addRetryLoop`. Do
-  not count on that error: a `catch` around the call hides it, and so does another
-  failure of the same step. The run can then go on as if nobody had refused.
+- Pass the scope that the step was given for this answer, or another view of it,
+  such as `scope.$toRaw()`. A mapper of a sub-flow has none: check the answer in
+  a step.
+- Most other objects are seen as a mistake, also a scope kept from before the
+  pause: the run stops with an error that says so, even in a rule of `decide()` or
+  in an `addRetryLoop`. Do not count on that error. These mistakes are not seen,
+  and the run can then go on as if nobody had refused:
+  - a `catch` around the call, or another failure of the same step, hides the
+    error;
+  - the scope of another run that still goes on speaks for that run, not for this
+    one: for example the scope of a step that runs this chart itself;
+  - a [custom scope](scope.md#custom-scope-runtime-capabilities) with no
+    `ScopeFacade` behind it is known only by the very object that the step was
+    given. An older one, or another view of it that you registered, is not
+    recognised.
 - A step that resumes another executor itself gets that resume's refusal as an
   ordinary error. To refuse its own answer too, it calls `refuseAnswer` with its
   own scope.

@@ -827,7 +827,6 @@ describe('any view of its scope speaks for a step', () => {
       const scope = { facade, refuse: (error: Error) => refuseAnswer(facade, error) };
       return registerScopeRuntime(scope, { target: portOf(facade), handlesAssignments: true }) as never;
     };
-  const port = {};
 
   it.each<[string, (s: S, error: Error) => unknown, ScopeFactory?]>([
     ['$toRaw()', (s, error) => refuseAnswer(s.$toRaw(), error)],
@@ -835,11 +834,6 @@ describe('any view of its scope speaks for a step', () => {
     ['a view of such a view', (s, error) => refuseAnswer(view(view(s), view(s)), error)],
     ['a method of a custom scope', (s, error) => s.refuse(error), own((facade) => facade)],
     ['the facade of a scope with a port of its own', (s, error) => refuseAnswer(s.facade, error), own(() => ({}))],
-    [
-      'a view over a port of its own',
-      (_s, error) => refuseAnswer(registerScopeRuntime({}, { target: port, handlesAssignments: true }), error),
-      own(() => port),
-    ],
   ])('%s', async (_name, refuse, scopeFactory) => {
     const error = new WrongPerson('no');
     const ask = { execute: () => 'a', resume: (s: S) => refuse(s, error) };
@@ -863,6 +857,51 @@ describe('any view of its scope speaks for a step', () => {
     const executor = new FlowChartExecutor(withIdle(flowChart('Ask', asks as never, 'ask').build()));
     await executor.run();
     expect(executor.getSnapshot().sharedState).toHaveProperty('after');
+  });
+});
+
+describe('a refusal ends its own run only, also when an app gives all its scopes one port', () => {
+  const PORT = {};
+  const overPort = (): S => registerScopeRuntime({}, { target: PORT, handlesAssignments: true });
+  const scopeFactory: ScopeFactory = overPort as never;
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  /** Eve's answer is refused while the step still works on every other one. */
+  const paused = async (refuseWith: (s: S) => S = (s) => s) => {
+    const ask = {
+      execute: () => 'a',
+      resume: async (s: S, by: unknown) => {
+        if (by !== 'eve') return wait(40);
+        await wait(10);
+        refuseAnswer(refuseWith(s), new WrongPerson('eve'));
+      },
+    };
+    const executor = new FlowChartExecutor(flowChart('Ask', ask as never, 'ask').build(), { scopeFactory });
+    await executor.run();
+    return (by: string) => executor.resume(executor.getCheckpoint()!, by);
+  };
+
+  it.each<[string, (s: S) => S]>([
+    ['its own scope', (s) => s],
+    ['another scope over that port, which speaks for no step', overPort],
+  ])('several resumes at once, one refused with %s: only that one rejects', async (_name, refuseWith) => {
+    const [maya, eve, noor] = await Promise.all([paused(), paused(refuseWith), paused()]);
+    // One starts before hers and one after: neither the first nor the last to start may stand for another.
+    const [before, refused, after] = await Promise.allSettled([maya('maya'), eve('eve'), noor('noor')]);
+    expect(refused).toMatchObject({ status: 'rejected', reason: new WrongPerson('eve') });
+    expect([before.status, after.status]).toEqual(['fulfilled', 'fulfilled']);
+  });
+
+  it('a run() beside a resume(): it has no answer to refuse, and gets its own error', async () => {
+    const error = new WrongPerson('nobody asked');
+    const check = async (s: S) => {
+      await wait(10);
+      refuseAnswer(s, error);
+    };
+    const run = new FlowChartExecutor(flowChart('Check', check as never, 'check').build(), { scopeFactory });
+    const maya = await paused();
+    const [resumed, own] = await Promise.allSettled([maya('maya'), run.run()]);
+    expect(own).toEqual({ status: 'rejected', reason: error });
+    expect(resumed.status).toBe('fulfilled');
   });
 });
 

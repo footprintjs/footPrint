@@ -245,10 +245,10 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // carries on after it, `resumedBranch.ts`), and a step can refuse its answer (`scope/refuseAnswer.ts`,
 // `pause/answerRefusal.ts`, `engine/handlers/refusedAnswer.ts`); the rest is the entry, the traverser, the stage, the
 // attempt runner and the fan-out asking them. Against a1e1429c with the same tools: index
-// 463,496 → 466,688, advanced 274,324 → 276,816, detach 360,590 → 363,270, the minimal app 428,912 → 431,452. Those four
+// 463,496 → 466,657, advanced 274,324 → 276,799, detach 360,590 → 363,248, the minimal app 428,912 → 431,435. Those four
 // ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 466_800,
+  index: 466_700,
   advanced: 276_900,
   'declared-attempts': 4_000,
   recorders: 55_000,
