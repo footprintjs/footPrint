@@ -35,7 +35,8 @@
  * `StructuredErrorInfo` whole, `raw` included, as `onStageRetry` always has. A record never rewrites what the
  * attempt did: an attempt that threw its own error is `failed`, with its category, even when the run aborted
  * around it — the abort is the series' stop reason (`reason: 'aborted'`); a throwing `retryOn` is `declined`
- * with `retryOnThrew: true`, apart from a real `false`.
+ * with `retryOnThrew: true`, apart from a real `false`; a step whose question or answer was refused is `refused`, and
+ * `retryOn` is not asked.
  *
  * TIME (P1b). Each attempt runs under `min(policy.timeoutMs, time left before options.deadline)` and gets an
  * `AttemptContext` — its signal, composed from the run's and its own cap's timer (`LiveAttempt`). The cap's timer
@@ -71,7 +72,7 @@ import { setLongTimeout } from '../timers/longTimeout.js';
 import { anySignal } from './anySignal.js';
 import { errorCategory, terminalCategory } from './category.js';
 import { isCancelled, isDeadlineReason, markTimeLimit, readDeadline } from './deadline.js';
-import { decideAttempt, retryRules } from './decision.js';
+import { decideAttempt, refusedRules, retryRules } from './decision.js';
 import type { EffectTarget } from './effect.js';
 import { effectOf, recordedKeyOf, refuseKeylessRetry, unknownEffectError } from './effect.js';
 import { AttemptTimeoutError } from './errors.js';
@@ -215,7 +216,7 @@ export async function runAttempts<T>(
     live.end(outcome);
     const inputs = new AttemptInputReader(policy, options, attempt, of, outcome, failure, deadline, now);
 
-    let decision = decideAttempt(rules, inputs.read);
+    let decision = decideAttempt(inputs.refused ? refusedRules() : rules, inputs.read);
     // 9.15 asked retryOn, THEN checked the signal. Deciding again reads the signal afresh: rule 3 now matches,
     // ahead of every user function, so none is asked twice — and nothing is discarded, nothing waited for.
     if (decision.next === 'retry' && isCancelled(options.signal)) decision = decideAttempt(rules, inputs.read);
@@ -478,6 +479,8 @@ function outcomeOf(
 class AttemptInputReader {
   /** The failure a category and a served error are read from — none for `'ok'` and `'paused'`. */
   readonly failed: Failure | undefined;
+  /** The step asked a question that cannot be asked, or refused its answer. */
+  readonly refused: boolean;
   /** `true` once `retryOn` threw (its verdict is then `false`). */
   retryOnThrew = false;
   #retryOnVerdict: boolean | undefined;
@@ -498,6 +501,7 @@ class AttemptInputReader {
     private readonly now: () => number,
   ) {
     this.failed = failure && outcome !== 'paused' ? failure : undefined;
+    this.refused = isRefusal(this.failed?.error);
   }
 
   /** One input by its `AttemptInputs` key. */
@@ -525,6 +529,8 @@ class AttemptInputReader {
         return this.delayMs();
       case 'retryOn':
         return this.#retryOn();
+      case 'refused':
+        return this.refused;
       case 'keyPresent':
         return this.options.effect?.idempotencyKey !== undefined;
       default:
@@ -578,8 +584,6 @@ class AttemptInputReader {
   }
 
   #askRetryOn(): boolean {
-    // Like a pause: another attempt would be given the same answer, or repeat a question that cannot be asked.
-    if (isRefusal(this.failed?.error)) return false;
     if (!this.policy.retryOn) return true;
     try {
       return this.policy.retryOn(this.failed?.error) === true;

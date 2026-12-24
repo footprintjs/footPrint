@@ -86,6 +86,7 @@ const reasons = new Set([
   'succeeded',
   'paused',
   'aborted',
+  'refused',
   'exhausted',
   'declined',
   'no-time-left',

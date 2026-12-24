@@ -37,7 +37,7 @@ An explicit helper's physical call remains attempt 1 of 1 with its original outc
 retry/give-up counters come from recorded decider metadata. Reconciliation calls count their own latency and
 outcome, without turning their one-call stop into another logical give-up. `series(physicalOrLogicalSeries, runId?)`
 returns the linked physical attempts and explicit decisions, including provider-confirmed `applied`. Native compact
-and observed operations use their own recorded next/reason. `gaveUp` uses the existing exhausted/declined/no-time-left
+and observed operations use their own recorded next/reason. `gaveUp` uses the existing refused/exhausted/declined/no-time-left
 rule. These are recorded-operation counters, not counts of customer orders or refunds.
 
 Latency percentiles use exact nearest rank over retained/query rows. `budgetUsedMs` is the **sum of attempt work

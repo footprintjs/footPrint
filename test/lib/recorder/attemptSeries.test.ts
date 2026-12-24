@@ -58,7 +58,7 @@ describe('isRetryEvidence — a series that retried or gave up', () => {
   it('a retry, any later attempt and every give-up reason are', () => {
     expect(isRetryEvidence(record({}))).toBe(true);
     expect(isRetryEvidence(record({ attempt: 2, outcome: 'ok', next: 'done', reason: 'answered' }))).toBe(true);
-    for (const reason of ['exhausted', 'declined', 'no-time-left'] as const) {
+    for (const reason of ['refused', 'exhausted', 'declined', 'no-time-left'] as const) {
       expect(isRetryEvidence(record({ next: 'stop', reason }))).toBe(true);
       expect(gaveUp(record({ next: 'stop', reason }))).toBe(true);
     }

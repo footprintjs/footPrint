@@ -149,9 +149,18 @@ export type AttemptNext = 'retry' | 'done' | 'stop';
 
 /**
  * Why the series went on or ended — the matched rule's label in `retryRules` (`attempt/decision.ts`), or the
- * default's (`'retryable'`).
+ * default's (`'retryable'`). `'refused'` stands apart: the step asked a question that cannot be asked, such as one after
+ * its own `$break`, or refused its answer (`refuseAnswer`), so another attempt would only repeat it. Neither the attempts left nor `retryOn` is looked at.
  */
-export type AttemptReason = 'answered' | 'paused' | 'aborted' | 'exhausted' | 'declined' | 'no-time-left' | 'retryable';
+export type AttemptReason =
+  | 'answered'
+  | 'paused'
+  | 'aborted'
+  | 'refused'
+  | 'exhausted'
+  | 'declined'
+  | 'no-time-left'
+  | 'retryable';
 
 /**
  * What an attempt did to the outside system a touching target names (design §3.3, P3) — present only on the records
@@ -284,6 +293,8 @@ export interface AttemptInputs {
   readonly retryOn: boolean;
   /** Whether the target declared an idempotency key — never its value. */
   readonly keyPresent: boolean;
+  /** The step's question or its answer was refused (`reason: 'refused'`). Read for such an attempt only. */
+  readonly refused?: boolean;
 }
 
 /**

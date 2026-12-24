@@ -175,8 +175,8 @@ class BoundaryAttempts {
 
 /**
  * What it cost to get through a boundary: the attempts made inside it (at any depth) by series that retried, gave
- * up or timed out — `count`, per outcome (`timeout` included), and how many of those series gave up (`exhausted`,
- * `declined`, `no-time-left`).
+ * up or timed out — `count`, per outcome (`timeout` included), and how many of those series gave up (`refused`,
+ * `exhausted`, `declined`, `no-time-left`).
  */
 export interface InOutAttempts {
   readonly count: number;

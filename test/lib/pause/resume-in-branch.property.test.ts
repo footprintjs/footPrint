@@ -324,7 +324,7 @@ for (const mode of ['same', 'cross'] as const) {
         const { result } = (await finish(withStep, mode, false, ran)).gave;
         const at = ran.lastIndexOf(id);
         expect(result?.rejectedWith ?? 'finished').toMatch(
-          at < 0 ? /^finished$/ : / called \$break and also asked a question\./,
+          at < 0 ? /^finished$/ : / called \$break and then asked a question\./,
         );
         if (at < 0) return;
         reached += 1;

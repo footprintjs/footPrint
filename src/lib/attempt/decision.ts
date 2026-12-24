@@ -12,6 +12,10 @@
  *   6  timeLeftAfterWaitMs ≤ 0         → stop  no-time-left
  *      default                         → retry retryable
  *
+ * A step that asked a question that cannot be asked, or refused its answer (`pause/refusal.ts`), is decided by
+ * `refusedRules` instead: rules 1 to 3, then `refused`. Another attempt would only repeat it, so neither the attempts left nor `retryOn` is asked,
+ * and the record must not say that they were. A table of its own, so the evidence of every other attempt stays as it is.
+ *
  * Each rule's `label` IS the reason it names, so `reason` is a projection of the evidence, never a second
  * vocabulary. The ceiling is `attempt/policy.ts · attemptCeiling`, the one reading the engine and the runner
  * share.
@@ -41,12 +45,24 @@ export const RETRY_DEFAULT = Object.freeze({ branch: 'retry', label: 'retryable'
  */
 export function retryRules(policy: Pick<RetryPolicy, 'attempts'>): DecideRule<AttemptInputs>[] {
   return [
-    { when: { outcome: { eq: 'ok' } }, then: 'done', label: 'answered' },
-    { when: { outcome: { eq: 'paused' } }, then: 'stop', label: 'paused' },
-    { when: { aborted: { eq: true } }, then: 'stop', label: 'aborted' },
+    ...endedRules(),
     { when: { attempt: { gte: attemptCeiling(policy.attempts) } }, then: 'stop', label: 'exhausted' },
     { when: (inputs) => inputs.retryOn === false, then: 'stop', label: 'declined' },
     { when: { timeLeftAfterWaitMs: { lte: 0 } }, then: 'stop', label: 'no-time-left' },
+  ];
+}
+
+/** The table for an attempt whose question or answer was refused. */
+export function refusedRules(): DecideRule<AttemptInputs>[] {
+  return [...endedRules(), { when: { refused: { eq: true } }, then: 'stop', label: 'refused' }];
+}
+
+/** Rules 1 to 3: the attempt or the run is over, whatever the policy says. */
+function endedRules(): DecideRule<AttemptInputs>[] {
+  return [
+    { when: { outcome: { eq: 'ok' } }, then: 'done', label: 'answered' },
+    { when: { outcome: { eq: 'paused' } }, then: 'stop', label: 'paused' },
+    { when: { aborted: { eq: true } }, then: 'stop', label: 'aborted' },
   ];
 }
 
