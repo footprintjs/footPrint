@@ -58,6 +58,20 @@ function asks(): FlowChart {
 }
 
 describe.each<ResumeMode>(['same', 'cross'])('KNOWN LIMITATION — %s-executor', (mode) => {
+  it('1: a pause inside an item of a per-item step is refused, loudly, at resume()', async () => {
+    const build = () =>
+      flowChart('Seed', () => undefined, 'seed')
+        .addParallelForEach('Each', 'each', { items: () => ['a', 'b'], branch: asks, maxBranches: 2, into: 'answers' })
+        .build();
+    const executor = new FlowChartExecutor(build());
+    await executor.run();
+    const checkpoint = executor.getCheckpoint()!;
+    expect(checkpoint.pausedStageId).toBe('each~0/sf-ask');
+    const resumed = mode === 'same' ? executor : new FlowChartExecutor(build());
+    // Healthy: the answer reaches the item. Today: refused, and the question stays open.
+    await expect(resumed.resume(checkpoint, 'yes')).rejects.toThrow(/not found in flowchart/);
+  });
+
   it('2: a branch that loops back above its own selector keeps the table of the last pass only', async () => {
     const run = async (ask: boolean) => {
       let pass = 0;
