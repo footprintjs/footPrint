@@ -26,6 +26,7 @@ import type { RunCorrelation } from '../attempt/types.js';
 import { isDevMode } from '../devMode.js';
 import { copyStageNode } from '../engine/graph/StageNode.js';
 import { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
+import { refuseStopped } from '../engine/handlers/stopSignal.js';
 import type { ResumeLink } from '../engine/narrative/types.js';
 import { type ResumableChart, needsCharts, withChartsOnPaths } from '../engine/traversal/chartsOnPath.js';
 import { resumeTraversalContext } from '../engine/traversalContext.js';
@@ -35,7 +36,7 @@ import type { RunFrame } from '../memory/RunFrame.js';
 import { keptAnswer } from '../pause/answers.js';
 import { provideInterruptAnswer } from '../pause/interrupt.js';
 import { decodeCheckpoint } from '../pause/record.js';
-import type { FlowchartCheckpoint } from '../pause/types.js';
+import type { FlowchartCheckpoint, PendingPause } from '../pause/types.js';
 import { isPausedExecution } from '../pause/types.js';
 import { componentRecorders } from '../recorder/ComponentRunControl.js';
 import { fire, recorderFailureEvent, warnInDevMode } from '../recorder/hooks.js';
@@ -73,18 +74,39 @@ export function planResume<TOut, TScope>(
   // Decode the checkpoint (may come from untrusted external storage, from
   // any release) — the ONE codec: upcast, then check every pause record.
   const checkpoint = decodeCheckpoint(stored);
-  const pauses = [checkpoint, ...(checkpoint.pendingPauses ?? [])];
-  const paths = pauses.map((pause) => pause.subflowPath);
-  if (!needsCharts(fc, paths)) return planAgainst(fc, checkpoint, resumeInput);
+  if (!needsCharts(fc, pathsOf(checkpoint))) return planAgainst(fc, checkpoint, resumeInput);
 
   // The caller still holds the checkpoint, and may edit it while a chart loads. The step that makes the chart of an
   // item is handed a copy of its own: what it does to the item must not reach the next checkpoint.
   const own = structuredClone(checkpoint);
-  const saved = structuredClone(pauses.flatMap((pause) => pause.settledFanOuts ?? []));
+  const saved = structuredClone(pausesOf(own).flatMap((pause) => pause.settledFanOuts ?? []));
   const armed = arm();
-  return withChartsOnPaths(fc, structuredClone(paths), saved, armed.signal)
+  return withChartsOnPaths(fc, pathsOf(own), saved, armed.signal)
     .finally(armed.dispose)
-    .then((chart) => planAgainst(chart, own, resumeInput));
+    .then((chart) => {
+      refuseLate(arm());
+      return planAgainst(chart, own, resumeInput);
+    });
+}
+
+/** Each question that waits: the one that is answered now, and those of its siblings. */
+function pausesOf(checkpoint: FlowchartCheckpoint): readonly (FlowchartCheckpoint | PendingPause)[] {
+  return [checkpoint, ...(checkpoint.pendingPauses ?? [])];
+}
+
+/** The way to each of them. */
+function pathsOf(checkpoint: FlowchartCheckpoint): (readonly string[])[] {
+  return pausesOf(checkpoint).map((pause) => pause.subflowPath);
+}
+
+/**
+ * Refuse a resume that was stopped while its charts were made. A loader, or the `branch` of a per-item step, can block
+ * the program past the time limit, and then no timer has told of it yet, or cancel the resume itself. `again`, armed
+ * afterwards, has read the clock and the signals anew.
+ */
+function refuseLate(again: ArmedRun): void {
+  again.dispose();
+  refuseStopped(again.signal);
 }
 
 function planAgainst<TOut, TScope>(

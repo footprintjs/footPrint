@@ -327,6 +327,34 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside a lazy sub-flow 
     expect(inner).not.toHaveBeenCalled();
   });
 
+  it.each<[string, (cancel: () => void) => void, number, RegExp]>([
+    [
+      'blocks the program past the time limit',
+      () => {
+        const until = Date.now() + 40;
+        while (Date.now() < until) noop();
+      },
+      15,
+      /^Execution timed out after 15ms$/,
+    ],
+    ['cancels the resume itself', (cancel) => cancel(), 60_000, /^not now$/],
+  ])('a load that %s: the run does not start, and the question stays open', async (_what, work, timeoutMs, message) => {
+    const { load, checkpoint, executor } = await paused();
+    const cancel = new AbortController();
+    const heard = vi.fn();
+    executor.attachFlowRecorder({ id: 'heard', onResume: heard, onRunStart: heard, onRunFailed: heard });
+    load.mockImplementationOnce(() => {
+      work(() => cancel.abort(new Error('not now')));
+      return child('returns');
+    });
+    const resumed = executor.resume(checkpoint, 'maya', { signal: cancel.signal, timeoutMs });
+    await expect(resumed).rejects.toThrow(message);
+    expect(heard).not.toHaveBeenCalled();
+    if (mode === 'same') expect(executor.getCheckpoint()).toBe(checkpoint);
+    expect(executor.isPaused()).toBe(mode === 'same');
+    expect(await answered(executor, checkpoint)).toMatchObject({ who: 'Who? maya!' });
+  });
+
   it('the time limit counts from the call: the load is part of it', async () => {
     const chart = (work: () => Promise<void>) =>
       flowChart('In', noop, 'in')
@@ -357,6 +385,26 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside a lazy sub-flow 
     open(child('returns'));
     await resumed;
     expect(executor.getSnapshot().sharedState).toMatchObject({ who: 'Who? maya!', end: 'Who? maya! end' });
+  });
+
+  it('nor does an edit of the way to the question, when a second chart is still to load', async () => {
+    const { load, checkpoint, executor } = await paused((lazy) =>
+      flowChart('A', noop, 'a')
+        .addLazySubFlowChartNext(
+          'out',
+          async () => flowChart('Mid', noop, 'mid').addLazySubFlowChartNext('lz', lazy, 'Inner', gives('who')).build(),
+          'Outer',
+          { outputMapper: (out: S) => ({ who: out.who }) },
+        )
+        .build(),
+    );
+    const edited = structuredClone(checkpoint);
+    load.mockClear();
+    const resumed = executor.resume(edited, 'maya');
+    edited.subflowPath.length = 0;
+    await resumed;
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(executor.getSnapshot().sharedState.who).toBe('Who? maya!');
   });
 
   it('leaves nothing on the signal of the caller, whom the load and the run both listened to', async () => {

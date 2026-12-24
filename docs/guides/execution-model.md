@@ -423,7 +423,9 @@ inside another branch, so its answer can be lost and a later step skipped.
 A question can be asked inside a lazy sub-flow. Its chart is not in the
 checkpoint: `resume()` loads it again first, with the same loader and within its
 own signal and time limit. If the load fails, `resume()` rejects before it
-touches anything, and the question stays open.
+touches anything, and the question stays open. The charts of questions that still
+wait beside it are loaded too. If one of those fails to load, this answer is
+refused as well, and you can give it again.
 
 A question can be asked in an item of `addParallelForEach`. The checkpoint then
 holds the items that still wait and what the finished ones gave
@@ -431,7 +433,8 @@ holds the items that still wait and what the finished ones gave
 as JSON. Items that wait together are asked in turn, and no finished item runs
 again. `resume()` calls `branch(item, index)` again for the waiting items, with
 the item from the checkpoint, and does not call `items`. So let `branch` depend
-on nothing but its arguments.
+on nothing but its arguments. If it throws, `resume()` rejects before it touches
+anything, and the question stays open.
 
 A resume runs an interrupted stage from its top, so a stage may ask more than
 one question:

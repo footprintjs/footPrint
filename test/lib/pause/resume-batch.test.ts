@@ -880,6 +880,30 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
     expect(lines(state())).toBe('a?! b? maya! c?! d? maya!');
   });
 
+  it('a `branch` that cancels the resume: the run does not start, and the question stays open', async () => {
+    const cancel = new AbortController();
+    let made = 0;
+    const chart = flowChart('A', noop, 'a')
+      .addParallelForEach('Each', 'each', {
+        ...each((item) => {
+          if (++made === 5) cancel.abort(new Error('not now'));
+          return itemChart('returns', item);
+        }),
+        items: () => ITEMS,
+      })
+      .build();
+    const { checkpoint, resume, executor } = await paused(chart);
+    const heard = vi.fn();
+    executor.attachFlowRecorder({ id: 'heard', onResume: heard, onRunStart: heard, onRunFailed: heard });
+    const stored = mode === 'same' ? checkpoint : JSON.parse(JSON.stringify(checkpoint));
+    await expect(executor.resume(stored, 'maya', { signal: cancel.signal })).rejects.toThrow(/^not now$/);
+    expect(heard).not.toHaveBeenCalled();
+
+    await resume();
+    await resume(executor.getCheckpoint()!);
+    expect(executor.isPaused()).toBe(false);
+  });
+
   it('a hidden item and its hidden result stay hidden in what the resumed run serves', async () => {
     const chart = flowChart(
       'A',
