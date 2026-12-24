@@ -7,7 +7,7 @@ import type { AttemptRecord, AttemptSummary } from '../attempt/types.js';
 const MAX_MARKS = 32;
 const MAX_REFERENCES = 16;
 const MAX_REFERENCE_LENGTH = 512;
-const STOPPED_REASONS = new Set(['exhausted', 'declined', 'no-time-left']);
+const STOPPED_REASONS = new Set(['refused', 'exhausted', 'declined', 'no-time-left']);
 const MISSING_ATTENTION: Attention = Object.freeze({
   kind: 'not-collected',
   reason: 'EVIDENCE_NOT_COLLECTED',

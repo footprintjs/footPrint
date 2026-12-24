@@ -3,13 +3,17 @@
  *
  * - `interrupt()` where nobody can be asked: in a sub-flow's mapper, or in the `items` selector of a per-item step.
  *   There is no stage function for a resume to run again, so the answer would have nowhere to go.
- * - A question from a stage that also called `$break`. A pause would forget the break, because no checkpoint holds
+ * - A question from a stage that has already called `$break`. A pause would forget the break, because no checkpoint holds
  *   one, and the next stage would run after the answer. Ending quietly is no better: in a mounted chart or a branch
  *   `$break` ends only that part, so the stage after it would run without the answer.
  *
  * WHY it ends the run wherever it is asked: kept by a `catchError`, or left in its branch by a fan-out that goes on
  * without it, it would pass for an ordinary failure, and the run would finish as if nobody had asked anything. For the
  * same reason it is never retried, and never becomes the cause of an `UnknownEffectError` (`attempt/runner.ts`).
+ *
+ * What it cannot do: the mark is on the error, so it is lost when another error takes this one's place on the way up.
+ * That happens when the stage, another branch of its fork, or a per-item step around it also wrote a value that cannot
+ * be stored, and in a `failFast` fan-out where another branch failed first.
  */
 import { isInterruptSignal } from './interrupt.js';
 
@@ -20,12 +24,13 @@ export function refuseQuestion(thrown: unknown, message: () => string): unknown 
   return isInterruptSignal(thrown) ? refusal(message()) : thrown;
 }
 
-/** What a stage fails with that called `$break` and asked a question as well. */
+/** What a stage fails with that called `$break` and then asked a question. */
 export function questionAfterBreak(stageId: string): Error {
   return refusal(
-    `[footprint] stage '${stageId}' called $break and also asked a question. A pause would forget the $break. ` +
-      'To end there, return nothing: `return scope.$break(reason)`. In a mounted chart, or a branch of a fork or ' +
-      'selector, that ends only this part: the steps after it still run, unless the mount sets propagateBreak.',
+    `[footprint] stage '${stageId}' called $break and then asked a question. A pause would forget the $break. ` +
+      'To ask and then end, call $break after the last answer. To end without asking, leave the function: ' +
+      '`return scope.$break(reason)`. In a mounted chart, or a branch of a fork or selector, that ends only this ' +
+      'part, and the steps after it still run: hand the refusal on, so that the next step can read it.',
   );
 }
 

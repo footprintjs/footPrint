@@ -74,8 +74,9 @@ describe.each(Object.entries(steps))('%s that fails', (_name, build) => {
   });
 
   it('keeps its event and its line in the story when the logger throws', async () => {
-    const { told, lines } = await toldBy(build(), (context) => JSON.stringify([context, circular]));
+    const { told, lines, rejected } = await toldBy(build(), (context) => JSON.stringify([context, circular]));
     expect(told.slice(0, 2)).toEqual(['onError', 'logger']);
     expect(lines).toBe(1);
+    expect(rejected, "the run ends with the step's error, not the logger's").toBe(circular);
   });
 });

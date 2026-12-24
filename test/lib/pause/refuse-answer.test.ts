@@ -112,12 +112,16 @@ const isPaused = (result: any) => result?.paused === true;
 /** The run up to its first question, and a way to answer a stop: on the same executor, or on a new one from JSON. */
 async function open(chart: FlowChart, mode: ResumeMode) {
   const errors: unknown[] = [];
+  const reasons: string[] = [];
   const executorOf = () => {
     const executor = new FlowChartExecutor(chart);
     executor.attachFlowRecorder({
       id: 'errors',
       onError: (event) => {
         errors.push(event.message);
+      },
+      onAttempt: (event) => {
+        reasons.push(event.record.reason);
       },
     });
     return executor;
@@ -126,6 +130,7 @@ async function open(chart: FlowChart, mode: ResumeMode) {
   expect(isPaused(await executor.run())).toBe(true);
   return {
     errors,
+    reasons,
     stop: () => executor.getCheckpoint()!,
     state: () => executor.getSnapshot().sharedState as S,
     failedAt: () => executor.getFailureContext()?.stage?.runtimeStageId.replace(/#.*/, ''),
@@ -195,6 +200,7 @@ describe.each(['same', 'cross'] as const)('refuseAnswer: %s', (mode) => {
     await expect(run.answer(run.stop(), 'eve')).rejects.toThrow(WrongPerson);
     expect(attempts).toBe(1);
     expect(retryOn).not.toHaveBeenCalled();
+    expect(run.reasons).toEqual(['paused', 'refused']);
   });
 });
 
