@@ -287,8 +287,8 @@ export class StageContext {
   private _stagedDeletes?: { readonly ending: StagedDelete; readonly at: readonly string[] }[];
   /**
    * RFC-003 D2 honesty markers — untracked read paths used during THIS
-   * stage's execution (`'args'` / `'env'` / `'silent'`). Marked by
-   * `ScopeFacade`, surfaced on the stage's CommitBundle as
+   * stage's execution (`'args'` / `'env'` / `'silent'`). Marked through
+   * {@link markUntrackedSource}, surfaced on the stage's CommitBundle as
    * `untrackedSources`, then RELEASED with the staging state at commit end
    * (so the routine double-commit paths — fork children, subflow mounts —
    * record the field exactly once, on the first commit). Lazily allocated:
@@ -1178,8 +1178,10 @@ export class StageContext {
 
   /**
    * RFC-003 D2: record that this stage consumed an untracked read path.
-   * Called by `ScopeFacade` (`getArgs`/`getEnv`/unshadowed `getValueSilent`);
-   * surfaced as `CommitBundle.untrackedSources` on this stage's commit.
+   * Called by `ScopeFacade` (`getArgs`/`getEnv`/unshadowed `getValueSilent`, and the time left under a
+   * deadline), and by `ParallelForEachHandler` (`'silent'`) where results are stored after a question in an item:
+   * an earlier execution did those reads.
+   * Surfaced as `CommitBundle.untrackedSources` on this stage's commit.
    */
   markUntrackedSource(source: UntrackedSource): void {
     this.readSources?.limit('untracked-read');
