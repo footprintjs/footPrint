@@ -9,6 +9,7 @@
  */
 
 import type { StageContext } from '../../memory/StageContext.js';
+import { isRefusedQuestion } from '../../pause/refusedQuestion.js';
 import type { PauseSignal } from '../../pause/types.js';
 import { isPauseSignal } from '../../pause/types.js';
 import type { Selector, StageNode } from '../graph/StageNode.js';
@@ -17,7 +18,6 @@ import type { HandlerDeps, NodeResultType } from '../types.js';
 import { asBranchTable, settledBranches } from './branchTables.js';
 import { commitStageWrites } from './commitStage.js';
 import { inTurn } from './inTurn.js';
-import { isRefusedQuestion } from './refusedQuestion.js';
 import { selectionProblem } from './selectionProblem.js';
 import { loggableStageError, retainChildResult, servedStageError } from './stageError.js';
 import { raceAbort } from './StageRunner.js';
@@ -128,7 +128,7 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
             // A reached depth cap is a RUN failure, never a contained child
             // result: the child never ran, so there is nothing to record.
             if (isTraversalDepthError(error)) throw error;
-            // So is a question that nobody could be asked: contained, it would be lost.
+            // So is a question that could not be asked: contained, it would be lost.
             if (isRefusedQuestion(error)) throw error;
             // The same for a branch stopped before its first stage: it has no execution to name.
             if (childContext.runtimeStageId) commitChild();

@@ -236,24 +236,25 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // that is, read from the chart, `ResumeEntry.ts`, 431; the rest is the traverser, the executor and the mounts asking it).
 // Against 421ec1d1 with the same tools: index 460,794 → 462,218, advanced 271,697 → 273,056, detach 357,748 → 359,264, the
 // minimal app 426,210 → 427,634. Those four ceilings move, by the same rule.
-// A stage that called `$break` asks nothing (`engine/handlers/breakFlag.ts · hasBroken`, and the pause check asking it).
-// With the same tools: index 462,218 → 462,307, advanced 273,056 → 273,145, detach 359,264 → 359,357, the minimal app
-// 427,634 → 427,723. Those four ceilings move, by the same rule.
+// A stage that calls `$break` and also asks stops the run with an error (`pause/refusedQuestion.ts`, most of it the text
+// that says what to do; the rest is `StageRunner`, `breakFlag.ts · hasBroken` and `attempt/runner.ts` asking it). With the
+// same tools: index 462,218 → 462,764, advanced 273,056 → 273,602, detach 359,264 → 359,824, the minimal app 427,634 →
+// 428,180. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 462_400,
-  advanced: 273_200,
+  index: 462_800,
+  advanced: 273_700,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 359_400,
+  detach: 359_900,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 427_800;
+const MINIMAL_APP_BUDGET_BYTES = 428_200;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

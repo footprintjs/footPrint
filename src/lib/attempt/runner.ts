@@ -65,6 +65,7 @@
 import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import { extractErrorInfo } from '../errors/errorInfo.js';
 import { isInterruptSignal } from '../pause/interrupt.js';
+import { isRefusedQuestion } from '../pause/refusedQuestion.js';
 import { isPauseSignal } from '../pause/types.js';
 import { setLongTimeout } from '../timers/longTimeout.js';
 import { anySignal } from './anySignal.js';
@@ -317,7 +318,8 @@ function stoppedFailure(
  * What a stopped series throws: the last attempt's own error — or, on a touching target where ANY attempt left the
  * effect unknown, `UnknownEffectError` with the last attempt's error as its cause. An earlier timeout may have
  * applied the effect; a later attempt that says "nothing was sent" speaks for itself only, so it cannot turn the
- * series into a plain failure. A pause is never converted: it is control flow.
+ * series into a plain failure. A pause is never converted: it is control flow. Nor is a question that could not be
+ * asked, which must end the run as itself; the record still tells the effect.
  */
 function stopError(
   effect: EffectTarget | undefined,
@@ -326,6 +328,7 @@ function stopError(
   unknownSoFar: boolean,
 ): unknown {
   if (effect === undefined || !unknownSoFar || record.outcome === 'paused') return failure?.error;
+  if (isRefusedQuestion(failure?.error)) return failure?.error;
   return unknownEffectError(effect, record, failure?.error);
 }
 
@@ -575,6 +578,8 @@ class AttemptInputReader {
   }
 
   #askRetryOn(): boolean {
+    // Like a pause: it is the step that has to change, and another attempt would only repeat its work.
+    if (isRefusedQuestion(this.failed?.error)) return false;
     if (!this.policy.retryOn) return true;
     try {
       return this.policy.retryOn(this.failed?.error) === true;

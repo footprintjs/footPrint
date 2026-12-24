@@ -6,11 +6,11 @@
  * thrown, unless the mount keeps its errors (`catchError`). Through 15.x an `outputMapper` that threw was only logged:
  * the run went on without the sub-flow's result and finished as if nothing had failed.
  */
+import { refuseQuestion } from '../../../pause/refusedQuestion.js';
 import { isPauseSignal } from '../../../pause/types.js';
 import { failStage } from '../failStage.js';
 import type { MapperRole } from '../mapperEdits.js';
 import { writeWhereParentDoes } from '../mountAddress.js';
-import { refuseQuestion } from '../refusedQuestion.js';
 import { recordBoundaryError } from '../stageError.js';
 import type { Mount } from './mount.js';
 

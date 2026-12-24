@@ -7,7 +7,7 @@
  * from the branch it led to ends at the failure.
  *
  * What ends the run is never kept: a pause, a stop (cancelled, out of time, or a sibling failed in a `failFast`
- * fan-out), the depth cap, and a question asked where nobody can be asked (`refusedQuestion.ts`). Nor is a step whose
+ * fan-out), the depth cap, and a question that cannot be asked (`pause/refusedQuestion.ts`). Nor is a step whose
  * own writes cannot be stored: that commit throws past this file.
  *
  * Steps may share a key, so an error says which step kept it (`caughtBy`), and only that step takes it away.
@@ -18,10 +18,10 @@ import { terminalCategory } from '../../attempt/category.js';
 import type { CaughtError } from '../../errors/caughtError.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import type { StageContext } from '../../memory/StageContext.js';
+import { isRefusedQuestion } from '../../pause/refusedQuestion.js';
 import { isPauseSignal } from '../../pause/types.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps } from '../types.js';
-import { isRefusedQuestion } from './refusedQuestion.js';
 import { servedStageError } from './stageError.js';
 import { stopSignalOf } from './stopSignal.js';
 import { isTraversalDepthError } from './TraversalDepthError.js';
