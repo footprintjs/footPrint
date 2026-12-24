@@ -507,7 +507,8 @@ library now surfaces both:
    earlier execution, so that commit says `'silent'`. The stage's commit
    carries `untrackedSources`, the slice node carries `incompleteSources`,
    and the formatted chain prints
-   `⚠ also consumed args — slice may be incomplete here`. A truncated
+   `⚠ also consumed args — slice may be incomplete here`, with the name of
+   each such path (`args`, `env` or `silent`, joined by `/`). A truncated
    slice (depth/node limits) is equally explicit: `root.truncated` +
    a `⚠ slice truncated …` footer (data only — since 9.48.0 there is no
    dev-mode console warning; read the field). A consumer —
