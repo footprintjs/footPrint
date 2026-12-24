@@ -203,6 +203,11 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
       runtime.target.notifyStageStart?.();
 
       if (ended) {
+        // The results are handed to this execution. What was read to pick the items is in the record of an earlier one, or
+        // of another executor, and nothing leads there from here. So a walk back must say that it may miss something. Not
+        // 'args': that says the run's input was read.
+        context.markUntrackedSource('silent');
+        context.capture?.explanation?.mark('fanoutHandoff', 'interval-incomplete');
         // Told by the branch's own stage, in this leg: the failure is not this stage's own.
         inBranches = ended.failed;
         if (ended.failed) throw ended.failure;

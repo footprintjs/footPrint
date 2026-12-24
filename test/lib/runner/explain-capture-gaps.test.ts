@@ -129,6 +129,36 @@ describe('explain capture evidence gaps on the locked peer', () => {
     );
   });
 
+  it('says that the fanout of a resumed per-item step was not seen whole', async () => {
+    const chart = (asks: boolean) =>
+      flowChart('Start', () => undefined, 'start')
+        .addParallelForEach('Each', 'each', {
+          items: () => ['a', 'b'],
+          branch: (item) =>
+            (asks && item === 'b'
+              ? flowChart('In', () => undefined, 'in').addPausableFunction('Wait', wait(), 'wait')
+              : flowChart('In', () => undefined, 'in')
+            ).build(),
+          into: 'results',
+          maxBranches: 2,
+        })
+        .build();
+    const whole = new FlowChartExecutor(chart(false), explain(true));
+    await whole.run();
+    expect(capture(whole.getSnapshot()).channels.fanoutHandoff).toMatchObject({ status: 'collected' });
+
+    const same = new FlowChartExecutor(chart(true), explain(true));
+    await same.run();
+    const checkpoint = same.getCheckpoint()!;
+    const cold = new FlowChartExecutor(chart(true), explain(true));
+    for (const executor of [same, cold]) {
+      await executor.resume(checkpoint, 'Approved');
+      const snapshot = executor.getSnapshot();
+      expect(snapshot.fanoutCollections?.collections ?? []).toEqual([]);
+      expect(capture(snapshot).channels.fanoutHandoff).toMatchObject(gap('partial', 'interval-incomplete'));
+    }
+  });
+
   it('does not certify commit evidence when cloning a pending value fails', async () => {
     const chart = flowChart(
       'Write',

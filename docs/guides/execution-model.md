@@ -435,8 +435,8 @@ again. `resume()` calls `branch(item, index)` again for the waiting items, with
 the item from the checkpoint. So let `branch` depend on nothing but its
 arguments. If it throws, `resume()` rejects before it touches anything, and the
 question stays open. `items` is not called again. What it wrote to the state is
-saved with the question, and the record shows the step twice: once with what it
-picked, once with the results.
+saved with the question, and the record shows the step twice: once with what
+`items` wrote, once with the results.
 
 A resume runs an interrupted stage from its top, so a stage may ask more than
 one question:
