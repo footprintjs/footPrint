@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A question asked in an item of `addParallelForEach` can be answered.** `resume()` refused it with "not found in flowchart". Now the item goes on after its answer. Items that wait together are asked in turn. The finished ones never run again, and the step stores all results in the order of the items, as in a run without a pause. `failFast` and `catchError` do what they do in a run.
   - The checkpoint holds the items that still wait and the results of the finished ones, so it grows with them. Items and results must survive the way you store the checkpoint: after `JSON.stringify` a `Date` is a string.
   - `branch(item, index)` is called again, for the waiting items only, at every `resume()`, with the item from the checkpoint. `items` is not called again, so a list that changed in the meantime does no harm. What `items` wrote to the state is saved with the question. Let `branch` depend on nothing but its arguments.
-  - The record shows the step a second time, where it stores the results. A walk back from them ends there and says that it may be incomplete (`untrackedSources: ['args']`), because what `items` read is in the record of the first time.
+  - The record shows the step a second time, where it stores the results. A walk back from them ends there and says that it may be incomplete (`untrackedSources: ['silent']`), because what `items` read is in the record of the first time.
   - A stop that 16.0.0 or older saved in such an item does not hold the items. `resume()` still refuses it, before it touches anything.
 
 ### Changed

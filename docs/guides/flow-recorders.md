@@ -504,8 +504,9 @@ library now surfaces both:
    `getValueSilent` bypass tracking — the slice CANNOT follow them. Nor can it
    follow the results of an `addParallelForEach` that were stored after a
    question in one of its items: what `items` read is in the record of the
-   earlier execution. The stage's commit carries `untrackedSources`, the
-   slice node carries `incompleteSources`, and the formatted chain prints
+   earlier execution, so that commit says `'silent'`. The stage's commit
+   carries `untrackedSources`, the slice node carries `incompleteSources`,
+   and the formatted chain prints
    `⚠ also consumed args — slice may be incomplete here`. A truncated
    slice (depth/node limits) is equally explicit: `root.truncated` +
    a `⚠ slice truncated …` footer (data only — since 9.48.0 there is no

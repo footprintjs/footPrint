@@ -257,8 +257,8 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // 467,849 → 472,708, advanced 276,934 → 280,562, detach 364,509 → 369,459, the minimal app 432,627 → 437,485, and zod
 // 78,191 → 78,221 (a pause carries what the finished items gave). Those five ceilings move, by the same rule.
 // The step that stores the results after a question says what its record does not lead to (`ParallelForEachHandler.ts`).
-// Against d6b66e42 with the same tools: index 472,708 → 472,806, advanced 280,562 → 280,660, detach 369,459 → 369,557,
-// the minimal app 437,485 → 437,583. Those four ceilings move, by the same rule.
+// Against d6b66e42 with the same tools: index 472,708 → 472,808, advanced 280,562 → 280,662, detach 369,459 → 369,559,
+// the minimal app 437,485 → 437,585. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
   index: 472_900,
   advanced: 280_700,

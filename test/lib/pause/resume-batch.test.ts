@@ -522,7 +522,7 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
         return formatSlice(sliceForKey(commitLog, 'results', keysReadFromExecutionTree(executionTree)));
       };
       await resume();
-      expect(walk()).toMatch(/Each \(each#\d+\).*\n.*slice may be incomplete here/);
+      expect(walk()).toMatch(/Each \(each#\d+\).*\n.*also consumed silent — slice may be incomplete here/);
 
       const straight = new FlowChartExecutor(chart('never', noop));
       await straight.run();

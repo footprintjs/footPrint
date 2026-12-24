@@ -137,7 +137,7 @@ export interface ParallelForEachConfig<TItem = any, TScope = any> {
    * After a question in an item, a second execution of this step stores the
    * results, and it picks nothing. The reads and writes made here belong to the
    * first one, so a slice back from the results ends at the step, and says that
-   * it may be incomplete there (`untrackedSources: ['args']`).
+   * it may be incomplete there (`untrackedSources: ['silent']`).
    */
   items: (scope: TScope) => readonly TItem[];
   /**
