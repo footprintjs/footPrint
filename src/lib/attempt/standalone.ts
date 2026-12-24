@@ -34,32 +34,57 @@ const WHERE = 'attempt()';
 
 /** How a standalone attempt series is named, timed and reported. */
 export interface AttemptOptions {
-  /** The outside target — a name from code (1–128 characters, no control character), stamped on every record. */
+  /**
+   * A name for what you call, such as `'stripe.charge'`.
+   *
+   * The outside target — a name from code (1–128 characters, no control character), stamped on every record.
+   */
   readonly target?: string;
   /**
+   * A name for this one piece of work, such as the id of an order.
+   *
    * The series every record names — the caller's name for this one operation (an order id, a request id), so two
    * operations can be told apart. Default: the target, else `'attempt'`.
    */
   readonly series?: string;
-  /** The deadline, epoch milliseconds: every attempt is capped by the time left before it. */
+  /**
+   * The moment when it must be over, such as `Date.now() + 30_000`.
+   *
+   * The deadline, epoch milliseconds: every attempt is capped by the time left before it.
+   */
   readonly deadline?: number;
-  /** Cancels the series: the attempt in flight is cut (`aborted`), a wait ends, and no attempt follows. */
+  /**
+   * Stops the call from outside, as with `fetch`.
+   *
+   * Cancels the series: the attempt in flight is cut (`aborted`), a wait ends, and no attempt follows.
+   */
   readonly signal?: AbortSignal;
   /**
+   * Gets the note about each try, when the try is over.
+   *
    * Every attempt, at its end — the only place a standalone record goes. A throw from it is isolated: it never
    * changes the call's outcome (dev mode warns with a fixed, non-sensitive message). Ordinary native
    * Promise rejections are observed without waiting; arbitrary thenables/Promise proxies are unsupported.
    */
   readonly onAttempt?: (record: AttemptRecord) => void;
+  /** Gets the sum of all tries at the end. */
   readonly onEnd?: (summary: AttemptSummary) => void;
+  /** The name of the outside system that the call changes, such as `'stripe'`. */
   readonly touches?: string;
+  /** The key that each try sends along, so that the other side can tell a repeat. */
   readonly idempotencyKey?: string;
 }
 
 /**
+ * Tries a call again outside of any flow, with the same rules as `retry()`.
+ *
  * Run `fn` under `policy` (none = one attempt, still recorded) and resolve with its answer, or reject with the LAST
  * attempt's own error. `fn` gets the attempt's `AttemptContext`: pass `signal` to the work, read `timeLeftMs()`,
  * and report an SDK's own retries with `observed()`.
+ *
+ * @param fn - Makes the call. It gets the current try, with a `signal` to pass on.
+ * @param policy - How often to try and how long to wait, as for `retry()`.
+ * @param options - More about the call, such as `deadline` or `onAttempt`.
  */
 export function attempt<T>(
   fn: (attempt: AttemptContext) => Promise<T> | T,

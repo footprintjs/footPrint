@@ -60,15 +60,18 @@ export interface SubtreeSnapshot {
 }
 
 /**
+ * Takes the record of one inner flow out of the whole record.
+ *
  * Navigate the execution snapshot tree by a slash-separated subflow path.
  *
  * **Implementation note:** footprintjs's SubflowExecutor stores nested subflow
  * results with composite slash-separated keys (e.g. "sf-outer/sf-inner") in
  * the flat `subflowResults` map. This function uses those keys for lookup.
  *
- * @param snapshot — the full RuntimeSnapshot from `executor.getSnapshot()`
- * @param path — slash-separated subflow IDs, e.g. `"sf-payment"` or `"sf-payment/sf-validation"`
- * @param allNarrativeEntries — optional full narrative entries from `executor.getNarrativeEntries()`, used to extract scoped narrative for the subtree
+ * @param snapshot - The whole record, from `executor.getSnapshot()`.
+ * @param path - The ids on the way to the inner flow, such as `'pay'` or `'pay/check'`.
+ * @param allNarrativeEntries - The sentences of the story, from `executor.getNarrativeEntries()`. With them, you get
+ *   those of the inner flow too.
  * @returns the matching SubtreeSnapshot, or `undefined` if the path is not found
  */
 export function getSubtreeSnapshot(
@@ -124,13 +127,15 @@ export function getSubtreeSnapshot(
 }
 
 /**
+ * Lists the inner flows that are in a record.
+ *
  * List all available subflow paths in a snapshot.
  *
  * Returns the keys from `subflowResults`, which are slash-separated
  * subflow ID paths (e.g. `["sf-payment", "sf-outer/sf-inner"]`).
  * Useful for discovery — an LLM or UI can enumerate available drill-down targets.
  *
- * @param snapshot — the full RuntimeSnapshot from `executor.getSnapshot()`
+ * @param snapshot - The whole record, from `executor.getSnapshot()`.
  * @returns array of available subflow paths, empty if none
  */
 export function listSubflowPaths(snapshot: RuntimeSnapshot): string[] {

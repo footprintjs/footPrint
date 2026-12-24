@@ -205,7 +205,7 @@ test('the docs get each page with its look, its place in the search and its door
   for (const { id, data } of stored) assert.ok(data.pagefind && data.head.some(({ attrs }) => attrs.href === '/footPrint/reference.css'), id);
   // The look keeps a < as a letter, and each page leads to its plain text.
   for (const { id, body } of stored.slice(1)) assert.ok(body.includes(`<a href="/footPrint/${id}.md">`), id);
-  assert.match(stored.find(({ id }) => id === 'api/footprintjs').body, /5 &lt; value &lt; 10/);
+  assert.match(stored.find(({ id }) => id.endsWith('/FilterOps')).body, /5 &lt; value &lt; 10/);
   for (const { id, body } of stored) if (id.split('/').length > 3) assert.equal(body.includes('Engine internals'), id.startsWith('api/footprintjs/advanced/'), id);
   await assert.rejects(load('<p>a<img src="x"></p>'), /The page api has <img>/);
 });

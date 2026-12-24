@@ -29,6 +29,8 @@ export interface DecisionFromFacts {
 }
 
 /**
+ * Asks the same rules about plain values, without a running step.
+ *
  * Evaluates `rules` in order over `facts` — first match wins — exactly as `decide()` evaluates them over a scope,
  * and returns the branch and its `DecisionEvidence`. For a "which strategy, and why" chosen outside a stage.
  *
@@ -64,6 +66,9 @@ export interface DecisionFromFacts {
  *
  * `rules` that are not an array of rules fail with the language's own `TypeError`.
  *
+ * @param rules - The rules, as for `decide()`.
+ * @param facts - The values to ask about.
+ * @param defaultBranch - The branch to take when no rule matches.
  * @example
  * ```ts
  * const { branch, evidence } = decideFromFacts(

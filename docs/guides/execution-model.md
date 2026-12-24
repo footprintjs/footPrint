@@ -439,11 +439,25 @@ while (amount > 100) amount = interrupt<number>(scope, { reason: 'Over the limit
 A step made with `addPausableFunction` may do both: ask with `interrupt()` in
 `execute`, then return its own question, which `resume` answers. `execute` runs
 from its top until it returns, and what it returns is asked like any other
-question. After a `$break` the step has ended the run and asks nothing.
+question.
+
+A step ends or asks, never both. `$break` does not leave the function, so leave
+it yourself:
+
+```typescript
+if (!allowed) return scope.$break('refused'); // ends here, and asks nothing
+return { reason: 'Approve the payment?' };
+```
+
+A step that calls `$break` and asks all the same stops the whole run with an
+error, because a pause would forget the `$break`. In a mounted chart, or in a
+branch of a fork or selector, `$break` ends only that part, and the steps after
+it still run. Set `propagateBreak: true` on the mount to end the chart around it
+too.
 
 Do not call `interrupt()` in the `resume` handler. It runs `execute` again, not
 `resume`, so the step asks its own question again, and a handler that always
-calls it never ends. Its answer can also reach an `interrupt()` in `execute`
+calls it may never end. Its answer can also reach an `interrupt()` in `execute`
 that has no `id`.
 
 The engine tells the questions apart by the JSON text of their payload. Give a

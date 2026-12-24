@@ -53,6 +53,10 @@ export function createSetTimeoutDriver(opts: SetTimeoutDriverOptions = {}): Deta
   };
 }
 
-/** Default singleton — zero-delay (next macrotask). For configurable
- *  delays, use `createSetTimeoutDriver({ delayMs })`. */
+/**
+ * Starts the other flows with a timer. It works in Node and in browsers.
+ *
+ * Default singleton — zero-delay (next macrotask). For configurable
+ *  delays, use `createSetTimeoutDriver({ delayMs })`.
+ */
 export const setTimeoutDriver: DetachDriver = createSetTimeoutDriver();

@@ -6,7 +6,7 @@
  * of what it returned: the run went on, `resume` was never called, and the step after it worked without its approval.
  *
  * Every placement in a graph is covered by resume-in-branch.property.test.ts (its `gate`). Here are the doors a caller
- * uses, and what each saved stop says.
+ * uses, and what each saved stop says. A step that also calls `$break` is in question-after-break.test.ts.
  *
  * Test type: scenario (both resume modes), boundary, security.
  */
@@ -39,16 +39,12 @@ const start = () => flowChart<S>('In', () => undefined, 'in') as any;
 /** Answer each question in turn until the run ends or the answers do. */
 async function answerAll(chart: FlowChart, mode: ResumeMode, answers: unknown[]) {
   const events: unknown[] = [];
-  const breaks: unknown[] = [];
   const open = () => {
     const executor = new FlowChartExecutor(chart);
     executor.attachCombinedRecorder({
       id: 'events',
       onPause: (event: any) => {
         if (event.channel === 'flow') events.push(event.pauseData);
-      },
-      onBreak: (event: any) => {
-        breaks.push(event.reason);
       },
     } as never);
     return executor;
@@ -69,7 +65,6 @@ async function answerAll(chart: FlowChart, mode: ResumeMode, answers: unknown[])
     asked: stops.map((stop) => stop.pauseData),
     stops,
     events,
-    breaks,
     paused,
     state: executor.getSnapshot().sharedState as S,
   };
@@ -242,51 +237,6 @@ describe.each(['same', 'cross'] as const)(
       const approved = await answerAll(chart, mode, ['eve', 'ok', 'maya']);
       expect(approved.paused).toBe(false);
       expect(approved.state).toEqual({ amount: 4200, approvedBy: 'maya', paid: '4200 by maya' });
-    });
-
-    it.each([
-      ['after an answer', (s: S) => interrupt(s as never, { reason: 'Is this customer allowed?' }) === 'yes'],
-      ['without a question before it', () => false],
-    ])('a step that calls $break %s asks nothing more, and the run ends there', async (_name, isAllowed) => {
-      const chart = start()
-        .addPausableFunction(
-          'Approve',
-          {
-            execute: (s: S) => {
-              if (!isAllowed(s)) s.$break('refused');
-              return approve(4200);
-            },
-            resume: handler.resume,
-          },
-          'approve',
-        )
-        .addFunction('Pay', pay, 'pay')
-        .build();
-      const run = await answerAll(chart, mode, ['no', 'maya']);
-      expect(run.asked).not.toContainEqual(approve(4200));
-      expect(run.breaks).toEqual(['refused']);
-      expect(run.paused).toBe(false);
-      expect(run.state).toEqual({});
-    });
-
-    it('a $break holds when a later attempt of the step returns the question, as in any step', async () => {
-      let attempts = 0;
-      const approval = {
-        execute: (s: S) => {
-          attempts += 1;
-          if (attempts > 1) return approve(4200);
-          s.$break('refused');
-          throw new Error('once');
-        },
-        resume: handler.resume,
-      };
-      const chart = (flowChart<S>('Approve', approval as never, 'approve', { retry: { attempts: 2 } }) as any)
-        .addFunction('Pay', pay, 'pay')
-        .build();
-      const run = await answerAll(chart, mode, ['maya']);
-      expect(attempts).toBe(2);
-      expect(run.breaks).toEqual(['refused']);
-      expect(run.state).toEqual({});
     });
 
     it('the stop of the second question is that of any returned question', async () => {

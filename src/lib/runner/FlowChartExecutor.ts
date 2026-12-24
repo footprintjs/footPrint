@@ -133,7 +133,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     return this.nativeClosure?.result ?? NO_CLOSED_CAPTURE;
   }
 
-  /** Safe native context for the latest rejected leg; undefined before, during, after success or pause. */
+  /**
+   * Tells you which step ended the run, and what kind of error it was.
+   *
+   * Safe native context for the latest rejected leg; undefined before, during, after success or pause.
+   */
   getFailureContext(): TerminalFailureContext | undefined {
     return this.failureState.result;
   }
@@ -147,6 +151,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   private record: RunRecord | undefined;
 
   /**
+   * Makes a runner for a chart. It plugs in the recorders, and it keeps the record.
+   *
    * Create a FlowChartExecutor.
    *
    * **Options object form** (preferred):
@@ -159,7 +165,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * new FlowChartExecutor(chart, scopeFactory)
    * ```
    *
-   * @param flowChart - The compiled FlowChart returned by `flowChart(...).build()`
+   * @param flowChart - The chart, as `build()` gave it.
    * @param factoryOrOptions - A `ScopeFactory<TScope>` OR a `FlowChartExecutorOptions<TScope>` options object.
    */
   constructor(
@@ -298,11 +304,18 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     }
   }
 
+  /**
+   * Turns on the story of the run, without a recorder of your own. Call it before `run()`.
+   *
+   * @param options - How the story looks, as for `narrative()`.
+   */
   enableNarrative(options?: CombinedNarrativeRecorderOptions): void {
     this.observers.enableNarrative(options);
   }
 
   /**
+   * Says what must stay out of the notes. They get a placeholder, and the steps still read the real value.
+   *
    * Set a declarative redaction policy that applies to all stages.
    * Must be called before run().
    */
@@ -327,8 +340,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
-   * Returns a compliance-friendly report of all redaction activity from the
-   * most recent run. Never includes actual values.
+   * Lists the names that were hidden, and the fields and patterns that the policy asks for. It says nothing about
+   * `$emit()`, `$log()` and the like.
+   *
+   * For the most recent run. Never includes actual values. `redactedKeys` are the state keys that the run marked;
+   * `fieldRedactions` and `patterns` come from the policy, also when nothing matched them (a mapper can hand fields on).
    */
   getRedactionReport(): RedactionReport {
     return this.redactionRule.report();
@@ -337,6 +353,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   // ─── Pause/Resume ───
 
   /**
+   * Gives you the waiting run as one piece of data. Keep it until the answer comes.
+   *
    * Returns the checkpoint from the most recent paused execution, or `undefined`
    * if the last run completed without pausing.
    *
@@ -361,7 +379,11 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     return this.lastCheckpoint;
   }
 
-  /** Returns `true` if the most recent run() was paused (checkpoint available). */
+  /**
+   * Is the run waiting for an answer?
+   *
+   * Returns `true` if the most recent run() was paused (checkpoint available).
+   */
   isPaused(): boolean {
     return this.lastCheckpoint !== undefined;
   }
@@ -382,6 +404,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Goes on from the place where the run stopped.
+   *
    * Resume a paused flowchart from a checkpoint.
    *
    * Restores the scope state, runs the paused stage's `resumeFn` with the input
@@ -395,6 +419,9 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * executor, narrative/recorder state accumulates across the pause; on a
    * FRESH executor it starts empty. A fresh `runId` either way.
    *
+   * @param checkpoint - The waiting run, as `getCheckpoint()` gave it.
+   * @param resumeInput - The answer.
+   * @param options - Limits for the rest of the run, such as `timeoutMs`.
    * @example
    * ```typescript
    * // Process A — after a pause, persist the checkpoint:
@@ -746,12 +773,16 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   // ─── Recorders (the register lives in `attach.ts`) ───
 
   /**
+   * Plugs in a recorder for what happens inside a step: each read, each write, and what was kept at the end of it.
+   *
    * Attach a ScopeRecorder to observe data operations (reads, writes, commits)
    * on every stage scope. Call before run(). **Idempotent by `id`** (replaced,
    * never duplicated). `{ delivery: 'deferred' }` moves it off the hot path —
    * delivered at the next microtask checkpoint; re-attaching an id on the
    * other tier SWAPS tiers (`docs/guides/observers-deferred.md`).
    *
+   * @param recorder - The recorder.
+   * @param options - When the recorder hears each event, as for `attachCombinedRecorder()`.
    * @example
    * ```typescript
    * executor.attachScopeRecorder(new MetricRecorder());
@@ -773,9 +804,14 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Plugs in a recorder for the way that the run takes: decisions, loops, tries and pauses.
+   *
    * Attach a FlowRecorder to observe control flow events. Automatically
    * enables narrative. Must be called before run(). Idempotent by `id`;
    * `{ delivery: 'deferred' }` as for `attachScopeRecorder`.
+   *
+   * @param recorder - The recorder.
+   * @param options - When the recorder hears each event, as for `attachCombinedRecorder()`.
    */
   attachFlowRecorder(recorder: FlowRecorder, options?: AttachRecorderOptions): void {
     this.observers.attachFlow(recorder, options);
@@ -792,12 +828,15 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Plugs in a recorder. It hears each moment that it has a function for.
+   *
    * Attach a recorder to every channel (scope, flow, emit) it has OWN `on*`
    * methods for — preferred over single-channel calls, where forgetting one
    * silently loses events. Idempotent by `id` across all channels; a flow
    * method enables the narrative; `delivery` comes from the options or the
    * recorder's own field.
    *
+   * @param recorder - The recorder: one of the library, or your own object.
    * @example
    * ```typescript
    * const audit: CombinedRecorder = {
@@ -812,16 +851,26 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
     this.observers.attachCombined(recorder, options);
   }
 
-  /** Detach a combined recorder from every channel it was attached to (safe if never attached). */
+  /**
+   * Unplugs a recorder.
+   *
+   * Detach a combined recorder from every channel it was attached to (safe if never attached).
+   *
+   * @param id - The `id` of the recorder.
+   */
   detachCombinedRecorder(id: string): void {
     this.detachScopeRecorder(id);
     this.detachFlowRecorder(id);
   }
 
   /**
+   * Plugs in a recorder for what the steps send with `$emit()`, `$log()` and the like.
+   *
    * Attach an `EmitRecorder` for `scope.$emit(name, payload)` events. It rides
    * the scope list, so `onEmit` fires exactly once per event. Idempotent by `id`.
    *
+   * @param recorder - The recorder.
+   * @param options - When the recorder hears each event, as for `attachCombinedRecorder()`.
    * @example
    * ```typescript
    * executor.attachEmitRecorder({
@@ -854,10 +903,15 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   // which mint refIds from the calling stage; these use `__executor__`.
 
   /**
+   * Starts another flow from outside a chart, and gives you a handle, so that you can wait for it later.
+   *
    * Detach a child flowchart on the given driver and return a `DetachHandle`
    * the caller can `wait()` on (Promise) or read `.status` from (sync). The
    * driver is REQUIRED — there is no library default.
    *
+   * @param driver - Decides when the other flow starts, such as `microtaskBatchDriver`.
+   * @param child - The flow to start.
+   * @param input - What the other flow gets as its input.
    * @example
    * ```typescript
    * import { microtaskBatchDriver } from 'footprintjs/detach';
@@ -876,9 +930,15 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Starts another flow from outside a chart, and does not wait for it.
+   *
    * Detach a child flowchart on the given driver and DISCARD the handle — for
    * fire-and-forget side effects. A child's error lands on the discarded handle;
    * for observable detach prefer `detachAndJoinLater` + `.wait().catch()`.
+   *
+   * @param driver - Decides when the other flow starts, such as `microtaskBatchDriver`.
+   * @param child - The flow to start.
+   * @param input - What the other flow gets as its input.
    */
   detachAndForget(
     driver: import('../detach/types.js').DetachDriver,
@@ -895,6 +955,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Gives you the story of the run, one entry for each sentence.
+   *
    * The executor-owned narrative view; `.map(e => e.text)` for flat strings.
    * `enableNarrative(options)` configures this view. Attaching a flow recorder
    * also enables it, but that recorder's options and entries remain independent
@@ -911,6 +973,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Runs the flow until it ends, or until it waits for an answer.
+   *
    * Execute the chart. Resolves when the run finishes — or pauses, if a
    * pausable stage returned data (check `isPaused()` afterward).
    *
@@ -1014,6 +1078,8 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   }
 
   /**
+   * Waits until the recorders have heard everything. Call it before the program stops.
+   *
    * Flush the deferred-observer backlog, then await async listener completions
    * under a deadline — call before a serverless process freezes or exits.
    * Zeros when no deferred observer was attached; `pending > 0` reports what
@@ -1021,13 +1087,18 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * `Infinity` waits for every listener and arms no timer, and a limit past
    * 2^31 − 1 ms is waited in full (`timers/longTimeout.ts`).
    */
-  drainObservers(opts?: { timeoutMs?: number }): Promise<ObserverDrainResult> {
+  drainObservers(opts?: {
+    /** The longest to wait, in milliseconds. Without it, that is 30 seconds. */
+    timeoutMs?: number;
+  }): Promise<ObserverDrainResult> {
     const tier = this.observers.deferredTier;
     if (!tier) return Promise.resolve({ done: 0, failed: 0, pending: 0 });
     return tier.drain(opts);
   }
 
   /**
+   * Waits until the sink has written what it still holds. Call it before the program stops.
+   *
    * Flush the record sink (10.1, P6): await the adapter's `flush()` — for an executor built with
    * `sink: { adapter, flush: 'manual' }`, or before a serverless process freezes. `timeoutMs` bounds the wait; a
    * flush still running then is `pending` (and keeps running). Without `timeoutMs` it waits until the flush settles,
@@ -1044,7 +1115,10 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
    * await executor.flushRecord({ timeoutMs: 2_000 });
    * ```
    */
-  flushRecord(opts?: { timeoutMs?: number }): Promise<RecordFlushResult> {
+  flushRecord(opts?: {
+    /** The longest to wait, in milliseconds. Without it, there is no limit. */
+    timeoutMs?: number;
+  }): Promise<RecordFlushResult> {
     if (!this.record) return Promise.resolve({ done: true, failed: false, pending: false });
     return this.record.flush(opts?.timeoutMs);
   }
@@ -1052,13 +1126,14 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
   // ─── Introspection ───
 
   /**
-   * Returns the runtime snapshot.
+   * Gives you the state and the whole record of the last run.
    *
    * @param options.redact  `true` serves `sharedState` (and each subflow's
    *   `globalContext`) from the redacted mirror — the safe view to export. A
    *   no-op without a redaction policy. The commit log is redacted at write
    *   time regardless. Default `false`.
    * @param options.resumePrefix  `true` exposes missing pre-resume child settlement history.
+   * @param options - With `{ redact: true }`, the state has placeholders for the secrets.
    *
    * **Treat `sharedState` as READ-ONLY.** In production it is a live view of
    * engine memory; in dev mode a deep-frozen clone, so a mutation throws.

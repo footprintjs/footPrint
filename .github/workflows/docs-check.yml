@@ -86,7 +86,7 @@ jobs:
 
       - name: Type-check native blog modules
         working-directory: candidate/docs-site
-        run: ../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --allowJs --allowImportingTsExtensions --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/reference/*.ts src/pages/blog/rss.xml.ts src/pages/api/*.ts
+        run: ../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --allowJs --allowImportingTsExtensions --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/reference/*.ts src/by-feature/*.ts src/pages/blog/rss.xml.ts src/pages/api/*.ts
 
       - name: Type-check the pages that run the library
         working-directory: candidate/docs-site

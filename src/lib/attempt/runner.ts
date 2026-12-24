@@ -65,7 +65,7 @@
 import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import { extractErrorInfo } from '../errors/errorInfo.js';
 import { isInterruptSignal } from '../pause/interrupt.js';
-import { isRefusedAnswer } from '../pause/refuseAnswer.js';
+import { isRefusal } from '../pause/refusal.js';
 import { isPauseSignal } from '../pause/types.js';
 import { setLongTimeout } from '../timers/longTimeout.js';
 import { anySignal } from './anySignal.js';
@@ -147,8 +147,8 @@ export interface AttemptRunOptions {
    * The outside system the target touches (P3, design §3.3). Every record then says what its attempt did to it
    * (`effect`) and names the system and the RECORDED key; every attempt's context carries the REAL key. A series
    * that ends without an answer after any attempt of unknown effect fails with `UnknownEffectError` (its `cause` the attempt's own error) —
-   * except a pause, which stays a pause. A touching series that may retry without a key is refused before anything
-   * runs: the law's last door.
+   * except a pause, which stays a pause, and a refusal (`pause/refusal.ts`), which ends the run as itself. A touching
+   * series that may retry without a key is refused before anything runs: the law's last door.
    */
   readonly effect?: EffectTarget;
   /** Internal capture-only observer; no Promise hop and never changes the answer. */
@@ -318,7 +318,8 @@ function stoppedFailure(
  * What a stopped series throws: the last attempt's own error — or, on a touching target where ANY attempt left the
  * effect unknown, `UnknownEffectError` with the last attempt's error as its cause. An earlier timeout may have
  * applied the effect; a later attempt that says "nothing was sent" speaks for itself only, so it cannot turn the
- * series into a plain failure. A pause is never converted: it is control flow.
+ * series into a plain failure. A pause is never converted: it is control flow. Nor is a refusal
+ * (`pause/refusal.ts`), which must end the run as itself; the record still tells the effect.
  */
 function stopError(
   effect: EffectTarget | undefined,
@@ -327,6 +328,7 @@ function stopError(
   unknownSoFar: boolean,
 ): unknown {
   if (effect === undefined || !unknownSoFar || record.outcome === 'paused') return failure?.error;
+  if (isRefusal(failure?.error)) return failure?.error;
   return unknownEffectError(effect, record, failure?.error);
 }
 
@@ -576,8 +578,8 @@ class AttemptInputReader {
   }
 
   #askRetryOn(): boolean {
-    // Another attempt would be given the same answer.
-    if (isRefusedAnswer(this.failed?.error)) return false;
+    // Like a pause: another attempt would be given the same answer, or repeat a question that cannot be asked.
+    if (isRefusal(this.failed?.error)) return false;
     if (!this.policy.retryOn) return true;
     try {
       return this.policy.retryOn(this.failed?.error) === true;

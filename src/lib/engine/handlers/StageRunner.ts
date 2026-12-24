@@ -16,19 +16,22 @@ import type { StageContext } from '../../memory/StageContext.js';
 import { prepareErrorSources } from '../../memory/stageErrorRetention/index.js';
 import { isInterruptSignal } from '../../pause/interrupt.js';
 import { dropRefusal } from '../../pause/refuseAnswer.js';
+import { questionAfterBreak } from '../../pause/refusedQuestion.js';
 import { isPauseResult, isPauseSignal, PauseSignal } from '../../pause/types.js';
 import { bindComponentScope } from '../../recorder/ComponentRunControl.js';
 import { createProtectedScope } from '../../scope/protection/createProtectedScope.js';
 import { requireScopeRuntime } from '../../scope/runtime.js';
 import type { StageNode } from '../graph/StageNode.js';
-import { nativeStopPort } from '../nativeStopPort.js';
+import { type StopCallback, nativeStopPort } from '../nativeStopPort.js';
 import { terminalLegs } from '../terminalDispositionPort.js';
 import type { HandlerDeps, StageFunction, StreamCallback } from '../types.js';
-import { hasBroken } from './breakFlag.js';
 import { servedPause } from './servedPause.js';
 import { stopReason, stopSignalOf } from './stopSignal.js';
 
 export class StageRunner<TOut = any, TScope = any> {
+  /** The executions whose stage called `$break`, in any of its attempts. Such a stage may not ask a question. */
+  private readonly broken = new WeakSet<StageContext>();
+
   constructor(private readonly deps: HandlerDeps<TOut, TScope>) {}
 
   /**
@@ -81,8 +84,13 @@ export class StageRunner<TOut = any, TScope = any> {
       this.deps.streamHandlers?.onStart?.(streamId);
     }
 
-    const stop =
+    const end: StopCallback =
       (frame && nativeStopPort?.attempt(frame, node, stageFunc, context, attempt?.attempt ?? 1, breakFn)) ?? breakFn;
+    // Seen here, where every stage function runs, so it counts whoever made `breakFn`: a decider makes its own.
+    const stop: StopCallback = (reason) => {
+      this.broken.add(context);
+      end(reason);
+    };
     runtime.setBreak?.(stop);
 
     // Notify recorders of stage start (if scope supports it)
@@ -146,6 +154,8 @@ export class StageRunner<TOut = any, TScope = any> {
       if (!raced) observation?.settle();
       // Only a resumed run has an answer that a step can refuse.
       if (!this.deps.resume) dropRefusal(error);
+      const paused = isPauseSignal(error);
+      if ((paused || isInterruptSignal(error)) && this.broken.has(context)) throw questionAfterBreak(node.id);
       if (isInterruptSignal(error)) {
         // A keyless touching stage — or one that made a keyless touching call — may not be re-run by a resume (P3): its
         // interrupt fails the stage instead.
@@ -161,7 +171,6 @@ export class StageRunner<TOut = any, TScope = any> {
         pause.answeredQuestions = error.answeredQuestions ?? [];
         throw stampedPause(pause, context, attempt);
       }
-      const paused = isPauseSignal(error);
       if (paused && error instanceof PauseSignal) stampedPause(error, context, attempt);
       // Raced rejections are observed only by the existing source-Promise handler, never from the wait's error.
       if (invocation && !paused && !raced) context.failureState.observeInvocationFailure(error, invocation);
@@ -181,9 +190,8 @@ export class StageRunner<TOut = any, TScope = any> {
     // ── Pause detection ──
     // Pausable stages: any non-void return = pause with that data.
     // Also supports explicit pause({ ... }) for backward compat.
-    // A stage that called `$break` has ended the run, and asks nothing. A pause here would forget the break: it is in
-    // no checkpoint, so the next stage would run after the answer.
-    if (node.isPausable && result !== undefined && !hasBroken(breakFn)) {
+    if (node.isPausable && result !== undefined) {
+      if (this.broken.has(context)) throw questionAfterBreak(node.id);
       const pauseData = isPauseResult(result) ? (result as any).data : result;
       // Notify scope recorders before throwing
       runtime.target.notifyPause?.(servedPause(context, pauseData));

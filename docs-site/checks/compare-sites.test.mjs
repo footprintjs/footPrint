@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CEILINGS, auditSite } from './site-audit.mjs';
+import { CEILINGS, auditSite, ceilingOf } from './site-audit.mjs';
 import { compareSites } from './compare-sites.mjs';
 
 const html = `<!doctype html><html><head><title>A post</title><meta property="og:type" content="article"><meta name="description" content="Summary"><link rel="stylesheet" href="/footPrint/_astro/site.a123.css"></head><body><nav><a href="/footPrint/blog/">Blog</a></nav><main><div class="sl-markdown-content"><div class="sl-blog-metadata astro-abc123"><time datetime="2026-10-11">11 October 2026</time><a href="https://example.org">Author</a></div><p class="authored astro-abc123">Original <strong>post</strong>.</p><a href="#target">Jump</a><h2 id="target">Target</h2><div class="sl-blog-post-footer"><a href="/footPrint/blog/">Back</a></div></div></main><script type="module" src="/footPrint/_astro/app.abc123.js"></script></body></html>`;
@@ -405,6 +405,24 @@ test('holds such a page to its ceiling on its first build too, though it has no 
   assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
     `Page over its css ceiling: how-it-works/index.html ${most + 1} > ${most}`,
   ]);
+});
+
+test('one ceiling stands for the pages of all features, and only for them', async (t) => {
+  const root = await fixture(t);
+  const before = await auditSite(root);
+  const most = CEILINGS['features/*/index.html'].css;
+  const beside = (css) => ownPage(`<div data-own-look></div><style>${' '.repeat(css)}</style>`);
+  await writeFile(join(root, '_astro/own.js'), '');
+  await mkdir(join(root, 'features/loop/more'), { recursive: true });
+  await mkdir(join(root, 'features/fork'));
+  await writeFile(join(root, 'features/fork/index.html'), beside(most));
+  await writeFile(join(root, 'features/loop/index.html'), beside(most + 1));
+  assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
+    `Page over its css ceiling: features/loop/index.html ${most + 1} > ${most}`,
+  ]);
+  assert.equal(ceilingOf('features/loop/more/index.html'), undefined);
+  assert.equal(ceilingOf('features/index.html'), CEILINGS['features/index.html']);
+  assert.equal(ceilingOf('my-features/loop/index.html'), undefined);
 });
 
 test('refuses files of such a page when another page loads them as well', async (t) => {

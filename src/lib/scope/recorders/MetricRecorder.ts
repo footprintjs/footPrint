@@ -85,11 +85,23 @@ export interface StageMetrics {
 
 /** Options for MetricRecorder. */
 export interface MetricRecorderOptions {
-  /** ScopeRecorder ID. Defaults to auto-increment (`metrics-1`, `metrics-2`, ...). */
+  /**
+   * The name of this recorder.
+   *
+   * ScopeRecorder ID. Defaults to auto-increment (`metrics-1`, `metrics-2`, ...).
+   */
   id?: string;
-  /** Filter which stages are recorded. Return `true` to record, `false` to skip. */
+  /**
+   * Picks the steps to count. It gets the name of a step.
+   *
+   * Filter which stages are recorded. Return `true` to record, `false` to skip.
+   */
   stageFilter?: (stageName: string) => boolean;
-  /** Preferred UI operation. Defaults to 'aggregate' (dashboard totals). */
+  /**
+   * A hint for a screen: show each step, a running total, or one total.
+   *
+   * Preferred UI operation. Defaults to 'aggregate' (dashboard totals).
+   */
   preferredOperation?: RecorderOperation;
 }
 
