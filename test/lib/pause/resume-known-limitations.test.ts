@@ -1,20 +1,16 @@
 /**
  * KNOWN LIMITATIONS of resume — pinned, not hidden (9.28.0).
  *
- * What a resume still does NOT rebuild. Number 3 loses an answer without an
- * error; the others refuse or give a smaller table.
+ * What a resume still does NOT rebuild. Number 2 loses an answer without an
+ * error; number 1 gives a smaller table.
  *
- *   1. A pause inside an `addParallelForEach` branch is not resumable: its
- *      charts are made at run time and are not in the chart a resume walks,
- *      so `resume()` refuses the checkpoint ("not found") instead of
- *      guessing.
- *   2. A branch that loops back ABOVE its own fork or selector, with nothing
+ *   1. A branch that loops back ABOVE its own fork or selector, with nothing
  *      after that fan-out: each pass is then a table inside the table of the
  *      pass before. A resume gives the table of the last pass only. (Before
  *      15.4.1 it gave the resumed branch's own value.) The tables of the
  *      passes before are not in the checkpoint, so that its size does not
  *      follow the number of passes.
- *   3. A branch that loops back ABOVE its own fork or selector, and a step that
+ *   2. A branch that loops back ABOVE its own fork or selector, and a step that
  *      then asks. That step ran inside the branch, but the chart shows it in
  *      a place of its own, and the resume reads its place from the chart. It
  *      goes on under the wrong `runs.<branch>`, its answer can be lost, and
@@ -28,8 +24,9 @@
  * 16.0.0: a paused STAGE in a branch of a fork or selector wrote over its
  * dispatcher's keys instead of its own `runs.<branch>` (resume-in-branch.test.ts),
  * and a resumed branch that failed always failed the run
- * (resume-branch-failure.test.ts); a pause inside a LAZY subflow was refused
- * (resume-lazy.test.ts).
+ * (resume-branch-failure.test.ts); a pause inside a LAZY subflow or inside an
+ * item of `addParallelForEach` was refused (resume-lazy.test.ts,
+ * resume-batch.test.ts).
  *
  * WHEN A TEST HERE FAILS, the limitation is fixed: move the chart into the
  * suite with its healthy expectation, delete it here, and update the engine
@@ -38,41 +35,11 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { FlowChart } from '../../../src/index.js';
 import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
 import type { ResumeMode, S } from './resume-real-chart-fixture.js';
 
-function asks(): FlowChart {
-  return flowChart('Start', () => undefined, 'sf-start')
-    .addPausableFunction(
-      'Ask',
-      {
-        execute: () => ({ question: 'q' }),
-        resume: (s: S, input: unknown) => {
-          s.answer = input;
-        },
-      },
-      'sf-ask',
-    )
-    .build();
-}
-
 describe.each<ResumeMode>(['same', 'cross'])('KNOWN LIMITATION — %s-executor', (mode) => {
-  it('1: a pause inside an item of a per-item step is refused, loudly, at resume()', async () => {
-    const build = () =>
-      flowChart('Seed', () => undefined, 'seed')
-        .addParallelForEach('Each', 'each', { items: () => ['a', 'b'], branch: asks, maxBranches: 2, into: 'answers' })
-        .build();
-    const executor = new FlowChartExecutor(build());
-    await executor.run();
-    const checkpoint = executor.getCheckpoint()!;
-    expect(checkpoint.pausedStageId).toBe('each~0/sf-ask');
-    const resumed = mode === 'same' ? executor : new FlowChartExecutor(build());
-    // Healthy: the answer reaches the item. Today: refused, and the question stays open.
-    await expect(resumed.resume(checkpoint, 'yes')).rejects.toThrow(/not found in flowchart/);
-  });
-
-  it('2: a branch that loops back above its own selector keeps the table of the last pass only', async () => {
+  it('1: a branch that loops back above its own selector keeps the table of the last pass only', async () => {
     const run = async (ask: boolean) => {
       let pass = 0;
       const build = () =>
@@ -108,7 +75,7 @@ describe.each<ResumeMode>(['same', 'cross'])('KNOWN LIMITATION — %s-executor',
     expect(await run(true)).toEqual(lastPass);
   });
 
-  it('3: a step that asks after its branch looped back above its own selector goes on in the wrong place', async () => {
+  it('2: a step that asks after its branch looped back above its own selector goes on in the wrong place', async () => {
     const count = (key: string) => (s: S) => {
       s[key] = ((s[key] as number) ?? 0) + 1;
     };

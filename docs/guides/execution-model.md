@@ -427,6 +427,17 @@ touches anything, and the question stays open. The charts of questions that stil
 wait beside it are loaded too. If one of those fails to load, this answer is
 refused as well, and you can give it again.
 
+A question can be asked in an item of `addParallelForEach`. The checkpoint then
+holds the items that still wait and what the finished ones gave
+(`settledFanOuts`), so it grows with them, and both must be JSON-safe to store it
+as JSON. Items that wait together are asked in turn, and no finished item runs
+again. `resume()` calls `branch(item, index)` again for the waiting items, with
+the item from the checkpoint. So let `branch` depend on nothing but its
+arguments. If it throws, `resume()` rejects before it touches anything, and the
+question stays open. `items` is not called again. What it wrote to the state is
+saved with the question, and the record shows the step twice: once with what it
+picked, once with the results.
+
 A resume runs an interrupted stage from its top, so a stage may ask more than
 one question:
 
@@ -546,8 +557,8 @@ the question is closed.
   own scope.
 - In a `run()` nobody has answered yet: there it throws the error like any other.
 
-The checkpoint's size is the state's, never the run's length (format 2, the lean
-checkpoint). The earlier answers of a stage that asks more than once are in it
+The checkpoint's size is the state's, and that of the items and results named
+above, never the run's length (format 2, the lean checkpoint). The earlier answers of a stage that asks more than once are in it
 in full, and must be JSON-safe like the state. Format 1 also carried the execution tree and the finished
 subflows' results — the run's record, which no resume read: after 60 agent
 turns whose resumable state (root plus captures) is 0.13 MB the checkpoint

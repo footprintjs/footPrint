@@ -175,11 +175,12 @@ rule a split at the last marker rather than a heuristic.
 
 **No parser site learned the marker.** All eight audited sites read a generated
 branch as an ordinary path segment, unmodified — proven by test 3, not
-asserted. The one visible consequence: an `interrupt()` inside a branch pauses
-correctly but cannot be resumed, because a generated subflow is not in the
-static chart. It refuses through the shipped "stage not found in flowchart"
-message — no marker special-casing anywhere — and that refusal is documented
-and pinned (`test/lib/pause/interrupt-in-parallel-branch.test.ts`).
+asserted. The one visible consequence was that a question asked in a branch
+could not be answered: a generated subflow is not in the static chart, so
+`resume()` refused it with "not found in flowchart". That refusal is gone. The
+pause saves the waiting items and the results of the finished ones, and the
+resume makes the charts of the waiting items again before it plans
+(`test/lib/pause/resume-batch.test.ts`). The parsers still know no marker.
 
 **Not a new node type.** `isDynamicParallel` is a spec BOOLEAN and the
 serialized `type` stays `'fork'` (following `isPausable`/`isLazy`/`isStreaming`,

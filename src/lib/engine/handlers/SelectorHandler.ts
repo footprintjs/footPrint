@@ -15,6 +15,7 @@ import { isPauseSignal } from '../../pause/types.js';
 import type { StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps, NodeResultType, StageFunction } from '../types.js';
+import { savedTable } from './branchTables.js';
 import { createBreakHandler } from './breakFlag.js';
 import type { ChildrenExecutor } from './ChildrenExecutor.js';
 import { commitStage } from './commitStage.js';
@@ -153,7 +154,7 @@ export class SelectorHandler<TOut = any, TScope = any> {
         undefined,
         branchPath,
         traversalContext,
-        node.next ? undefined : node.id,
+        node.next ? undefined : savedTable(node.id),
       );
     } catch (error: unknown) {
       // Stamp invoker context on PauseSignal during bubble-up.

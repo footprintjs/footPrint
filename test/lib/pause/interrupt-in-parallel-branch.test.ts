@@ -1,28 +1,11 @@
 /**
- * THE HONEST LIMITATION — an `interrupt()` inside a `parallelForEach` branch
- * pauses correctly, but cannot be resumed, and says so.
+ * An `interrupt()` inside an item of `addParallelForEach`: the pause bubbles out like any sub-flow's, the checkpoint
+ * names the generated segment, and the answer reaches the item, on the same executor and on a new one.
  *
- * Design: docs/design/execution-control.md (D1 + D3). This is documented and
- * pinned rather than hidden, because the alternative failure mode is far
- * worse than a refusal.
+ * It was refused until this release, because an item's chart is made while the run goes on and is not in the chart a
+ * resume reads. The pause now saves what is needed to make it again (resume-batch.test.ts has the whole contract).
  *
- * WHY IT CANNOT RESUME. A branch is a subflow the run GENERATED from the
- * payload; it exists in the traverser's live registry, never in the static
- * chart. `resume()` rebuilds its cursor from `pausedStageId + subflowPath`
- * against the CURRENT chart (M2's invariant: "the chart graph is static and
- * id-stable"), and a generated branch is by definition neither. This is the
- * pre-existing behaviour of EVERY dynamically-registered subflow, not
- * something this feature introduced.
- *
- * WHY THAT IS THE RIGHT FAILURE. The refusal comes from the shipped
- * `findNodeInGraph` miss — no code anywhere special-cases the marker to
- * produce it. A silent partial resume (re-running the fan-out and hoping the
- * factory rebuilds an identical branch) would be the "would not crash, would
- * silently corrupt" class the whole design is built to avoid.
- *
- * Test types: Scenario (pause from inside a branch) · Functional (the
- * checkpoint names the generated segment) · Security (the refusal is loud,
- * with an actionable message) · Regression (no marker special-casing crept in).
+ * Design: docs/design/execution-control.md (D1 + D3).
  */
 import { describe, expect, it } from 'vitest';
 
@@ -78,29 +61,21 @@ describe('interrupt inside a parallelForEach branch', () => {
     expect(checkpoint.pausedStageId).toBe('review~0/ask');
   });
 
-  it('REFUSES to resume, with the shipped not-found message (no marker special-casing)', async () => {
+  it('the answer reaches the item, on the same executor and on a fresh one', async () => {
     const executor = new FlowChartExecutor(buildChart());
     const result = await executor.run();
-    const checkpoint = (result as { checkpoint: FlowchartCheckpoint }).checkpoint;
+    const { checkpoint } = result as { checkpoint: FlowchartCheckpoint };
+    const fresh = new FlowChartExecutor(buildChart());
 
-    await expect(executor.resume(checkpoint, { ok: true })).rejects.toThrow(
-      /Cannot resume: stage 'review~0\/ask' not found in flowchart/,
-    );
-  });
+    await executor.resume(checkpoint, { ok: true });
+    await fresh.resume(JSON.parse(JSON.stringify(checkpoint)), { ok: true });
 
-  it('the refusal is the same on a fresh executor (cross-process restore)', async () => {
-    const first = new FlowChartExecutor(buildChart());
-    const result = await first.run();
-    const wire = JSON.parse(JSON.stringify((result as { checkpoint: FlowchartCheckpoint }).checkpoint));
-
-    await expect(new FlowChartExecutor(buildChart()).resume(wire, { ok: true })).rejects.toThrow(
-      /not found in flowchart/,
-    );
+    for (const { sharedState } of [executor.getSnapshot(), fresh.getSnapshot()]) {
+      expect((sharedState as State).results).toMatchObject([{ item: 'a', index: 0, ok: true }]);
+    }
   });
 
   it('a chart that interrupts OUTSIDE the fan-out resumes normally, fan-out and all', async () => {
-    // The limitation is scoped to the branch body — the same chart pausing
-    // before or after the fan-out has none of it.
     const chart = flowChart<State>(
       'Seed',
       (scope) => {

@@ -2,11 +2,6 @@ import type { FlowchartCheckpoint, FlowChartExecutor, RuntimeSnapshot } from '..
 
 export type ResumeMode = 'same' | 'cross';
 export type ScenarioMode = ResumeMode | 'direct';
-export type PauseLimitation =
-  | 'lazy-subflow-pause'
-  | 'parallel-for-each-pause'
-  | 'parallel-stage-namespace'
-  | 'resumed-fanout-failure-containment';
 
 export interface ScenarioArm {
   executor: FlowChartExecutor;
@@ -26,8 +21,6 @@ export interface RunScenarioOptions {
     checkpoint: FlowchartCheckpoint,
   ) => Parameters<FlowChartExecutor['resume']>[2] | Promise<Parameters<FlowChartExecutor['resume']>[2]>;
   collectLegs?: boolean;
-  /** A caller-declared native limitation, never inferred by swallowing errors. */
-  limitation?: PauseLimitation;
 }
 export interface ScenarioRun {
   /** Metadata-only orchestration record; distinct from the subject executor. */

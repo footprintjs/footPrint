@@ -19,4 +19,4 @@ On a cold restart, rebuild the registered chart in the new process and resume it
 ## Native execution limits
 
 - **Don't share an executor between concurrent runs.** A second `run()` rejects with `RunInFlightError`.
-- **Don't do what cannot run twice before `interrupt()`.** Resume re-runs the stage from its top. A pause inside an `.addParallelForEach()` branch cannot resume.
+- **Don't do what cannot run twice before `interrupt()`.** Resume re-runs the stage from its top.

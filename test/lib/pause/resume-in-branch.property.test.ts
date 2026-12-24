@@ -2,11 +2,12 @@
  * PROPERTY — a pause inside a branch changes nothing about where the run writes, reads and stops.
  *
  * Random graphs of ONE level: chains of steps, forks, selectors and deciders nested up to three deep, with or without
- * a step after each, some steps asking (with `interrupt()`, by returning a question, or both in one step), some
- * refusing an answer first, some failing (they throw, or write a value that cannot be stored), some ending their branch with `$break`, some mounting a sub-flowchart; the
- * whole graph run once or twice through a loop, at the top or inside a mount. The paused run must end in the same
- * state (every namespace included), give the same value or fail with the same error of the same step, and break at the
- * same steps as the run that never pauses.
+ * a step after each, and per-item steps whose items are such graphs again; some steps asking (with `interrupt()`, by
+ * returning a question, or both in one step), some refusing an answer first, some failing (they throw, or write a value
+ * that cannot be stored), some ending their branch with `$break`, some mounting a sub-flowchart; the whole graph run
+ * once or twice through a loop, at the top or inside a mount. The paused run must end in the same state (every
+ * namespace included), give the same value or fail with the same error of the same step, and break at the same steps as
+ * the run that never pauses.
  *
  * Every step keeps what it read from the steps before it under its own id, so a step that ran in the wrong place shows
  * twice: its own row is elsewhere, and the rows it read are missing.
@@ -29,7 +30,8 @@ import type { ResumeMode } from './resume-real-chart-fixture.js';
 
 type S = Record<string, any>;
 interface Step {
-  kind: 'stage' | 'mount' | 'fork' | 'selector' | 'decider';
+  /** `batch`: a per-item step, each branch the chart of one item. */
+  kind: 'stage' | 'mount' | 'fork' | 'selector' | 'decider' | 'batch';
   /** How many questions its function asks with `interrupt()`. */
   asks: number;
   /** A mount whose chart is loaded when a run reaches it: at once, or by a promise. */
@@ -41,6 +43,10 @@ interface Step {
   /** After its answers and its write: it throws, or it writes a value that cannot be stored. */
   fails: false | 'throws' | 'spoils';
   failFast: boolean;
+  /** Of a batch: it runs one item at a time. */
+  inTurn: boolean;
+  /** Of a batch: it keeps the error of an item that fails it (`catchError`). */
+  keeps: boolean;
   /** It calls `$break` and asks one more question all the same. */
   both?: true;
   branches: Step[][];
@@ -73,16 +79,20 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
       'spoils' as const,
     ),
     failFast: fc.constant(false),
+    inTurn: fc.constant(false),
+    keeps: fc.constant(false),
     branches: fc.constant([]),
   }),
   dispatcher: fc.record({
-    kind: fc.constantFrom('fork' as const, 'selector' as const, 'decider' as const),
+    kind: fc.constantFrom('fork' as const, 'selector' as const, 'decider' as const, 'batch' as const),
     lazy: fc.constant(false as const),
     asks: fc.constant(0),
     gate: fc.constant(false),
     breaks: fc.constant(false as const),
     fails: fc.constant(false as const),
     failFast: fc.constantFrom(false, false, true),
+    inTurn: fc.boolean(),
+    keeps: fc.boolean(),
     branches: fc.array(tie('steps'), { minLength: 1, maxLength: 3 }),
   }),
 }));
@@ -113,7 +123,7 @@ function tame({ fails, ...rest }: Step): Step {
   const step = { ...rest, fails: rest.gate && fails === 'spoils' ? ('throws' as const) : fails };
   const all = step.branches.slice(0, step.failFast ? 1 : undefined).map((chain) => chain.map(tame));
   const branches = all.map((chain, i) => (all.some((other, n) => n !== i && asking(other)) ? stored(chain) : chain));
-  if (step.kind === 'decider' || !branches.some(asksDeeper)) return { ...step, branches };
+  if (step.kind === 'decider' || step.kind === 'batch' || !branches.some(asksDeeper)) return { ...step, branches };
   const first = branches.findIndex(asking);
   return { ...step, branches: branches.map((chain, i) => (i === first ? chain : chain.map(silent))) };
 }
@@ -130,7 +140,8 @@ const spoil = (s: S) => {
 
 /** One level by hand: the builder never nests a fork in a branch of the same graph, a caller can. */
 function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChart {
-  const subflows: Record<string, { root: StageNode }> = {};
+  type Subflows = Record<string, { root: StageNode }>;
+  const subflows: Subflows = {};
   const checked = (s: S, answer: string, reason: string): string => {
     if (answer !== NOT_THIS) return answer;
     if (plan.refuses === 'spoilt') spoil(s);
@@ -169,7 +180,13 @@ function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChar
     };
   };
 
-  const chain = (all: Step[], at: string, before: string[], end?: StageNode): StageNode | undefined => {
+  const chain = (
+    all: Step[],
+    at: string,
+    before: string[],
+    end?: StageNode,
+    own: Subflows = subflows,
+  ): StageNode | undefined => {
     if (all.length === 0) return end;
     const [step, ...rest] = all;
     const id = `${at}${all.length}`;
@@ -195,13 +212,33 @@ function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChar
       if (step.lazy) {
         const loaded = { root: { id: 'in', name: 'In', ...inner } as unknown as StageNode, stageMap: new Map() };
         node.subflowResolver = () => (step.lazy === 'now' ? loaded : Promise.resolve(loaded));
-      } else subflows[id] = { root: { id: `${id}/in`, name: 'In', ...inner } as unknown as StageNode };
+      } else own[id] = { root: { id: `${id}/in`, name: 'In', ...inner } as unknown as StageNode };
       Object.assign(node, {
         isSubflowRoot: true,
         subflowId: id,
         subflowName: id,
         subflowMountOptions: { outputMapper: (out: S) => ({ [id]: { answers: out.answers, gate: out.gate } }) },
       });
+    } else if (step.kind === 'batch') {
+      node.isDynamicParallel = true;
+      node.parallelForEach = {
+        // What it writes is a part of the step: it lands once, whoever asks.
+        items: (s: S) => {
+          s[`${id} picks`] = (s[`${id} picks`] ?? 0) + 1;
+          return step.branches.map((_, index) => ({ index }));
+        },
+        // The chart is made from the item, so an item that comes back changed makes another chart.
+        branch: (item: { index: number }) => {
+          const nested: Subflows = {};
+          const next = chain(step.branches[item.index], `${id}-${item.index}-`, [], undefined, nested);
+          return { root: { id: 'in', name: 'In', fn: () => undefined, next }, stageMap: new Map(), subflows: nested };
+        },
+        into: id,
+        maxBranches: 10,
+        ...(step.failFast && { failFast: true }),
+        ...(step.inTurn && { concurrency: 1 }),
+      };
+      if (step.keeps) node.catchError = { into: `${id} kept` };
     } else {
       const branchIds = step.branches.map((branch, i) => `${id}-${i}-${branch.length}`);
       const first = (s: S) => {
@@ -224,12 +261,12 @@ function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChar
       if (step.kind === 'selector') node.selectorFn = true;
       if (step.branches.length > 0) {
         node.children = step.branches.map((branch, i) => ({
-          ...chain(branch, `${id}-${i}-`, [id]),
+          ...chain(branch, `${id}-${i}-`, [id], undefined, own),
           ...(step.kind !== 'fork' && { branchId: branchIds[i] }),
         }));
       }
     }
-    node.next = chain(rest, at, rows, end);
+    node.next = chain(rest, at, rows, end, own);
     return node;
   };
 
@@ -287,26 +324,36 @@ async function finish(plan: Plan, mode: ResumeMode, answersAtOnce: boolean, ran?
     };
     if (plan.refused[pauses]) {
       // Whatever is around the step: `resume()` rejects with its error, and the same stop can be answered again.
-      expect(shape(await answerWith(NOT_THIS))).toEqual({ rejectedWith: `TypeError: ${reason}: ${NOT_THIS}` });
+      expect(shape(await answerWith(NOT_THIS), mode)).toEqual({ rejectedWith: `TypeError: ${reason}: ${NOT_THIS}` });
       refusals++;
     }
     result = await answerWith(answerTo(reason));
   }
   const failedAt = executor.getFailureContext()?.stage?.runtimeStageId.split('#')[0];
-  const state = shape(executor.getSnapshot().sharedState);
-  return { pauses, refusals, gave: { result: shape(result), failedAt, breaks: breaks.sort(), state } };
+  const state = shape(executor.getSnapshot().sharedState, mode);
+  const gave = { result: shape(result, mode), failedAt, breaks: breaks.sort(), state };
+  return { pauses, refusals, gave: mode === 'cross' ? asStored(gave) : gave };
 }
 
 const settle = (run: Promise<unknown>) => run.catch((error: Error) => ({ rejectedWith: error }));
 
 /**
- * An `Error` by its name and message: a stored checkpoint does not keep its identity. Nor the name of the platform's
- * own error for a value that cannot be stored, once it is written to state.
+ * What JSON keeps of a value: in a list `undefined` (a failed item) turns into `null`, and an `Error` is `{}`. (One that
+ * was stored has its `code` as a field of its own, where the platform's own error has it from its class.)
  */
-function shape(value: any): any {
+const asStored = (value: unknown) =>
+  JSON.parse(JSON.stringify(value, (_key, inner) => (inner instanceof Error ? {} : inner)));
+
+/**
+ * An `Error` by its name and message: a stored checkpoint does not keep its identity. Nor the name of the platform's
+ * own error for a value that cannot be stored, once it is written to state. The results of a batch are data of the app,
+ * like the state: through JSON an `Error` in them is `{}`.
+ */
+function shape(value: any, mode: ResumeMode): any {
   if (value instanceof Error) return `${value.name.replace('DataCloneError', 'Error')}: ${value.message}`;
   if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]));
+  if (Array.isArray(value) && mode === 'cross') return asStored(value);
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner, mode)]));
 }
 
 /** The plan with one of its steps, `pick`, made to call `$break` and ask, and the id it gets. Nothing else fails. */

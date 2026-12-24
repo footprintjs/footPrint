@@ -45,7 +45,7 @@ import { prefixNodeTree } from '../graph/prefixNodeTree.js';
 import { copyStageNode, isStageNodeReturn } from '../graph/StageNode.js';
 import { GuardedLogger } from '../guardedLogger.js';
 import { endsTheRun, reportBranchFailure } from '../handlers/branchFailure.js';
-import type { ResumedBranchTables } from '../handlers/branchTables.js';
+import { type ResumedBranchTables, savedTable } from '../handlers/branchTables.js';
 import { createBreakHandler, startBreakState } from '../handlers/breakFlag.js';
 import { ChildrenExecutor } from '../handlers/ChildrenExecutor.js';
 import { commitStage } from '../handlers/commitStage.js';
@@ -543,8 +543,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     this.parallelForEachHandler = new ParallelForEachHandler(deps, this.childrenExecutor, {
       prefixNodeTree: (n, prefix) => this.prefixNodeTree(n, prefix),
       registerBranchSubflow: (subflowId, root, chart) => this.registerBranchSubflow(subflowId, root, chart),
-      branchSharedState: (subflowId) =>
-        this.subflowResults.get(subflowId)?.treeContext?.globalContext as Record<string, unknown> | undefined,
+      branchSharedState: (subflowId) => this.branchSharedState(subflowId),
       recordBranchStructure: (nodeId, branches) => this.structureManager.updateDynamicChildren(nodeId, branches),
     });
   }
@@ -662,6 +661,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     const around = this.around;
     this.entry = undefined;
     this.around = undefined;
+    for (const { batch } of around?.branch?.fanOuts ?? []) {
+      if (batch) this.parallelForEachHandler.showItems(batch.node, around!.tables!.size(batch.node.id));
+    }
     const walk = (): Promise<TraversalResult> =>
       around
         ? walkResumedLevel({ entry: start, context, breakFlag: this._topBreakFlag, ...around }, this.levelWalker())
@@ -726,6 +728,11 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     return result;
   }
 
+  /** The state that a branch made by this run ended with. */
+  private branchSharedState(subflowId: string): Record<string, unknown> | undefined {
+    return this.subflowResults.get(subflowId)?.treeContext?.globalContext as Record<string, unknown> | undefined;
+  }
+
   /** What a resume that goes on inside a branch needs of this traverser (`handlers/resumedBranch.ts`). */
   private levelWalker(): LevelWalker<TOut, TScope> {
     return {
@@ -737,6 +744,11 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
           branchPath,
           traversalContext: traversalContextFor(this.identityOf(last)),
         }),
+      land: ({ node: step, next }, ended, last, branchPath) => {
+        const node = this.parallelForEachHandler.landing(step, next, ended);
+        return { node, context: last.createNext(branchPath, node.name, node.id) };
+      },
+      stateOf: (id) => this.branchSharedState(id),
       askWaiting: (waiting, context) => {
         // A step whose time limit had passed may have refused its answer meanwhile. Then nobody is asked.
         this.resume?.refusal.check();
@@ -1781,7 +1793,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       undefined,
       branchPath,
       traversalContext,
-      endsHere ? node.id : undefined,
+      endsHere ? savedTable(node.id) : undefined,
     );
   }
 

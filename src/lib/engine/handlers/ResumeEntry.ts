@@ -79,6 +79,7 @@ import type { PendingPause, SettledFanOut } from '../../pause/types.js';
 import { isPausedExecution, isSameFanOut, PauseSignal } from '../../pause/types.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { BranchChart } from '../types.js';
+import { openBatch } from './batchItem.js';
 import { type OpenBranchTable, ResumedBranchTables } from './branchTables.js';
 import type { ResumedBranch, ResumedFanOut, ResumedJoin } from './resumedBranch.js';
 
@@ -192,7 +193,9 @@ export class ResumeEntry<TOut = any, TScope = any> {
    *   `checkpoint.pendingPauses` (a detached copy); `settledFanOuts`:
    *   `checkpoint.settledFanOuts` (a detached copy); `lazyCharts`: the lazy
    *   charts already in `subflows`, by their mount's subflow id
-   *   (`traversal/lazyPath.ts`), for the resumed run to use.
+   *   (`traversal/chartsOnPath.ts`), for the resumed run to use;
+   *   `openedBatches`: the items that wait in a per-item step, as mounts, by
+   *   that step's node (the same file makes them).
    * @throws when a subflow on the path is missing, mounted more than once, or
    *   its mount cannot be reached from the enclosing graph; or when a pending
    *   pause is malformed or is not a parallel sibling of the paused stage
@@ -206,9 +209,10 @@ export class ResumeEntry<TOut = any, TScope = any> {
     pendingPauses?: readonly PendingPause[];
     settledFanOuts?: readonly SettledFanOut[];
     lazyCharts?: ReadonlyMap<string, BranchChart>;
+    openedBatches?: OpenedBatches<TOut, TScope>;
   }): ResumeEntry<TOut, TScope> {
     const { root, subflows, path, captures, standIn, settledFanOuts = [] } = args;
-    const chart = new ChartIndex<TOut, TScope>();
+    const chart = new ChartIndex<TOut, TScope>(args.openedBatches);
 
     // 1. Walk the path: the graph of every level, the mount of every subflow.
     const graphs: StageNode<TOut, TScope>[] = [root];
@@ -250,7 +254,8 @@ export class ResumeEntry<TOut = any, TScope = any> {
     };
     const tablesAt = (level: number): ResumedBranchTables | undefined => {
       const child = childAt(level);
-      const open = child && chart.openTables(graphs[level], child, path.slice(0, level), settledFanOuts);
+      const waiting = queues[level]?.pauses.map(({ pause }) => pause.subflowPath[level]);
+      const open = child && chart.openTables(graphs[level], child, path.slice(0, level), settledFanOuts, waiting);
       return open && new ResumedBranchTables(open, queues[level]?.fanOut.id);
     };
     // 4. The hops. A subflow with no capture is entered at its ROOT with its
@@ -396,14 +401,24 @@ export function findMount<TOut, TScope>(
 }
 
 /**
+ * The per-item steps on a resume's paths, each with the mounts of its items that still wait. The chart has no such
+ * mounts, because a run makes them; and the chart is shared, so they are not put into it.
+ */
+export type OpenedBatches<TOut = any, TScope = any> = ReadonlyMap<
+  StageNode<TOut, TScope>,
+  readonly StageNode<TOut, TScope>[]
+>;
+
+/**
  * Every real node of one level's graph, in DFS pre-order, mapped to the
  * DISPATCHER whose child-chain holds it — the node whose `children` it
  * descends from (a decider, a selector, a fork) — or `undefined` for a node
  * on the level's own spine. Loop stubs are skipped; visited by identity, so
  * two mounts sharing an id are both indexed and a cycle terminates.
  */
-function dispatcherIndex<TOut, TScope>(
+export function dispatcherIndex<TOut, TScope>(
   root: StageNode<TOut, TScope>,
+  opened?: OpenedBatches<TOut, TScope>,
 ): Map<StageNode<TOut, TScope>, StageNode<TOut, TScope> | undefined> {
   const index = new Map<StageNode<TOut, TScope>, StageNode<TOut, TScope> | undefined>();
   const stack: Array<[StageNode<TOut, TScope>, StageNode<TOut, TScope> | undefined]> = [[root, undefined]];
@@ -414,32 +429,46 @@ function dispatcherIndex<TOut, TScope>(
     // LIFO: push `next` first and children reversed, so children are visited
     // before `next` and the first child first — pre-order, like the builder.
     if (node.next) stack.push([node.next, dispatcher]);
-    if (node.children) {
-      for (let i = node.children.length - 1; i >= 0; i--) stack.push([node.children[i], node]);
+    const children = opened?.get(node) ?? node.children;
+    if (children) {
+      for (let i = children.length - 1; i >= 0; i--) stack.push([children[i], node]);
     }
   }
   return index;
 }
 
+/** One graph, read once. */
+interface GraphIndex<TOut, TScope> {
+  /** {@link dispatcherIndex}. */
+  readonly dispatchers: Map<StageNode<TOut, TScope>, StageNode<TOut, TScope> | undefined>;
+  /** The mounts, by subflow id: a per-item step can have a thousand. */
+  readonly mounts: Map<string, StageNode<TOut, TScope>[]>;
+}
+
 /** One plan's view of the chart: each level's index built once. */
 class ChartIndex<TOut, TScope> {
-  private readonly indexes = new Map<
-    StageNode<TOut, TScope>,
-    Map<StageNode<TOut, TScope>, StageNode<TOut, TScope> | undefined>
-  >();
+  private readonly indexes = new Map<StageNode<TOut, TScope>, GraphIndex<TOut, TScope>>();
 
-  private of(root: StageNode<TOut, TScope>) {
+  constructor(private readonly opened?: OpenedBatches<TOut, TScope>) {}
+
+  private of(root: StageNode<TOut, TScope>): GraphIndex<TOut, TScope> {
     let index = this.indexes.get(root);
     if (!index) {
-      index = dispatcherIndex(root);
+      index = { dispatchers: dispatcherIndex(root, this.opened), mounts: new Map() };
+      for (const node of index.dispatchers.keys()) {
+        if (!node.subflowId) continue;
+        const same = index.mounts.get(node.subflowId);
+        if (same) same.push(node);
+        else index.mounts.set(node.subflowId, [node]);
+      }
       this.indexes.set(root, index);
     }
     return index;
   }
 
   /** Every mount of `subflowId` in `root`'s graph, in DFS pre-order. */
-  mountsOf(root: StageNode<TOut, TScope>, subflowId: string): StageNode<TOut, TScope>[] {
-    return [...this.of(root).keys()].filter((node) => node.subflowId === subflowId);
+  mountsOf(root: StageNode<TOut, TScope>, subflowId: string): readonly StageNode<TOut, TScope>[] {
+    return this.of(root).mounts.get(subflowId) ?? [];
   }
 
   /** The one mount of `subflowId` in `root`'s graph — refused when absent or ambiguous. */
@@ -463,13 +492,18 @@ class ChartIndex<TOut, TScope> {
 
   /** The real stage `id` in `root`'s graph (first in DFS pre-order), if any. */
   stage(root: StageNode<TOut, TScope>, id: string): StageNode<TOut, TScope> | undefined {
-    for (const node of this.of(root).keys()) if (node.id === id) return node;
+    for (const node of this.of(root).dispatchers.keys()) if (node.id === id) return node;
     return undefined;
+  }
+
+  /** The branches of `dispatcher`: those of the chart, or the items that wait in a per-item step. */
+  private branchesOf(dispatcher: StageNode<TOut, TScope>): readonly StageNode<TOut, TScope>[] {
+    return this.opened?.get(dispatcher) ?? dispatcher.children ?? [];
   }
 
   /** The dispatcher whose child-chain holds `node` in `root`'s graph (`undefined` on the spine). */
   dispatcherOf(root: StageNode<TOut, TScope>, node: StageNode<TOut, TScope>): StageNode<TOut, TScope> | undefined {
-    return this.of(root).get(node);
+    return this.of(root).dispatchers.get(node);
   }
 
   /**
@@ -502,15 +536,17 @@ class ChartIndex<TOut, TScope> {
     let inner = child;
     for (let at = dispatcher; at !== undefined; at = this.dispatcherOf(root, at)) {
       if (!at.deciderFn) {
-        const { id, name } = branchHolding(at, inner)!;
+        const { id, name } = branchHolding(this.branchesOf(at), inner)!;
         const join = this.follow(root, at);
-        fanOuts.push({ id: at.id, branch: { id, name }, failFast: at.failFast === true, ...(join && { join }) });
+        const batch = at.parallelForEach && { node: at, ...(join && { next: join.next }) };
+        const failFast = (at.parallelForEach?.failFast ?? at.failFast) === true;
+        fanOuts.push({ id: at.id, branch: { id, name }, failFast, ...(batch ? { batch } : join && { join }) });
         path = id; // the outermost fan-out has the last word
       }
       inner = at;
     }
     if (fanOuts.length === 0) return undefined;
-    const isFirstStep = !dispatcher!.deciderFn && dispatcher!.children!.includes(child);
+    const isFirstStep = !dispatcher!.deciderFn && this.branchesOf(dispatcher!).includes(child);
     return { path, ...(isFirstStep && { mergesInto: fanOuts.length === 1 ? '' : path }), fanOuts };
   }
 
@@ -521,27 +557,44 @@ class ChartIndex<TOut, TScope> {
    * what that chain gives, so every table inside it is not a value any more; a decider without one gives its
    * branch's own value. `undefined` when none is left, or when the checkpoint does not say what the finished
    * branches gave (an older release wrote it): the walk's own value then stands, as before.
+   *
+   * A per-item step is always open: it writes its results, whatever runs after it. `waiting`: the branches at this
+   * level that wait to be asked.
    */
   openTables(
     root: StageNode<TOut, TScope>,
     node: StageNode<TOut, TScope>,
     path: readonly string[],
     settled: readonly SettledFanOut[],
+    waiting: readonly string[] = [],
   ): OpenBranchTable[] | undefined {
     let open: Array<{ fanOut: StageNode<TOut, TScope>; branchId: string }> = [];
     let inner = node;
     for (let at = this.dispatcherOf(root, node); at !== undefined; at = this.dispatcherOf(root, at)) {
-      if (at.next) open = [];
-      else if (!at.deciderFn) open.push({ fanOut: at, branchId: branchHolding(at, inner)!.id });
+      if (at.next) open = open.filter(({ fanOut }) => fanOut.parallelForEach);
+      if (at.parallelForEach || (!at.next && !at.deciderFn)) {
+        open.push({ fanOut: at, branchId: branchHolding(this.branchesOf(at), inner)!.id });
+      }
       inner = at;
     }
     if (open.length === 0) return undefined;
+    const hasBatch = open.some(({ fanOut }) => fanOut.parallelForEach);
     const tables: OpenBranchTable[] = [];
     for (const { fanOut, branchId } of open) {
       const record = settled.find((s) => isSameFanOut(s, { fanOutId: fanOut.id, subflowPath: path }));
-      if (record === undefined) return undefined;
-      const branchIds = fanOut.children!.map((child) => child.id);
-      tables.push({ fanOutId: fanOut.id, branchId, branchIds, settled: record.branches });
+      if (fanOut.parallelForEach) {
+        tables.push(openBatch(fanOut, branchId, waiting, record));
+      } else if (record) {
+        const branchIds = fanOut.children!.map((child) => child.id);
+        tables.push({ fanOutId: fanOut.id, branchId, branchIds, settled: record.branches });
+      } else if (hasBatch) {
+        // No release wrote the one without the other.
+        throw new Error(
+          `Cannot resume: the checkpoint does not say what the finished branches of '${fanOut.id}' gave.`,
+        );
+      } else {
+        return undefined;
+      }
     }
     return tables;
   }
@@ -563,12 +616,12 @@ class ChartIndex<TOut, TScope> {
   }
 }
 
-/** The child of `dispatcher` whose own chain holds `node`. */
+/** The one of `branches` whose own chain holds `node`. */
 function branchHolding<TOut, TScope>(
-  dispatcher: StageNode<TOut, TScope>,
+  branches: readonly StageNode<TOut, TScope>[],
   node: StageNode<TOut, TScope>,
 ): StageNode<TOut, TScope> | undefined {
-  return dispatcher.children?.find((child) => {
+  return branches.find((child) => {
     const seen = new Set<StageNode<TOut, TScope>>();
     for (let at: StageNode<TOut, TScope> | undefined = child; at && !at.isLoopRef && !seen.has(at); at = at.next) {
       if (at === node) return true;

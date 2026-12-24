@@ -248,24 +248,29 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // 463,496 → 466,657, advanced 274,324 → 276,799, detach 360,590 → 363,248, the minimal app 428,912 → 431,435. Those four
 // ceilings move, by the same rule.
 // A question asked inside a lazy chart can be answered: the chart is loaded before the resume is planned
-// (`engine/traversal/lazyPath.ts`; the rest is the plan and the entry handing it on). Against 0c83a3f1 with the same
+// (`engine/traversal/chartsOnPath.ts`; the rest is the plan and the entry handing it on). Against 0c83a3f1 with the same
 // tools: index 466,657 → 467,849, advanced 276,799 → 276,934, detach 363,248 → 364,509, the minimal app 431,435 →
 // 432,627. Those four ceilings move, by the same rule.
+// A question asked in an item of `addParallelForEach` can be answered: the pause saves the items that wait and what the
+// finished ones gave (`engine/handlers/batchItem.ts`; the rest is `chartsOnPath.ts` making their charts, the tables, the
+// per-item step taking the results, and the check of the stored field). Against 2974cf60 with the same tools: index
+// 467,849 → 472,708, advanced 276,934 → 280,562, detach 364,509 → 369,459, the minimal app 432,627 → 437,485, and zod
+// 78,191 → 78,221 (a pause carries what the finished items gave). Those five ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 467_900,
-  advanced: 277_000,
+  index: 472_800,
+  advanced: 280_600,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 364_600,
+  detach: 369_500,
   sinks: 26_700,
   'skipped-writers': 27_900,
-  zod: 78_200,
+  zod: 78_300,
 };
-const MINIMAL_APP_BUDGET_BYTES = 432_700;
+const MINIMAL_APP_BUDGET_BYTES = 437_600;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

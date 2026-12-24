@@ -76,8 +76,16 @@ import { subflowCaptureFor } from '../../capture/subflowCapability.js';
  *   can clone), the commit failure is this stage's own: it is reported under
  *   this stage's name and is what the run rejects with (`commitStage`).
  *
- * A branch's pause is control flow and passes through untouched. `interrupt()`
- * inside the `items` selector is refused by name: the selector is not a stage
+ * A branch's pause is control flow. It passes through with the items that still
+ * wait and what the finished ones gave (`batchItem.ts · pausedBatch`). What the
+ * `items` selector wrote is committed then, as at any stage that pauses: the
+ * items are not picked again. The resume ends this stage: once every item has
+ * its answer, the stage runs again with the results it is handed
+ * ({@link ParallelForEachHandler.landing}). It then picks no items and starts no
+ * branches. Everything after that is the code of a run: one write, one commit,
+ * the same failure rules.
+ *
+ * `interrupt()` inside the `items` selector is refused by name: the selector is not a stage
  * function, so there is no stage for a resume to re-run. `catchError` does not
  * keep that refusal: a question nobody was asked must not pass for a failure.
  */
@@ -95,6 +103,7 @@ import { hasNativeRunTarget, requireScopeRuntime } from '../../scope/runtime.js'
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { BranchChart, HandlerDeps, NodeResultType, ParallelForEachConfig } from '../types.js';
+import { chartOfItem, inputOfItem, mountOfItem, pausedBatch, resultOfItem } from './batchItem.js';
 import type { ChildrenExecutor } from './ChildrenExecutor.js';
 import { commitStage } from './commitStage.js';
 import { failStage } from './failStage.js';
@@ -117,12 +126,41 @@ export interface ParallelForEachHooks<TOut = any, TScope = any> {
   recordBranchStructure(nodeId: string, branches: StageNode<TOut, TScope>[]): void;
 }
 
+/** How the branches of a stage ended that a resume goes on with: all of them, or the one failure that ended them. */
+export type EndedBranches =
+  | { readonly failed: false; readonly count: number; readonly results: Record<string, NodeResultType> }
+  | { readonly failed: true; readonly failure: unknown };
+
 export class ParallelForEachHandler<TOut = any, TScope = any> {
+  /** The stages of a resume whose branches have ended already. */
+  private readonly ended = new WeakMap<StageNode<TOut, TScope>, EndedBranches>();
+
   constructor(
     private deps: HandlerDeps<TOut, TScope>,
     private childrenExecutor: ChildrenExecutor<TOut, TScope>,
     private hooks: ParallelForEachHooks<TOut, TScope>,
   ) {}
+
+  /**
+   * `node` for a resume whose branches have `ended`: the same stage, which only puts the results in place. `next` runs
+   * after it. A copy, so a loop that comes back finds the stage of the chart, and fans out again.
+   */
+  landing(
+    node: StageNode<TOut, TScope>,
+    next: StageNode<TOut, TScope> | undefined,
+    ended: EndedBranches,
+  ): StageNode<TOut, TScope> {
+    const copy = copyStageNode(node);
+    copy.next = next;
+    this.ended.set(copy, ended);
+    return copy;
+  }
+
+  /** Put the items of a step that a resume goes on inside of in the structure the run shows. No branch is made here. */
+  showItems(node: StageNode<TOut, TScope>, count: number): void {
+    const mounts = Array.from({ length: count }, (_, index) => mountOfItem(node, index, {}));
+    this.hooks.recordBranchStructure(node.id, mounts);
+  }
 
   /**
    * Run the fan-out to completion and commit the ordered results.
@@ -136,8 +174,10 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
   ): Promise<unknown[] | undefined> {
     const config = node.parallelForEach as ParallelForEachConfig<unknown, TScope>;
 
+    const ended = this.ended.get(node);
     const policy = context.getPolicy();
-    const observer = subflowCaptureFor(policy);
+    // What it watches is the picking and the branches, and a resume does neither here.
+    const observer = ended ? undefined : subflowCaptureFor(policy);
     const capture = observer?.beginFanout(this.deps.executionRuntime, context);
     let results: unknown[];
     let branchCount = 0;
@@ -162,88 +202,96 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
       hearRefusals(this.deps, context, rawScope, scope);
       runtime.target.notifyStageStart?.();
 
-      const selectedBefore = context.selectedReads;
-      const stopSelector = observer?.fanout
-        ? capture?.observeSelector(hasNativeRunTarget(runtime.target, context))
-        : undefined;
-      let items: readonly unknown[];
-      try {
-        items = this.resolveItems(config, scope, node);
-      } finally {
-        stopSelector?.();
-      }
-      // The selector may have refused an answer and caught it.
-      this.deps.resume?.refusal.check();
-      // The items selector is a mapper boundary: what it read becomes each branch's `item`, and the
-      // branches' results land under `into`. A selector that READ a selected value hands both the
-      // redaction, by name, for the rest of the run (the conservative half of `MapperTaint`).
-      //
-      // The values land LATER: each `item` as its branch is mounted, the results when the last branch
-      // is done. Until then the fan-out holds a place of its own for both names, so nothing a branch
-      // deletes in between (its own `item`, or a key of its own named like `into`) can end a mark
-      // before the value it stands for is written (`memory/markPlaces.ts`, the law).
-      const hidden = context.selectedReads > selectedBefore ? context.getRedactionRule() : undefined;
-      const onItsWay = hidden && pendingPlace();
-      if (hidden && onItsWay) {
-        hidden.mark('item', onItsWay);
-        hidden.mark(config.into, onItsWay);
-        releaseNames = () => {
-          hidden.unmark('item', onItsWay);
-          hidden.unmark(config.into, onItsWay);
-        };
-      }
-      const total = items.length;
-      branchCount = Math.min(total, config.maxBranches);
-      const truncated = total > branchCount;
-      capture?.count(total, branchCount);
-
-      context.addLog('parallelForEach', {
-        items: total,
-        branches: branchCount,
-        maxBranches: config.maxBranches,
-        truncated,
-        ...(config.concurrency !== undefined && { concurrency: config.concurrency }),
-        into: config.into,
-      });
-      if (truncated) {
-        // Stated, not silent — in the stage's own flow messages AND its logs above.
-        context.addFlowDebugMessage(
-          'children',
-          `maxBranches reached: running ${branchCount} of ${total} items (${total - branchCount} not run)`,
-          { count: branchCount },
-        );
-      }
-
-      if (branchCount === 0) {
-        // Zero items = zero branches: no fan-out event, an empty ordered array
-        // (onStageExecuted still fires, after the commit below).
-        results = [];
+      if (ended) {
+        // Told by the branch's own stage, in this leg: the failure is not this stage's own.
+        inBranches = ended.failed;
+        if (ended.failed) throw ended.failure;
+        results = this.collectOrdered(node, ended.count, ended.results);
       } else {
-        const noteEscape = policy.nestedReadTracking
-          ? context.capture?.explanation?.noteUntrackedNestedRead
+        const selectedBefore = context.selectedReads;
+        const stopSelector = observer?.fanout
+          ? capture?.observeSelector(hasNativeRunTarget(runtime.target, context))
           : undefined;
-        const branches = this.buildBranches(node, items, branchCount, capture, noteEscape);
-        this.hooks.recordBranchStructure(node.id, branches);
+        let items: readonly unknown[];
+        try {
+          items = this.resolveItems(config, scope, node);
+        } finally {
+          stopSelector?.();
+        }
+        // The selector may have refused an answer and caught it.
+        this.deps.resume?.refusal.check();
+        // The items selector is a mapper boundary: what it read becomes each branch's `item`, and the
+        // branches' results land under `into`. A selector that READ a selected value hands both the
+        // redaction, by name, for the rest of the run (the conservative half of `MapperTaint`).
+        //
+        // The values land LATER: each `item` as its branch is mounted, the results when the last branch
+        // is done. Until then the fan-out holds a place of its own for both names, so nothing a branch
+        // deletes in between (its own `item`, or a key of its own named like `into`) can end a mark
+        // before the value it stands for is written (`memory/markPlaces.ts`, the law).
+        const hidden = context.selectedReads > selectedBefore ? context.getRedactionRule() : undefined;
+        const onItsWay = hidden && pendingPlace();
+        if (hidden && onItsWay) {
+          hidden.mark('item', onItsWay);
+          hidden.mark(config.into, onItsWay);
+          releaseNames = () => {
+            hidden.unmark('item', onItsWay);
+            hidden.unmark(config.into, onItsWay);
+          };
+        }
+        const total = items.length;
+        branchCount = Math.min(total, config.maxBranches);
+        const truncated = total > branchCount;
+        capture?.count(total, branchCount);
 
-        // The fan-out node handed to ChildrenExecutor is a temp view carrying the
-        // generated branches (same shape `executeSelectedChildren` uses for its
-        // selected subset) — the shared graph node is never mutated, so a loop
-        // revisit regenerates cleanly.
-        const forkView = copyStageNode(node);
-        forkView.children = branches;
-        if (config.failFast !== undefined) forkView.failFast = config.failFast;
+        context.addLog('parallelForEach', {
+          items: total,
+          branches: branchCount,
+          maxBranches: config.maxBranches,
+          truncated,
+          ...(config.concurrency !== undefined && { concurrency: config.concurrency }),
+          into: config.into,
+        });
+        if (truncated) {
+          // Stated, not silent — in the stage's own flow messages AND its logs above.
+          context.addFlowDebugMessage(
+            'children',
+            `maxBranches reached: running ${branchCount} of ${total} items (${total - branchCount} not run)`,
+            { count: branchCount },
+          );
+        }
 
-        inBranches = true;
-        const childResults = await this.childrenExecutor.executeNodeChildren(
-          forkView,
-          context,
-          undefined,
-          branchPath,
-          traversalContext,
-        );
-        inBranches = false;
+        if (branchCount === 0) {
+          // Zero items = zero branches: no fan-out event, an empty ordered array
+          // (onStageExecuted still fires, after the commit below).
+          results = [];
+        } else {
+          const noteEscape = policy.nestedReadTracking
+            ? context.capture?.explanation?.noteUntrackedNestedRead
+            : undefined;
+          const branches = this.buildBranches(node, items, branchCount, capture, noteEscape);
+          this.hooks.recordBranchStructure(node.id, branches);
 
-        results = this.collectOrdered(node, branchCount, childResults);
+          // The fan-out node handed to ChildrenExecutor is a temp view carrying the
+          // generated branches (same shape `executeSelectedChildren` uses for its
+          // selected subset) — the shared graph node is never mutated, so a loop
+          // revisit regenerates cleanly.
+          const forkView = copyStageNode(node);
+          forkView.children = branches;
+          if (config.failFast !== undefined) forkView.failFast = config.failFast;
+
+          inBranches = true;
+          const childResults = await this.childrenExecutor.executeNodeChildren(
+            forkView,
+            context,
+            undefined,
+            branchPath,
+            traversalContext,
+            (finished) => pausedBatch(node, items, branchCount, finished, this.hooks.branchSharedState),
+          );
+          inBranches = false;
+
+          results = this.collectOrdered(node, branchCount, childResults);
+        }
       }
 
       if (observer?.fanout && hasNativeRunTarget(runtime.target, context)) capture?.watchWrite();
@@ -265,7 +313,8 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
     commitStage(context, this.deps.narrativeGenerator, node.name, traversalContext);
     if (observer?.fanout) capture?.finish(this.deps.executionRuntime.lastHandoffCommit?.());
     // With branches, ChildrenExecutor fired the stage's onStageExecuted (as a
-    // fork). With none, nothing did: fire it here, once, after the commit.
+    // fork). With none, or with branches that ended before this leg, nothing did:
+    // fire it here, once, after the commit.
     if (branchCount === 0) {
       this.deps.narrativeGenerator.onStageExecuted(node.name, node.description, traversalContext, 'fork');
     }
@@ -285,8 +334,12 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
     error: unknown,
     fromBranch: boolean,
   ): boolean {
-    // A branch's pause is control flow: nothing is committed or reported here.
-    if (isPauseSignal(error)) return false;
+    // A branch's pause is control flow: nothing is reported here. What the `items` selector wrote lands now, beside the
+    // question. Left for the resume it would be lost, because the resume does not pick again.
+    if (isPauseSignal(error)) {
+      commitStage(context, this.deps.narrativeGenerator, node.name, traversalContext);
+      return false;
+    }
     if (!fromBranch) return failStage(this.deps, node, context, branchPath, traversalContext, error);
     // Reported by the branch's own stage, ownership already adopted: commit and pass it on, or keep it. A commit that
     // fails here is this stage's own failure, reported as one.
@@ -346,43 +399,26 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
     capture?: FanoutObservation,
     noteEscape?: () => void,
   ): StageNode<TOut, TScope>[] {
-    const config = node.parallelForEach as ParallelForEachConfig<unknown, TScope>;
     const branches: StageNode<TOut, TScope>[] = [];
 
     for (let index = 0; index < branchCount; index++) {
       const item = items[index];
       const subflowId = buildBranchSegment(node.id, index);
       if (noteEscape && item !== null && typeof item === 'object') noteEscape();
-      const chart = config.branch(item, index);
-      if (!chart || !chart.root) {
-        throw new Error(
-          `parallelForEach '${node.id}': branch(item, ${index}) must return a built chart ` +
-            '(the result of flowChart(...).build()).',
-        );
-      }
+      const chart = chartOfItem(node, item, index);
 
       // Same prefixing a lazy subflow gets — the branch's inner ids become
       // `<segment>/<id>`, so its stages address as `<segment>/<id>#<n>`.
       const prefixedRoot = this.hooks.prefixNodeTree(chart.root as StageNode<TOut, TScope>, subflowId);
       this.hooks.registerBranchSubflow(subflowId, prefixedRoot, chart);
 
-      // D1's "inputMapper seam for feeding the item in": the item is
-      // visible IN the branch's scope (and so in its commit log) as well as
-      // closed over by the factory — provenance beats a hidden closure.
-      const options = { inputMapper: () => ({ item, index }) };
+      const options = inputOfItem(item, index);
       capture?.register(
         options,
         index,
         subflowCaptureFor(this.deps.executionRuntime.rootStageContext.getPolicy())?.fanout === true,
       );
-      branches.push({
-        name: `${node.name} [${index}]`,
-        id: subflowId,
-        isSubflowRoot: true,
-        subflowId,
-        subflowName: `${node.name} [${index}]`,
-        subflowMountOptions: options,
-      });
+      branches.push(mountOfItem(node, index, options));
     }
 
     return branches;
@@ -412,7 +448,8 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
         ordered.push(undefined);
         continue;
       }
-      ordered.push(entry.result ?? this.hooks.branchSharedState(subflowId));
+      // An item can give a part of its state (`return scope.order`): the value lands, not the scope's own handle.
+      ordered.push(unwrapHandles(resultOfItem(entry.result, () => this.hooks.branchSharedState(subflowId))));
     }
     return ordered;
   }

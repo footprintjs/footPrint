@@ -5,7 +5,8 @@
  *
  *   1. {@link planResume} — decode the checkpoint (the ONE codec,
  *      `pause/record.ts`), find the paused stage in the chart as built (a
- *      lazy chart it is in is loaded first, `traversal/lazyPath.ts`), build
+ *      chart that only a run makes, a lazy one or that of an item, is made
+ *      first, `traversal/chartsOnPath.ts`), build
  *      the resume half and the paused stage's stand-in, and plan the one-shot
  *      re-entry (`ResumeEntry.plan`). Every refusal happens HERE, before any
  *      executor state is touched.
@@ -27,7 +28,7 @@ import { copyStageNode } from '../engine/graph/StageNode.js';
 import { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
 import { refuseStopped } from '../engine/handlers/stopSignal.js';
 import type { ResumeLink } from '../engine/narrative/types.js';
-import { type ResumableChart, needsLazyChart, withLazyCharts } from '../engine/traversal/lazyPath.js';
+import { type ResumableChart, needsCharts, withChartsOnPaths } from '../engine/traversal/chartsOnPath.js';
 import { resumeTraversalContext } from '../engine/traversalContext.js';
 import type { StageFunction, StageNode } from '../engine/types.js';
 import { copyRunComponentRoot } from '../memory/RunComponent.js';
@@ -35,7 +36,7 @@ import type { RunFrame } from '../memory/RunFrame.js';
 import { keptAnswer } from '../pause/answers.js';
 import { provideInterruptAnswer } from '../pause/interrupt.js';
 import { decodeCheckpoint } from '../pause/record.js';
-import type { FlowchartCheckpoint } from '../pause/types.js';
+import type { FlowchartCheckpoint, PendingPause } from '../pause/types.js';
 import { isPausedExecution } from '../pause/types.js';
 import { componentRecorders } from '../recorder/ComponentRunControl.js';
 import { fire, recorderFailureEvent, warnInDevMode } from '../recorder/hooks.js';
@@ -60,8 +61,9 @@ const RESUME_FLOW_FAILURE = warnInDevMode('FlowChartExecutor');
  * untouched — when the checkpoint is malformed, the paused stage is gone, it
  * cannot be resumed, or its path does not fit this chart.
  *
- * A promise only when a paused stage is inside a lazy chart: that chart is
- * loaded first. `arm` gives the resume's own signal and deadline for the load.
+ * A promise only when a paused stage is inside a chart that the built one does
+ * not hold (a lazy one, or that of one item): it is made first. `arm` gives the
+ * resume's own signal and deadline for a load.
  */
 export function planResume<TOut, TScope>(
   fc: ResumableChart<TOut, TScope>,
@@ -72,12 +74,14 @@ export function planResume<TOut, TScope>(
   // Decode the checkpoint (may come from untrusted external storage, from
   // any release) — the ONE codec: upcast, then check every pause record.
   const checkpoint = decodeCheckpoint(stored);
-  if (!needsLazyChart(fc, pathsOf(checkpoint))) return planAgainst(fc, checkpoint, resumeInput);
+  if (!needsCharts(fc, pathsOf(checkpoint))) return planAgainst(fc, checkpoint, resumeInput);
 
-  // The caller still holds the checkpoint, and may edit it while a chart loads.
+  // The caller still holds the checkpoint, and may edit it while a chart loads. The step that makes the chart of an
+  // item is handed a copy of its own: what it does to the item must not reach the next checkpoint.
   const own = structuredClone(checkpoint);
+  const saved = structuredClone(pausesOf(own).flatMap((pause) => pause.settledFanOuts ?? []));
   const armed = arm();
-  return withLazyCharts(fc, pathsOf(own), armed.signal)
+  return withChartsOnPaths(fc, pathsOf(own), saved, armed.signal)
     .finally(armed.dispose)
     .then((chart) => {
       refuseLate(arm());
@@ -85,15 +89,20 @@ export function planResume<TOut, TScope>(
     });
 }
 
-/** The way to each question that waits: the one that is answered now, and those of its siblings. */
+/** Each question that waits: the one that is answered now, and those of its siblings. */
+function pausesOf(checkpoint: FlowchartCheckpoint): readonly (FlowchartCheckpoint | PendingPause)[] {
+  return [checkpoint, ...(checkpoint.pendingPauses ?? [])];
+}
+
+/** The way to each of them. */
 function pathsOf(checkpoint: FlowchartCheckpoint): (readonly string[])[] {
-  return [checkpoint, ...(checkpoint.pendingPauses ?? [])].map((pause) => pause.subflowPath);
+  return pausesOf(checkpoint).map((pause) => pause.subflowPath);
 }
 
 /**
- * Refuse a resume that was stopped by its last load. A loader can block the program past the time limit, and then no
- * timer has told of it yet, or cancel the resume itself. `again`, armed after the load, has read the clock and the
- * signals anew.
+ * Refuse a resume that was stopped while its charts were made. A loader, or the `branch` of a per-item step, can block
+ * the program past the time limit, and then no timer has told of it yet, or cancel the resume itself. `again`, armed
+ * afterwards, has read the clock and the signals anew.
  */
 function refuseLate(again: ArmedRun): void {
   again.dispose();
@@ -205,6 +214,7 @@ function planAgainst<TOut, TScope>(
     ...(checkpoint.pendingPauses !== undefined && { pendingPauses: structuredClone(checkpoint.pendingPauses) }),
     ...(checkpoint.settledFanOuts !== undefined && { settledFanOuts: structuredClone(checkpoint.settledFanOuts) }),
     ...(fc.lazyCharts && { lazyCharts: fc.lazyCharts }),
+    ...(fc.openedBatches && { openedBatches: fc.openedBatches }),
   });
   return { checkpoint, pausedNode, entry };
 }

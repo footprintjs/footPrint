@@ -406,11 +406,14 @@ silently), a pause two subflows deep re-ran the outer subflow's stages before
 the inner mount, and a paused subflow mounted as a branch or fork child lost
 its parent's continuation.
 
-**A lazy subflow on the path is loaded before the plan** (`traversal/lazyPath.ts`):
-its chart is not in the built one, so the paused stage would not be found. The
-load runs under the resume's own signal and deadline. Until it is done nothing
-is touched, so a load that fails refuses the resume and the question stays open.
-The resumed run uses that same chart (`ResumeEntry · takeLazyChart`, one-shot).
+**Charts that the built one does not hold are made before the plan**
+(`traversal/chartsOnPath.ts`), or the paused stage would not be found. A lazy
+subflow on the path is loaded, under the resume's own signal and deadline. An
+item of an `addParallelForEach` step gets its chart from the step's `branch`,
+with the item that the checkpoint holds (`handlers/batchItem.ts`). Until this is
+done nothing is touched, so a failure here refuses the resume and the question
+stays open. The resumed run uses those same charts
+(`ResumeEntry · takeLazyChart`, one-shot).
 
 **Still true (by design):** the loop budget (`maxIterations`) is per LEG — a
 resumed traversal counts its own loop edges (the checkpoint carries per-stage
@@ -418,8 +421,6 @@ visit counts, not per-edge loop counters), and `FlowLoopEvent.iteration`
 restarts with it; `TraversalContext.loopIteration` stays monotonic.
 
 **Known limitations (pinned in `test/lib/pause/resume-known-limitations.test.ts`):**
-a pause inside an `addParallelForEach` branch is refused (its charts are made
-at run time, not in the chart a resume walks). And
 where a branch loops back above its own fork or selector, and a step then asks,
 the resume reads the step's place from the chart, not from where it ran: its
 answer can be lost, and a step after the fan-out can be skipped. If nothing
