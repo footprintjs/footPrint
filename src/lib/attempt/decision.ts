@@ -13,8 +13,9 @@
  *      default                         → retry retryable
  *
  * A step that asked a question that cannot be asked, or refused its answer (`scope/refuseAnswer.ts`), is decided by
- * `refusedRules` instead: rules 1 to 3, then `refused`. Another attempt would only repeat it, so neither the attempts left nor `retryOn` is asked,
- * and the record must not say that they were. A table of its own, so the evidence of every other attempt stays as it is.
+ * `refusedRules` instead: rules 1 to 3, then `refused`. Another attempt would only repeat it, so neither the attempts
+ * left nor `retryOn` is asked, and the record must not say that they were. A table of its own, so the evidence of every
+ * other attempt stays as it is.
  *
  * Each rule's `label` IS the reason it names, so `reason` is a projection of the evidence, never a second
  * vocabulary. The ceiling is `attempt/policy.ts · attemptCeiling`, the one reading the engine and the runner

@@ -107,6 +107,11 @@ export class RunFrame {
     return (lifetime === 'leg' ? this.leg.banks : this.runtime).bank(namespace);
   }
 
+  /** The run or resume that this frame belongs to has ended, also with a pause. */
+  get legEnded(): boolean {
+    return !this.leg.active;
+  }
+
   get legKey(): object {
     return this.leg.banks;
   }
