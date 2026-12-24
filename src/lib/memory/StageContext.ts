@@ -1178,8 +1178,9 @@ export class StageContext {
 
   /**
    * RFC-003 D2: record that this stage consumed an untracked read path.
-   * Called by `ScopeFacade` (`getArgs`/`getEnv`/unshadowed `getValueSilent`), and by `ParallelForEachHandler`
-   * (`'silent'`) where results are stored after a question in an item: an earlier execution did those reads.
+   * Called by `ScopeFacade` (`getArgs`/`getEnv`/unshadowed `getValueSilent`, and the time left under a
+   * deadline), and by `ParallelForEachHandler` (`'silent'`) where results are stored after a question in an item:
+   * an earlier execution did those reads.
    * Surfaced as `CommitBundle.untrackedSources` on this stage's commit.
    */
   markUntrackedSource(source: UntrackedSource): void {
