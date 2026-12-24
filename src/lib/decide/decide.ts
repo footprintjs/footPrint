@@ -13,6 +13,7 @@ import { isDevMode } from '../devMode.js';
 import { evaluateFilter } from '../filter/evaluator.js';
 import { filterRow, firstMatch, functionRow, normalizeDefaultBranch } from '../filter/firstMatch.js';
 import type { EvidenceRule } from '../memory/redaction.js';
+import { isRefusal } from '../pause/refusedQuestion.js';
 import { valueBehind } from '../reactive/handles.js';
 import { requireDecisionScopeRuntime } from '../scope/runtime.js';
 import type { ScopeRecorder } from '../scope/types.js';
@@ -107,6 +108,7 @@ function evaluateRule<S extends object>(
     try {
       returned = rule.when(scope);
     } catch (e) {
+      if (isRefusal(e)) throw e;
       returned = false;
       // Capture the error for debugging — surface it in evidence instead of swallowing silently
       matchError = matchErrorOf(e, accessors);
@@ -169,7 +171,8 @@ function evaluateRule<S extends object>(
  * **Error behavior:** If a `when` function throws during evaluation, the rule is
  * treated as non-matching (`matched: false`) and the error message is captured in
  * `matchError` on that rule's `RuleEvidence` entry. Execution continues with
- * subsequent rules; errors do not propagate to the caller.
+ * subsequent rules; errors do not propagate to the caller. One does: `refuseAnswer`
+ * called with something that is not the scope of a step.
  *
  * **Under a redaction policy** the evidence is served where it is built, so one form reaches every
  * observer and the returned result: a threshold is a detached copy read once, or a hole
@@ -211,7 +214,8 @@ export function decide<S extends object>(
  * **Error behavior:** If a `when` function throws during evaluation, the rule is
  * treated as non-matching (`matched: false`) and the error message is captured in
  * `matchError` on that rule's `RuleEvidence` entry. Evaluation continues with
- * remaining rules; errors do not propagate to the caller.
+ * remaining rules; errors do not propagate to the caller. One does: `refuseAnswer`
+ * called with something that is not the scope of a step.
  *
  * **Empty-filter behavior (anti-vacuous-truth):** a filter rule whose `when` is
  * `{}` (no evaluable conditions) NEVER matches — same rule as `decide()`; an

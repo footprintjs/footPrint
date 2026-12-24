@@ -13,19 +13,22 @@ import { refusalFrom } from '../pause/answerRefusal.js';
 import { isInterruptSignal } from '../pause/interrupt.js';
 import { refusal } from '../pause/refusedQuestion.js';
 import { isPauseSignal } from '../pause/types.js';
-import { scopeRuntimeFor } from './runtime.js';
+import { scopeRunFrame, scopeRuntimeFor } from './runtime.js';
 
 /**
  * Refuse the answer this step was resumed with. Throws `error`, and `resume()` rejects with it.
  *
  * It does so wherever the step is: in a branch of a fork or selector, in a nested chart, in a rule of `decide()`, with
- * or without `failFast`, and past a `catchError`. It cannot be taken back: catching `error` changes nothing. The step is
- * never retried, no other step starts, and no other question is asked. Steps that run beside it finish. The question
- * stays open: call `resume()` again with the same checkpoint and another answer.
+ * or without `failFast`, and past a `catchError`. It cannot be taken back: catching `error` changes nothing. The step
+ * is never retried, no other step starts, and nobody is asked another question after it. Steps that run beside it
+ * finish. The question stays open: call `resume()` again with the same checkpoint and another answer.
  *
  * In a `run()` there is no answer to refuse: there `error` is thrown like any other.
  *
- * @param scope - The scope of the step.
+ * @param scope - The scope that the step was given for this answer, or another view of it, such as `scope.$toRaw()`.
+ *   Most other objects are seen as a mistake, also a scope kept from before the pause: the run then stops with an error
+ *   that says so. Do not count on it. A `catch` around the call hides it, and the scope of another run that still goes
+ *   on speaks for that run (docs/guides/execution-model.md lists what is not seen).
  * @param error - What `resume()` rejects with.
  *
  * @example
@@ -39,13 +42,16 @@ import { scopeRuntimeFor } from './runtime.js';
  */
 export function refuseAnswer(scope: object, error: Error): never {
   const refused = asError(error);
-  const refuse = isObject(scope) ? refusalFrom(scope) : undefined;
+  const frame = scopeRunFrame(scope);
+  const ended = frame?.legEnded === true;
+  const refuse = ended ? undefined : refusalFrom(scope, frame);
   if (refuse) refuse(refused);
   // A mistake in the call. Thrown as an ordinary error it could be kept, and the run would go past the question.
-  else if (!scopeRuntimeFor(scope)) {
+  else if (ended || !scopeRuntimeFor(scope)) {
     throw refusal(
-      '[footprint] refuseAnswer(scope, error): the first argument is not the scope of a step. Pass the scope that the ' +
-        "step's function was given. A mapper of a sub-flow has none: check the answer in a step.",
+      '[footprint] refuseAnswer(scope, error): the first argument is not the scope of a step that runs. Pass the ' +
+        "scope that the step's function was given for this answer, not one from before the pause. A mapper of a " +
+        'sub-flow has none: check the answer in a step.',
     );
   }
   throw refused;

@@ -13,8 +13,18 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ScopeFactory } from '../../../src/advanced.js';
+import { registerScopeRuntime, ScopeFacade } from '../../../src/advanced.js';
 import type { FlowChart, FlowchartCheckpoint } from '../../../src/index.js';
-import { decide, flowChart, FlowChartExecutor, interrupt, refuseAnswer, select } from '../../../src/index.js';
+import {
+  decide,
+  decideFromFacts,
+  flowChart,
+  FlowChartExecutor,
+  interrupt,
+  refuseAnswer,
+  select,
+} from '../../../src/index.js';
 import type { ResumeMode } from './resume-real-chart-fixture.js';
 
 type S = Record<string, any>;
@@ -111,12 +121,13 @@ const PLACES: Record<string, (way: Way) => FlowChart> = {
 const isPaused = (result: any) => result?.paused === true;
 
 /** The run up to its first question, and a way to answer a stop: on the same executor, or on a new one from JSON. */
-async function open(chart: FlowChart, mode: ResumeMode) {
+async function open(chart: FlowChart, mode: ResumeMode, options: object = {}) {
   const errors: unknown[] = [];
   const reasons: string[] = [];
+  const asked: unknown[] = [];
   const ended: (string | undefined)[] = [];
   const executorOf = () => {
-    const executor = new FlowChartExecutor(chart);
+    const executor = new FlowChartExecutor(chart, options);
     executor.attachFlowRecorder({
       id: 'errors',
       onError: (event) => {
@@ -129,6 +140,12 @@ async function open(chart: FlowChart, mode: ResumeMode) {
         ended.push(event.structuredError?.message);
       },
     });
+    // On both channels: the step tells it, and then the run.
+    const told = (event: { pauseData?: unknown }) => {
+      asked.push(event.pauseData);
+    };
+    executor.attachFlowRecorder({ id: 'asked by the run', onPause: told });
+    executor.attachScopeRecorder({ id: 'asked by the step', onPause: told });
     return executor;
   };
   let executor = executorOf();
@@ -136,6 +153,8 @@ async function open(chart: FlowChart, mode: ResumeMode) {
   return {
     errors,
     reasons,
+    /** Every question that anybody was told of, and forget them. */
+    asked: () => asked.splice(0),
     ended: () => ended,
     stop: () => executor.getCheckpoint()!,
     state: () => executor.getSnapshot().sharedState as S,
@@ -490,6 +509,82 @@ describe('what a refusal stops', () => {
     expect(run.state()).not.toHaveProperty('after');
   });
 
+  it('a question of a step that runs beside it: nobody is told of it, and the step does not try again', async () => {
+    const waits = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const refuses = async (s: S) => {
+      await waits(1);
+      refuseAnswer(s, new WrongPerson('no'));
+    };
+    let tries = 0;
+    const asks: Record<string, unknown> = {
+      'interrupt()': async (s: S) => {
+        tries += 1;
+        await waits(10);
+        interrupt(s, { reason: 'late?' });
+      },
+      'a returned question': {
+        execute: async () => {
+          tries += 1;
+          await waits(10);
+          return 'late?';
+        },
+        resume: () => undefined,
+      },
+    };
+    for (const [way, fn] of Object.entries(asks)) {
+      tries = 0;
+      const other = flowChart('Late', fn as never, 'late', { retry: { attempts: 3 } }).build();
+      const run = await open(beside(refuses, other), 'same');
+      expect(run.asked()).toEqual(['first', 'first']);
+      await expect(run.answer(run.stop(), 'x'), way).rejects.toThrow(new WrongPerson('no'));
+      expect([run.asked(), tries], way).toEqual([[], 1]);
+      expect(run.errors.join(), way).toContain("stage 'b/late' asked a question after another step had refused");
+      expect(run.failedAt(), way).toBe('a/ask');
+    }
+  });
+
+  it('a question that already waits: it is not asked again', async () => {
+    const waits = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const a = (flowChart('AskA', { execute: () => 'A?', resume: () => undefined } as never, 'ask-a') as any)
+      // Its time limit has passed when it refuses, and `catchError` lets the branch go on.
+      .addFunction(
+        'Check',
+        async (s: S) => {
+          await waits(20);
+          refuseAnswer(s, new WrongPerson('no'));
+        },
+        'check',
+      )
+      .retry({ attempts: 1, timeoutMs: 5 })
+      .catchError({ into: 'late' })
+      .addFunction('Last', () => waits(40).then(() => undefined), 'last')
+      .build();
+    const b = flowChart('AskB', { execute: () => 'B?', resume: () => undefined } as never, 'ask-b').build();
+    const run = await open(last(start().addSubFlowChart('a', a, 'A').addSubFlowChart('b', b, 'B')), 'same');
+    run.asked();
+    await expect(run.answer(run.stop(), 'x')).rejects.toThrow(new WrongPerson('no'));
+    expect(run.asked()).toEqual([]);
+  });
+
+  it('the next step of another branch: the failure is still that of the step that refused', async () => {
+    const other = flowChart('One', () => new Promise<void>((resolve) => setTimeout(resolve, 5)), 'one')
+      .addFunction('Two', () => undefined, 'two')
+      .build();
+    const chart = last(
+      start()
+        .addPausableFunction('First', { execute: () => 'first', resume: () => undefined }, 'first')
+        .addSubFlowChart('b', other, 'B')
+        .addSubFlowChart(
+          'a',
+          flowChart('Ask', ((s: S) => refuseAnswer(s, new WrongPerson('no'))) as never, 'ask').build(),
+          'A',
+        ),
+    );
+    const run = await open(chart, 'same');
+    await expect(run.answer(run.stop(), 'x')).rejects.toThrow(new WrongPerson('no'));
+    expect(run.failedAt()).toBe('a/ask');
+  });
+
   it('and also when nothing is left to run after it', async () => {
     let refuse!: () => void;
     const chart = flowChart<S>('Ask', { execute: () => 'a', resume: () => undefined }, 'ask')
@@ -713,14 +808,105 @@ describe('in a run() there is no answer to refuse: the error is an ordinary one'
   });
 });
 
+/** The chart in a branch, beside another one: a failure there is kept, and the run goes on. */
+const withIdle = (chart: FlowChart, options: object = {}) =>
+  last(
+    start()
+      .addSubFlowChart('a', chart, 'A', options)
+      .addSubFlowChart('idle', flowChart('Idle', () => undefined, 'idle').build(), 'Idle'),
+  );
+
+describe('any view of its scope speaks for a step', () => {
+  const view = (s: S, target: any = s.$toRaw()): S =>
+    registerScopeRuntime(new Proxy(s, {}), { target, handlesAssignments: true });
+  /** The scope of `docs/guides/scope.md`: an object of the app over a facade. */
+  const own =
+    (portOf: (facade: ScopeFacade) => object): ScopeFactory =>
+    (context, name, input, env) => {
+      const facade = new ScopeFacade(context, name, input, env);
+      const scope = { facade, refuse: (error: Error) => refuseAnswer(facade, error) };
+      return registerScopeRuntime(scope, { target: portOf(facade), handlesAssignments: true }) as never;
+    };
+
+  it.each<[string, (s: S, error: Error) => unknown, ScopeFactory?]>([
+    ['$toRaw()', (s, error) => refuseAnswer(s.$toRaw(), error)],
+    ['a view that the app registered', (s, error) => refuseAnswer(view(s), error)],
+    ['a view of such a view', (s, error) => refuseAnswer(view(view(s), view(s)), error)],
+    ['a method of a custom scope', (s, error) => s.refuse(error), own((facade) => facade)],
+    ['the facade of a scope with a port of its own', (s, error) => refuseAnswer(s.facade, error), own(() => ({}))],
+  ])('%s', async (_name, refuse, scopeFactory) => {
+    const error = new WrongPerson('no');
+    const ask = { execute: () => 'a', resume: (s: S) => refuse(s, error) };
+    // Not a mounted chart: that runs its steps with scopes of the library.
+    const chart = last(
+      start()
+        .addSelectorFunction('Who', () => ['ask', 'idle'], 'who')
+        .addPausableFunctionBranch('ask', 'Ask', ask)
+        .addFunctionBranch('idle', 'Idle', () => undefined)
+        .end(),
+    );
+    for (const mode of ['same', 'cross'] as const) {
+      const run = await open(chart, mode, scopeFactory && { scopeFactory });
+      await expect(run.answer(run.stop(), 'eve')).rejects.toBe(error);
+      expect(run.failedAt()).toBe('ask');
+    }
+  });
+
+  it('in a run() too the error is then an ordinary one', async () => {
+    const asks = (s: S) => refuseAnswer(s.$toRaw(), new WrongPerson('nobody asked'));
+    const executor = new FlowChartExecutor(withIdle(flowChart('Ask', asks as never, 'ask').build()));
+    await executor.run();
+    expect(executor.getSnapshot().sharedState).toHaveProperty('after');
+  });
+});
+
+describe('a refusal ends its own run only, also when an app gives all its scopes one port', () => {
+  const PORT = {};
+  const overPort = (): S => registerScopeRuntime({}, { target: PORT, handlesAssignments: true });
+  const scopeFactory: ScopeFactory = overPort as never;
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  /** Eve's answer is refused while the step still works on every other one. */
+  const paused = async (refuseWith: (s: S) => S = (s) => s) => {
+    const ask = {
+      execute: () => 'a',
+      resume: async (s: S, by: unknown) => {
+        if (by !== 'eve') return wait(40);
+        await wait(10);
+        refuseAnswer(refuseWith(s), new WrongPerson('eve'));
+      },
+    };
+    const executor = new FlowChartExecutor(flowChart('Ask', ask as never, 'ask').build(), { scopeFactory });
+    await executor.run();
+    return (by: string) => executor.resume(executor.getCheckpoint()!, by);
+  };
+
+  it.each<[string, (s: S) => S]>([
+    ['its own scope', (s) => s],
+    ['another scope over that port, which speaks for no step', overPort],
+  ])('several resumes at once, one refused with %s: only that one rejects', async (_name, refuseWith) => {
+    const [maya, eve, noor] = await Promise.all([paused(), paused(refuseWith), paused()]);
+    // One starts before hers and one after: neither the first nor the last to start may stand for another.
+    const [before, refused, after] = await Promise.allSettled([maya('maya'), eve('eve'), noor('noor')]);
+    expect(refused).toMatchObject({ status: 'rejected', reason: new WrongPerson('eve') });
+    expect([before.status, after.status]).toEqual(['fulfilled', 'fulfilled']);
+  });
+
+  it('a run() beside a resume(): it has no answer to refuse, and gets its own error', async () => {
+    const error = new WrongPerson('nobody asked');
+    const check = async (s: S) => {
+      await wait(10);
+      refuseAnswer(s, error);
+    };
+    const run = new FlowChartExecutor(flowChart('Check', check as never, 'check').build(), { scopeFactory });
+    const maya = await paused();
+    const [resumed, own] = await Promise.allSettled([maya('maya'), run.run()]);
+    expect(own).toEqual({ status: 'rejected', reason: error });
+    expect(resumed.status).toBe('fulfilled');
+  });
+});
+
 describe('a call that names no step ends the run: kept, the mistake would let it go past the question', () => {
   const noStep = /refuseAnswer\(scope, error\): the first argument is not the scope of a step/;
-  const withIdle = (chart: FlowChart, options: object = {}) =>
-    last(
-      start()
-        .addSubFlowChart('a', chart, 'A', options)
-        .addSubFlowChart('idle', flowChart('Idle', () => undefined, 'idle').build(), 'Idle'),
-    );
 
   it.each<[string, (s: S) => unknown]>([
     ['the error alone', () => (refuseAnswer as any)(new WrongPerson('no'))],
@@ -738,6 +924,88 @@ describe('a call that names no step ends the run: kept, the mistake would let it
     const run = await open(withIdle(flowChart('Ask', ask as never, 'ask').build()), 'same');
     await expect(run.answer(run.stop(), 'eve')).rejects.toThrow(noStep);
     expect(run.state()).not.toHaveProperty('after');
+  });
+
+  const no = new WrongPerson('no');
+  it.each<[string, (s: S) => unknown]>([
+    ['decide()', (s) => decide(s, [{ when: (x: S) => refuseAnswer(x.order, no), then: 'yes' }], 'no')],
+    ['select()', (s) => select(s, [{ when: (x: S) => refuseAnswer(x.order, no), then: 'yes' }])],
+    [
+      'decideFromFacts(), given its facts',
+      () => decideFromFacts([{ when: (facts: object) => refuseAnswer(facts, no), then: 'yes' }], { by: 'eve' }, 'no'),
+    ],
+  ])('in a rule of %s, which takes any other error for "no match"', async (_name, call) => {
+    const ask = {
+      execute: (s: S) => {
+        s.order = { id: 1 };
+        return 'a';
+      },
+      resume: (s: S) => {
+        call(s);
+      },
+    };
+    const run = await open(withIdle(flowChart('Ask', ask as never, 'ask').build()), 'same');
+    await expect(run.answer(run.stop(), 'eve')).rejects.toThrow(noStep);
+    expect(run.state()).not.toHaveProperty('after');
+  });
+
+  it('in an attempt of a retry loop, which goes on after any other error', async () => {
+    let calls = 0;
+    const chart = (flowChart('Ask', { execute: () => 'a', resume: () => undefined } as never, 'ask') as any)
+      .addRetryLoop('send', {
+        touches: 'bank',
+        idempotencyKey: () => 'k',
+        retry: { attempts: 3, backoffMs: 0 },
+        reconcile: () => 'none',
+        onStop: 'continue',
+        attempt: (_s: S, context: object) => {
+          calls += 1;
+          refuseAnswer(context, no);
+        },
+      })
+      .build();
+    const run = await open(withIdle(chart), 'same');
+    await expect(run.answer(run.stop(), 'eve')).rejects.toThrow(noStep);
+    expect([calls, run.state().after]).toEqual([1, undefined]);
+  });
+
+  it('with a scope from before the pause: of the run(), and of an earlier resume', async () => {
+    let kept: S | undefined;
+    const asks = (question: string, before: boolean) => ({
+      execute: (s: S) => {
+        if (before) kept = s;
+        return question;
+      },
+      resume: () => {
+        if (kept) refuseAnswer(kept, no);
+      },
+    });
+    const chart = (secondKeeps: boolean) =>
+      withIdle(
+        (flowChart('One', asks('one', !secondKeeps) as never, 'one') as any)
+          .addPausableFunction('Two', asks('two', secondKeeps), 'two')
+          .build(),
+      );
+    const first = await open(chart(false), 'same');
+    await expect(first.answer(first.stop(), 'eve')).rejects.toThrow(noStep);
+    kept = undefined;
+    const second = await open(chart(true), 'same');
+    expect(isPaused(await second.answer(second.stop(), 'eve'))).toBe(true);
+    await expect(second.answer(second.stop(), 'eve')).rejects.toThrow(noStep);
+    expect(second.state()).not.toHaveProperty('after');
+  });
+
+  it("from the package's other build", async () => {
+    vi.resetModules();
+    const other = await import('../../../src/index.js');
+    const ask = {
+      execute: () => 'a',
+      resume: (s: S) => {
+        decide(s, [{ when: () => other.refuseAnswer({}, no), then: 'yes' }], 'no');
+      },
+    };
+    const run = await open(withIdle(flowChart('Ask', ask as never, 'ask').build()), 'same');
+    await expect(run.answer(run.stop(), 'eve')).rejects.toThrow(noStep);
   });
 
   it('a mapper of a sub-flow, which has no step', async () => {

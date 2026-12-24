@@ -4,6 +4,7 @@ import { registerRetryLoopCall } from '../../attempt/retryLoopContext.js';
 import type { RetryLoopCall } from '../../attempt/retryLoopTypes.js';
 import type { AttemptContext, AttemptError, AttemptRecord, CallOptions, RetryPolicy } from '../../attempt/types.js';
 import { isInterruptSignal } from '../../pause/interrupt.js';
+import { isRefusal } from '../../pause/refusedQuestion.js';
 import { isPauseSignal } from '../../pause/types.js';
 import { requireScopeRuntime } from '../../scope/runtime.js';
 import { type RetryLoopContext, type RetryLoopPlan, fail } from './plan.js';
@@ -39,7 +40,7 @@ export interface CallResult<T> {
   readonly record?: AttemptRecord;
 }
 
-/** One call of the app's `attempt` or `reconcile`, as one recorded try. A pause passes through. */
+/** One call of the app's `attempt` or `reconcile`, as one recorded try. A pause and a refusal pass through. */
 export async function callOutside<TScope, T>(
   plan: RetryLoopPlan<TScope>,
   scope: TScope,
@@ -67,7 +68,7 @@ export async function callOutside<TScope, T>(
     );
     return { value, record };
   } catch (error) {
-    if (isPauseSignal(error) || isInterruptSignal(error)) throw error;
+    if (isPauseSignal(error) || isInterruptSignal(error) || isRefusal(error)) throw error;
     return { error, record };
   } finally {
     clear();

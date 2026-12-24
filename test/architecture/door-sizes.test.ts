@@ -245,27 +245,27 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // carries on after it, `resumedBranch.ts`), and a step can refuse its answer (`scope/refuseAnswer.ts`,
 // `pause/answerRefusal.ts`, `engine/handlers/refusedAnswer.ts`); the rest is the entry, the traverser, the stage, the
 // attempt runner and the fan-out asking them. Against a1e1429c with the same tools: index
-// 463,496 → 465,999, advanced 274,324 → 276,322, detach 360,590 → 362,722, the minimal app 428,912 → 430,912. Those four
+// 463,496 → 466,657, advanced 274,324 → 276,799, detach 360,590 → 363,248, the minimal app 428,912 → 431,435. Those four
 // ceilings move, by the same rule.
 // A question asked inside a lazy chart can be answered: the chart is loaded before the resume is planned
-// (`engine/traversal/lazyPath.ts`; the rest is the plan and the entry handing it on). Against 3ac7e6e9 with the same
-// tools: index 465,999 → 467,145, advanced 276,322 → 276,457, detach 362,722 → 363,932, the minimal app 430,912 →
-// 432,058. Those four ceilings move, by the same rule.
+// (`engine/traversal/lazyPath.ts`; the rest is the plan and the entry handing it on). Against 0c83a3f1 with the same
+// tools: index 466,657 → 467,803, advanced 276,799 → 276,934, detach 363,248 → 364,458, the minimal app 431,435 →
+// 432,581. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 467_200,
-  advanced: 276_500,
+  index: 467_900,
+  advanced: 277_000,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 364_000,
+  detach: 364_500,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 432_100;
+const MINIMAL_APP_BUDGET_BYTES = 432_700;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

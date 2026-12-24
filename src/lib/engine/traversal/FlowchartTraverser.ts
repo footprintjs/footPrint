@@ -738,6 +738,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
           traversalContext: traversalContextFor(this.identityOf(last)),
         }),
       askWaiting: (waiting, context) => {
+        // A step whose time limit had passed may have refused its answer meanwhile. Then nobody is asked.
+        this.resume?.refusal.check();
         const { pause, stageName } = waiting[0];
         this.narrativeGenerator.onPause(
           stageName,
