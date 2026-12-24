@@ -19,6 +19,8 @@ TypeDoc only reads the code. The pages are ours, so they have the menu, the sear
 | `build.ts` | Links from every text to the names it mentions, how the search weighs these pages, and the old addresses. |
 | `../../public/reference.css` | The look. Only these pages load it. |
 
+The page of a name says which features use it. [`by-feature/`](../by-feature/README.md) has the list, and makes its cards from the same comments.
+
 The parts of `core/`, in the order in which they work:
 
 | File | One job |

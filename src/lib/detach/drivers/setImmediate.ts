@@ -59,4 +59,5 @@ function scheduler(): (cb: () => void) => unknown {
   return setImmediate;
 }
 
+/** Lets the network and files that are ready go first, and then starts the other flows. For Node. */
 export const setImmediateDriver: DetachDriver = createSetImmediateDriver();

@@ -127,9 +127,15 @@ export {
  * FlowChartExecutor to apply across all stages.
  */
 export interface RedactionPolicy {
-  /** Exact key names to always redact (e.g. ['ssn', 'creditCard']). */
+  /**
+   * The exact names to hide, such as `'creditCard'`.
+   *
+   * Exact key names to always redact (e.g. ['ssn', 'creditCard']).
+   */
   keys?: string[];
   /**
+   * Hides every key whose name matches, such as `/token/i`.
+   *
    * Regex patterns — any key matching a pattern is auto-redacted.
    *
    * Pattern matching is skipped for keys that exceed an internal length cap
@@ -142,10 +148,16 @@ export interface RedactionPolicy {
    * safe side. Use `keys` or `fields` for values that deep.
    */
   patterns?: RegExp[];
-  /** Field-level redaction within objects — key → array of fields to scrub.
-   *  Supports dot-notation for nested paths (e.g. 'address.zip'). */
+  /**
+   * Hides only some fields of an object: `{ customer: ['email'] }`.
+   *
+   * Field-level redaction within objects — key → array of fields to scrub.
+   *  Supports dot-notation for nested paths (e.g. 'address.zip').
+   */
   fields?: Record<string, string[]>;
   /**
+   * Names to hide only in what `$debug()`, `$error()` and their like write.
+   *
    * Diagnostic-only selectors, IN ADDITION to the state selectors above (which
    * already cover a diagnostic entry by its name: `keys: ['token']` masks
    * `$debug('token', …)`). Use these for names you mask in diagnostics but
@@ -156,6 +168,8 @@ export interface RedactionPolicy {
    */
   diagnostics?: Pick<RedactionPolicy, 'keys' | 'patterns' | 'fields'>;
   /**
+   * Hides what `$emit()` sends, by the name of the event.
+   *
    * Regex patterns matched against `EmitEvent.name` for `scope.$emit(...)`
    * calls. Any emit event whose name matches has its payload replaced with
    * the string `'[REDACTED]'` before dispatch to recorders.

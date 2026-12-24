@@ -47,15 +47,17 @@ export interface QualityStackTrace {
 }
 
 /**
+ * Walks back from a step, and shows the score of each step on the way.
+ *
  * Build a quality stack trace by decorating a causal chain with scores.
  * Root cause is the largest positive score drop across a recorded parent→child
  * dependency with known scores. Ties retain the first edge in BFS node / parent
  * order. This score comparison is a diagnostic hint, not proof of why quality fell.
  *
- * @param commitLog        From executor.getSnapshot().commitLog
- * @param qualityRecorder  QualityRecorder attached during execution
- * @param startId          runtimeStageId to start from
- * @param maxDepth         Maximum backtracking depth (default: 20)
+ * @param commitLog - The log, from `executor.getSnapshot().commitLog`.
+ * @param qualityRecorder - The `QualityRecorder` that listened to the run.
+ * @param startId - The step to begin at, as the record names it.
+ * @param maxDepth - How many steps to go back at most. Without it, that is 20.
  */
 export function qualityTrace(
   commitLog: CommitBundle[],

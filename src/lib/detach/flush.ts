@@ -44,6 +44,8 @@ export interface FlushResult {
 
 export interface FlushOptions {
   /**
+   * The longest to wait, in milliseconds. Without it, that is 30 seconds.
+   *
    * Max wall-clock to spend draining, in milliseconds. Default 30s.
    * `Infinity` waits for every handle and arms no timer; a limit past
    * 2^31 − 1 ms is waited in full, never cut to 1 ms; `0` or less gives up
@@ -53,6 +55,8 @@ export interface FlushOptions {
 }
 
 /**
+ * Waits until every flow that you started on the side has ended. Call it before the program stops.
+ *
  * Wait for every in-flight detached handle to reach a terminal state.
  * Returns counts for diagnostics. PROCESS-WIDE — drains every driver
  * across every executor. For per-executor scoping, consumers should

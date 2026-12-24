@@ -1,6 +1,7 @@
 /** The reference of footprintjs: what `core/` needs to know about this library and this site. */
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { FOOTTRACE_DOCS, IMPORT_MAP, INTERNALS_DOOR, isEngineDoor } from '../../../scripts/api-doors/site.mjs';
+import { FEATURES, hrefOf } from '../by-feature/list.ts';
 import { REPOSITORY, SITE } from '../site.ts';
 import { readBook, type Again, type Door, type Entry } from './core/book.ts';
 import { named } from './core/door.ts';
@@ -52,11 +53,14 @@ function load() {
   });
   const [inGuides, inExamples] = [usesOf(guides(), book.entries, find), usesOf(examples(), book.entries)];
   const toFoottrace = foottrace();
+  /** The features whose page tells about this name. */
+  const inFeatures = (entry: Entry) => FEATURES.filter(({ api }) => api.some(({ call, of = [] }) => [call, ...of].some((name) => { const place = find(name); return place?.entry === entry && !place.anchor; })));
   const site: Site = {
     book, href,
     foreign: (name) => (name.packageName === 'foottrace' ? toFoottrace(name) : undefined),
     source: (file, line) => ({ title: `src/${file}, line ${line}`, href: `${REPOSITORY}/blob/main/src/${file}#L${line}` }),
     uses: (entry) => [
+      { kind: 'Features', links: inFeatures(entry).map((one) => ({ title: one.name, href: hrefOf(one) })), more: 0 },
       { kind: 'Guides', ...inGuides(entry, 4) },
       { kind: 'Examples that run', ...inExamples(entry, 4) },
     ],

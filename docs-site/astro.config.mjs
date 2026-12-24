@@ -4,6 +4,7 @@ import starlight from '@astrojs/starlight';
 import { doorPage, IMPORT_MAP, referenceSidebar } from '../scripts/api-doors/site.mjs';
 import stackedTables from './scripts/stacked-tables.mjs';
 import referencePages from './src/reference/build.ts';
+import { featuresIn } from './src/by-feature/menu.ts';
 import { head } from './src/about.ts';
 import { AUTHOR, NPM, REPOSITORY } from './src/site.ts';
 
@@ -51,7 +52,7 @@ export default defineConfig({
     starlight({
       title: 'footprintjs',
       description: 'The flowchart pattern for backend code. Self-explainable systems that AI can reason about.',
-      routeMiddleware: ['./src/blog/navigation.ts', './src/reference/menu.ts'],
+      routeMiddleware: ['./src/blog/navigation.ts', './src/reference/menu.ts', './src/by-feature/guides.ts'],
       social: [
         { icon: 'github', label: 'GitHub', href: REPOSITORY },
         { icon: 'npm', label: 'npm', href: NPM },
@@ -71,62 +72,22 @@ export default defineConfig({
       customCss: ['./src/styles/custom.css', './src/styles/blog.css'],
       head,
       sidebar: [
-        { label: 'Overview', slug: 'overview' },
-        { label: 'How it works', link: '/how-it-works/' },
         {
-          label: 'Getting Started',
+          label: 'Start',
           items: [
+            { label: 'Overview', slug: 'overview' },
             { label: 'Quick Start', slug: 'getting-started/quick-start' },
+            { label: 'How it works', link: '/how-it-works/' },
             { label: 'Key Concepts', slug: 'getting-started/key-concepts' },
             { label: 'Why footprintjs?', slug: 'getting-started/why' },
-          ],
-        },
-        {
-          label: 'Building Blocks',
-          items: [
-            { label: 'Stages & flowcharts', slug: 'guides/building-blocks/stages' },
-            { label: 'Decision branching', slug: 'guides/building-blocks/decisions' },
-            { label: 'Subflows & composition', slug: 'guides/building-blocks/subflows' },
-          ],
-        },
-        {
-          label: 'Features',
-          items: [
             { label: 'All features', link: '/features/' },
-            { label: 'Observing with recorders', slug: 'guides/features/recorders' },
-            { label: 'The observer architecture', slug: 'guides/features/observer-architecture' },
-            { label: 'Recorder storage primitives', slug: 'guides/features/recorder-storage-primitives' },
-            { label: 'Self-describing APIs', slug: 'guides/features/self-describing' },
-            { label: 'Redaction & PII', slug: 'guides/features/redaction' },
-            { label: 'Pause & resume', slug: 'guides/features/pause-resume' },
-            { label: 'Streaming stages', slug: 'guides/features/streaming' },
           ],
         },
-        {
-          label: 'Patterns',
-          items: [
-            { label: 'Loops & retry', slug: 'guides/patterns/loops-and-retry' },
-            { label: 'Error handling', slug: 'guides/patterns/error-handling' },
-            { label: 'Detach (fire-and-forget)', slug: 'guides/patterns/detach' },
-          ],
-        },
-        {
-          label: 'API Reference',
-          items: [
-            { label: 'Import map', slug: 'api/import-map' },
-            { label: 'Every name, by door', items: referenceSidebar(importMap) },
-            {
-              label: 'By topic',
-              items: [
-                { label: 'flowChart() / Builder', slug: 'api/flowchart' },
-                { label: 'decide() / select()', slug: 'api/decide' },
-                { label: 'FlowChartExecutor', slug: 'api/executor' },
-                { label: 'Contract & Self-describing', slug: 'api/contract' },
-                { label: 'foottrace/write — write a record', slug: 'api/write' },
-              ],
-            },
-          ],
-        },
+        // The guides are not here. Each one is linked from the page of its feature, under "Go deeper".
+        { label: 'Ways a flow can go', items: featuresIn('Ways a flow can go') },
+        { label: 'Write it, run it', items: featuresIn('Write it, run it') },
+        { label: 'And more', items: featuresIn('And more') },
+        { label: 'All names', items: [{ label: 'Import map', slug: 'api/import-map' }, ...referenceSidebar(importMap)] },
         {
           label: 'Resources',
           items: [

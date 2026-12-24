@@ -78,9 +78,16 @@ export type ObserverDelivery = 'inline' | 'deferred';
  * the total cross-channel order).
  */
 export interface AttachRecorderOptions {
-  /** `'deferred'` = capture → queue → next-checkpoint delivery. Default `'inline'`. */
+  /**
+   * Tells the recorder at once, or, with `'deferred'`, from a queue, so that a slow one does not hold up the step.
+   * Without it, the recorder's own choice, or else `'inline'`.
+   *
+   * `'deferred'` = capture → queue → next-checkpoint delivery.
+   */
   readonly delivery?: ObserverDelivery;
   /**
+   * How an event is kept in the queue: as a copy, as a short summary, or as it is. Without it, as a copy.
+   *
    * Payload materialization at capture time. Default `'clone'` — your
    * recorder's hooks receive the SAME event shape as inline delivery
    * (`structuredClone`d; `e.key`/`e.value`/`e.runtimeStageId` all work
@@ -91,13 +98,21 @@ export interface AttachRecorderOptions {
    * reference; the caller asserts immutability (dev-mode warns).
    */
   readonly capture?: CapturePolicy;
-  /** Queue bound — default 10 000. */
+  /** How many events may wait in the queue. Without it, that is 10,000. */
   readonly maxQueue?: number;
-  /** Overflow policy at `maxQueue` — default `'drop-oldest'`. */
+  /**
+   * What to do when the queue is full. Without it, the oldest event is dropped.
+   *
+   * Overflow policy at `maxQueue` — default `'drop-oldest'`.
+   */
   readonly overflow?: OverflowPolicy;
-  /** `'sample'` overflow only — admit 1 in this many saturated arrivals. */
+  /** For `overflow: 'sample'`: when the queue is full, take one of this many new events. Without it, that is 10. */
   readonly sampleEvery?: number;
-  /** Per-checkpoint flush budget, ms (A1) — default 2; `Infinity` = full drain. */
+  /**
+   * How long the queue may work in one turn, in milliseconds. Without it, that is 2.
+   *
+   * Per-checkpoint flush budget, ms (A1) — default 2; `Infinity` = full drain.
+   */
   readonly flushBudgetMs?: number;
 }
 

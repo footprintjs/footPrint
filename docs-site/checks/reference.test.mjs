@@ -9,7 +9,7 @@ import { register } from '../../node_modules/tsx/dist/esm/api/index.mjs';
 
 register({ tsconfig: fileURLToPath(new URL('../tsconfig.pages.json', import.meta.url)) });
 const core = (file) => import(new URL(`../src/reference/core/${file}.ts`, import.meta.url).href);
-const [{ readBook }, { outline }, { print, plain, list }, { typeWriter }, { markdown, firstSentence }, { pageOf, lineOf }, { toMarkdown }, { nameFinder }, { usesOf, imported }, { doorPage, everything, named }] =
+const [{ readBook }, { outline }, { print, plain, list }, { typeWriter }, { markdown, firstSentence, opening }, { pageOf, lineOf }, { toMarkdown }, { nameFinder }, { usesOf, imported }, { doorPage, everything, named }] =
   await Promise.all(['book', 'outline', 'print', 'type', 'comment', 'page', 'write', 'names', 'uses', 'door'].map(core));
 
 const { stranger } = await import(new URL('../src/reference/guard.ts', import.meta.url).href);
@@ -248,9 +248,9 @@ test('the plain text says a comment as the code does', () => {
   assert.equal(markdown(parts, () => undefined, true), "A Box<T> of it, isn't it");
 });
 
+/** As TypeDoc does it: what stands in ` is a piece of its own. */
+const parts = (text) => text.split(/(`[^`]*`)/).filter(Boolean).map((one) => ({ kind: one.startsWith('`') ? 'code' : 'text', text: one }));
 test('a comment keeps its code, loses its headings, and has a first sentence', () => {
-  // As TypeDoc does it: what stands in ` is a piece of its own.
-  const parts = (text) => text.split(/(`[^`]*`)/).filter(Boolean).map((one) => ({ kind: one.startsWith('`') ? 'code' : 'text', text: one }));
   const first = (text, name) => firstSentence({ summary: parts(text) }, name);
   assert.equal(markdown(parts('# Title\nUse `a. B` and e.g. This one. Then more.'), () => undefined), '**Title**\nUse `a. B` and e.g. This one. Then more.');
   assert.equal(first('Use `a. B` and e.g. This one. Then more.'), 'Use `a. B` and e.g. This one.');
@@ -262,6 +262,17 @@ test('a comment keeps its code, loses its headings, and has a first sentence', (
   assert.equal(firstSentence({ summary: [{ kind: 'text', text: 'Odd ` tick ' }, { kind: 'code', text: '`<img src=x>. B`' }, { kind: 'text', text: ' end. More.' }] }), 'Odd \\` tick `<img src=x>. B` end.');
   assert.equal(markdown([{ kind: 'inline-tag', tag: '@link', text: 'Policy', target: 4 }], (id) => `/p${id}`), '[`Policy`](/p4)');
   assert.equal(markdown([{ kind: 'text', text: 'A <T> of it' }], () => undefined), 'A &lt;T> of it');
+});
+
+test('a card takes as many sentences of the first paragraph as it has room for', () => {
+  const comment = { summary: parts('Tries again. It waits first, e.g. 200 ms. Then it stops.\n\nNot this. Nor this.') };
+  assert.equal(opening(comment, 200), 'Tries again. It waits first, e.g. 200 ms. Then it stops.');
+  assert.equal(opening(comment, 41), 'Tries again. It waits first, e.g. 200 ms.');
+  assert.equal(opening(comment, 40), 'Tries again.');
+  // The first sentence stays whole.
+  assert.equal(opening(comment, 3), 'Tries again.');
+  assert.equal(opening({ summary: parts('`again` — tries once more. And then?') }, 99, 'again'), 'Tries once more. And then?');
+  assert.equal(opening(undefined, 99), '');
 });
 
 test('a function without a comment says what it returns, and nothing more', () => {
@@ -330,6 +341,8 @@ test('a door lists all that it hands out, also a name that lives at another door
 // --- the reference of footprintjs itself. It needs api-docs.json: `npm run docs` in the root.
 const [{ linkedNames, oldAddresses, quiet }, { isEngineDoor, namesOf, reference, rows }, { pages }] = await Promise.all(['build', 'site', 'pages'].map((file) => import(new URL(`../src/reference/${file}.ts`, import.meta.url).href)));
 
+const { FEATURES } = await import(new URL('../src/by-feature/list.ts', import.meta.url).href);
+
 test('every name that the import map shows has a page', () => {
   const doors = rows.filter(({ door }) => isEngineDoor(door));
   assert.ok(doors.length > 10);
@@ -347,6 +360,7 @@ test('each name and each door has a plain text, and a link in it leads to someth
       assert.match(link, /^https:\/\//, id);
       const [, own] = /^https:\/\/footprintjs\.github\.io\/footPrint\/([^#]*)/.exec(link) ?? [];
       if (own?.endsWith('.md')) assert.ok(there.has(own), `${id} leads to ${own}, and there is none`);
+      else if (own?.startsWith('features/')) assert.ok(FEATURES.some(({ slug }) => own === `features/${slug}/`), `${id} leads to ${own}, and there is none`);
       else if (own !== undefined) assert.ok(existsSync(new URL(`../src/content/docs/${own.replace(/\/$/, '')}.mdx`, import.meta.url)) || existsSync(new URL(`../src/content/docs/${own}index.mdx`, import.meta.url)), `${id} leads to ${own}, and there is none`);
     }
   }

@@ -43,8 +43,12 @@ function mountOf(stage: SerializedPipelineStructure, parentPath: string): ChartM
 }
 
 /**
+ * Lists the inner flows of a chart, before it runs.
+ *
  * List mount placements in graph order, descending into each eager mount.
  * Lazy mounts appear without resolving them. Runtime fan-out creates its branches during a run.
+ *
+ * @param chart - The chart, as `build()` gave it.
  */
 export function listMounts(chart: Pick<FlowChart, 'buildTimeStructure'>): readonly ChartMount[] {
   const root = chart.buildTimeStructure;
@@ -126,9 +130,13 @@ function stageLine(stage: SerializedPipelineStructure, mount?: ChartMount): stri
 }
 
 /**
+ * Gives you the text of a README for a chart, with its drawing and a list of its steps.
+ *
  * Generate a Markdown README for one built chart. The drawing uses the chart's
  * default Mermaid export. Stage and loop details describe this chart, with eager
  * child charts represented by their mounts. No stage or lazy resolver is called.
+ *
+ * @param chart - The chart, as `build()` gave it.
  */
 export function describeChart(
   chart: Pick<RunnableFlowChart, 'buildTimeStructure' | 'description' | 'toMermaid'>,
