@@ -34,7 +34,11 @@ export function questionAfterBreak(stageId: string): Error {
   );
 }
 
-function refusal(message: string): Error {
+/**
+ * An error that ends the run wherever it is thrown. `scope/refuseAnswer.ts` uses it too, for a call that names no step:
+ * kept or retried, that mistake would let the run go past a question as well.
+ */
+export function refusal(message: string): Error {
   const error = new Error(message);
   refused.add(error);
   return error;

@@ -181,6 +181,60 @@ describe.each<ResumeMode>(['same', 'cross'])('a branch that fails after the answ
     expect(result.rejectedWith).toBe(broke);
   });
 
+  describe('a write that cannot be stored', () => {
+    const spoils = (ask: Ask, value: () => unknown) =>
+      stage('left', (s) => {
+        ask(s);
+        s.k = value();
+      });
+    const VALUES: [string, () => unknown][] = [
+      ['a function', () => () => 'left'],
+      ['a response', () => new Response('left')],
+    ];
+
+    it.each(VALUES)('%s, in the step that is the branch: the fan-out fails with it', async (_name, value) => {
+      for (const ask of [answersAtOnce, asks]) {
+        const run = await finish(withJoin(seed().addListOfFunction([spoils(ask, value), beside])), mode);
+
+        expect(String(run.result?.rejectedWith)).toMatch(/DataCloneError/);
+        expect(run.state).not.toHaveProperty('joined');
+        expect(failedStage(run.executor)).toBe('left');
+      }
+    });
+
+    it('in a branch with a `resume` handler, and a sibling that waits is not asked', async () => {
+      const chart = withJoin(
+        seed()
+          .addSelectorFunction('Pick', () => ['left', 'right'], 'pick')
+          .addPausableFunctionBranch('left', 'left', {
+            execute: () => ({ reason: 'q' }),
+            resume: (s: S) => {
+              s.k = () => 'left';
+            },
+          })
+          .addFunctionBranch('right', 'right', (s: S) => asks(s, 'r'))
+          .end(),
+      );
+      const run = await finish(chart, mode);
+
+      expect(run.questions).toEqual(['q']);
+      expect(String(run.result?.rejectedWith)).toMatch(/DataCloneError/);
+      expect(run.state).not.toHaveProperty('joined');
+    });
+
+    it('in a later step of the branch: that branch failed, and the run goes on', async () => {
+      for (const ask of [answersAtOnce, asks]) {
+        const inner = flowChart('In', () => undefined, 'in')
+          .addFunction('Left', spoils(ask, () => () => 'left').fn, 'left')
+          .build();
+        const run = await finish(withJoin(seed().addSubFlowChart('sf', inner, 'SF').addListOfFunction([beside])), mode);
+
+        expect(run.result).toBeUndefined();
+        expect(run.state.joined).toBe(true);
+      }
+    });
+  });
+
   it('`failFast` on the inner fan-out only: that one fails, and the outer one keeps it', async () => {
     for (const ask of [answersAtOnce, asks]) {
       const inner = seed()

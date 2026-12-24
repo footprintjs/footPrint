@@ -98,6 +98,8 @@ export interface CallHost {
    * effect rejects with `UnknownEffectError`.
    */
   readonly effect?: EffectTarget;
+  /** The step that makes the call has refused its answer: no further attempt of the call. */
+  readonly answerRefused?: () => boolean;
   start?(identity: {
     readonly series: string;
     readonly kind: 'call';
@@ -199,6 +201,7 @@ export function runCall<T>(
       kind: 'call',
       target,
       ...(host.effect !== undefined && { effect: host.effect }),
+      ...(host.answerRefused && { answerRefused: host.answerRefused }),
       signal: composed.signal,
       ...(host.deadline !== undefined && { deadline: host.deadline }),
       now,

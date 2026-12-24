@@ -510,6 +510,42 @@ it('a redaction rule still decides about a failed branch after the resume', asyn
   expect(seen).toEqual(['[REDACTED]', '[REDACTED]']);
 });
 
+it('and about the branch that was asked, when it fails after the answer', async () => {
+  const table = async (ask: boolean) => {
+    const chart = flowChart('Seed', seedToken, 'seed')
+      .addListOfFunction([
+        {
+          id: 'a',
+          name: 'A',
+          fn: (s: S) => {
+            if (ask) interrupt(s, 'q');
+            // Text, not an Error: nothing but the branch's own entry tells an observer to hide it.
+            // eslint-disable-next-line no-throw-literal
+            throw `refused ${s.token}`;
+          },
+        },
+        { id: 'b', name: 'B', fn: () => 'b done' },
+      ] as any)
+      .build();
+    const executor = new FlowChartExecutor(chart);
+    executor.setRedactionPolicy({ keys: ['token'] });
+    const seen: unknown[] = [];
+    executor.attachFlowRecorder({
+      id: 'end',
+      onRunEnd: (event: any) => {
+        seen.push(event.payload.a);
+      },
+    });
+    let result: any = await executor.run({});
+    if (ask) result = await executor.resume(executor.getCheckpoint()!, 'yes');
+    expect(result.a.result).toBe('refused sk-secret');
+    return seen;
+  };
+
+  expect(await table(true)).toEqual([{ id: 'a', result: '[REDACTED]', isError: true }]);
+  expect(await table(true)).toEqual(await table(false));
+});
+
 // ── Random nested charts ─────────────────────────────────────────────────────
 
 type Leaf = { kind: 'leaf'; asks: number; gives: number | null; fails: boolean };

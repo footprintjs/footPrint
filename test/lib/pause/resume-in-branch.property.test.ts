@@ -3,7 +3,7 @@
  *
  * Random graphs of ONE level: chains of steps, forks, selectors and deciders nested up to three deep, with or without
  * a step after each, some steps asking (with `interrupt()`, by returning a question, or both in one step), some
- * refusing an answer first, some failing, some ending their branch with `$break`, some mounting a sub-flowchart; the
+ * refusing an answer first, some failing (they throw, or write a value that cannot be stored), some ending their branch with `$break`, some mounting a sub-flowchart; the
  * whole graph run once or twice through a loop, at the top or inside a mount. The paused run must end in the same
  * state (every namespace included), give the same value or fail with the same error of the same step, and break at the
  * same steps as the run that never pauses.
@@ -16,7 +16,8 @@
  *
  * Left out, because a resume refuses it: two branches asking at once when one of them asks inside a dispatcher of its
  * own. And, because the run itself is a race then: a `failFast` fan-out of more than one branch. {@link tame} keeps the
- * first branch in both.
+ * first branch in both. And a question beside a branch whose first step cannot be stored: that write fails the whole
+ * fan-out, so the question is not asked ({@link stored}).
  */
 import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
@@ -35,8 +36,8 @@ interface Step {
   gate: boolean;
   /** `$break`: in place of that question, or at its end. */
   breaks: false | 'early' | 'late';
-  /** After its answers and its write. */
-  fails: boolean;
+  /** After its answers and its write: it throws, or it writes a value that cannot be stored. */
+  fails: false | 'throws' | 'spoils';
   failFast: boolean;
   /** It calls `$break` and asks one more question all the same. */
   both?: true;
@@ -48,6 +49,8 @@ interface Plan {
   mounted: boolean;
   /** Which questions get an answer first that their step refuses, counted over the run. */
   refused: boolean[];
+  /** And how: by the call alone, after a write that cannot be stored, or it catches its own refusal and goes on. */
+  refuses: 'plainly' | 'spoilt' | 'caught';
 }
 
 const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher: Step }>((tie) => ({
@@ -58,7 +61,14 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
     asks: fc.constantFrom(0, 1, 1, 2),
     gate: fc.constantFrom(false, false, true),
     breaks: fc.constantFrom(false as const, false as const, false as const, 'early' as const, 'late' as const),
-    fails: fc.constantFrom(false, false, false, false, true),
+    fails: fc.constantFrom(
+      false as const,
+      false as const,
+      false as const,
+      false as const,
+      'throws' as const,
+      'spoils' as const,
+    ),
     failFast: fc.constant(false),
     branches: fc.constant([]),
   }),
@@ -67,7 +77,7 @@ const { steps } = fc.letrec<{ steps: Step[]; step: Step; plain: Step; dispatcher
     asks: fc.constant(0),
     gate: fc.constant(false),
     breaks: fc.constant(false as const),
-    fails: fc.constant(false),
+    fails: fc.constant(false as const),
     failFast: fc.constantFrom(false, false, true),
     branches: fc.array(tie('steps'), { minLength: 1, maxLength: 3 }),
   }),
@@ -77,6 +87,7 @@ const plans: fc.Arbitrary<Plan> = fc.record({
   passes: fc.integer({ min: 1, max: 2 }),
   mounted: fc.boolean(),
   refused: fc.array(fc.boolean(), { maxLength: 6 }),
+  refuses: fc.constantFrom('plainly' as const, 'spoilt' as const, 'caught' as const),
 });
 
 const asking = (chain: Step[]): boolean =>
@@ -89,8 +100,15 @@ const silent = (step: Step): Step => ({
   branches: step.branches.map((chain) => chain.map(silent)),
 });
 
-function tame(step: Step): Step {
-  const branches = step.branches.slice(0, step.failFast ? 1 : undefined).map((chain) => chain.map(tame));
+/** A chain whose first step, if it fails, throws. */
+const stored = ([first, ...rest]: Step[]): Step[] => [{ ...first, fails: first.fails && 'throws' }, ...rest];
+
+function tame({ fails, ...rest }: Step): Step {
+  // What a step wrote before it returned its question is stored when it asks. On a run that never pauses it is lost with
+  // the write that cannot be stored.
+  const step = { ...rest, fails: rest.gate && fails === 'spoils' ? ('throws' as const) : fails };
+  const all = step.branches.slice(0, step.failFast ? 1 : undefined).map((chain) => chain.map(tame));
+  const branches = all.map((chain, i) => (all.some((other, n) => n !== i && asking(other)) ? stored(chain) : chain));
   if (step.kind === 'decider' || !branches.some(asksDeeper)) return { ...step, branches };
   const first = branches.findIndex(asking);
   return { ...step, branches: branches.map((chain, i) => (i === first ? chain : chain.map(silent))) };
@@ -102,16 +120,27 @@ const logger = { info: quiet, log: quiet, debug: quiet, error: quiet, warn: quie
 
 const answerTo = (reason: string) => `yes, ${reason}`;
 const NOT_THIS = 'an answer to something else';
-const checked = (answer: string, reason: string): string =>
-  answer === NOT_THIS ? refuseAnswer(new TypeError(`${reason}: ${answer}`)) : answer;
+const spoil = (s: S) => {
+  s.spoilt = () => undefined;
+};
 
 /** One level by hand: the builder never nests a fork in a branch of the same graph, a caller can. */
 function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChart {
   const subflows: Record<string, { root: StageNode }> = {};
+  const checked = (s: S, answer: string, reason: string): string => {
+    if (answer !== NOT_THIS) return answer;
+    if (plan.refuses === 'spoilt') spoil(s);
+    try {
+      return refuseAnswer(s, new TypeError(`${reason}: ${answer}`));
+    } catch (error) {
+      if (plan.refuses === 'caught') return answer;
+      throw error;
+    }
+  };
   const answers = (s: S, id: string, asks: number) =>
     Array.from({ length: asks }, (_, n) => {
       const reason = `${id} question ${n}`;
-      return answersAtOnce ? answerTo(reason) : checked(interrupt<string>(s as never, { reason }), reason);
+      return answersAtOnce ? answerTo(reason) : checked(s, interrupt<string>(s as never, { reason }), reason);
     });
 
   /** `first`, then the step's own question when it has one, then `last` with its answer. */
@@ -123,7 +152,7 @@ function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChar
         first(s);
         return endsEarly && !step.both ? undefined : { reason };
       };
-      return { fn, isPausable: true, resumeFn: (s: S, answer: string) => last(s, checked(answer, reason)) };
+      return { fn, isPausable: true, resumeFn: (s: S, answer: string) => last(s, checked(s, answer, reason)) };
     }
     return {
       fn: (s: S) => {
@@ -155,7 +184,8 @@ function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChar
         },
         (s, answer) => {
           s.gate = answer;
-          if (step.fails) throw new RangeError(`${id} broke`);
+          if (step.fails === 'throws') throw new RangeError(`${id} broke`);
+          if (step.fails === 'spoils') spoil(s);
         },
       );
       subflows[id] = { root: { id: `${id}/in`, name: 'In', ...inner } as unknown as StageNode };
@@ -177,7 +207,8 @@ function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChar
       };
       const last = (s: S, answer?: string) => {
         if (step.gate) s[id] = { ...s[id], gate: answer };
-        if (step.fails) throw new RangeError(`${id} broke`);
+        if (step.fails === 'throws') throw new RangeError(`${id} broke`);
+        if (step.fails === 'spoils') spoil(s);
         if (step.breaks === 'late') s.$break(id);
       };
       Object.assign(node, asksAfter(step, id, first, last));
@@ -255,15 +286,18 @@ async function finish(plan: Plan, mode: ResumeMode, answersAtOnce: boolean, ran?
     result = await answerWith(answerTo(reason));
   }
   const failedAt = executor.getFailureContext()?.stage?.runtimeStageId.split('#')[0];
-  const state = executor.getSnapshot().sharedState;
+  const state = shape(executor.getSnapshot().sharedState);
   return { pauses, refusals, gave: { result: shape(result), failedAt, breaks: breaks.sort(), state } };
 }
 
 const settle = (run: Promise<unknown>) => run.catch((error: Error) => ({ rejectedWith: error }));
 
-/** An `Error` by its name and message: a stored checkpoint does not keep its identity. */
+/**
+ * An `Error` by its name and message: a stored checkpoint does not keep its identity. Nor the name of the platform's
+ * own error for a value that cannot be stored, once it is written to state.
+ */
 function shape(value: any): any {
-  if (value instanceof Error) return `${value.name}: ${value.message}`;
+  if (value instanceof Error) return `${value.name.replace('DataCloneError', 'Error')}: ${value.message}`;
   if (value === null || typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]));
 }
@@ -276,7 +310,7 @@ function withBoth(plan: Plan, pick: number): { plan: Plan; id: string } {
       const id = `${at}${chain.length - i}`;
       ids.push(id);
       const branches = step.branches.map((branch, n) => mark(branch, `${id}-${n}-`, target));
-      return { ...step, fails: false, branches, ...(id === target && { both: true as const }) };
+      return { ...step, fails: false as const, branches, ...(id === target && { both: true as const }) };
     });
   mark(plan.steps, 's');
   const id = ids[pick % ids.length];

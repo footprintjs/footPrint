@@ -22,7 +22,7 @@ import { keepError, keepsError } from './keptError.js';
 import { servedPause } from './servedPause.js';
 import { captureStageFailure, loggableStageError, recordStageError } from './stageError.js';
 
-type Reporters = Pick<HandlerDeps, 'logger' | 'narrativeGenerator' | 'signal'>;
+type Reporters = Pick<HandlerDeps, 'logger' | 'narrativeGenerator' | 'signal' | 'resume'>;
 type Named = Pick<StageNode, 'id' | 'name'>;
 
 /** A stage function threw: a pause ends as a pause, anything else as a failure. Does the run go on? */
@@ -68,7 +68,7 @@ export function failStage(
 ): boolean {
   // Before the commit: a commit observer must not change what the failure is classed as.
   captureStageFailure(context, error, false, category);
-  const kept = keepsError(context, error, deps.signal);
+  const kept = keepsError(deps, context, error);
   if (kept) keepError(context, error);
   commitStageWrites(context, phase);
   const served = recordStageError(context, error);

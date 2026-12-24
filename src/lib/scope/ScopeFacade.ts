@@ -557,6 +557,7 @@ export class ScopeFacade {
       ...(deadline !== undefined && { deadline }),
       ended,
       ...(effect !== undefined && { effect }),
+      ...(context.answerRefused && { answerRefused: context.answerRefused }),
       start: (identity) => {
         startedAttempt = identity.attempt;
         noteNativeCallStarted(context);
