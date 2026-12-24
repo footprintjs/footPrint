@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [17.0.0] - 2026-12-24
+
 ### Breaking
 
 - **A step that pauses in a branch of a fork or selector keeps its own place after the resume.** Such a step writes under `runs.<branch id>`. After a resume it wrote over its parent's values instead: `scope.status = 'approved'` in the branch `review` changed the parent's `status`, and `runs.review` kept only what was written before the question. Now the branch goes on in its own place, as in a run that never paused. A `$break` in such a branch also ended the whole run after a resume. Now it ends the branch, and the step after the fan-out runs. A decider's branch and a mounted sub-flow's `outputMapper` are as before. One shape that the builder can make is still wrong, as before: when a branch loops back above its own fork or selector and a step then asks, the resume puts that step where the chart shows it, not where it ran. Its answer can be lost, and a step after the fan-out can be skipped. Ask before such a loop.
