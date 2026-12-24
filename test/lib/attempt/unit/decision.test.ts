@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { decideAttempt, RETRY_DEFAULT, retryRules } from '../../../../src/lib/attempt/decision.js';
+import { decideAttempt, refusedRules, RETRY_DEFAULT, retryRules } from '../../../../src/lib/attempt/decision.js';
 import type { AttemptInputs } from '../../../../src/lib/attempt/types.js';
 import type { DecideRule } from '../../../../src/lib/decide/types.js';
 
@@ -56,6 +56,19 @@ describe('retryRules — the table', () => {
     expect(rules[3].when).toEqual({ attempt: { gte: 3 } });
     expect(rules[5].when).toEqual({ timeLeftAfterWaitMs: { lte: 0 } });
     expect(RETRY_DEFAULT).toEqual({ branch: 'retry', label: 'retryable' });
+  });
+
+  it('a refused question has a table of its own: the first three rules, then `refused`', () => {
+    expect(refusedRules().slice(0, 3)).toEqual(retryRules({ attempts: 3 }).slice(0, 3));
+    expect(refusedRules().slice(3)).toEqual([{ when: { refused: { eq: true } }, then: 'stop', label: 'refused' }]);
+  });
+
+  it('a refused question never asks for the attempts left, `retryOn` or a wait; a cancelled run still comes first', () => {
+    const last = reader({ refused: true, attempt: 3, retryOn: false });
+    expect(decideAttempt(refusedRules(), last.read)).toMatchObject({ next: 'stop', reason: 'refused' });
+    expect(last.reads).toEqual(['outcome', 'outcome', 'aborted', 'refused']);
+    const cancelled = reader({ refused: true, aborted: true });
+    expect(decideAttempt(refusedRules(), cancelled.read)).toMatchObject({ next: 'stop', reason: 'aborted' });
   });
 
   it('the ceiling is the whole number of attempts the engine has always allowed', () => {

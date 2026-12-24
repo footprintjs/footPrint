@@ -190,6 +190,8 @@ function attemptDecision(record: AttemptRecord): string {
   }
   if (record.next === 'done') return '';
   switch (record.reason) {
+    case 'refused':
+      return '; stopped: another attempt would only repeat it';
     case 'exhausted':
       return '; stopped: no attempts left';
     case 'declined':

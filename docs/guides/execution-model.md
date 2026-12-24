@@ -441,19 +441,37 @@ A step made with `addPausableFunction` may do both: ask with `interrupt()` in
 from its top until it returns, and what it returns is asked like any other
 question.
 
-A step ends or asks, never both. `$break` does not leave the function, so leave
-it yourself:
+A step may not ask after it has called `$break`. A pause would forget the
+`$break`, so such a step stops the whole run with an error. `$break` does not
+leave the function, so leave it yourself:
 
 ```typescript
 if (!allowed) return scope.$break('refused'); // ends here, and asks nothing
 return { reason: 'Approve the payment?' };
 ```
 
-A step that calls `$break` and asks all the same stops the whole run with an
-error, because a pause would forget the `$break`. In a mounted chart, or in a
-branch of a fork or selector, `$break` ends only that part, and the steps after
-it still run. Set `propagateBreak: true` on the mount to end the chart around it
-too.
+To ask and then end, ask first. `$break` after the last answer is fine, also in
+the `resume` handler:
+
+```typescript
+scope.why = interrupt<string>(scope, { reason: 'Why is it refused?' });
+scope.$break('refused');
+```
+
+In a mounted chart, or in a branch of a fork or selector, `$break` ends only that
+part, and the steps after it still run. Hand the refusal on, so that the next
+step can read it. `propagateBreak: true` on a mount also ends the chart around
+it, but not from a fork or a selector: the step after those still runs.
+
+With `retry`, a `$break` counts for the step, not for the attempt that called it.
+One from an attempt that failed, or one that arrives late from an attempt that
+ran out of time, also stops a later attempt that asks. The late one depends on
+timing, so the error can come and go.
+
+The error ends the run past a `catchError`, and past a fork that goes on without
+a failed branch. Two cases are left, where another error takes its place, may be
+kept like any other, and the next step runs: the step also wrote a value that
+cannot be stored, or another branch of a `failFast` fan-out failed first.
 
 Do not call `interrupt()` in the `resume` handler. It runs `execute` again, not
 `resume`, so the step asks its own question again, and a handler that always

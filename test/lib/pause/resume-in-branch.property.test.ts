@@ -284,7 +284,7 @@ for (const mode of ['same', 'cross'] as const) {
           (error: Error) => error.message,
         );
         const at = ran.lastIndexOf(id);
-        expect(failure ?? 'finished').toMatch(at < 0 ? /^finished$/ : / called \$break and also asked a question\./);
+        expect(failure ?? 'finished').toMatch(at < 0 ? /^finished$/ : / called \$break and then asked a question\./);
         if (at < 0) return;
         reached += 1;
         expect(ran.slice(at).filter((other) => comesAfter(id, other))).toEqual([]);

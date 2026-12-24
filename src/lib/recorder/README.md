@@ -418,7 +418,7 @@ Every built-in recorder accounts for the attempts of a `retry` policy, from ONE 
 `onAttempt` — and ONE predicate, `attemptSeries.ts · isRetryEvidence`: a STAGE's series (`record.kind === 'stage'`;
 a call's or an observed attempt is counted per target by P7's `attempts()`, never drawn as the stage's retry) counts
 when it RETRIED, GAVE UP
-while a retry was possible (`exhausted`, `declined`, `no-time-left` with `of > 1`) or TIMED OUT (a lone `timeoutMs`
+while a retry was possible (`refused`, `exhausted`, `declined`, `no-time-left` with `of > 1`) or TIMED OUT (a lone `timeoutMs`
 attempt included). A policy stage that succeeded first time (or paused or was aborted on its first attempt) adds
 nothing anywhere, and neither does the lone attempt (`of: 1`) a deadline records for a stage that merely failed —
 so a run in which nothing retried or timed out keeps every recorder row byte-identical to the same chart with no

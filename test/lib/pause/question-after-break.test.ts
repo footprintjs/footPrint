@@ -1,5 +1,5 @@
 /**
- * A step that calls `$break` and also asks a question. `$break` does not leave the function, so
+ * A step that calls `$break` and then asks a question. `$break` does not leave the function, so
  * `if (refused) scope.$break('no'); return question;` does both.
  *
  * Through 16.0.0 the step paused, and the break was forgotten, because no checkpoint holds one: after the answer the
@@ -13,9 +13,10 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { FlowChart } from '../../../src/index.js';
+import type { AttemptRecord, FlowChart } from '../../../src/index.js';
 import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
 import { PauseSignal } from '../../../src/lib/pause/index.js';
+import { attempts as attemptMetrics } from '../../../src/recorders.js';
 import type { ResumeMode } from './resume-real-chart-fixture.js';
 
 type S = Record<string, any>;
@@ -24,7 +25,7 @@ interface Gate {
   resume: (s: S, answer: any) => void;
 }
 
-const REFUSED = /\[footprint\] stage '(\w+\/)*approve' called \$break and also asked a question\./;
+const REFUSED = /\[footprint\] stage '(\w+\/)*approve' called \$break and then asked a question\./;
 const approval = { reason: 'Approve the payment?' };
 const approvedBy = (s: S, answer: any) => {
   s.approvedBy = answer;
@@ -205,7 +206,7 @@ async function runTo(chart: FlowChart, mode: ResumeMode, answers: readonly unkno
   return { asked, paused: result?.paused === true, failure: failure as Error | undefined, errors, breaks, state };
 }
 
-describe.each(['same', 'cross'] as const)('a step that calls $break and also asks: %s', (mode) => {
+describe.each(['same', 'cross'] as const)('a step that calls $break and then asks: %s', (mode) => {
   describe.each(Object.keys(WAYS))('it %s', (way) => {
     const { gate, answers } = WAYS[way];
     it.each(Object.keys(PLACES))('%s: the run stops with an error, and the next step does not run', async (place) => {
@@ -274,7 +275,7 @@ describe.each(['same', 'cross'] as const)('a step that calls $break and also ask
       .addFunction('Pay', pay, 'pay')
       .build();
     const run = await runTo(chart, mode, []);
-    expect(run.failure?.message).toMatch(/stage 'each~0\/approve' called \$break and also asked a question\./);
+    expect(run.failure?.message).toMatch(/stage 'each~0\/approve' called \$break and then asked a question\./);
     expect(run.state.paid).toBeUndefined();
   });
 
@@ -295,6 +296,52 @@ describe.each(['same', 'cross'] as const)('a step that calls $break and also ask
     expect(calls).toBe(1);
   });
 
+  // The record used to say that `retryOn` had declined, also when it always says yes, or when there is none.
+  it.each([
+    ['with a retryOn that says yes', { attempts: 3, retryOn: () => true }],
+    ['without a retryOn', { attempts: 3 }],
+    ['on its last attempt', { attempts: 1, timeoutMs: 60_000 }],
+  ])('its attempt says why it stopped, and asks nobody: %s', async (_name, policy) => {
+    let asked = 0;
+    const retry = policy.retryOn ? { ...policy, retryOn: () => ++asked > 0 } : policy;
+    const { gate } = WAYS['returns its question'];
+    const chart = start().addPausableFunction('Approve', gate, 'approve').retry(retry).build();
+    const executor = new FlowChartExecutor(chart);
+    executor.enableNarrative();
+    const metrics = attemptMetrics();
+    executor.attachFlowRecorder(metrics);
+    const records: AttemptRecord[] = [];
+    executor.attachFlowRecorder({
+      id: 'attempts',
+      onAttempt: ({ record }) => {
+        records.push(record);
+      },
+    });
+    await expect(executor.run()).rejects.toThrow(REFUSED);
+    expect(asked).toBe(0);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ outcome: 'failed', next: 'stop', reason: 'refused' });
+    expect(records[0].retryOnThrew).toBeUndefined();
+    const rules = records[0].decision.rules as { label?: string; matched: boolean; conditions?: { key: string }[] }[];
+    expect(rules.map((rule) => [rule.label, rule.matched])).toEqual([
+      ['answered', false],
+      ['paused', false],
+      ['aborted', false],
+      ['refused', true],
+    ]);
+    expect(rules.at(-1)!.conditions).toMatchObject([{ key: 'refused', threshold: true, result: true }]);
+    // Counted like any series that gave up, and marked on the stage when a retry was possible.
+    const stats = metrics.byTarget().get('approve');
+    expect(stats).toMatchObject({ count: 1, retries: 0, byOutcome: { failed: 1 } });
+    const marks = executor.getSnapshot().executionTree.next?.attention?.map((mark) => mark.kind);
+    expect(stats!.gaveUp).toBe(1);
+    expect(marks?.includes('gave-up')).toBe(policy.attempts > 1);
+    const story = executor.getNarrativeEntries().map((entry) => entry.text);
+    const line = story.find((text) => /^Attempt 1 of 3/.test(text.trim()));
+    if (policy.attempts > 1) expect(line).toMatch(/; stopped: another attempt would only repeat it\.$/);
+    expect(story.join('\n')).not.toMatch(/retryOn/);
+  });
+
   it('a $break of an earlier attempt counts, as in any step', async () => {
     let attempts = 0;
     const execute = (s: S) => {
@@ -312,6 +359,140 @@ describe.each(['same', 'cross'] as const)('a step that calls $break and also ask
     expect(attempts).toBe(2);
     expect(run.failure?.message).toMatch(REFUSED);
     expect(run.state.paid).toBeUndefined();
+  });
+
+  // An attempt that ran out of time is given up, not stopped, so it can still call `$break`.
+  it('a $break that arrives late from an attempt that ran out of time counts too', async () => {
+    let attempts = 0;
+    let late!: () => void;
+    const arrived = new Promise<void>((resolve) => (late = resolve));
+    const execute = async (s: S) => {
+      attempts += 1;
+      if (attempts > 1) return arrived.then(() => approval);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      s.$break('refused');
+      late();
+      return undefined;
+    };
+    const chart = start()
+      .addPausableFunction('Approve', { execute, resume: approvedBy }, 'approve')
+      .retry({ attempts: 2, timeoutMs: 40 })
+      .addFunction('Pay', pay, 'pay')
+      .build();
+    const run = await runTo(chart, mode, ['maya']);
+    expect(attempts).toBe(2);
+    expect(run.failure?.message).toMatch(REFUSED);
+    expect(run.state.paid).toBeUndefined();
+  });
+
+  // The logger's own error used to take the place of this one, and the fork kept it like any other.
+  it.each(['charts side by side', 'a mounted chart with catchError', 'a step with catchError'])(
+    'a logger that throws does not hide the error: %s',
+    async (place) => {
+      const chart = {
+        ...PLACES[place](WAYS['returns its question'].gate),
+        logger: {
+          ...logger,
+          error: () => {
+            throw new Error('the log stream is closed');
+          },
+        },
+      } as FlowChart;
+      const run = await runTo(chart, mode, ['maya']);
+      expect(run.failure?.message).toMatch(REFUSED);
+      expect(run.state.paid).toBeUndefined();
+    },
+  );
+
+  // Named in the guide and in `refusedQuestion.ts`: another error takes the place of this one, and is kept like any
+  // other. The same on 16.0.0. Whoever closes these cases changes this test.
+  describe('known gaps: the next step still runs', () => {
+    const both = WAYS['returns its question'].gate;
+    const unstorable: Gate = {
+      ...both,
+      execute: (s) => {
+        s.reply = () => 'a function cannot be stored';
+        return both.execute(s);
+      },
+    };
+    const failing: Gate = {
+      ...both,
+      execute: () => {
+        throw new Error('ordinary');
+      },
+    };
+    const gates = [failing, both];
+    const charts: Record<string, () => FlowChart> = {
+      'the step also wrote a value that cannot be stored': () => PLACES['charts side by side'](unstorable),
+      'another branch of a failFast fan-out failed first': () =>
+        start()
+          .addParallelForEach('Each', 'each', {
+            items: () => gates,
+            branch: (_gate: unknown, index: number) => mount(gates[index]),
+            maxBranches: 2,
+            into: 'results',
+            failFast: true,
+          })
+          .catchError({ into: 'failure' })
+          .addFunction('Pay', pay, 'pay')
+          .build(),
+    };
+    it.each(Object.keys(charts))('%s', async (name) => {
+      const run = await runTo(charts[name](), mode, ['maya']);
+      expect(run).toMatchObject({ asked: 0, paused: false, failure: undefined, state: { paid: true } });
+    });
+  });
+
+  // What the error, the guide and the release notes say to do instead.
+  it.each([
+    ['in a row', (b: any, chart: FlowChart, o: object) => b.addSubFlowChartNext('review', chart, 'Review', o), false],
+    [
+      "in a decider's branch",
+      (b: any, chart: FlowChart, o: object) =>
+        b
+          .addDeciderFunction('Route', () => 'review', 'route')
+          .addSubFlowChartBranch('review', chart, 'Review', o)
+          .addFunctionBranch('skip', 'Skip', () => undefined)
+          .end(),
+      false,
+    ],
+    [
+      'side by side with another',
+      (b: any, chart: FlowChart, o: object) =>
+        b
+          .addSubFlowChart('review', chart, 'Review', o)
+          .addSubFlowChart('other', flowChart('Other', () => undefined, 'one').build(), 'Other'),
+      true,
+    ],
+    [
+      "in a selector's branch",
+      (b: any, chart: FlowChart, o: object) =>
+        b
+          .addSelectorFunction('Who', () => ['review', 'other'], 'who')
+          .addSubFlowChartBranch('review', chart, 'Review', o)
+          .addFunctionBranch('other', 'Other', () => undefined)
+          .end(),
+      true,
+    ],
+  ] as const)(
+    'propagateBreak ends the chart around a mount, not a fork or a selector: %s',
+    async (_name, add, paid) => {
+      const chart = mount({ execute: (s) => s.$break('refused'), resume: approvedBy });
+      const run = await runTo(
+        add(start(), chart, { propagateBreak: true }).addFunction('Pay', pay, 'pay').build(),
+        mode,
+        [],
+      );
+      expect(run).toMatchObject({ paused: false, failure: undefined });
+      expect(run.state.paid === true).toBe(paid);
+    },
+  );
+
+  it('the error says to ask first, and names no setting that does not hold everywhere', async () => {
+    const run = await runTo(PLACES['a step in a row'](WAYS['returns its question'].gate), mode, []);
+    expect(run.failure?.message).toMatch(/call \$break after the last answer/);
+    expect(run.failure?.message).toMatch(/`return scope\.\$break\(reason\)`/);
+    expect(run.failure?.message).not.toMatch(/propagateBreak/);
   });
 
   it.each([

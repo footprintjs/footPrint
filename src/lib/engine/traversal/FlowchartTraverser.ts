@@ -43,6 +43,7 @@ import { snapshotRunInput } from '../../scope/protection/readonlyInput.js';
 import type { ScopeProtectionMode } from '../../scope/protection/types.js';
 import { prefixNodeTree } from '../graph/prefixNodeTree.js';
 import { copyStageNode, isStageNodeReturn } from '../graph/StageNode.js';
+import { GuardedLogger } from '../guardedLogger.js';
 import type { ResumedBranchTables } from '../handlers/branchTables.js';
 import { createBreakHandler, startBreakState } from '../handlers/breakFlag.js';
 import { ChildrenExecutor } from '../handlers/ChildrenExecutor.js';
@@ -467,7 +468,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     this.stageMap = RunTable.from(opts.stageMap);
     this.executionRuntime = opts.executionRuntime;
     this.subflows = RunTable.fromRecord(opts.subflows);
-    this.logger = opts.logger;
+    this.logger = new GuardedLogger(opts.logger);
     this.signal = opts.signal;
     this.deadline = readDeadline(opts.executionEnv?.deadline);
     this.parentSubflowId = opts.parentSubflowId;
