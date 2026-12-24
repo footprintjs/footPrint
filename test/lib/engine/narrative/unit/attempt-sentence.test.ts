@@ -55,6 +55,7 @@ describe('attemptSentence', () => {
   it.each([
     ['exhausted', '; stopped: no attempts left.'],
     ['declined', '; stopped: retryOn declined.'],
+    ['refused', '; stopped: another attempt would only repeat it.'],
   ] as const)('a stop, %s', (reason, tail) => {
     const line = attemptSentence(
       'Charge',

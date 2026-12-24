@@ -7,7 +7,7 @@
  * same run. Asked here, once.
  *
  * THE predicate (`isRetryEvidence`): a series is evidence when it RETRIED (some attempt was followed by another),
- * GAVE UP while a retry was possible (it stopped `exhausted`, `declined` or `no-time-left` with `of > 1`, §3.9), or
+ * GAVE UP while a retry was possible (it stopped `refused`, `exhausted`, `declined` or `no-time-left` with `of > 1`, §3.9), or
  * TIMED OUT (an attempt ran out of its cap or the deadline — P1b's lone timeout is the incident's own shape). A
  * policy stage that succeeded first time — or that paused or was aborted on its first attempt — is
  * indistinguishable from a stage with no policy in every recorder row, so a chart in which nothing retried keeps
@@ -39,9 +39,14 @@ export interface AttemptRef {
 export type AttemptOutcomeCounts = Readonly<Record<AttemptOutcome, number>>;
 
 /** The stop reasons that mean "gave up" — apart from `aborted` (the run ended it) and `paused` (§3.9). */
-const GAVE_UP: ReadonlySet<AttemptReason> = new Set<AttemptReason>(['exhausted', 'declined', 'no-time-left']);
+const GAVE_UP: ReadonlySet<AttemptReason> = new Set<AttemptReason>([
+  'refused',
+  'exhausted',
+  'declined',
+  'no-time-left',
+]);
 
-/** The series stopped on this record because retrying was given up (exhausted, declined or no time left). */
+/** The series stopped on this record because retrying was given up (refused, exhausted, declined or no time left). */
 export function gaveUp(record: Pick<AttemptRecord, 'next' | 'reason'>): boolean {
   return record.next === 'stop' && GAVE_UP.has(record.reason);
 }

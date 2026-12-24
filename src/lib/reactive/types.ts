@@ -365,6 +365,9 @@ export interface ScopeMethods {
    *   optional reason) propagates up to the parent scope, terminating the
    *   outer loop too. See `SubflowMountOptions.propagateBreak`.
    *
+   * It does not leave your function: write `return scope.$break(reason)`. A step may not ask a question after it
+   * (`interrupt()`, or what a pausable `execute` returns): that stops the whole run with an error. Ask first.
+   *
    * @param reason - Why, in your own words. Recorders hear it.
    *
    *   Propagates to `FlowBreakEvent.reason` so recorders and custom narratives can surface it, served under

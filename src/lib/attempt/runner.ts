@@ -35,7 +35,8 @@
  * `StructuredErrorInfo` whole, `raw` included, as `onStageRetry` always has. A record never rewrites what the
  * attempt did: an attempt that threw its own error is `failed`, with its category, even when the run aborted
  * around it — the abort is the series' stop reason (`reason: 'aborted'`); a throwing `retryOn` is `declined`
- * with `retryOnThrew: true`, apart from a real `false`.
+ * with `retryOnThrew: true`, apart from a real `false`; a step whose question was refused is `refused`, and
+ * `retryOn` is not asked.
  *
  * TIME (P1b). Each attempt runs under `min(policy.timeoutMs, time left before options.deadline)` and gets an
  * `AttemptContext` — its signal, composed from the run's and its own cap's timer (`LiveAttempt`). The cap's timer
@@ -65,12 +66,13 @@
 import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import { extractErrorInfo } from '../errors/errorInfo.js';
 import { isInterruptSignal } from '../pause/interrupt.js';
+import { isRefusedQuestion } from '../pause/refusedQuestion.js';
 import { isPauseSignal } from '../pause/types.js';
 import { setLongTimeout } from '../timers/longTimeout.js';
 import { anySignal } from './anySignal.js';
 import { errorCategory, terminalCategory } from './category.js';
 import { isCancelled, isDeadlineReason, markTimeLimit, readDeadline } from './deadline.js';
-import { decideAttempt, retryRules } from './decision.js';
+import { decideAttempt, refusedRules, retryRules } from './decision.js';
 import type { EffectTarget } from './effect.js';
 import { effectOf, recordedKeyOf, refuseKeylessRetry, unknownEffectError } from './effect.js';
 import { AttemptTimeoutError } from './errors.js';
@@ -146,8 +148,8 @@ export interface AttemptRunOptions {
    * The outside system the target touches (P3, design §3.3). Every record then says what its attempt did to it
    * (`effect`) and names the system and the RECORDED key; every attempt's context carries the REAL key. A series
    * that ends without an answer after any attempt of unknown effect fails with `UnknownEffectError` (its `cause` the attempt's own error) —
-   * except a pause, which stays a pause. A touching series that may retry without a key is refused before anything
-   * runs: the law's last door.
+   * except a pause, which stays a pause, and a question that could not be asked (`pause/refusedQuestion.ts`). A
+   * touching series that may retry without a key is refused before anything runs: the law's last door.
    */
   readonly effect?: EffectTarget;
   /** Internal capture-only observer; no Promise hop and never changes the answer. */
@@ -214,7 +216,7 @@ export async function runAttempts<T>(
     live.end(outcome);
     const inputs = new AttemptInputReader(policy, options, attempt, of, outcome, failure, deadline, now);
 
-    let decision = decideAttempt(rules, inputs.read);
+    let decision = decideAttempt(inputs.refused ? refusedRules() : rules, inputs.read);
     // 9.15 asked retryOn, THEN checked the signal. Deciding again reads the signal afresh: rule 3 now matches,
     // ahead of every user function, so none is asked twice — and nothing is discarded, nothing waited for.
     if (decision.next === 'retry' && isCancelled(options.signal)) decision = decideAttempt(rules, inputs.read);
@@ -317,7 +319,8 @@ function stoppedFailure(
  * What a stopped series throws: the last attempt's own error — or, on a touching target where ANY attempt left the
  * effect unknown, `UnknownEffectError` with the last attempt's error as its cause. An earlier timeout may have
  * applied the effect; a later attempt that says "nothing was sent" speaks for itself only, so it cannot turn the
- * series into a plain failure. A pause is never converted: it is control flow.
+ * series into a plain failure. A pause is never converted: it is control flow. Nor is a question that could not be
+ * asked, which must end the run as itself; the record still tells the effect.
  */
 function stopError(
   effect: EffectTarget | undefined,
@@ -326,6 +329,7 @@ function stopError(
   unknownSoFar: boolean,
 ): unknown {
   if (effect === undefined || !unknownSoFar || record.outcome === 'paused') return failure?.error;
+  if (isRefusedQuestion(failure?.error)) return failure?.error;
   return unknownEffectError(effect, record, failure?.error);
 }
 
@@ -475,6 +479,8 @@ function outcomeOf(
 class AttemptInputReader {
   /** The failure a category and a served error are read from — none for `'ok'` and `'paused'`. */
   readonly failed: Failure | undefined;
+  /** The step asked a question that cannot be asked. */
+  readonly refused: boolean;
   /** `true` once `retryOn` threw (its verdict is then `false`). */
   retryOnThrew = false;
   #retryOnVerdict: boolean | undefined;
@@ -495,6 +501,7 @@ class AttemptInputReader {
     private readonly now: () => number,
   ) {
     this.failed = failure && outcome !== 'paused' ? failure : undefined;
+    this.refused = isRefusedQuestion(this.failed?.error);
   }
 
   /** One input by its `AttemptInputs` key. */
@@ -522,6 +529,8 @@ class AttemptInputReader {
         return this.delayMs();
       case 'retryOn':
         return this.#retryOn();
+      case 'refused':
+        return this.refused;
       case 'keyPresent':
         return this.options.effect?.idempotencyKey !== undefined;
       default:
