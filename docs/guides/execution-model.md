@@ -533,8 +533,8 @@ the question is closed.
   pause: the run stops with an error that says so, even in a rule of `decide()` or
   in an `addRetryLoop`. Do not count on that error. These mistakes are not seen,
   and the run can then go on as if nobody had refused:
-  - a `catch` around the call, or another failure that comes first (of the same
-    step, or of another branch under `failFast`), hides the error;
+  - a `catch` around the call, another failure of the same step, or another branch
+    that fails first under `failFast`, hides the error;
   - the scope of another run that still goes on speaks for that run, not for this
     one: for example the scope of a step that runs this chart itself;
   - a [custom scope](scope.md#custom-scope-runtime-capabilities) with no
