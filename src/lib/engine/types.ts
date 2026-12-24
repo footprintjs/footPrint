@@ -133,6 +133,10 @@ export interface ParallelForEachConfig<TItem = any, TScope = any> {
    * Picks the items to fan out over, from the live scope. Reads here are
    * tracked like any other stage read, so the fan-out's own inputs show up in
    * the trace and in a backward slice.
+   *
+   * After a question in an item, a second execution of this step stores the
+   * results, and it picks nothing. The reads and writes made here belong to the
+   * first one, so a slice back from the results ends at the step.
    */
   items: (scope: TScope) => readonly TItem[];
   /**

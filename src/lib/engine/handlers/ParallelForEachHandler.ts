@@ -77,11 +77,13 @@ import { subflowCaptureFor } from '../../capture/subflowCapability.js';
  *   this stage's name and is what the run rejects with (`commitStage`).
  *
  * A branch's pause is control flow. It passes through with the items that still
- * wait and what the finished ones gave (`batchItem.ts · pausedBatch`), and the
- * resume ends this stage: once every item has its answer, the stage runs again
- * with the results it is handed ({@link ParallelForEachHandler.landing}). It
- * then picks no items and starts no branches. Everything after that is the code
- * of a run: one write, one commit, the same failure rules.
+ * wait and what the finished ones gave (`batchItem.ts · pausedBatch`). What the
+ * `items` selector wrote is committed then, as at any stage that pauses: the
+ * items are not picked again. The resume ends this stage: once every item has
+ * its answer, the stage runs again with the results it is handed
+ * ({@link ParallelForEachHandler.landing}). It then picks no items and starts no
+ * branches. Everything after that is the code of a run: one write, one commit,
+ * the same failure rules.
  *
  * `interrupt()` inside the `items` selector is refused by name: the selector is not a stage
  * function, so there is no stage for a resume to re-run. `catchError` does not
@@ -332,8 +334,12 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
     error: unknown,
     fromBranch: boolean,
   ): boolean {
-    // A branch's pause is control flow: nothing is committed or reported here.
-    if (isPauseSignal(error)) return false;
+    // A branch's pause is control flow: nothing is reported here. What the `items` selector wrote lands now, beside the
+    // question. Left for the resume it would be lost, because the resume does not pick again.
+    if (isPauseSignal(error)) {
+      commitStage(context, this.deps.narrativeGenerator, node.name, traversalContext);
+      return false;
+    }
     if (!fromBranch) return failStage(this.deps, node, context, branchPath, traversalContext, error);
     // Reported by the branch's own stage, ownership already adopted: commit and pass it on, or keep it. A commit that
     // fails here is this stage's own failure, reported as one.

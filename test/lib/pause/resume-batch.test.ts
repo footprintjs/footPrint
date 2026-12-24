@@ -81,7 +81,11 @@ async function finish(chart: FlowChart, mode: ResumeMode) {
   return { questions, result, state: executor.getSnapshot().sharedState };
 }
 
-const items = (s: S) => s.items as Item[];
+/** Picks the items, and counts them: what it writes is a part of the step, as in a run that never pauses. */
+const items = (s: S) => {
+  s.picked = ((s.picked as number) ?? 0) + (s.items as Item[]).length;
+  return s.items as Item[];
+};
 const lines = (s: S) => (s.results as S[]).map((r) => r.out ?? r).join(' ');
 const each = (
   branch: (item: Item, index: number) => FlowChart,
@@ -95,7 +99,7 @@ const each = (
 });
 const carry = {
   inputMapper: (s: S) => ({ items: s.items }),
-  outputMapper: (out: S) => ({ results: out.results }),
+  outputMapper: (out: S) => ({ results: out.results, picked: out.picked }),
 };
 
 /** The step inside a sub-flow, with a step after it. */
@@ -442,6 +446,91 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
     expect(branch.mock.calls).toEqual([[ITEMS[3], 3]]);
     expect(picks).toHaveBeenCalledTimes(1);
     expect(ran).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  describe('what the picking writes', () => {
+    /** The step fans out over `queue`, two at a time, until it is empty. `pick` takes them. */
+    const chart = (asks: Asks, pick: (s: S) => unknown) =>
+      flowChart(
+        'A',
+        (s: S) => {
+          s.queue = ITEMS;
+          s.log = ['start'];
+          s.scrap = 'old';
+        },
+        'a',
+      )
+        .addParallelForEach('Each', 'each', {
+          items: (s: S) => {
+            const page = (s.queue as Item[]).slice(0, 2);
+            s.queue = (s.queue as Item[]).slice(2);
+            pick(s);
+            return page;
+          },
+          branch: (item: Item) => itemChart(asks, item),
+          into: 'results',
+          maxBranches: 10,
+        })
+        .addFunction(
+          'Keep',
+          set('done', (s) => [...((s.done as unknown[]) ?? []), ...(s.results as S[]).map((r) => r.out)]),
+          'keep',
+        )
+        // The second number only ends a run that would never end.
+        .addDeciderFunction(
+          'Again',
+          (s: S) => ((s.queue as Item[]).length > 0 && (s.done as unknown[]).length < 12 ? 'more' : 'stop'),
+          'again',
+        )
+        .addFunctionBranch('more', 'More', noop, undefined, { loopTo: 'each' })
+        .addFunctionBranch('stop', 'Stop', noop)
+        .end()
+        .build();
+
+    it.each<[string, (s: S) => unknown]>([
+      ['takes from a queue', noop],
+      ['adds to a list', (s) => (s.$update as (key: string, value: unknown) => void)('log', ['picked'])],
+      ['deletes a key', (s) => delete s.scrap],
+    ])('%s: it lands once, with the question', async (_what, pick) => {
+      const straight = await finish(chart('never', pick), mode);
+      const resumed = await finish(chart('returns', pick), mode);
+
+      expect(resumed.questions).toEqual(['b?', 'd?']);
+      expect(resumed.state).toEqual(straight.state);
+      expect(resumed.state!.done).toHaveLength(4);
+      expect((await paused(chart('returns', pick))).checkpoint.sharedState.queue).toEqual(ITEMS.slice(2));
+    });
+
+    it('is in the record of the step that asked. The results are in the record of the step that stores them', async () => {
+      const { resume, executor } = await paused(chart('returns', noop));
+      const told = () =>
+        executor
+          .getSnapshot()
+          .commitLog.filter((bundle) => bundle.stageId === 'each')
+          .map(({ trace, phase }) => [trace.map(({ path }) => path), phase]);
+      const asked = mode === 'same' ? [[['queue'], undefined]] : [];
+      if (mode === 'same') expect(told()).toEqual(asked);
+      await resume();
+      expect(told()).toEqual([...asked, [['results'], undefined], [['queue'], undefined]]);
+    });
+
+    it('cannot be stored: the step fails, and no question is open', async () => {
+      const spoils = (s: S) => {
+        s.spoilt = noop;
+      };
+      const straight = await finish(chart('never', spoils), mode).catch((error: Error) => error);
+      const executor = new FlowChartExecutor(chart('returns', spoils));
+      const failed: string[] = [];
+      executor.attachFlowRecorder({
+        id: 'failed',
+        onError: ({ stageName }) => {
+          failed.push(stageName);
+        },
+      });
+      await expect(executor.run()).rejects.toThrow((straight as Error).message);
+      expect(failed).toEqual(['Each']);
+      expect(executor.getCheckpoint()).toBeUndefined();
+    });
   });
 
   it('a step after the answer still gets the item and its place as its input', async () => {

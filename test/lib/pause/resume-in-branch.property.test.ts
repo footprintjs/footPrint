@@ -222,7 +222,11 @@ function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChar
     } else if (step.kind === 'batch') {
       node.isDynamicParallel = true;
       node.parallelForEach = {
-        items: () => step.branches.map((_, index) => ({ index })),
+        // What it writes is a part of the step: it lands once, whoever asks.
+        items: (s: S) => {
+          s[`${id} picks`] = (s[`${id} picks`] ?? 0) + 1;
+          return step.branches.map((_, index) => ({ index }));
+        },
         // The chart is made from the item, so an item that comes back changed makes another chart.
         branch: (item: { index: number }) => {
           const nested: Subflows = {};

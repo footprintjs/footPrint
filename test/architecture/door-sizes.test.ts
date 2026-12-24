@@ -254,10 +254,10 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // A question asked in an item of `addParallelForEach` can be answered: the pause saves the items that wait and what the
 // finished ones gave (`engine/handlers/batchItem.ts`; the rest is `chartsOnPath.ts` making their charts, the tables, the
 // per-item step taking the results, and the check of the stored field). Against 2974cf60 with the same tools: index
-// 467,849 → 472,663, advanced 276,934 → 280,517, detach 364,509 → 369,414, the minimal app 432,627 → 437,440, and zod
+// 467,849 → 472,708, advanced 276,934 → 280,562, detach 364,509 → 369,459, the minimal app 432,627 → 437,485, and zod
 // 78,191 → 78,221 (a pause carries what the finished items gave). Those five ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 472_700,
+  index: 472_800,
   advanced: 280_600,
   'declared-attempts': 4_000,
   recorders: 55_000,
@@ -270,7 +270,7 @@ const BUDGET_BYTES: Readonly<Record<string, number>> = {
   'skipped-writers': 27_900,
   zod: 78_300,
 };
-const MINIMAL_APP_BUDGET_BYTES = 437_500;
+const MINIMAL_APP_BUDGET_BYTES = 437_600;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';
