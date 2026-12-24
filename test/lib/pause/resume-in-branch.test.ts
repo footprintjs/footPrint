@@ -453,6 +453,12 @@ describe.each<ResumeMode>(['same', 'cross'])('a resumed branch keeps its own pla
 describe('walkResumedLevel — the branch first, then what follows each fan-out, outward', () => {
   const node = (id: string): StageNode => ({ id, name: id });
   const from = node('fan-out');
+  const around = (id: string, next?: StageNode, failFast = false) => ({
+    id,
+    branch: { id: `${id}-branch`, name: 'Branch' },
+    failFast,
+    ...(next && { join: { from, next } }),
+  });
 
   function walker(outcome: (id: string, flag: { shouldBreak: boolean }) => unknown = (id) => id) {
     const steps: string[] = [];
@@ -469,11 +475,12 @@ describe('walkResumedLevel — the branch first, then what follows each fan-out,
         node: next,
         context: last.createNext(branchPath, next.name, next.id),
       }),
+      branchFailed: vi.fn(),
       askWaiting: vi.fn(() => new PauseSignal('next question', 'sibling')),
     };
   }
   const frame = () => new StageContext('a', 'Entry', 'entry', new SharedMemory());
-  const branch = { path: 'a', joins: [{ from, next: node('inner-join') }, undefined, { from, next: node('join') }] };
+  const branch = { path: 'a', fanOuts: [around('f1', node('inner-join')), around('f2'), around('f3', node('join'))] };
 
   it('steps inside a branch run under its path with a break flag of their own; the last ones are the level’s', async () => {
     const breakFlag = { shouldBreak: false };

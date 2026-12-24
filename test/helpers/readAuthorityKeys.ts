@@ -29,6 +29,8 @@ export function expectedReadAuthorityKeys(parent: ParentKeys) {
       'derive',
       'ref',
       'fixedRecord',
+      // A step does not accept the answer it was resumed with (`scope/refuseAnswer.ts`).
+      'refuseAnswer',
     ].sort(),
   };
 }

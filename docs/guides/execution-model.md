@@ -469,9 +469,10 @@ ran out of time, also stops a later attempt that asks. The late one depends on
 timing, so the error can come and go.
 
 The error ends the run past a `catchError`, and past a fork that goes on without
-a failed branch. Two cases are left, where another error takes its place, may be
-kept like any other, and the next step runs: the step also wrote a value that
-cannot be stored, or another branch of a `failFast` fan-out failed first.
+a failed branch. It does not where another error takes its place, may be kept
+like any other, and the next step runs. That happens when the step, another
+branch of its fork, or a per-item step around it also wrote a value that cannot
+be stored, and when another branch of a `failFast` fan-out failed first.
 
 Do not call `interrupt()` in the `resume` handler. It runs `execute` again, not
 `resume`, so the step asks its own question again, and a handler that always
@@ -486,6 +487,57 @@ ever. A question with an `id` takes only an answer given for that `id`. For an
 approval, put what is approved in it (`refund-4200`), so a changed amount is
 asked again. A question whose text changed and has no `id` still gets the new
 answer, and dev mode warns.
+
+A step that does not accept its answer calls `refuseAnswer(scope, error)`:
+
+```typescript
+resume: (scope, answer) => {
+  const { by } = answer as { by: string };
+  if (by !== scope.approver) refuseAnswer(scope, new Error('Not the right person'));
+  scope.approvedBy = by;
+},
+```
+
+It ends the resume, as a cancellation does. `resume()` rejects with that error,
+wherever the step is, and no other step starts. The question stays open: call
+`resume()` again with the same checkpoint. Any other error is a failed step. In
+a branch without `failFast`, or under a `catchError`, the run then goes on, and
+the question is closed.
+
+- It cannot be taken back. Catching the error changes nothing, and neither does
+  another error that comes after it.
+- A step that already runs beside it finishes, with the retries it has. What it
+  did outside the run is done, and it runs again with the next answer. If it asks
+  a question after the refusal, `onPause` tells nobody: that question could not
+  be answered.
+- It counts as long as the resume goes on, also from a step whose own time limit
+  has passed. That step can no longer read its scope then, so read what the check
+  needs first. When the resume has already ended, it is too late.
+- Pass the scope that the step was given for this answer, or another view of it,
+  such as `scope.$toRaw()`. A mapper of a sub-flow has none: check the answer in
+  a step.
+- Most other objects are seen as a mistake, also a scope kept from before the
+  pause: the run stops with an error that says so, even in a rule of `decide()` or
+  in an `addRetryLoop`. Do not count on that error. These mistakes are not seen,
+  and the run can then go on as if nobody had refused:
+  - a `catch` around the call, or another failure that comes first (of the same
+    step, or of another branch under `failFast`), hides the error;
+  - the scope of another run that still goes on speaks for that run, not for this
+    one: for example the scope of a step that runs this chart itself;
+  - a [custom scope](scope.md#custom-scope-runtime-capabilities) with no
+    `ScopeFacade` behind it is known only by the very object that the step was
+    given. An older one, or another view of it that you registered, is not
+    recognised;
+  - a host that drives its own `FlowchartTraverser` (`footprintjs/advanced`):
+    there too only the very scope that the step was given counts, so
+    `scope.$toRaw()` is not recognised.
+- Import `refuseAnswer` from the same build of the package that runs the chart.
+  The other build (CommonJS beside ESM) knows only the very scope that the step
+  was given.
+- A step that resumes another executor itself gets that resume's refusal as an
+  ordinary error. To refuse its own answer too, it calls `refuseAnswer` with its
+  own scope.
+- In a `run()` nobody has answered yet: there it throws the error like any other.
 
 The checkpoint's size is the state's, never the run's length (format 2, the lean
 checkpoint). The earlier answers of a stage that asks more than once are in it

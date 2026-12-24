@@ -241,21 +241,27 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // stop). The app's logger cannot take a step's error away (`engine/guardedLogger.ts`). With the same tools: index 462,218 →
 // 463,496, advanced 273,056 → 274,324, detach 359,264 → 360,590, the minimal app 427,634 → 428,912. Those four ceilings
 // move, by the same rule.
+// A resumed branch that fails is handled as its fan-out handles any failed branch (`engine/handlers/branchFailure.ts`; who
+// carries on after it, `resumedBranch.ts`), and a step can refuse its answer (`scope/refuseAnswer.ts`,
+// `pause/answerRefusal.ts`, `engine/handlers/refusedAnswer.ts`); the rest is the entry, the traverser, the stage, the
+// attempt runner and the fan-out asking them. Against a1e1429c with the same tools: index
+// 463,496 → 466,657, advanced 274,324 → 276,799, detach 360,590 → 363,248, the minimal app 428,912 → 431,435. Those four
+// ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 463_600,
-  advanced: 274_400,
+  index: 466_700,
+  advanced: 276_900,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 360_700,
+  detach: 363_300,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 429_000;
+const MINIMAL_APP_BUDGET_BYTES = 431_500;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

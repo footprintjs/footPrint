@@ -175,6 +175,9 @@ export class StageContext {
   public tags?: readonly string[];
   /** The step's `catchError`, set by the traverser beside {@link tags} on every visit. Never inherited. */
   declare catchError?: CatchErrorConfig;
+
+  /** Has this step refused its answer? Set by the stage runner, on a resumed run only. A `$call` of the step asks it. */
+  declare answerRefused?: () => boolean;
   /**
    * The run this frame belongs to — its identity on every event, and the run
    * namespace it reads and writes in ({@link runAddress}), read once, when the

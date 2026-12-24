@@ -44,6 +44,7 @@ import type { ScopeProtectionMode } from '../../scope/protection/types.js';
 import { prefixNodeTree } from '../graph/prefixNodeTree.js';
 import { copyStageNode, isStageNodeReturn } from '../graph/StageNode.js';
 import { GuardedLogger } from '../guardedLogger.js';
+import { endsTheRun, reportBranchFailure } from '../handlers/branchFailure.js';
 import type { ResumedBranchTables } from '../handlers/branchTables.js';
 import { createBreakHandler, startBreakState } from '../handlers/breakFlag.js';
 import { ChildrenExecutor } from '../handlers/ChildrenExecutor.js';
@@ -57,6 +58,7 @@ import { lazyChart } from '../handlers/lazyChart.js';
 import { writeWhereParentDoes } from '../handlers/mountAddress.js';
 import { NodeResolver } from '../handlers/NodeResolver.js';
 import { ParallelForEachHandler } from '../handlers/ParallelForEachHandler.js';
+import { runFailure } from '../handlers/refusedAnswer.js';
 import type { LevelWalker, ResumedBranch, ResumedLevel } from '../handlers/resumedBranch.js';
 import { walkResumedLevel } from '../handlers/resumedBranch.js';
 import type { QueuedPause, ResumeEntry } from '../handlers/ResumeEntry.js';
@@ -705,10 +707,12 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     let retainedResult: TraversalResult;
     try {
       result = await walk();
+      this.resume?.refusal.check();
       // Read the shared rule now so marks made during execution apply to
       // this event. A scrub failure closes the run as failed, never raw.
       retainedResult = redactionRule ? redactionRule.retainBoundary(result) : result;
-    } catch (error: unknown) {
+    } catch (thrown: unknown) {
+      const error = runFailure(this.deps, context, thrown);
       if (!isPauseSignal(error)) {
         this.narrativeGenerator.onRunFailed(
           servedStageError(context, error, true),
@@ -734,6 +738,8 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
           traversalContext: traversalContextFor(this.identityOf(last)),
         }),
       askWaiting: (waiting, context) => {
+        // A step whose time limit had passed may have refused its answer meanwhile. Then nobody is asked.
+        this.resume?.refusal.check();
         const { pause, stageName } = waiting[0];
         this.narrativeGenerator.onPause(
           stageName,
@@ -746,6 +752,10 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
         );
         return raiseQueuedPause(waiting);
       },
+      // The fan-out ran in the leg that paused, so the notice carries this leg's own identity.
+      branchFailed: (branch, context, error) =>
+        reportBranchFailure(this.deps, branch, context, error, rootTraversalContext(this.runId, this.correlation)),
+      endsTheRun: (error) => this.signal?.aborted === true || endsTheRun(this.deps, error),
     };
   }
 
@@ -999,6 +1009,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       ...(this.deadline !== undefined && { deadline: this.deadline }),
       // StageRunner races the attempt's signal at the stage boundary: one await per attempt, as in 9.15.
       raced: true,
+      ...(this.resume && { answerRefused: () => this.resume!.refusal.of(context) !== undefined }),
       serve: (error) => servedStageError(context, error),
       // The fence: the moment an attempt ends without an answer, its scope may no longer touch the stage.
       onAbandon: (attempt) => context.endAttempt(attempt),
@@ -1212,8 +1223,10 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     try {
       let current = this.hop(node, context, branchPath);
       for (;;) {
-        // Whatever kind of node comes next, a branch its fail-fast fan-out stopped does not start it.
+        // Whatever kind of node comes next, a branch its fail-fast fan-out stopped does not start it. Nor does a
+        // resumed run in which a step refused its answer.
         refuseStopped(current.context.stopSignal);
+        this.resume?.refusal.check();
         nativeMountPort.enter?.(current.node, current.context, this.deps, this.getPatch(current.node));
         this._frameOf.set(current.context, frame);
         ranHere.add(current.node.id);

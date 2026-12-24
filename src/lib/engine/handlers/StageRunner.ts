@@ -15,7 +15,7 @@ import { stageRunFrameFor } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { prepareErrorSources } from '../../memory/stageErrorRetention/index.js';
 import { isInterruptSignal } from '../../pause/interrupt.js';
-import { questionAfterBreak } from '../../pause/refusedQuestion.js';
+import { questionAfterBreak, questionAfterRefusal } from '../../pause/refusedQuestion.js';
 import { isPauseResult, isPauseSignal, PauseSignal } from '../../pause/types.js';
 import { bindComponentScope } from '../../recorder/ComponentRunControl.js';
 import { createProtectedScope } from '../../scope/protection/createProtectedScope.js';
@@ -24,6 +24,7 @@ import type { StageNode } from '../graph/StageNode.js';
 import { type StopCallback, nativeStopPort } from '../nativeStopPort.js';
 import { terminalLegs } from '../terminalDispositionPort.js';
 import type { HandlerDeps, StageFunction, StreamCallback } from '../types.js';
+import { hearRefusals } from './refusedAnswer.js';
 import { servedPause } from './servedPause.js';
 import { stopReason, stopSignalOf } from './stopSignal.js';
 
@@ -46,6 +47,10 @@ export class StageRunner<TOut = any, TScope = any> {
     breakFn: () => void,
     attempt?: AttemptContext,
   ): Promise<TOut> {
+    const refusals = this.deps.resume?.refusal;
+    // An earlier attempt was given up, and refused the answer after that.
+    const alreadyRefused = refusals?.of(context);
+    if (alreadyRefused) throw alreadyRefused;
     const invokeErrorSources = prepareErrorSources(context, this.deps.readOnlyContext, () => context.taintedReads);
     // Before the scope exists: the facade reads its attempt (and the run's signal) at construction.
     const signal = stopSignalOf(context, this.deps.signal);
@@ -69,6 +74,7 @@ export class StageRunner<TOut = any, TScope = any> {
 
     const frame = stageRunFrameFor(context);
     bindComponentScope(frame, scope);
+    hearRefusals(this.deps, context, rawScope, scope);
 
     // Set up streaming callback if this is a streaming stage
     let streamCallback: StreamCallback | undefined;
@@ -147,12 +153,14 @@ export class StageRunner<TOut = any, TScope = any> {
         result = output as TOut;
         observation?.settle();
       }
-    } catch (error: unknown) {
+    } catch (thrown: unknown) {
       context.endDeclaredAttemptInvocation();
       // The abort race may have ended only our wait. Its existing Promise handlers observe the original answer.
       if (!raced) observation?.settle();
+      // Whatever else it threw then, a question included: a step that refused its answer fails with that.
+      const error = refusals?.of(context) ?? thrown;
       const paused = isPauseSignal(error);
-      if ((paused || isInterruptSignal(error)) && this.broken.has(context)) throw questionAfterBreak(node.id);
+      if (paused || isInterruptSignal(error)) this.checkMayAsk(node, context);
       if (isInterruptSignal(error)) {
         // A keyless touching stage — or one that made a keyless touching call — may not be re-run by a resume (P3): its
         // interrupt fails the stage instead.
@@ -175,6 +183,10 @@ export class StageRunner<TOut = any, TScope = any> {
     }
     context.endDeclaredAttemptInvocation();
 
+    // It caught its own refusal, or a rule of `decide()` or a retry loop did. It failed all the same.
+    const refused = refusals?.of(context);
+    if (refused) throw refused;
+
     // Notify recorders of stage end (if scope supports it)
     runtime.target.notifyStageEnd?.();
 
@@ -188,7 +200,7 @@ export class StageRunner<TOut = any, TScope = any> {
     // Pausable stages: any non-void return = pause with that data.
     // Also supports explicit pause({ ... }) for backward compat.
     if (node.isPausable && result !== undefined) {
-      if (this.broken.has(context)) throw questionAfterBreak(node.id);
+      this.checkMayAsk(node, context);
       const pauseData = isPauseResult(result) ? (result as any).data : result;
       // Notify scope recorders before throwing
       runtime.target.notifyPause?.(servedPause(context, pauseData));
@@ -196,6 +208,12 @@ export class StageRunner<TOut = any, TScope = any> {
     }
 
     return result;
+  }
+
+  /** Before anybody is told of the question: a step may not ask after its `$break`, or once an answer was refused. */
+  private checkMayAsk(node: StageNode<TOut, TScope>, context: StageContext): void {
+    if (this.broken.has(context)) throw questionAfterBreak(node.id);
+    if (this.deps.resume?.refusal.first) throw questionAfterRefusal(node.id);
   }
 }
 

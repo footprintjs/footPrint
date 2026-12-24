@@ -90,7 +90,7 @@ export function leaveMount(mount: Mount, child: ChildRun, { failure }: ChildEnd,
     childFailure.complete();
     return;
   }
-  if (!keepsError(parent, failure.error, deps.signal)) {
+  if (!keepsError(deps, parent, failure.error)) {
     commitStageWrites(parent, 'exit');
     parent.failureState.adopt(childFailure, failure.error);
     throw failure.error;

@@ -150,7 +150,8 @@ export type AttemptNext = 'retry' | 'done' | 'stop';
 /**
  * Why the series went on or ended — the matched rule's label in `retryRules` (`attempt/decision.ts`), or the
  * default's (`'retryable'`). `'refused'` stands apart: the step asked a question that cannot be asked, such as one after
- * its own `$break`, so another attempt would only repeat it. Neither the attempts left nor `retryOn` is looked at.
+ * its own `$break`, or refused its answer (`refuseAnswer`), so another attempt would only repeat it. Neither the attempts
+ * left nor `retryOn` is looked at.
  */
 export type AttemptReason =
   | 'answered'
@@ -293,7 +294,7 @@ export interface AttemptInputs {
   readonly retryOn: boolean;
   /** Whether the target declared an idempotency key — never its value. */
   readonly keyPresent: boolean;
-  /** The step asked a question that cannot be asked (`reason: 'refused'`). Read for such an attempt only. */
+  /** The step's question or its answer was refused (`reason: 'refused'`). Read for such an attempt only. */
   readonly refused?: boolean;
 }
 
@@ -336,7 +337,7 @@ export interface AttemptRecord {
   readonly category?: AttemptCategory;
   /** The category was declared by an admitted tool settlement whose write landed. */
   readonly provenance?: 'declared';
-  /** The retry-or-stop decision — the evidence `decide()` would record for `retryRules(policy)`. */
+  /** The retry-or-stop decision — the evidence `decide()` would record for `retryRules(policy)`; `refused` has a table of its own. */
   readonly decision: DecisionEvidence;
   /** `decision.chosen` — the compact projection a badge reads. */
   readonly next: AttemptNext;

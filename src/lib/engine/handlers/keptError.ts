@@ -7,8 +7,8 @@
  * from the branch it led to ends at the failure.
  *
  * What ends the run is never kept: a pause, a stop (cancelled, out of time, or a sibling failed in a `failFast`
- * fan-out), the depth cap, and a question that cannot be asked (`pause/refusedQuestion.ts`). Nor is a step whose
- * own writes cannot be stored: that commit throws past this file.
+ * fan-out), the depth cap, a question that could not be asked, and anything that fails once a step refused its answer.
+ * Nor is a step whose own writes cannot be stored: that commit throws past this file.
  *
  * Steps may share a key, so an error says which step kept it (`caughtBy`), and only that step takes it away.
  */
@@ -18,19 +18,22 @@ import { terminalCategory } from '../../attempt/category.js';
 import type { CaughtError } from '../../errors/caughtError.js';
 import { extractErrorInfo, thrownText } from '../../errors/errorInfo.js';
 import type { StageContext } from '../../memory/StageContext.js';
-import { isRefusedQuestion } from '../../pause/refusedQuestion.js';
 import { isPauseSignal } from '../../pause/types.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps } from '../types.js';
+import { endsTheRun } from './branchFailure.js';
 import { servedStageError } from './stageError.js';
 import { stopSignalOf } from './stopSignal.js';
-import { isTraversalDepthError } from './TraversalDepthError.js';
 
-/** Does the run go on after this step failed with `error`? `run` is the run's own stop signal. */
-export function keepsError(context: StageContext, error: unknown, run: AbortSignal | undefined): boolean {
+/** Does the run go on after this step failed with `error`? */
+export function keepsError(
+  deps: Pick<HandlerDeps, 'signal' | 'resume'>,
+  context: StageContext,
+  error: unknown,
+): boolean {
   if (context.catchError === undefined) return false;
-  if (isPauseSignal(error) || isRefusedQuestion(error) || isTraversalDepthError(error)) return false;
-  return !stopSignalOf(context, run)?.aborted;
+  if (isPauseSignal(error) || endsTheRun(deps, error)) return false;
+  return !stopSignalOf(context, deps.signal)?.aborted;
 }
 
 /** Stage the error under the step's `into`. The caller commits. Ask {@link keepsError} first. */

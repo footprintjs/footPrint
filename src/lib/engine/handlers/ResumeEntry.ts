@@ -73,12 +73,13 @@
  * would have held), exactly as 9.27.0 did.
  */
 
+import { AnswerRefusal } from '../../pause/answerRefusal.js';
 import { decodePendingPauses } from '../../pause/record.js';
 import type { PendingPause, SettledFanOut } from '../../pause/types.js';
 import { isPausedExecution, isSameFanOut, PauseSignal } from '../../pause/types.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
 import { type OpenBranchTable, ResumedBranchTables } from './branchTables.js';
-import type { ResumedBranch, ResumedJoin } from './resumedBranch.js';
+import type { ResumedBranch, ResumedFanOut, ResumedJoin } from './resumedBranch.js';
 
 /**
  * A parallel sibling's pause, queued at the level of its fan-out: raised
@@ -149,6 +150,8 @@ export class ResumeEntry<TOut = any, TScope = any> {
    * missing its capture re-runs from its root.
    */
   readonly stepsBeforeStandIn: number | undefined;
+  /** The answers that steps of this resumed run refused. One for the whole run: nested traversers share this entry. */
+  readonly refusal = new AnswerRefusal();
   /** Hops not taken yet, by subflow id. A hop leaves this map when it is taken. */
   private readonly pending: Map<string, ResumeHop<TOut, TScope>>;
 
@@ -473,22 +476,24 @@ class ChartIndex<TOut, TScope> {
     return appendAtChainEnd(replacement, this.after(root, child)?.next);
   }
 
-  /** The branch that holds `child`, and what follows each fan-out around it. `undefined`: no fan-out is. */
+  /** The branch that holds `child`, and the fan-outs around it. `undefined`: no fan-out is. */
   branch(root: StageNode<TOut, TScope>, child: StageNode<TOut, TScope>): ResumedBranch<TOut, TScope> | undefined {
-    const joins: (ResumedJoin<TOut, TScope> | undefined)[] = [];
+    const fanOuts: ResumedFanOut<TOut, TScope>[] = [];
     const dispatcher = this.dispatcherOf(root, child);
     let path = '';
     let inner = child;
     for (let at = dispatcher; at !== undefined; at = this.dispatcherOf(root, at)) {
       if (!at.deciderFn) {
-        joins.push(this.follow(root, at));
-        path = branchHolding(at, inner)!.id; // the outermost fan-out has the last word
+        const { id, name } = branchHolding(at, inner)!;
+        const join = this.follow(root, at);
+        fanOuts.push({ id: at.id, branch: { id, name }, failFast: at.failFast === true, ...(join && { join }) });
+        path = id; // the outermost fan-out has the last word
       }
       inner = at;
     }
-    if (joins.length === 0) return undefined;
+    if (fanOuts.length === 0) return undefined;
     const isFirstStep = !dispatcher!.deciderFn && dispatcher!.children!.includes(child);
-    return { path, ...(isFirstStep && { mergesInto: joins.length === 1 ? '' : path }), joins };
+    return { path, ...(isFirstStep && { mergesInto: fanOuts.length === 1 ? '' : path }), fanOuts };
   }
 
   /**

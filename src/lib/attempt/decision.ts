@@ -12,9 +12,10 @@
  *   6  timeLeftAfterWaitMs ≤ 0         → stop  no-time-left
  *      default                         → retry retryable
  *
- * A step that asked a question that cannot be asked (`pause/refusedQuestion.ts`) is decided by `refusedRules` instead:
- * rules 1 to 3, then `refused`. It is the step that has to change, so neither the attempts left nor `retryOn` is asked,
- * and the record must not say that they were. A table of its own, so the evidence of every other attempt stays as it is.
+ * A step that asked a question that cannot be asked, or refused its answer (`scope/refuseAnswer.ts`), is decided by
+ * `refusedRules` instead: rules 1 to 3, then `refused`. Another attempt would only repeat it, so neither the attempts
+ * left nor `retryOn` is asked, and the record must not say that they were. A table of its own, so the evidence of every
+ * other attempt stays as it is.
  *
  * Each rule's `label` IS the reason it names, so `reason` is a projection of the evidence, never a second
  * vocabulary. The ceiling is `attempt/policy.ts · attemptCeiling`, the one reading the engine and the runner
@@ -52,7 +53,7 @@ export function retryRules(policy: Pick<RetryPolicy, 'attempts'>): DecideRule<At
   ];
 }
 
-/** The table for an attempt whose question was refused. */
+/** The table for an attempt whose question or answer was refused. */
 export function refusedRules(): DecideRule<AttemptInputs>[] {
   return [...endedRules(), { when: { refused: { eq: true } }, then: 'stop', label: 'refused' }];
 }
