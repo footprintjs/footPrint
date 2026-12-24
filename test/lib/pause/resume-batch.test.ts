@@ -5,6 +5,7 @@
  * items that wait and what the finished ones gave. The resume makes the charts of the waiting items again, no finished
  * item runs twice, and after the last answer the step puts all results in their list.
  */
+import { formatSlice, keysReadFromExecutionTree, sliceForKey } from 'foottrace';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { FlowChart, FlowchartCheckpoint } from '../../../src/index.js';
@@ -512,6 +513,20 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
       if (mode === 'same') expect(told()).toEqual(asked);
       await resume();
       expect(told()).toEqual([...asked, [['results'], undefined], [['queue'], undefined]]);
+    });
+
+    it('a walk back from the results says that it may miss what the picking read', async () => {
+      const { resume, executor } = await paused(chart('returns', noop));
+      const walk = () => {
+        const { commitLog, executionTree } = executor.getSnapshot();
+        return formatSlice(sliceForKey(commitLog, 'results', keysReadFromExecutionTree(executionTree)));
+      };
+      await resume();
+      expect(walk()).toMatch(/Each \(each#\d+\).*\n.*slice may be incomplete here/);
+
+      const straight = new FlowChartExecutor(chart('never', noop));
+      await straight.run();
+      expect(straight.getSnapshot().commitLog.filter((bundle) => bundle.untrackedSources)).toEqual([]);
     });
 
     it('cannot be stored: the step fails, and no question is open', async () => {

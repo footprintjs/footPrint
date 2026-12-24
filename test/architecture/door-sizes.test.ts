@@ -256,21 +256,24 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // per-item step taking the results, and the check of the stored field). Against 2974cf60 with the same tools: index
 // 467,849 → 472,708, advanced 276,934 → 280,562, detach 364,509 → 369,459, the minimal app 432,627 → 437,485, and zod
 // 78,191 → 78,221 (a pause carries what the finished items gave). Those five ceilings move, by the same rule.
+// The step that stores the results after a question says what its record does not lead to (`ParallelForEachHandler.ts`).
+// Against d6b66e42 with the same tools: index 472,708 → 472,806, advanced 280,562 → 280,660, detach 369,459 → 369,557,
+// the minimal app 437,485 → 437,583. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 472_800,
-  advanced: 280_600,
+  index: 472_900,
+  advanced: 280_700,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 369_500,
+  detach: 369_600,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_300,
 };
-const MINIMAL_APP_BUDGET_BYTES = 437_600;
+const MINIMAL_APP_BUDGET_BYTES = 437_700;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';
