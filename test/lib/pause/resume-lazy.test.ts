@@ -273,6 +273,24 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside a lazy sub-flow 
     expect(await answered(executor, checkpoint)).toMatchObject({ who: 'Who? maya!' });
   });
 
+  it('a cancel during one load stops the resume before the next loader is asked', async () => {
+    const cancel = new AbortController();
+    const inner = vi.fn(() => child('returns'));
+    const nest = () => flowChart('Mid', noop, 'mid').addLazySubFlowChartNext('inner', inner, 'Inner').build();
+    const chart = flowChart('A', noop, 'a')
+      .addLazySubFlowChartNext('lz', () => outer(), 'Lazy')
+      .build();
+    const outer = vi.fn(nest);
+    const { checkpoint, executor } = await paused(() => chart);
+    inner.mockClear();
+    outer.mockImplementationOnce(() => {
+      cancel.abort(new Error('not now'));
+      return nest();
+    });
+    await expect(executor.resume(checkpoint, 'maya', { signal: cancel.signal })).rejects.toThrow(/^not now$/);
+    expect(inner).not.toHaveBeenCalled();
+  });
+
   it('the time limit counts from the call: the load is part of it', async () => {
     const chart = (work: () => Promise<void>) =>
       flowChart('In', noop, 'in')
