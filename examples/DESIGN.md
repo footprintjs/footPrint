@@ -29,7 +29,8 @@ examples/
 │   │   ├── 09-ask-again-in-a-loop.ts → a loop after a resume: re-ask the paused stage, fresh subflow entry
 │   │   ├── 10-two-questions-at-once.ts → two parallel reviewers both ask: asked in turn, the join after the last
 │   │   ├── 12-refuse-an-answer.ts → a sign-off from the wrong person: resume() rejects, the question stays open
-│   │   └── 13-ask-in-a-lazy-sub-flow.ts → the question is inside a chart that resume() must load first
+│   │   ├── 13-ask-in-a-lazy-sub-flow.ts → the question is inside a chart that resume() must load first
+│   │   └── 14-ask-in-a-per-item-step.ts → some items of a list ask; the finished ones never run again
 │   ├── parallel-for-each/        → dynamic fan-out (branch count from the payload)
 │   │   ├── 01-fan-out-per-item.ts        → ordered results + where branches live in the trace
 │   │   ├── 02-bounded-and-failing-branches.ts → maxBranches ceiling + failure policy

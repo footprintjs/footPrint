@@ -56,6 +56,45 @@ describe('independent child continuation', () => {
     expect(loader).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the answer to a question asked in an item of a per-item step, in a cold process', async () => {
+    const chart = flowChart('Read', () => undefined, 'read')
+      .addParallelForEach('Each', 'each', {
+        items: () => [1, 2, 3],
+        maxBranches: 3,
+        branch: (item) =>
+          flowChart('In', () => undefined, 'in')
+            .addPausableFunction(
+              'Ask',
+              {
+                execute: () => (item === 2 ? { question: item } : undefined),
+                resume: (scope, answer) => {
+                  scope.answer = answer;
+                },
+              },
+              'ask',
+            )
+            .addFunction('Give', (scope) => ({ item, answer: scope.answer ?? null }), 'give')
+            .build(),
+        into: 'results',
+      })
+      .addFunction('Finish', (scope) => scope.results, 'finish')
+      .build();
+    const load = () => new FlowChartExecutor(chart);
+    const waiting = await createChildContinuation(binding, load, { kind: 'new' }).advance({ kind: 'start' });
+    if (waiting.kind !== 'waiting') throw new Error('Expected the native pause');
+
+    const cold = createChildContinuation(binding, load, { kind: 'restore', saved: waiting.saved });
+
+    expect(await cold.advance({ kind: 'answer', gate: waiting.gate, answer: 'yes' })).toEqual({
+      kind: 'finished',
+      value: [
+        { item: 1, answer: null },
+        { item: 2, answer: 'yes' },
+        { item: 3, answer: null },
+      ],
+    });
+  });
+
   it.each([
     { ...binding, occurrence: 'parent/turn/2' },
     { ...binding, implementation: 'finance/v1+policy/v2' },

@@ -79,6 +79,7 @@ export interface SettledBranch {
  * A fork or selector with nothing after it gives the TABLE of its branches.
  * When one branch pauses, the others have already ended and never run again, so
  * the pause carries what they gave: the resume needs it to build the table.
+ * A per-item step always needs it, for its results (`batch`).
  */
 export interface SettledFanOut {
   /** The fork or selector (path-prefixed id, as `pausedStageId`). */

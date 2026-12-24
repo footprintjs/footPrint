@@ -420,6 +420,19 @@ Ask before a branch loops back above its own fork or selector, not after. The
 resume reads a step's place from the chart, which cannot show that the step ran
 inside another branch, so its answer can be lost and a later step skipped.
 
+A question can be asked inside a lazy sub-flow. Its chart is not in the
+checkpoint: `resume()` loads it again first, with the same loader and within its
+own signal and time limit. If the load fails, `resume()` rejects before it
+touches anything, and the question stays open.
+
+A question can be asked in an item of `addParallelForEach`. The checkpoint then
+holds the items that still wait and what the finished ones gave
+(`settledFanOuts`), so it grows with them, and both must be JSON-safe to store it
+as JSON. Items that wait together are asked in turn, and no finished item runs
+again. `resume()` calls `branch(item, index)` again for the waiting items, with
+the item from the checkpoint, and does not call `items`. So let `branch` depend
+on nothing but its arguments.
+
 A resume runs an interrupted stage from its top, so a stage may ask more than
 one question:
 
@@ -503,8 +516,8 @@ step runs. The question stays open: call `resume()` again with the same
 checkpoint. Any other error is a failed step. In a branch without `failFast`,
 or under a `catchError`, the run then goes on, and the question is closed.
 
-The checkpoint's size is the state's, never the run's length (format 2, the lean
-checkpoint). The earlier answers of a stage that asks more than once are in it
+The checkpoint's size is the state's, and that of the items and results named
+above, never the run's length (format 2, the lean checkpoint). The earlier answers of a stage that asks more than once are in it
 in full, and must be JSON-safe like the state. Format 1 also carried the execution tree and the finished
 subflows' results — the run's record, which no resume read: after 60 agent
 turns whose resumable state (root plus captures) is 0.13 MB the checkpoint

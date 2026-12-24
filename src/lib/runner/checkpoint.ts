@@ -16,14 +16,15 @@
  *                   per subflow ON the pause path), the counters
  *                   (`executionCount`, `visitCounts` — one entry per stage id),
  *                   the waiting siblings (`pendingPauses`), what the finished
- *                   branches gave where a fork or selector is the last step
- *                   (`settledFanOuts`), the redaction names
+ *                   branches gave where a fork or selector is the last step,
+ *                   and of a per-item step that waits its results and the
+ *                   items that still wait (`settledFanOuts`), the redaction names
  *                   (`redactionMarks`), the link (`pausedExecution`);
  *   the record      `invokerStageId`, `pausedAt`.
  *
  * So its size is the state's and the chart's (and the earlier answers' of a
- * stage that asks more than once, and what finished branches returned), never
- * the run's length. Format 1
+ * stage that asks more than once, what finished branches returned, and the
+ * items that wait), never the run's length. Format 1
  * also carried the whole execution tree and the finished subflows' results —
  * the run's served record, which no resume read and which grew with every
  * finished iteration (`bench/checkpoint-size.ts`: 19.3 MB after 60 agent
