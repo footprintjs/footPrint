@@ -128,7 +128,7 @@ that threads it. Each other job is one module it composes:
 |---|---|
 | `options.ts` | `FlowChartExecutorOptions` + `resolveExecutorArgs` — either constructor form → the args every leg reads |
 | `attach.ts` | `RunObservers` — the narrative recorder, the inline scope/flow lists, the deferred tier; the `attach*Recorder` family delegates here, and each leg asks it for the composed scope factory and flow list |
-| `resume.ts` | `planResume` (decode → find the paused stage → stand-in → `ResumeEntry.plan`; every refusal before any state moves), `seedCounters`, `announceResume` (the executor-made `onResume`) |
+| `resume.ts` | `planResume` (decode → load the lazy charts on the way to a question → find the paused stage → stand-in → `ResumeEntry.plan`; every refusal before any state moves), `seedCounters`, `announceResume` (the executor-made `onResume`) |
 | `checkpoint.ts` | `buildPauseCheckpoint` — the LEAN checkpoint (format 2): what resume reads and the pause's record, read straight off the stores (no snapshot built), in one detached `structuredClone` stamped with the codec's version (`pause/record.ts`); names a consumer-data violation |
 | `snapshot.ts` | `servedSnapshot` + `collectRecorderSnapshots` — one recorder row per id across channels and tiers |
 
@@ -146,7 +146,8 @@ requested; it adds no long-lived sanitized-base cache or change to the raw path.
 ```typescript
 // resume(), read top to bottom — the executor only threads state between the steps:
 const root = chart.root; // one admitted entry, before callbacks
-const plan = planResume(chart, root, checkpoint, input);   // refuses here, nothing touched yet
+const planned = planResume({ root, stageMap, subflows }, checkpoint, input, arm);   // refuses here, nothing touched yet
+const plan = planned instanceof Promise ? await planned : planned;   // a promise only when a lazy chart is loaded
 seedCounters(plan.checkpoint, counter, visitCounts); // mutate, never replace (shared by reference)
 traverser = createTraverser(root, { resume: plan.entry });
 announceResume(plan, input, { runId, executionCount, observers });

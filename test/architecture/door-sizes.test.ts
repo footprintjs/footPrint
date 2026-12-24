@@ -249,8 +249,8 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // ceilings move, by the same rule.
 // A question asked inside a lazy chart can be answered: the chart is loaded before the resume is planned
 // (`engine/traversal/lazyPath.ts`; the rest is the plan and the entry handing it on). Against 0c83a3f1 with the same
-// tools: index 466,657 → 467,803, advanced 276,799 → 276,934, detach 363,248 → 364,458, the minimal app 431,435 →
-// 432,581. Those four ceilings move, by the same rule.
+// tools: index 466,657 → 467,849, advanced 276,799 → 276,934, detach 363,248 → 364,509, the minimal app 431,435 →
+// 432,627. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
   index: 467_900,
   advanced: 277_000,
@@ -260,7 +260,7 @@ const BUDGET_BYTES: Readonly<Record<string, number>> = {
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 364_500,
+  detach: 364_600,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,

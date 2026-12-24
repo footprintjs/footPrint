@@ -25,6 +25,7 @@ import type { RunCorrelation } from '../attempt/types.js';
 import { isDevMode } from '../devMode.js';
 import { copyStageNode } from '../engine/graph/StageNode.js';
 import { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
+import { refuseStopped } from '../engine/handlers/stopSignal.js';
 import type { ResumeLink } from '../engine/narrative/types.js';
 import { type ResumableChart, needsLazyChart, withLazyCharts } from '../engine/traversal/lazyPath.js';
 import { resumeTraversalContext } from '../engine/traversalContext.js';
@@ -71,15 +72,32 @@ export function planResume<TOut, TScope>(
   // Decode the checkpoint (may come from untrusted external storage, from
   // any release) — the ONE codec: upcast, then check every pause record.
   const checkpoint = decodeCheckpoint(stored);
-  const paths = [checkpoint.subflowPath, ...(checkpoint.pendingPauses ?? []).map((pause) => pause.subflowPath)];
-  if (!needsLazyChart(fc, paths)) return planAgainst(fc, checkpoint, resumeInput);
+  if (!needsLazyChart(fc, pathsOf(checkpoint))) return planAgainst(fc, checkpoint, resumeInput);
 
   // The caller still holds the checkpoint, and may edit it while a chart loads.
   const own = structuredClone(checkpoint);
   const armed = arm();
-  return withLazyCharts(fc, structuredClone(paths), armed.signal)
+  return withLazyCharts(fc, pathsOf(own), armed.signal)
     .finally(armed.dispose)
-    .then((chart) => planAgainst(chart, own, resumeInput));
+    .then((chart) => {
+      refuseLate(arm());
+      return planAgainst(chart, own, resumeInput);
+    });
+}
+
+/** The way to each question that waits: the one that is answered now, and those of its siblings. */
+function pathsOf(checkpoint: FlowchartCheckpoint): (readonly string[])[] {
+  return [checkpoint, ...(checkpoint.pendingPauses ?? [])].map((pause) => pause.subflowPath);
+}
+
+/**
+ * Refuse a resume that was stopped by its last load. A loader can block the program past the time limit, and then no
+ * timer has told of it yet, or cancel the resume itself. `again`, armed after the load, has read the clock and the
+ * signals anew.
+ */
+function refuseLate(again: ArmedRun): void {
+  again.dispose();
+  refuseStopped(again.signal);
 }
 
 function planAgainst<TOut, TScope>(
