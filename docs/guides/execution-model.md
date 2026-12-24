@@ -469,9 +469,10 @@ ran out of time, also stops a later attempt that asks. The late one depends on
 timing, so the error can come and go.
 
 The error ends the run past a `catchError`, and past a fork that goes on without
-a failed branch. Two cases are left, where another error takes its place, may be
-kept like any other, and the next step runs: the step, or a per-item step around
-it, also wrote a value that cannot be stored, or another branch of a `failFast` fan-out failed first.
+a failed branch. It does not where another error takes its place, may be kept
+like any other, and the next step runs. That happens when the step, another
+branch of its fork, or a per-item step around it also wrote a value that cannot
+be stored, and when another branch of a `failFast` fan-out failed first.
 
 Do not call `interrupt()` in the `resume` handler. It runs `execute` again, not
 `resume`, so the step asks its own question again, and a handler that always

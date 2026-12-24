@@ -12,8 +12,8 @@
  * same reason it is never retried, and never becomes the cause of an `UnknownEffectError` (`attempt/runner.ts`).
  *
  * What it cannot do: the mark is on the error, so it is lost when another error takes this one's place on the way up.
- * That happens when what the stage wrote cannot be stored either, and in a `failFast` fan-out where another branch
- * failed first.
+ * That happens when the stage, another branch of its fork, or a per-item step around it also wrote a value that cannot
+ * be stored, and in a `failFast` fan-out where another branch failed first.
  */
 import { isInterruptSignal } from './interrupt.js';
 

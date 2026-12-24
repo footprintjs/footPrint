@@ -336,7 +336,7 @@ export interface AttemptRecord {
   readonly category?: AttemptCategory;
   /** The category was declared by an admitted tool settlement whose write landed. */
   readonly provenance?: 'declared';
-  /** The retry-or-stop decision — the evidence `decide()` would record for `retryRules(policy)`. */
+  /** The retry-or-stop decision — the evidence `decide()` would record for `retryRules(policy)`; `refused` has a table of its own. */
   readonly decision: DecisionEvidence;
   /** `decision.chosen` — the compact projection a badge reads. */
   readonly next: AttemptNext;
