@@ -10,15 +10,25 @@ import type { RetryLoopDecision } from '../attempt/retryLoopTypes.js';
 
 // -- Filter Operators (Prisma naming, 8 operators) ---------------------------
 
-/** Multiple operators on the same key are ANDed (e.g., { gt: 5, lt: 10 } means 5 < value < 10). */
+/**
+ * The checks that a rule can make. With several of them on one key, all must be true.
+ *
+ * Multiple operators on the same key are ANDed (e.g., { gt: 5, lt: 10 } means 5 < value < 10).
+ */
 export type FilterOps<V> = {
-  /** The same value as the threshold: `===`, plus `NaN` with `NaN`, and two Dates at the same time. */
+  /**
+   * The same value.
+   *
+   * The same value as the threshold: `===`, plus `NaN` with `NaN`, and two Dates at the same time.
+   */
   eq?: V;
   /** Not the same value as the threshold. */
   ne?: V;
   /**
-   * Greater than. The four ordered operators hold only between two numbers, two bigints, two strings or two
-   * Dates; nothing is coerced, so a missing value (`null`, `undefined`) satisfies none of them.
+   * Greater than. It compares two numbers, two bigints, two strings or two Dates, and nothing else.
+   *
+   * So do the other three ordered operators. Nothing is coerced, so a missing value (`null`, `undefined`) satisfies
+   * none of them.
    */
   gt?: V;
   /** Greater than or equal (same rule as `gt`). */
@@ -27,9 +37,17 @@ export type FilterOps<V> = {
   lt?: V;
   /** Less than or equal (same rule as `gt`). */
   lte?: V;
-  /** The same value (as `eq`) as one member of the array. */
+  /**
+   * One of the values in this list.
+   *
+   * The same value (as `eq`) as one member of the array.
+   */
   in?: V[];
-  /** The same value as no member of the array. */
+  /**
+   * None of the values in this list.
+   *
+   * The same value (as `eq`) as no member of the array.
+   */
   notIn?: V[];
 };
 
@@ -44,9 +62,11 @@ export type WhereFilter<T extends object = Record<string, unknown>> = {
 export type WhenClause<T extends object = Record<string, unknown>> = ((s: T) => boolean) | WhereFilter<T>;
 
 export interface DecideRule<T extends object = Record<string, unknown>> {
+  /** What must be true for this rule: a filter such as `{ total: { gt: 100 } }`, or a function that returns `true` or `false`. */
   when: WhenClause<T>;
+  /** The id of the branch that this rule picks. */
   then: string;
-  /** Human-readable rule name for narrative: "Good credit" */
+  /** This rule in your own words, such as "Good credit". The story shows it. */
   label?: string;
 }
 

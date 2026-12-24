@@ -156,15 +156,15 @@ function evaluateRule<S extends object>(
 // -- decide() ----------------------------------------------------------------
 
 /**
+ * Asks the rules from top to bottom. The first one that matches picks the way.
+ *
  * Evaluates rules in order (first-match). Returns a branded DecisionResult.
  *
- * @param scope - TypedScope or ScopeFacade
+ * @param scope - The scope of the step.
  * @param rules - Array of DecideRule (function or filter when clauses)
- * @param defaultBranch - Branch taken when no rule matches. Either the branch
- *   id (`'rejected'`) or the id plus what falling back to it MEANS
- *   (`{ branch: 'rejected', label: 'No rule fired' }`). The label lands on
- *   `evidence.defaultLabel` — the default is chosen by no rule, so it is the
- *   one branch that `rules[].label` can never describe.
+ * @param defaultBranch - The branch to take when no rule matches. Either the branch id (`'rejected'`) or the id plus
+ *   what falling back to it MEANS (`{ branch: 'rejected', label: 'No rule fired' }`). The label lands on `evidence.defaultLabel` — the default is chosen by no rule, so it is the one
+ *   branch that `rules[].label` can never describe.
  *
  * **Error behavior:** If a `when` function throws during evaluation, the rule is
  * treated as non-matching (`matched: false`) and the error message is captured in
@@ -201,9 +201,11 @@ export function decide<S extends object>(
 // -- select() ----------------------------------------------------------------
 
 /**
+ * Asks every rule. Each one that matches picks its way.
+ *
  * Evaluates ALL rules (not first-match). Returns a branded SelectionResult.
  *
- * @param scope - TypedScope or ScopeFacade
+ * @param scope - The scope of the step.
  * @param rules - Array of DecideRule (function or filter when clauses)
  *
  * **Error behavior:** If a `when` function throws during evaluation, the rule is

@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CEILINGS, auditSite } from './site-audit.mjs';
+import { auditSite, ceilingOf } from './site-audit.mjs';
 
 const added = (from, to) => to.filter((item) => !from.includes(item));
 const hasContent = (site) => site.pages.length > 0 && Object.keys(site.feeds).length > 0;
@@ -58,7 +58,7 @@ export function compareSites(before, after) {
   // A page with a design of its own has a ceiling in place of zero growth, on its first build too.
   for (const page of after.budgets.ownPages) {
     for (const kind of ['js', 'css']) {
-      const [now, most] = [after.budgets.perPage[page][kind].bytes, CEILINGS[page][kind]];
+      const [now, most] = [after.budgets.perPage[page][kind].bytes, ceilingOf(page)[kind]];
       if (now > most) failures.push(`Page over its ${kind} ceiling: ${page} ${now} > ${most}`);
     }
   }

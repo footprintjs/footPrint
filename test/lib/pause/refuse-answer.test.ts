@@ -34,6 +34,12 @@ const ASKS = {
   'interrupt()': (id: string) => (s: S) => {
     s.by = accept(id, interrupt<string>(s as never, { reason: id }));
   },
+  // Any other failure in there would reject with an `UnknownEffectError`: the outside system may have been changed.
+  'a call to an outside system': (id: string) => async (s: S) => {
+    const answer = interrupt<string>(s as never, { reason: id });
+    const effect = { touches: 'bank', idempotencyKey: id };
+    s.by = await s.$call('bank', () => accept(id, answer), { attempts: 3 }, effect);
+  },
 };
 type Way = keyof typeof ASKS;
 const WAYS = Object.keys(ASKS) as Way[];
@@ -41,9 +47,10 @@ const WAYS = Object.keys(ASKS) as Way[];
 const keep = { catchError: { into: 'failure' } };
 const start = () => flowChart<S>('In', () => undefined, 'in') as any;
 /** A chart whose one step asks. */
-const child = (way: Way, id: string) => flowChart<S>('Ask', ASKS[way](id) as never, `ask-${id}`).build();
-const mounted = (way: Way, id: string, options: object = {}) =>
-  [id, child(way, id), id, { outputMapper: (out: S) => ({ [id]: out.by }), ...options }] as const;
+const child = (way: Way, id: string, also = (chart: any) => chart): FlowChart =>
+  also(flowChart<S>('Ask', ASKS[way](id) as never, `ask-${id}`)).build();
+const mounted = (way: Way, id: string, options: object = {}, also?: (chart: any) => any) =>
+  [id, child(way, id, also), id, { outputMapper: (out: S) => ({ [id]: out.by }), ...options }] as const;
 const last = (b: any): FlowChart =>
   b
     .addFunction(
@@ -78,6 +85,14 @@ const PLACES: Record<string, (way: Way) => FlowChart> = {
         .addSubFlowChart(...mounted(way, 'a', keep))
         .addSubFlowChart(...mounted(way, 'b', keep)),
     ),
+  'beside another question, in a step that touches an outside system': (way) => {
+    const touches = (id: string) => (chart: any) => chart.touches('bank', { idempotencyKey: () => id });
+    return last(
+      start()
+        .addSubFlowChart(...mounted(way, 'a', {}, touches('a')))
+        .addSubFlowChart(...mounted(way, 'b', {}, touches('b'))),
+    );
+  },
   'in a chart mounted in a branch': (way) => {
     const inner = start()
       .addSubFlowChart(...mounted(way, 'a'))

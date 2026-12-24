@@ -11,12 +11,15 @@
  * Every step keeps what it read from the steps before it under its own id, so a step that ran in the wrong place shows
  * twice: its own row is elsewhere, and the rows it read are missing.
  *
+ * And PROPERTY — a step that calls `$break` and also asks stops the run, wherever it stands: one step of such a graph
+ * does both, and no step after it runs.
+ *
  * Left out, because a resume refuses it: two branches asking at once when one of them asks inside a dispatcher of its
  * own. And, because the run itself is a race then: a `failFast` fan-out of more than one branch. {@link tame} keeps the
  * first branch in both.
  */
 import * as fc from 'fast-check';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
 import type { FlowChart, StageNode } from '../../../src/index.js';
 import { flowChart, FlowChartExecutor, interrupt, refuseAnswer } from '../../../src/index.js';
@@ -30,11 +33,13 @@ interface Step {
   asks: number;
   /** Then it returns one more, which its `resume` handler answers. */
   gate: boolean;
-  /** `$break`: before it returns that question (which then is not asked), or at its end. */
+  /** `$break`: in place of that question, or at its end. */
   breaks: false | 'early' | 'late';
   /** After its answers and its write. */
   fails: boolean;
   failFast: boolean;
+  /** It calls `$break` and asks one more question all the same. */
+  both?: true;
   branches: Step[][];
 }
 interface Plan {
@@ -91,13 +96,17 @@ function tame(step: Step): Step {
   return { ...step, branches: branches.map((chain, i) => (i === first ? chain : chain.map(silent))) };
 }
 
+/** The logger is told of every branch that fails, and would fill the test output. */
+const quiet = () => undefined;
+const logger = { info: quiet, log: quiet, debug: quiet, error: quiet, warn: quiet };
+
 const answerTo = (reason: string) => `yes, ${reason}`;
 const NOT_THIS = 'an answer to something else';
 const checked = (answer: string, reason: string): string =>
   answer === NOT_THIS ? refuseAnswer(new TypeError(`${reason}: ${answer}`)) : answer;
 
 /** One level by hand: the builder never nests a fork in a branch of the same graph, a caller can. */
-function build(plan: Plan, answersAtOnce: boolean): FlowChart {
+function build(plan: Plan, answersAtOnce: boolean, ran: string[] = []): FlowChart {
   const subflows: Record<string, { root: StageNode }> = {};
   const answers = (s: S, id: string, asks: number) =>
     Array.from({ length: asks }, (_, n) => {
@@ -108,17 +117,19 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
   /** `first`, then the step's own question when it has one, then `last` with its answer. */
   const asksAfter = (step: Step, id: string, first: (s: S) => unknown, last: (s: S, answer?: string) => void) => {
     const reason = `${id} gate`;
+    const endsEarly = step.kind === 'stage' && step.breaks === 'early';
     if (step.gate && !answersAtOnce) {
       const fn = (s: S) => {
         first(s);
-        return { reason };
+        return endsEarly && !step.both ? undefined : { reason };
       };
       return { fn, isPausable: true, resumeFn: (s: S, answer: string) => last(s, checked(answer, reason)) };
     }
     return {
       fn: (s: S) => {
         const gave = first(s);
-        if (step.gate && step.kind === 'stage' && step.breaks === 'early') return { reason };
+        if (step.both) interrupt(s as never, { reason });
+        if (step.gate && endsEarly) return undefined;
         last(s, step.gate ? answerTo(reason) : undefined);
         return gave;
       },
@@ -139,6 +150,8 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
         id,
         (s) => {
           s.answers = answers(s, id, step.asks);
+          ran.push(id);
+          if (step.both) s.$break(id);
         },
         (s, answer) => {
           s.gate = answer;
@@ -157,7 +170,8 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
       const first = (s: S) => {
         const given = answers(s, id, step.asks);
         s[id] = { pass: s.pass, saw: saw(s), given };
-        if (step.breaks === 'early') s.$break(id);
+        ran.push(id);
+        if (step.breaks === 'early' || step.both) s.$break(id);
         if (step.kind === 'decider') return branchIds[0];
         return step.kind === 'selector' ? branchIds : undefined;
       };
@@ -201,17 +215,18 @@ function build(plan: Plan, answersAtOnce: boolean): FlowChart {
     next: chain(plan.steps, 's', [], plan.passes > 1 ? (again as unknown as StageNode) : undefined),
   };
   const { scopeFactory } = flowChart('Any', () => undefined, 'any').build();
-  const chart = { root, stageMap: new Map(), subflows, scopeFactory } as unknown as FlowChart;
+  const chart = { root, stageMap: new Map(), subflows, scopeFactory, logger } as unknown as FlowChart;
   if (!plan.mounted) return chart;
   return flowChart('Top', () => undefined, 'top')
+    .setLogger(logger)
     .addSubFlowChartNext('sf', chart, 'Sf', { outputMapper: (out: S) => ({ out }) })
     .build();
 }
 
-async function finish(plan: Plan, mode: ResumeMode, answersAtOnce: boolean) {
+async function finish(plan: Plan, mode: ResumeMode, answersAtOnce: boolean, ran?: string[]) {
   const breaks: string[] = [];
   const open = () => {
-    const executor = new FlowChartExecutor(build(plan, answersAtOnce));
+    const executor = new FlowChartExecutor(build(plan, answersAtOnce, ran));
     executor.attachFlowRecorder({
       id: 'breaks',
       onBreak: (event) => {
@@ -253,11 +268,28 @@ function shape(value: any): any {
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]));
 }
 
-beforeEach(() => {
-  vi.spyOn(console, 'info').mockImplementation(() => undefined); // the logger is told of every branch that fails
-  vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  return () => vi.restoreAllMocks();
-});
+/** The plan with one of its plain steps, `pick`, made to call `$break` and ask, and the id it gets. Nothing else fails. */
+function withBoth(plan: Plan, pick: number): { plan: Plan; id: string } {
+  const ids: string[] = [];
+  const mark = (chain: Step[], at: string, target?: string): Step[] =>
+    chain.map((step, i) => {
+      const id = `${at}${chain.length - i}`;
+      if (step.branches.length === 0) ids.push(id);
+      const branches = step.branches.map((branch, n) => mark(branch, `${id}-${n}-`, target));
+      return { ...step, fails: false, branches, ...(id === target && { both: true as const }) };
+    });
+  mark(plan.steps, 's');
+  const id = ids[pick % ids.length];
+  return { plan: { ...plan, refused: [], steps: mark(plan.steps, 's', id) }, id };
+}
+
+/** Is `other` a later step of the chain `id` is in, or of a chain around it, or inside such a step? */
+function comesAfter(id: string, other: string): boolean {
+  const [mine, theirs] = [id, other].map((text) => text.slice(1).split('-').map(Number));
+  // An id is step, branch, step, …: the steps count down along their chain.
+  const differs = mine.findIndex((n, level) => n !== theirs[level]);
+  return differs % 2 === 0 && theirs[differs] < mine[differs];
+}
 
 for (const mode of ['same', 'cross'] as const) {
   // The seed is in the name, so a failure can be run again (RESUME_PROPERTY_SEED).
@@ -280,5 +312,25 @@ for (const mode of ['same', 'cross'] as const) {
       expect(paused, 'the charts really pause').toBeGreaterThan(100);
       expect(refused, 'and really refuse').toBeGreaterThan(50);
     }
+  }, 60_000);
+
+  it(`a step that calls $break and asks stops the run, and no step after it runs: ${mode}-executor (seed ${parameters.seed})`, async () => {
+    let reached = 0;
+    await fc.assert(
+      fc.asyncProperty(plans, fc.nat(), async (plan, pick) => {
+        const { id, plan: withStep } = withBoth(plan, pick);
+        const ran: string[] = [];
+        const { result } = (await finish(withStep, mode, false, ran)).gave;
+        const at = ran.lastIndexOf(id);
+        expect(result?.rejectedWith ?? 'finished').toMatch(
+          at < 0 ? /^finished$/ : / called \$break and also asked a question\./,
+        );
+        if (at < 0) return;
+        reached += 1;
+        expect(ran.slice(at).filter((other) => comesAfter(id, other))).toEqual([]);
+      }),
+      parameters,
+    );
+    if (parameters.numRuns > 1) expect(reached, 'the runs really get there').toBeGreaterThan(40);
   }, 60_000);
 }

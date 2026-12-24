@@ -70,6 +70,7 @@ type HookMethods = { [K in HookName]: (event: HookPayload<K>) => void };
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging, @typescript-eslint/no-empty-interface
 export interface CompositeRecorder extends HookMethods {}
 
+/** Plugs in several recorders as one. */
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export class CompositeRecorder implements ScopeRecorder, FlowRecorder {
   static {

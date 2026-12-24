@@ -51,8 +51,13 @@ const VALIDATION_NAMES: ReadonlySet<string> = new Set(['ValidationError', 'ZodEr
 const TRANSPORT_ABORT_NAMES: ReadonlySet<string> = new Set(['AbortError', 'TimeoutError']);
 
 /**
+ * Says what kind of error it was, such as `'timeout'` or `'rate-limited'`.
+ *
  * The category of an attempt's failure. `outcome` is how the attempt ended (default `'failed'`): it decides
  * `'timeout'` (the attempt's own timer) and `'unknown'` (the run's signal) before the error is read.
+ *
+ * @param error - What was thrown.
+ * @param outcome - How the try ended, if you know it.
  */
 export function errorCategory(error: unknown, outcome: AttemptOutcome = 'failed'): AttemptCategory {
   if (outcome === 'timeout') return 'timeout';

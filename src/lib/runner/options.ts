@@ -83,6 +83,8 @@ export interface FlowChartExecutorOptions<TScope = any> extends RunDials, Subflo
   // ── The crash-safe record (10.1, P6) ─────────────────────────────────────
 
   /**
+   * Where the record goes while the run is at work, such as a file. So it is there even when the run never ends.
+   *
    * Where the run's record goes AS IT LANDS, so a run that never finishes still leaves it: every log of the run
    * (the root and each subflow mount) hands the sink its `opened` base, each commit, a note per attempt that ended,
    * and its `closed` outcome. `fileSink(path)` (`footprintjs/sinks`, Node) or `memorySink()` (`foottrace/write`);
@@ -115,7 +117,7 @@ export interface FlowChartExecutorOptions<TScope = any> extends RunDials, Subflo
    * Defaults to no throttling classification.
    */
   throttlingErrorChecker?: (error: unknown) => boolean;
-  /** Handlers for streaming stage lifecycle events (see `addStreamingFunction`). */
+  /** Your functions that get the words of a streaming step. */
   streamHandlers?: StreamHandlers;
   /** Scope protection mode for TypedScope direct-assignment detection. */
   scopeProtectionMode?: ScopeProtectionMode;

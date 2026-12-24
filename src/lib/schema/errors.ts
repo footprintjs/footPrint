@@ -23,6 +23,8 @@ export interface ValidationIssue {
 }
 
 /**
+ * The error that you get when the input does not fit the contract.
+ *
  * Thrown when runtime input fails schema validation.
  * Extends Error for compatibility, but carries structured .issues.
  */

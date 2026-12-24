@@ -286,6 +286,7 @@ Each wait is drawn once and recorded — `AttemptRecord.delayMs`, `onStageRetry`
 ### What is never retried
 
 - **A pause.** Neither `addPausableFunction`'s pause nor `interrupt()` is a failure — both suspend the run, and retrying them would break resume. The attempt is recorded `paused`.
+- **A question from a step that also called `$break`.** The step ends the run with an error that says so, and another attempt would only repeat its work.
 - **A cancelled run.** An aborted `AbortSignal` ends the stage immediately; the run never sits through a backoff and then tries again, and `retryOn` is not asked. The attempt keeps what it did — `failed`, with its own category — and the series stops with `reason: 'aborted'`; only an attempt that threw the abort's own reason is recorded `aborted`. A wait the signal cuts short records no further attempt, and the series' summary says it ended `aborted`. The order is 9.15's: an abort raised inside `retryOn` stops before the failed attempt's writes are discarded (so they land, as any failing stage's do) and `backoffMs` is never asked; one raised inside `backoffMs` comes after the discard.
 - **`scope.$break()`.** Breaking is not an error.
 
@@ -659,7 +660,7 @@ The same holds for a node that a step returns at run time. The returned node its
 **What is never kept**
 
 - a failure after the run was cancelled or its deadline fired, and a branch that `failFast` stopped;
-- a pause, which is not a failure, and an `interrupt()` where nobody can be asked: in a mapper, or in the `items` of a per-item step. The run rejects, also when the mount runs beside others without `failFast`, so the question is not lost;
+- a pause, which is not a failure, and a question that cannot be asked: an `interrupt()` in a mapper or in the `items` of a per-item step, or any question from a step that also called `$break`. The run rejects, also when the step or mount runs beside others without `failFast`, so the question is not lost;
 - a step whose own writes cannot be stored (a function in state, for example), because then its error could not be stored with them either. A mount is different: what its mapper gave is dropped, and the error is kept;
 - the depth limit. A loop inside a mount that reaches its own limit is a failure like any other, and the mount keeps it.
 

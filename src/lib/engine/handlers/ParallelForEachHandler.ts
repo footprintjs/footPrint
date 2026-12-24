@@ -85,6 +85,7 @@ import { buildBranchSegment } from '../../ids/branchSegment.js';
 import { pendingPlace } from '../../memory/markPlaces.js';
 import { stageRunFrameFor } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
+import { refuseQuestion } from '../../pause/refusedQuestion.js';
 import { isPauseSignal } from '../../pause/types.js';
 import { unwrapHandles } from '../../reactive/handles.js';
 import { bindComponentScope } from '../../recorder/ComponentRunControl.js';
@@ -98,7 +99,6 @@ import type { ChildrenExecutor } from './ChildrenExecutor.js';
 import { commitStage } from './commitStage.js';
 import { failStage } from './failStage.js';
 import { dropKeptError, keepError, keepsError, tellKeptError } from './keptError.js';
-import { refuseQuestion } from './refusedQuestion.js';
 
 /**
  * Traverser-owned operations the handler needs. Passed as functions (not the

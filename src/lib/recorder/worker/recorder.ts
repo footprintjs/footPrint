@@ -5,20 +5,39 @@ import type { RecorderWorkerPort, WorkerRecorderStats } from './protocol.js';
 import { connect } from './transport.js';
 
 export interface WorkerRecorderOptions {
+  /** The name of this recorder. */
   readonly id: string;
-  /** Supply a dedicated worker. Keep your own error listener until exit and terminate it at shutdown. */
+  /**
+   * The thread, only for this recorder.
+   *
+   * Supply a dedicated worker. Keep your own error listener until exit and terminate it at shutdown.
+   */
   readonly worker: RecorderWorkerPort;
-  /** Only deliver these methods. onError selects flow errors. Scope diagnostics stay local. */
+  /**
+   * The moments that the recorder wants to hear.
+   *
+   * Only deliver these methods. onError selects flow errors. Scope diagnostics stay local.
+   */
   readonly hooks: readonly HookName[];
-  /** Messages posted and awaiting a reply, across all runs. Default 64. */
+  /**
+   * How many messages may be on their way to the thread at the same time. Without it, that is 64.
+   *
+   * Messages posted and awaiting a reply, across all runs. Default 64.
+   */
   readonly maxPending?: number;
-  /** Events held on the sending side while the worker is at `maxPending`, in order.
+  /**
+   * How many events may wait while the thread is busy. Without it, that is 4,096.
+   *
+   * Events held on the sending side while the worker is at `maxPending`, in order.
    * One flush hands over a whole burst before any reply can arrive, so this is what
    * lets a burst larger than `maxPending` through. Past it an event is refused and
    * counted. Default 4096. `0` refuses as soon as the worker is full.
    */
   readonly maxWaiting?: number;
-  /** No reply for this long while a message is outstanding closes this transport and
+  /**
+   * How long the thread may be silent before it counts as lost, in milliseconds. Without it, that is 30 seconds.
+   *
+   * No reply for this long while a message is outstanding closes this transport and
    * fails outstanding work. Each reply restarts it. Default 30 seconds.
    */
   readonly timeoutMs?: number;
@@ -31,7 +50,11 @@ export type WorkerRecorder = CombinedRecorder & {
   close(): void;
 };
 
-/** Construct an opt-in observer. Pass it directly to attachCombinedRecorder before the run. */
+/**
+ * Runs a recorder on a thread of its own, so that heavy work does not hold up the flow.
+ *
+ * Construct an opt-in observer. Pass it directly to attachCombinedRecorder before the run.
+ */
 export function workerRecorder(options: WorkerRecorderOptions): WorkerRecorder {
   const { id, worker, hooks, maxPending = 64, timeoutMs = 30_000, maxWaiting = 4096 } = options;
   if (typeof id !== 'string' || !id.trim()) throw new TypeError('Supply a non-empty worker recorder id');
