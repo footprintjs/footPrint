@@ -95,13 +95,11 @@ export function pausedBatch(
 export class WaitingItems {
   private readonly steps = new Map<string, Map<number, unknown>>();
 
-  /** `saved`: what the checkpoint and its waiting pauses hold of their fan-outs. Of two entries, the first stands. */
+  /** `saved`: what the checkpoint and its waiting pauses hold of their fan-outs, one entry for each. */
   constructor(saved: readonly SettledFanOut[]) {
     for (const { fanOutId, subflowPath, batch } of saved) {
-      const key = stepKey(fanOutId, subflowPath);
-      if (batch && !this.steps.has(key)) {
-        this.steps.set(key, new Map(batch.items.map(({ index, item }) => [index, item])));
-      }
+      if (batch)
+        this.steps.set(stepKey(fanOutId, subflowPath), new Map(batch.items.map((one) => [one.index, one.item])));
     }
   }
 

@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The step is not retried. Its attempt says `reason: 'refused'`, a new value of `AttemptReason`, and `retryOn` is not called.
   - It is as before where another error takes the place of this one: that one may be kept or stay in its branch, and the next step then runs. That happens when the step, another branch of its fork, or a per-item step around it also wrote a value that cannot be stored, and when another branch of a `failFast` fan-out failed first.
 - **A logger that throws no longer takes the place of a step's error.** `run()` rejected with the logger's error, and a `catchError` step that should have kept its own error ended the run. Now the step's error is the one you get, and dev mode warns that the logger threw.
+- An item of `addParallelForEach` can give a part of its state as its result, with `return scope.order`. The step that collects the results failed with "could not be cloned". It worked for a copy only.
 - A sub-flowchart that a stage returns under an id such as `constructor` or `toString` is registered like any other: `onSubflowRegistered` fires for it, and a later step can refer to it by its id. It was taken for one that was already there.
 
 ### Migration

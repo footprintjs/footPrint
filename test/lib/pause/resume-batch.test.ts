@@ -511,10 +511,25 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
       expect(state.results).toHaveLength(4);
     });
 
+    it('the checkpoint does not hold its error: the results never do', async () => {
+      const { checkpoint } = await paused(failing('before'));
+      expect(checkpoint.settledFanOuts).toHaveLength(1);
+      expect(JSON.stringify(checkpoint)).not.toContain('broke');
+    });
+
     it('under failFast the answer that fails fails the step, and nobody else is asked', async () => {
       const { resume, executor } = await paused(failing('after', true));
+      const told: string[] = [];
+      executor.attachFlowRecorder({
+        id: 'told',
+        onError: ({ stageName }) => {
+          told.push(stageName);
+        },
+      });
       await expect(resume()).rejects.toThrow(new TypeError('b broke'));
       expect(executor.getSnapshot().sharedState).not.toHaveProperty('end');
+      // The step of the item failed, not the per-item step.
+      expect(told).toEqual(['each~1/Ask']);
     });
 
     it('under failFast the step keeps the error when it says so, as a run does', async () => {
@@ -547,6 +562,104 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
       const direct = await finish(straight, mode);
       expect(state.kept).toEqual(direct.state.kept);
     });
+  });
+
+  it.each([true, false])('an item can give a part of its state back (asks: %s)', async (asks) => {
+    const chart = flowChart(
+      'A',
+      set('items', () => ITEMS),
+      'a',
+    )
+      .addParallelForEach(
+        'Each',
+        'each',
+        each((item) =>
+          flowChart(
+            'In',
+            set('who', () => ({ name: item.name })),
+            'in',
+          )
+            .addPausableFunction(
+              'Ask',
+              {
+                execute: () => (asks && item.asks ? { question: `${item.name}?` } : undefined),
+                resume: (s: S, by: unknown) => {
+                  (s.who as S).by = by;
+                },
+              },
+              'ask',
+            )
+            .addFunction('Out', (s: S) => s.who, 'out')
+            .build(),
+        ),
+      )
+      .build();
+    const { questions, state } = await finish(chart, mode);
+    expect(questions).toEqual(asks ? ['b?', 'd?'] : []);
+    const by = asks && { by: 'maya' };
+    expect(state.results).toEqual([{ name: 'a' }, { name: 'b', ...by }, { name: 'c' }, { name: 'd', ...by }]);
+  });
+
+  it('the resumed run shows the items and tells once that the step ran, as a run does', async () => {
+    const chart = flowChart(
+      'A',
+      set('items', () => ITEMS),
+      'a',
+    )
+      .addParallelForEach(
+        'Each',
+        'each',
+        each((item) => itemChart('returns', item)),
+      )
+      .build();
+    const { checkpoint, resume, executor } = await paused(chart);
+    const executed: string[] = [];
+    executor.attachFlowRecorder({
+      id: 'executed',
+      onStageExecuted: ({ stageName, stageType }) => {
+        if (stageName === 'Each') executed.push(stageType ?? '');
+      },
+    });
+    await resume(checkpoint);
+    await resume(executor.getCheckpoint()!);
+    expect(executed).toEqual(['fork']);
+    const shown = executor.getRuntimeStructure()!.next!.children!.map(({ id }) => id);
+    expect(shown).toEqual(['each~0', 'each~1', 'each~2', 'each~3']);
+  });
+
+  it.each(['ends', 'fails'] as const)('a step after it asks: nothing of the step that %s is kept', async (how) => {
+    const chart = flowChart(
+      'A',
+      set('items', () => ITEMS),
+      'a',
+    )
+      .addParallelForEach('Each', 'each', {
+        ...each((item) =>
+          flowChart('In', noop, 'in')
+            .addPausableFunction(
+              'Ask',
+              {
+                execute: () => (item.name === 'b' ? { question: 'b?' } : undefined),
+                resume: () => {
+                  if (how === 'fails') throw new Error('b broke');
+                },
+              },
+              'ask',
+            )
+            .build(),
+        ),
+        failFast: true,
+      })
+      .catchError({ into: 'kept' })
+      .addPausableFunction('Last', { execute: () => ({ question: 'last?' }), resume: set('last', () => true) }, 'last')
+      .build();
+    const { resume, executor, state } = await paused(chart);
+    await resume();
+    const next = executor.getCheckpoint()!;
+    expect(next.pauseData).toEqual({ question: 'last?' });
+    expect(next).not.toHaveProperty('settledFanOuts');
+    await resume(next);
+    expect(state()).toMatchObject({ last: true, ...(how === 'fails' ? { kept: { message: 'b broke' } } : {}) });
   });
 
   describe('an item whose result cannot be stored', () => {
@@ -607,6 +720,7 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
       ['without the asked item', (c) => c.settledFanOuts[0].batch.items.shift(), /does not hold item 1 of 'each'/],
       ['without a waiting item', (c) => c.settledFanOuts[0].batch.items.pop(), /does not hold item 3 of 'each'/],
       ['without a finished item', (c) => c.settledFanOuts[0].branches.pop(), /what became of each of the 4 items/],
+      ['with a place that no item has', (c) => (c.settledFanOuts[0].branches[0].id = 'each~9'), /what became of each/],
       ['without a waiting question', (c) => delete c.pendingPauses, /what became of each of the 4 items/],
       ['with another count', (c) => (c.settledFanOuts[0].batch.count = 5), /what became of each of the 5 items/],
       [
@@ -639,6 +753,26 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
       expect(lines(state())).toBe('a?! b? maya! c?! d? maya!');
       expect(ran).toHaveLength(4);
     });
+  });
+
+  it('a fork around the step whose finished branches are missing is refused', async () => {
+    const steps = flowChart('In', noop, 'in')
+      .addParallelForEach('Each', 'each', { ...each((item) => itemChart('returns', item)), items: () => ITEMS })
+      .build();
+    const chart = flowChart('A', noop, 'a')
+      .addListOfFunction([
+        { id: 'left', name: 'Left', fn: noop },
+        { id: 'right', name: 'Right', fn: noop },
+      ])
+      .build();
+    // By hand: the builder makes no branch of two steps, a caller can.
+    chart.root.children![0].next = steps.root.next;
+    const { checkpoint, resume } = await paused(chart);
+    const edited = structuredClone(checkpoint) as any;
+    edited.settledFanOuts = edited.settledFanOuts.filter((saved: { batch?: unknown }) => saved.batch);
+    expect(edited.settledFanOuts).toHaveLength(checkpoint.settledFanOuts!.length - 1);
+    await expect(resume(edited)).rejects.toThrow("what the finished branches of 'a' gave");
+    await resume();
   });
 
   it('a `branch` that throws refuses the resume, and the question stays open', async () => {

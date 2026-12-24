@@ -438,7 +438,8 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
         ordered.push(undefined);
         continue;
       }
-      ordered.push(resultOfItem(entry.result, () => this.hooks.branchSharedState(subflowId)));
+      // An item can give a part of its state (`return scope.order`): the value lands, not the scope's own handle.
+      ordered.push(unwrapHandles(resultOfItem(entry.result, () => this.hooks.branchSharedState(subflowId))));
     }
     return ordered;
   }
