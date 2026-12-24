@@ -525,14 +525,20 @@ the question is closed.
   pause: the run stops with an error that says so, even in a rule of `decide()` or
   in an `addRetryLoop`. Do not count on that error. These mistakes are not seen,
   and the run can then go on as if nobody had refused:
-  - a `catch` around the call, or another failure of the same step, hides the
-    error;
+  - a `catch` around the call, or another failure that comes first (of the same
+    step, or of another branch under `failFast`), hides the error;
   - the scope of another run that still goes on speaks for that run, not for this
     one: for example the scope of a step that runs this chart itself;
   - a [custom scope](scope.md#custom-scope-runtime-capabilities) with no
     `ScopeFacade` behind it is known only by the very object that the step was
     given. An older one, or another view of it that you registered, is not
-    recognised.
+    recognised;
+  - a host that drives its own `FlowchartTraverser` (`footprintjs/advanced`):
+    there too only the very scope that the step was given counts, so
+    `scope.$toRaw()` is not recognised.
+- Import `refuseAnswer` from the same build of the package that runs the chart.
+  The other build (CommonJS beside ESM) knows only the very scope that the step
+  was given.
 - A step that resumes another executor itself gets that resume's refusal as an
   ordinary error. To refuse its own answer too, it calls `refuseAnswer` with its
   own scope.
