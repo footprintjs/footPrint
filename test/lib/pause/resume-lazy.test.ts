@@ -5,6 +5,8 @@
  * loads it again first, with the same loader. Until it is there nothing is touched: a load that fails, hangs or gives
  * another chart refuses the resume, and the question stays open.
  */
+import { getEventListeners } from 'node:events';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import type { FlowChart, FlowchartCheckpoint } from '../../../src/index.js';
@@ -357,6 +359,15 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside a lazy sub-flow 
     expect(executor.getSnapshot().sharedState).toMatchObject({ who: 'Who? maya!', end: 'Who? maya! end' });
   });
 
+  it('leaves nothing on the signal of the caller, whom the load and the run both listened to', async () => {
+    const { checkpoint, executor } = await paused();
+    const { signal } = new AbortController();
+    const listened = vi.spyOn(signal, 'addEventListener');
+    await executor.resume(checkpoint, 'maya', { signal, timeoutMs: 60_000 });
+    expect(listened).toHaveBeenCalled();
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0);
+  });
+
   it('no other run starts on the executor while the chart loads', async () => {
     const { load, checkpoint, executor } = await paused();
     let open: (chart: FlowChart) => void = noop;
@@ -394,4 +405,38 @@ it('two resumes of one chart at once each use the chart that their own load gave
   await Promise.all(executors.map((executor) => executor.resume(structuredClone(checkpoint), 'maya')));
   expect(executors.map((executor) => executor.getSnapshot().sharedState.who)).toEqual([2, 3]);
   expect(chart.subflows ?? {}).toEqual({});
+});
+
+it('a lazy chart inside a sub-flow that runs again is loaded again, as in a run', async () => {
+  const load = vi.fn<Load>(() => child(load.mock.calls.length > 2 ? 'never' : 'returns'));
+  const inside = flowChart('Mid', noop, 'mid')
+    .addLazySubFlowChartNext('lz', load, 'Lazy', {
+      outputMapper: (out: S) => ({ answer: out.answer }),
+    })
+    .build();
+  let passes = 0;
+  const chart = flowChart('A', noop, 'a')
+    .addSubFlowChartNext('m', inside, 'Mount', gives('who'))
+    .addDeciderFunction('Again?', () => (++passes < 2 ? 'more' : 'stop'), 'again')
+    .addFunctionBranch('more', 'More', noop, undefined, { loopTo: 'a' })
+    .addFunctionBranch('stop', 'Stop', noop)
+    .end()
+    .build();
+  const executor = new FlowChartExecutor(chart);
+  await executor.run();
+  await executor.resume(executor.getCheckpoint()!, 'maya');
+  expect(executor.isPaused()).toBe(false);
+  expect(passes).toBe(2);
+  // The run, the resume's plan, and the second pass.
+  expect(load).toHaveBeenCalledTimes(3);
+});
+
+it('a resume with no lazy chart on its way starts within the call: the order of its events does not move', async () => {
+  const executor = new FlowChartExecutor(child('returns'));
+  await executor.run();
+  const onResume = vi.fn();
+  executor.attachFlowRecorder({ id: 'r', onResume });
+  const resumed = executor.resume(executor.getCheckpoint()!, 'maya');
+  expect(onResume).toHaveBeenCalledTimes(1);
+  await resumed;
 });
