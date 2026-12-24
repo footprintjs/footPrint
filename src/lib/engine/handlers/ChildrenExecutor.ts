@@ -9,13 +9,13 @@
  */
 
 import type { StageContext } from '../../memory/StageContext.js';
-import type { PauseSignal } from '../../pause/types.js';
+import type { PauseSignal, SettledFanOut } from '../../pause/types.js';
 import { isPauseSignal } from '../../pause/types.js';
 import type { Selector, StageNode } from '../graph/StageNode.js';
 import type { TraversalContext } from '../narrative/types.js';
 import type { HandlerDeps, NodeResultType } from '../types.js';
 import { endsTheRun, reportBranchFailure } from './branchFailure.js';
-import { asBranchTable, settledBranches } from './branchTables.js';
+import { asBranchTable } from './branchTables.js';
 import { commitStageWrites } from './commitStage.js';
 import { inTurn } from './inTurn.js';
 import { selectionProblem } from './selectionProblem.js';
@@ -58,8 +58,10 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
    *   - `failFast`: the first child to fail stops the others (`stopSignal.ts`)
    *     and is what the fan-out rejects with.
    *
-   * `tableOf` names the fork or selector when the table returned here is its value, because nothing runs after it.
-   * A pause then carries what the finished children gave (`branchTables.ts`).
+   * `saved` makes what a pause carries of the finished children: they never run again. A fork or selector gives it
+   * when the table returned here is its value, because nothing runs after it (`branchTables.ts · savedTable`). A
+   * per-item step always gives it (`batchItem.ts · pausedBatch`). When it makes nothing, the fan-out cannot end well
+   * whatever the answers are: no question is asked, and the finished children are returned.
    */
   async executeNodeChildren(
     node: StageNode<TOut, TScope>,
@@ -67,7 +69,7 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
     parentBreakFlag?: { shouldBreak: boolean },
     branchPath?: string,
     traversalContext?: TraversalContext,
-    tableOf?: string,
+    saved?: (finished: Record<string, NodeResultType>) => SettledFanOut | undefined,
   ): Promise<Record<string, NodeResultType>> {
     context.captureExtent?.limit('fanout-work-not-attested');
     let breakCount = 0;
@@ -205,10 +207,10 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
     // Re-throw after every child has settled. A cancelled run keeps a question that was already asked.
     const pauses = pausedAt.filter((p): p is PauseSignal => p !== undefined);
     if (pauses.length > 0) {
+      const fanOut = saved?.(childrenResults);
+      if (saved && !fanOut) return asBranchTable(childrenResults);
       const raised = raisePauses(pauses);
-      if (tableOf !== undefined) {
-        raised.addSettledFanOut({ fanOutId: tableOf, subflowPath: [], branches: settledBranches(childrenResults) });
-      }
+      if (fanOut) raised.addSettledFanOut(fanOut);
       throw raised;
     }
     refuseStopped(context.stopSignal);

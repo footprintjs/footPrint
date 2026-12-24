@@ -24,12 +24,10 @@
  * Supported topologies: linear, subflow (at any depth — mounted linearly, as a
  * decider or selector branch, or as a fork child), loop, nested subflow in
  * loop, and several parallel siblings pausing in one fan-out (each asks in
- * turn — `FlowchartCheckpoint.pendingPauses`). A lazy subflow is loaded again
- * before the resume starts (`engine/traversal/lazyPath.ts`).
- *
- * NOT resumable yet: a pause inside an `addParallelForEach` branch. Its charts
- * are made at run time and are not in the chart a resume walks, so `resume()`
- * refuses the checkpoint ("not found") instead of guessing.
+ * turn — `FlowchartCheckpoint.pendingPauses`). A chart that is made while a
+ * run goes on (a lazy subflow, the chart of one item of an
+ * `addParallelForEach`) is made again before the resume starts
+ * (`engine/traversal/chartsOnPath.ts`).
  */
 
 import type { AnsweredQuestion } from './answers.js';
@@ -89,6 +87,20 @@ export interface SettledFanOut {
   readonly subflowPath: readonly string[];
   /** The branches that had ended when the pause was raised, in chart order. */
   readonly branches: readonly SettledBranch[];
+  /** Set for a per-item step (`addParallelForEach`): the resume makes the charts of the waiting items again. */
+  readonly batch?: PausedBatch;
+}
+
+/**
+ * A per-item step that waits for an answer. Its charts are made from the items while the run goes on, and the step may
+ * not be able to pick the same items again. So the pause carries the items that still wait, and `branches` holds what
+ * the finished ones gave: they never run again.
+ */
+export interface PausedBatch {
+  /** How many items the step ran. */
+  readonly count: number;
+  /** The items that have not ended, each with its place in the list. */
+  readonly items: ReadonlyArray<{ readonly index: number; readonly item?: unknown }>;
 }
 
 /** True for a well-formed {@link PausedExecution} (two non-empty strings). */
@@ -414,8 +426,8 @@ type MutablePendingPause = Omit<PendingPause, 'subflowPath' | 'pausedExecution' 
 /** The signal's own copy of a settled fan-out: its path grows as the signal bubbles up. */
 type MutableSettledFanOut = Omit<SettledFanOut, 'subflowPath'> & { subflowPath: string[] };
 
-function ownFanOut(fanOut: SettledFanOut): MutableSettledFanOut {
-  return { fanOutId: fanOut.fanOutId, subflowPath: [...fanOut.subflowPath], branches: [...fanOut.branches] };
+function ownFanOut({ fanOutId, subflowPath, branches, batch }: SettledFanOut): MutableSettledFanOut {
+  return { fanOutId, subflowPath: [...subflowPath], branches: [...branches], ...(batch && { batch }) };
 }
 
 /** Whether two entries name one fan-out: its id and the way to it. */

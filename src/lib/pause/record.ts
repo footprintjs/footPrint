@@ -34,7 +34,7 @@
 
 import { readCheckpointCapture, withoutCheckpointCapture } from '../capture/checkpointCapture.js';
 import { idempotencyKeyProblem } from '../ids/idempotencyKey.js';
-import type { FlowchartCheckpoint, PendingPause, SettledFanOut } from './types.js';
+import type { FlowchartCheckpoint, PausedBatch, PendingPause, SettledFanOut } from './types.js';
 import { isPausedExecution } from './types.js';
 
 /** The checkpoint format this release writes (`FlowchartCheckpoint.checkpointVersion`). */
@@ -156,7 +156,17 @@ function isSettledFanOut(value: unknown): value is SettledFanOut {
     isPlainRecord(value) &&
     typeof value.fanOutId === 'string' &&
     isStrings(value.subflowPath) &&
-    areSettledBranches(value.branches)
+    areSettledBranches(value.branches) &&
+    (value.batch === undefined || isPausedBatch(value.batch))
+  );
+}
+
+function isPausedBatch(value: unknown): value is PausedBatch {
+  return (
+    isPlainRecord(value) &&
+    isCount(value.count) &&
+    Array.isArray(value.items) &&
+    value.items.every((waiting: unknown) => isPlainRecord(waiting) && isCount(waiting.index))
   );
 }
 

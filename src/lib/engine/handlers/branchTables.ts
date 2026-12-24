@@ -16,8 +16,9 @@
  * hands it the table.
  */
 import { isDevMode } from '../../devMode.js';
+import { buildBranchSegment } from '../../ids/branchSegment.js';
 import type { StageContext } from '../../memory/StageContext.js';
-import type { PauseSignal, SettledBranch, SettledFanOut } from '../../pause/types.js';
+import type { PausedBatch, PauseSignal, SettledBranch, SettledFanOut } from '../../pause/types.js';
 import { unwrapHandles } from '../../reactive/handles.js';
 import type { NodeResultType } from '../types.js';
 import { retainChildResult } from './stageError.js';
@@ -29,6 +30,11 @@ const TABLES = new WeakSet<object>();
 export function asBranchTable(results: Record<string, NodeResultType>): Record<string, NodeResultType> {
   TABLES.add(results);
   return results;
+}
+
+/** What a pause carries of a fork or selector whose table is its value: see `ChildrenExecutor · executeNodeChildren`. */
+export function savedTable(fanOutId: string): (finished: Readonly<Record<string, NodeResultType>>) => SettledFanOut {
+  return (finished) => ({ fanOutId, subflowPath: [], branches: settledBranches(finished) });
 }
 
 /**
@@ -132,10 +138,14 @@ export interface OpenBranchTable {
   readonly branchIds: readonly string[];
   /** What the finished branches gave. */
   readonly settled: readonly SettledBranch[];
+  /** Set for a per-item step, whose table becomes its list of results. It is open whatever runs after the step. */
+  readonly batch?: PausedBatch;
 }
 
 /** The tables one resumed level must still build, innermost first. */
 export class ResumedBranchTables {
+  private readonly closed = new Set<OpenBranchTable>();
+
   /**
    * @param waitingAt the fan-out where a sibling still waits to be asked, when there is one: always the one the
    *   resumed branch hangs off. Its table and the ones around it stay open until the last sibling is resumed.
@@ -145,12 +155,25 @@ export class ResumedBranchTables {
   /** What the fan-out gives now that the branch the resume is in has `ended`; `undefined` when its table is not open. */
   close(fanOutId: string, ended: EndedBranch, context: StageContext): Record<string, NodeResultType> | undefined {
     const table = this.open.find((open) => open.fanOutId === fanOutId);
-    return table && tableOf(table, ended, context);
+    if (!table) return undefined;
+    this.closed.add(table);
+    return tableOf(table, ended, context);
   }
 
-  /** A pause raised inside the resumed branch: every table stays open. */
+  /** The fan-out failed: it gives no table, and a pause raised later has nothing to carry of it. */
+  drop(fanOutId: string): void {
+    const table = this.open.find((open) => open.fanOutId === fanOutId);
+    if (table) this.closed.add(table);
+  }
+
+  /** How many branches the fan-out ran. */
+  size(fanOutId: string): number {
+    return this.open.find((open) => open.fanOutId === fanOutId)?.branchIds.length ?? 0;
+  }
+
+  /** A pause raised before these tables are built: each stays open. A step after a per-item step can ask too. */
   carry(signal: PauseSignal): void {
-    for (const table of this.open) signal.addSettledFanOut(stored(table, table.settled));
+    for (const table of this.open) if (!this.closed.has(table)) signal.addSettledFanOut(stored(table, table.settled));
   }
 
   /** The resumed branch has `ended` and a waiting sibling is asked next: its table gains this branch. */
@@ -167,8 +190,12 @@ export class ResumedBranchTables {
 }
 
 /** Relative to the resumed level: the path grows as the signal bubbles up. */
-function stored(table: OpenBranchTable, branches: readonly SettledBranch[]): SettledFanOut {
-  return { fanOutId: table.fanOutId, subflowPath: [], branches };
+function stored({ fanOutId, batch }: OpenBranchTable, branches: readonly SettledBranch[]): SettledFanOut {
+  if (!batch) return { fanOutId, subflowPath: [], branches };
+  // Only the items that still wait are made again, so only those are kept.
+  const ended = new Set(branches.map(({ id }) => id));
+  const items = batch.items.filter(({ index }) => !ended.has(buildBranchSegment(fanOutId, index)));
+  return { fanOutId, subflowPath: [], branches, batch: { count: batch.count, items } };
 }
 
 function tableOf(table: OpenBranchTable, ended: EndedBranch, context: StageContext): Record<string, NodeResultType> {

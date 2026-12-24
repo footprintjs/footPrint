@@ -1,0 +1,720 @@
+/**
+ * A question asked inside an item of a per-item step (`addParallelForEach`) can be answered.
+ *
+ * The chart of an item is made while the run goes on, so it is not in the chart a resume reads. The pause saves the
+ * items that wait and what the finished ones gave. The resume makes the charts of the waiting items again, no finished
+ * item runs twice, and after the last answer the step puts all results in their list.
+ */
+import { describe, expect, it, vi } from 'vitest';
+
+import type { FlowChart, FlowchartCheckpoint } from '../../../src/index.js';
+import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
+import type { ResumeMode, S } from './resume-real-chart-fixture.js';
+
+type Asks = 'returns' | 'interrupts' | 'never';
+type Item = { name: string; asks?: boolean };
+
+const noop = () => undefined;
+const set = (key: string, value: (s: S) => unknown) => (s: S) => {
+  s[key] = value(s);
+};
+const ITEMS: Item[] = [{ name: 'a' }, { name: 'b', asks: true }, { name: 'c' }, { name: 'd', asks: true }];
+
+/** The steps of an item: before, a question when the item asks, after. `never`: the answer is there already. */
+function itemChart(asks: Asks, item: Item, ran: string[] = []): FlowChart {
+  const question = `${item.name}?`;
+  const start = flowChart(
+    'In',
+    () => {
+      ran.push(item.name);
+    },
+    'in',
+  );
+  const asked =
+    asks === 'returns'
+      ? start.addPausableFunction(
+          'Ask',
+          {
+            execute: (s: S) => {
+              if (item.asks) return { question };
+              s.answer = question;
+              return undefined;
+            },
+            resume: (s: S, by: unknown) => {
+              s.answer = `${question} ${by}`;
+            },
+          },
+          'ask',
+        )
+      : start.addFunction(
+          'Ask',
+          set('answer', (s) => {
+            if (!item.asks) return question;
+            return `${question} ${asks === 'never' ? 'maya' : interrupt(s, { question })}`;
+          }),
+          'ask',
+        );
+  return asked
+    .addFunction(
+      'Out',
+      set('out', (s) => `${s.answer}!`),
+      'out',
+    )
+    .build();
+}
+
+/** Ends as `run()` does, answering 'maya' to every question. A `cross` run hands each stop on as JSON. */
+async function finish(chart: FlowChart, mode: ResumeMode) {
+  let executor = new FlowChartExecutor(chart);
+  const questions: unknown[] = [];
+  let result: unknown = await executor.run();
+  while ((result as { paused?: boolean } | undefined)?.paused) {
+    let checkpoint = executor.getCheckpoint()!;
+    questions.push((checkpoint.pauseData as { question?: string })?.question);
+    if (questions.length > 40) throw new Error('the run never ends');
+    if (mode === 'cross') {
+      checkpoint = JSON.parse(JSON.stringify(checkpoint));
+      executor = new FlowChartExecutor(chart);
+    }
+    result = await executor.resume(checkpoint, 'maya');
+  }
+  return { questions, result, state: executor.getSnapshot().sharedState };
+}
+
+const items = (s: S) => s.items as Item[];
+const lines = (s: S) => (s.results as S[]).map((r) => r.out ?? r).join(' ');
+const each = (
+  branch: (item: Item, index: number) => FlowChart,
+  more: { concurrency?: 1; maxBranches?: number } = {},
+) => ({
+  items,
+  branch,
+  into: 'results',
+  maxBranches: 10,
+  ...more,
+});
+const carry = {
+  inputMapper: (s: S) => ({ items: s.items }),
+  outputMapper: (out: S) => ({ results: out.results }),
+};
+
+/** The step inside a sub-flow, with a step after it. */
+function eachIn(asks: Asks): FlowChart {
+  return flowChart('Mid', noop, 'mid')
+    .addParallelForEach(
+      'Each',
+      'each',
+      each((item) => itemChart(asks, item)),
+    )
+    .addFunction('Sum', set('sum', lines), 'sum')
+    .build();
+}
+
+/** Each place of the step in a chart, and the questions it asks. */
+const places: Record<string, [string[], (asks: Asks) => FlowChart]> = {
+  'in a row': [
+    ['b?', 'd?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item) => itemChart(asks, item)),
+        )
+        .addFunction('End', set('end', lines), 'end')
+        .build(),
+  ],
+  'as the last step': [
+    ['b?', 'd?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item) => itemChart(asks, item)),
+        )
+        .build(),
+  ],
+  'one after another': [
+    ['b?', 'd?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item) => itemChart(asks, item), { concurrency: 1 }),
+        )
+        .addFunction('End', set('end', lines), 'end')
+        .build(),
+  ],
+  'with more items than it may run': [
+    ['b?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item) => itemChart(asks, item), { maxBranches: 3 }),
+        )
+        .addFunction('End', set('end', lines), 'end')
+        .build(),
+  ],
+  'as a branch of a decider': [
+    ['b?', 'd?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addDeciderFunction('Pick', () => 'work', 'pick')
+        .addSubFlowChartBranch('work', eachIn(asks), 'Work', carry)
+        .addFunctionBranch('no', 'No', noop)
+        .end()
+        .addFunction('End', set('end', lines), 'end')
+        .build(),
+  ],
+  'in a branch of a fork, beside one that asks too': [
+    ['b?', 'd?', 'beside?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addSubFlowChart('work', eachIn(asks), 'Work', carry)
+        .addSubFlowChart('beside', itemChart(asks, { name: 'beside', asks: true }), 'Beside', {
+          outputMapper: (out: S) => ({ beside: out.out }),
+        })
+        .addFunction(
+          'End',
+          set('end', (s) => `${lines(s)} ${s.beside}`),
+          'end',
+        )
+        .build(),
+  ],
+  'in a batch': [
+    ['x-a?', 'x-c?', 'y-a?', 'y-c?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('groups', () => ['x', 'y']),
+        'a',
+      )
+        .addParallelForEach('Groups', 'groups', {
+          items: (s: S) => s.groups as string[],
+          branch: (group: string) =>
+            flowChart(
+              'G',
+              set('items', () => ['a', 'b', 'c'].map((n) => ({ name: `${group}-${n}`, asks: n !== 'b' }))),
+              'g',
+            )
+              .addParallelForEach(
+                'Each',
+                'each',
+                each((item) => itemChart(asks, item)),
+              )
+              .addFunction('Sum', set('out', lines), 'sum')
+              .build(),
+          into: 'results',
+          maxBranches: 10,
+        })
+        .addFunction('End', set('end', lines), 'end')
+        .build(),
+  ],
+  'in a lazy sub-flow': [
+    ['b?', 'd?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addLazySubFlowChartNext('lz', async () => eachIn(asks), 'Lazy', carry)
+        .addFunction('End', set('end', lines), 'end')
+        .build(),
+  ],
+  'with a lazy sub-flow in each item': [
+    ['b?', 'd?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item) =>
+            flowChart('Wrap', noop, 'wrap')
+              .addLazySubFlowChartNext('lz', async () => itemChart(asks, item), 'Lazy', {
+                outputMapper: (out: S) => ({ out: out.out }),
+              })
+              .addFunction(
+                'More',
+                set('out', (s) => `${s.out}?`),
+                'more',
+              )
+              .build(),
+          ),
+        )
+        .addFunction('End', set('end', lines), 'end')
+        .build(),
+  ],
+  'with a fork in each item, both sides asking': [
+    ['b1?', 'b2?', 'd1?', 'd2?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each(({ name, asks: ask }) =>
+            flowChart('Wrap', noop, 'wrap')
+              .addSubFlowChart('one', itemChart(asks, { name: `${name}1`, asks: ask }), 'One', {
+                outputMapper: (out: S) => ({ one: out.out }),
+              })
+              .addSubFlowChart('two', itemChart(asks, { name: `${name}2`, asks: ask }), 'Two', {
+                outputMapper: (out: S) => ({ two: out.out }),
+              })
+              .addFunction(
+                'Both',
+                set('out', (s) => `${s.one}${s.two}`),
+                'both',
+              )
+              .build(),
+          ),
+        )
+        .addFunction('End', set('end', lines), 'end')
+        .build(),
+  ],
+  'in a loop, asked on every pass': [
+    ['b?', 'd?', 'b?', 'd?', 'b?', 'd?'],
+    (asks) =>
+      flowChart(
+        'A',
+        (s: S) => {
+          s.items = ITEMS;
+          s.pass = ((s.pass as number) ?? 0) + 1;
+        },
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item) => itemChart(asks, item)),
+        )
+        .addFunction(
+          'Keep',
+          set('all', (s) => `${s.all ?? ''}${s.pass}:${lines(s)};`),
+          'keep',
+        )
+        .addDeciderFunction('Again', (s: S) => ((s.pass as number) < 3 ? 'more' : 'stop'), 'again')
+        .addFunctionBranch('more', 'More', noop, undefined, { loopTo: 'a' })
+        .addFunctionBranch('stop', 'Stop', noop)
+        .end()
+        .build(),
+  ],
+  'and then a step after it asks': [
+    ['b?', 'd?', 'sure?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item) => itemChart(asks, item)),
+        )
+        .addFunction(
+          'Sure',
+          set('sure', (s) => (asks === 'never' ? 'maya' : interrupt(s, { question: 'sure?' }))),
+          'sure',
+        )
+        .addFunction(
+          'End',
+          set('end', (s) => `${lines(s)} ${s.sure}`),
+          'end',
+        )
+        .build(),
+  ],
+  'with a built sub-flow in each item': [
+    ['b?', 'd?'],
+    (asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item, index) =>
+            flowChart(
+              'Wrap',
+              set('at', () => index),
+              'wrap',
+            )
+              .addSubFlowChartNext('inner', itemChart(asks, item), 'Inner', {
+                outputMapper: (out: S) => ({ out: out.out }),
+              })
+              .addFunction(
+                'More',
+                set('out', (s) => `${s.at}${s.out}`),
+                'more',
+              )
+              .build(),
+          ),
+        )
+        .addFunction('End', set('end', lines), 'end')
+        .build(),
+  ],
+};
+
+describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s executor', (mode) => {
+  describe.each(Object.keys(places))('%s', (place) => {
+    it.each<Asks>(['returns', 'interrupts'])('%s its question: ends as the run that never asked', async (asks) => {
+      const [questions, chart] = places[place];
+      const straight = await finish(chart('never'), mode);
+      const resumed = await finish(chart(asks), mode);
+
+      expect(straight.questions).toEqual([]);
+      expect(resumed.questions).toEqual(questions);
+      expect(resumed.state).toEqual(straight.state);
+      expect(resumed.result).toEqual(straight.result);
+    });
+  });
+
+  /** Runs `chart` until it asks. `resume` goes on with a checkpoint, on the same or on a new executor. */
+  async function paused(chart: FlowChart) {
+    const first = new FlowChartExecutor(chart);
+    await first.run();
+    const checkpoint = first.getCheckpoint()!;
+    const executor = mode === 'same' ? first : new FlowChartExecutor(chart);
+    const stored = (from: FlowchartCheckpoint) => (mode === 'same' ? from : JSON.parse(JSON.stringify(from)));
+    return {
+      checkpoint,
+      executor,
+      resume: (from = checkpoint, answer: unknown = 'maya') => executor.resume(stored(from), answer),
+      state: () => executor.getSnapshot().sharedState,
+    };
+  }
+
+  it('picks the items once, and makes a chart again only for the items that wait', async () => {
+    const picks = vi.fn(() => ITEMS);
+    const ran: string[] = [];
+    const branch = vi.fn((item: Item) => itemChart('returns', item, ran));
+    const chart = flowChart('A', noop, 'a')
+      .addParallelForEach('Each', 'each', { ...each(branch), items: picks })
+      .build();
+    const { resume, executor } = await paused(chart);
+    expect(branch).toHaveBeenCalledTimes(4);
+    branch.mockClear();
+
+    await resume();
+    expect(branch.mock.calls).toEqual([
+      [ITEMS[1], 1],
+      [ITEMS[3], 3],
+    ]);
+    branch.mockClear();
+    await resume(executor.getCheckpoint()!);
+    expect(branch.mock.calls).toEqual([[ITEMS[3], 3]]);
+    expect(picks).toHaveBeenCalledTimes(1);
+    expect(ran).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('what `branch` does to an item does not reach the next checkpoint', async () => {
+    const chart = flowChart(
+      'A',
+      set('items', () => ITEMS),
+      'a',
+    )
+      .addParallelForEach(
+        'Each',
+        'each',
+        each((item) => {
+          const made = itemChart('returns', { ...item });
+          item.name += '+';
+          return made;
+        }),
+      )
+      .build();
+    const { resume, executor } = await paused(chart);
+    const waits = () => executor.getCheckpoint()!.settledFanOuts![0].batch!.items;
+    await resume();
+    const names = waits().map(({ item }) => (item as Item).name);
+    await resume(executor.getCheckpoint()!);
+    expect(names).toEqual(['d+']); // once, by the run
+  });
+
+  describe('an item that fails', () => {
+    const broken = (item: Item, when: 'before' | 'after') =>
+      flowChart('In', noop, 'in')
+        .addPausableFunction(
+          'Ask',
+          {
+            execute: () => {
+              if (item.name === 'c' && when === 'before') throw new Error('c broke');
+              return item.asks ? { question: `${item.name}?` } : undefined;
+            },
+            resume: (s: S, by: unknown) => {
+              if (item.name === 'b' && when === 'after') throw new TypeError('b broke');
+              s.out = by;
+            },
+          },
+          'ask',
+        )
+        .build();
+    const failing = (when: 'before' | 'after', failFast?: boolean, kept?: string) => {
+      const step = flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      ).addParallelForEach('Each', 'each', {
+        ...each((item) => broken(item, when)),
+        ...(failFast !== undefined && { failFast }),
+      });
+      return (kept ? step.catchError({ into: kept }) : step)
+        .addFunction(
+          'End',
+          set('end', (s) => (s.results as S[] | undefined)?.map((r) => r?.out ?? null) ?? 'none'),
+          'end',
+        )
+        .build();
+    };
+
+    it.each(['before', 'after'] as const)('%s the pause: its place in the results is empty', async (when) => {
+      const { questions, state } = await finish(failing(when), mode);
+      expect(questions).toEqual(['b?', 'd?']);
+      expect(state.end).toEqual(when === 'before' ? [null, 'maya', null, 'maya'] : [null, null, null, 'maya']);
+      expect(state.results).toHaveLength(4);
+    });
+
+    it('under failFast the answer that fails fails the step, and nobody else is asked', async () => {
+      const { resume, executor } = await paused(failing('after', true));
+      await expect(resume()).rejects.toThrow(new TypeError('b broke'));
+      expect(executor.getSnapshot().sharedState).not.toHaveProperty('end');
+    });
+
+    it('under failFast the step keeps the error when it says so, as a run does', async () => {
+      const chart = failing('after', true, 'kept');
+      const { questions, state } = await finish(chart, mode);
+      expect(questions).toEqual(['b?']);
+      expect(state).toMatchObject({ end: 'none', kept: { message: 'b broke', name: 'TypeError' } });
+      expect(state).not.toHaveProperty('results');
+
+      // The same failure in a run that does not ask first.
+      const straight = flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach('Each', 'each', {
+          ...each((item) =>
+            flowChart(
+              'In',
+              () => {
+                if (item.name === 'b') throw new TypeError('b broke');
+              },
+              'ask',
+            ).build(),
+          ),
+          failFast: true,
+        })
+        .catchError({ into: 'kept' })
+        .build();
+      const direct = await finish(straight, mode);
+      expect(state.kept).toEqual(direct.state.kept);
+    });
+  });
+
+  describe('an item whose result cannot be stored', () => {
+    const gives = (item: Item) =>
+      flowChart('In', noop, 'in')
+        .addPausableFunction(
+          'Ask',
+          {
+            execute: () => (item.asks ? { question: `${item.name}?` } : undefined),
+            resume: () => (item.name === 'b' ? noop : 1) as never,
+          },
+          'ask',
+        )
+        .addFunction('Out', () => (item.name === 'b' ? noop : undefined) as never, 'out')
+        .build();
+    const chart = (asked: string[], kept?: string) => {
+      const step = flowChart(
+        'A',
+        set('items', () => ITEMS.map(({ name }) => ({ name, asks: asked.includes(name) }))),
+        'a',
+      ).addParallelForEach('Each', 'each', each(gives));
+      return (kept ? step.catchError({ into: kept }) : step)
+        .addFunction(
+          'End',
+          set('end', () => true),
+          'end',
+        )
+        .build();
+    };
+
+    it('fails the step at once, so nobody is asked for nothing', async () => {
+      const straight = await finish(chart([]), mode).catch((error: Error) => error);
+      expect(straight).toBeInstanceOf(Error);
+      const executor = new FlowChartExecutor(chart(['d']));
+      await expect(executor.run()).rejects.toThrow((straight as Error).message);
+      expect(executor.getCheckpoint()).toBeUndefined();
+    });
+
+    it('fails the step when it comes after the answer, and the other items are not asked', async () => {
+      const straight = await finish(chart([]), mode).catch((error: Error) => error);
+      const { resume } = await paused(chart(['b', 'd']));
+      await expect(resume()).rejects.toThrow((straight as Error).message);
+    });
+
+    it.each([[[]], [['d']], [['b', 'd']]])(
+      'is not kept by the step, as in a run that never paused (asked: %j)',
+      async (asked) => {
+        await expect(finish(chart(asked, 'kept'), mode)).rejects.toThrow('could not be cloned');
+      },
+    );
+  });
+
+  describe('a checkpoint that does not fit is refused, and nothing runs', () => {
+    type Edit = (checkpoint: any) => void;
+    it.each<[string, Edit, RegExp]>([
+      ['of 16.0.0, without the items', (c) => delete c.settledFanOuts, /does not hold the items of 'each'.*Run the/],
+      ['without the half that waits', (c) => delete c.settledFanOuts[0].batch, /does not hold the items of 'each'/],
+      ['without the asked item', (c) => c.settledFanOuts[0].batch.items.shift(), /does not hold item 1 of 'each'/],
+      ['without a waiting item', (c) => c.settledFanOuts[0].batch.items.pop(), /does not hold item 3 of 'each'/],
+      ['without a finished item', (c) => c.settledFanOuts[0].branches.pop(), /what became of each of the 4 items/],
+      ['without a waiting question', (c) => delete c.pendingPauses, /what became of each of the 4 items/],
+      ['with another count', (c) => (c.settledFanOuts[0].batch.count = 5), /what became of each of the 5 items/],
+      [
+        'with an item that waits and has finished',
+        (c) => c.settledFanOuts[0].branches.push({ id: 'each~1', isError: false }),
+        /what became of each of the 4 items/,
+      ],
+      ['with an item of another step', (c) => (c.subflowPath[0] = 'other~1'), /Cannot resume: /],
+    ])('%s', async (_what, edit, message) => {
+      const ran: string[] = [];
+      const chart = flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item) => itemChart('returns', item, ran)),
+        )
+        .build();
+      const { checkpoint, resume, executor, state } = await paused(chart);
+      const edited = structuredClone(checkpoint);
+      edit(edited);
+      await expect(resume(edited)).rejects.toThrow(message);
+
+      // The question is still open.
+      await resume();
+      await resume(executor.getCheckpoint()!);
+      expect(lines(state())).toBe('a?! b? maya! c?! d? maya!');
+      expect(ran).toHaveLength(4);
+    });
+  });
+
+  it('a `branch` that throws refuses the resume, and the question stays open', async () => {
+    const branch = vi.fn((item: Item) => itemChart('returns', item));
+    const { resume, executor, state } = await paused(
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach('Each', 'each', each(branch))
+        .build(),
+    );
+    branch.mockImplementationOnce(() => {
+      throw new Error('no template');
+    });
+    await expect(resume()).rejects.toThrow('no template');
+    await resume();
+    await resume(executor.getCheckpoint()!);
+    expect(lines(state())).toBe('a?! b? maya! c?! d? maya!');
+  });
+
+  it('a hidden item and its hidden result stay hidden in what the resumed run serves', async () => {
+    const chart = flowChart(
+      'A',
+      set('secrets', () => ITEMS),
+      'a',
+    )
+      .addParallelForEach('Each', 'each', {
+        ...each((item) => itemChart('returns', item)),
+        items: (s: S) => s.secrets as Item[],
+      })
+      .build();
+    const policy = { keys: ['secrets'] };
+    const first = new FlowChartExecutor(chart);
+    first.setRedactionPolicy(policy);
+    await first.run();
+    let checkpoint: FlowchartCheckpoint = JSON.parse(JSON.stringify(first.getCheckpoint()));
+    let executor = first;
+    for (let i = 0; i < 2; i++) {
+      if (mode === 'cross') executor = new FlowChartExecutor(chart);
+      executor.setRedactionPolicy(policy);
+      await executor.resume(checkpoint, 'maya');
+      checkpoint = JSON.parse(JSON.stringify(executor.getCheckpoint() ?? null));
+    }
+    const { commitLog, sharedState } = executor.getSnapshot({ redact: true });
+    expect(sharedState.results).toBe('REDACTED');
+    expect(JSON.stringify(commitLog)).not.toMatch(/maya|a\?/);
+    expect(lines(executor.getSnapshot().sharedState)).toBe('a?! b? maya! c?! d? maya!');
+  });
+});
+
+it('two resumes of one chart at once do not share the charts of their items', async () => {
+  const chart = flowChart(
+    'A',
+    set('items', () => ITEMS),
+    'a',
+  )
+    .addParallelForEach(
+      'Each',
+      'each',
+      each((item) => itemChart('returns', item)),
+    )
+    .build();
+  const first = new FlowChartExecutor(chart);
+  await first.run();
+  const checkpoint = first.getCheckpoint()!;
+  const answers = ['maya', 'noor'];
+  const states = await Promise.all(
+    answers.map(async (answer) => {
+      const executor = new FlowChartExecutor(chart);
+      await executor.resume(structuredClone(checkpoint), answer);
+      await executor.resume(executor.getCheckpoint()!, answer);
+      return lines(executor.getSnapshot().sharedState);
+    }),
+  );
+  expect(states).toEqual(['a?! b? maya! c?! d? maya!', 'a?! b? noor! c?! d? noor!']);
+  expect(chart.subflows ?? {}).toEqual({});
+});

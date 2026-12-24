@@ -5,7 +5,8 @@
  *
  *   1. {@link planResume} — decode the checkpoint (the ONE codec,
  *      `pause/record.ts`), find the paused stage in the chart as built (a
- *      lazy chart it is in is loaded first, `traversal/lazyPath.ts`), build
+ *      chart that only a run makes, a lazy one or that of an item, is made
+ *      first, `traversal/chartsOnPath.ts`), build
  *      the resume half and the paused stage's stand-in, and plan the one-shot
  *      re-entry (`ResumeEntry.plan`). Every refusal happens HERE, before any
  *      executor state is touched.
@@ -26,7 +27,7 @@ import { isDevMode } from '../devMode.js';
 import { copyStageNode } from '../engine/graph/StageNode.js';
 import { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
 import type { ResumeLink } from '../engine/narrative/types.js';
-import { type ResumableChart, needsLazyChart, withLazyCharts } from '../engine/traversal/lazyPath.js';
+import { type ResumableChart, needsCharts, withChartsOnPaths } from '../engine/traversal/chartsOnPath.js';
 import { resumeTraversalContext } from '../engine/traversalContext.js';
 import type { StageFunction, StageNode } from '../engine/types.js';
 import { copyRunComponentRoot } from '../memory/RunComponent.js';
@@ -59,8 +60,9 @@ const RESUME_FLOW_FAILURE = warnInDevMode('FlowChartExecutor');
  * untouched — when the checkpoint is malformed, the paused stage is gone, it
  * cannot be resumed, or its path does not fit this chart.
  *
- * A promise only when a paused stage is inside a lazy chart: that chart is
- * loaded first. `arm` gives the resume's own signal and deadline for the load.
+ * A promise only when a paused stage is inside a chart that the built one does
+ * not hold (a lazy one, or that of one item): it is made first. `arm` gives the
+ * resume's own signal and deadline for a load.
  */
 export function planResume<TOut, TScope>(
   fc: ResumableChart<TOut, TScope>,
@@ -71,13 +73,16 @@ export function planResume<TOut, TScope>(
   // Decode the checkpoint (may come from untrusted external storage, from
   // any release) — the ONE codec: upcast, then check every pause record.
   const checkpoint = decodeCheckpoint(stored);
-  const paths = [checkpoint.subflowPath, ...(checkpoint.pendingPauses ?? []).map((pause) => pause.subflowPath)];
-  if (!needsLazyChart(fc, paths)) return planAgainst(fc, checkpoint, resumeInput);
+  const pauses = [checkpoint, ...(checkpoint.pendingPauses ?? [])];
+  const paths = pauses.map((pause) => pause.subflowPath);
+  if (!needsCharts(fc, paths)) return planAgainst(fc, checkpoint, resumeInput);
 
-  // The caller still holds the checkpoint, and may edit it while a chart loads.
+  // The caller still holds the checkpoint, and may edit it while a chart loads. The step that makes the chart of an
+  // item is handed a copy of its own: what it does to the item must not reach the next checkpoint.
   const own = structuredClone(checkpoint);
+  const saved = structuredClone(pauses.flatMap((pause) => pause.settledFanOuts ?? []));
   const armed = arm();
-  return withLazyCharts(fc, structuredClone(paths), armed.signal)
+  return withChartsOnPaths(fc, structuredClone(paths), saved, armed.signal)
     .finally(armed.dispose)
     .then((chart) => planAgainst(chart, own, resumeInput));
 }
@@ -187,6 +192,7 @@ function planAgainst<TOut, TScope>(
     ...(checkpoint.pendingPauses !== undefined && { pendingPauses: structuredClone(checkpoint.pendingPauses) }),
     ...(checkpoint.settledFanOuts !== undefined && { settledFanOuts: structuredClone(checkpoint.settledFanOuts) }),
     ...(fc.lazyCharts && { lazyCharts: fc.lazyCharts }),
+    ...(fc.openedBatches && { openedBatches: fc.openedBatches }),
   });
   return { checkpoint, pausedNode, entry };
 }

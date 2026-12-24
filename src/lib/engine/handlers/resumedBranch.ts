@@ -18,8 +18,10 @@ import type { PauseSignal } from '../../pause/types.js';
 import { isPauseSignal } from '../../pause/types.js';
 import type { StageNode } from '../graph/StageNode.js';
 import type { IExecutionRuntime } from '../types.js';
+import { isStorable, resultOfItem } from './batchItem.js';
 import { endsTheRun } from './branchFailure.js';
 import type { EndedBranch, ResumedBranchTables } from './branchTables.js';
+import type { EndedBranches } from './ParallelForEachHandler.js';
 import type { QueuedPause } from './ResumeEntry.js';
 import { queueBehind } from './ResumeEntry.js';
 import type { BreakFlag, ExecuteNodeFn } from './types.js';
@@ -37,8 +39,10 @@ export interface ResumedFanOut<TOut = any, TScope = any> {
   readonly branch: { readonly id: string; readonly name: string };
   /** A failed branch fails the fan-out. Otherwise the failure is that branch's result, and the run goes on. */
   readonly failFast: boolean;
-  /** What runs after it. Absent: nothing does. */
+  /** What runs after it. Absent: nothing does, or `batch` says it. */
   readonly join?: ResumedJoin<TOut, TScope>;
+  /** Set for a per-item step: the step still has to write its results, and then `next` runs. */
+  readonly batch?: { readonly node: StageNode<TOut, TScope>; readonly next?: StageNode<TOut, TScope> };
 }
 
 /** Where a resumed level goes on, when that is inside a branch. */
@@ -92,6 +96,15 @@ export interface LevelWalker<TOut = any, TScope = any> {
   readonly run: ExecuteNodeFn<TOut, TScope>;
   /** Move from the last step that ran to the one after a fan-out: a loop edge is resolved to its target. */
   moveOn(join: ResumedJoin<TOut, TScope>, last: StageContext, branchPath: string): WalkStart<TOut, TScope>;
+  /** End a per-item step whose items have all ended, or whose failed item fails it. */
+  land(
+    batch: NonNullable<ResumedFanOut<TOut, TScope>['batch']>,
+    ended: EndedBranches,
+    last: StageContext,
+    branchPath: string,
+  ): WalkStart<TOut, TScope>;
+  /** The state that the item `id` ended with: its result, when its chart gave none. */
+  stateOf(id: string): unknown;
   /** Ask the first waiting sibling's question again. */
   askWaiting(waiting: readonly QueuedPause[], context: StageContext): PauseSignal;
   /** A branch failed: tell whoever a fan-out tells. */
@@ -108,6 +121,8 @@ export interface LevelWalker<TOut = any, TScope = any> {
  *   - SIBLINGS WAIT (9.28.0): the first waiting pause is raised again, the rest behind it. Nothing of the sibling
  *     re-runs; its question comes back as it was asked. A pause raised from inside the branch (the resumed step asking
  *     again) carries every waiting sibling instead, so none is dropped.
+ *   - A PER-ITEM STEP then ends as on a run: it writes its results, or fails with the item that failed, and keeps
+ *     that error if it says so (`catchError`).
  *   - Otherwise the step after the fan-out runs, or, with none, the fan-out gives the table of its branches.
  *
  * A STOPPED run is not a failed branch: the level fails, whatever the fan-outs say, and no sibling is asked. Kept as a
@@ -145,7 +160,12 @@ export async function walkResumedLevel<TOut, TScope>(
 
   let ended = await walk(0, () => ({ node: entry, context }));
   if (ended.isError && fanOuts.length === 0) throw ended.result;
-  for (const [i, { id, branch: inside, failFast, join }] of fanOuts.entries()) {
+  for (const [i, { id, branch: inside, failFast, join, batch }] of fanOuts.entries()) {
+    if (batch && !ended.isError) {
+      ended = { result: resultOfItem(ended.result, () => walker.stateOf(inside.id)), isError: false };
+      // The step fails on this result whatever the others answer, so they are not asked.
+      if (waiting && !isStorable(ended.result)) waiting = undefined;
+    }
     if (ended.isError) {
       walker.branchFailed(inside, context, ended.result);
       // A checkpoint of an older release does not say what the other branches gave. Where the table is the level's
@@ -153,6 +173,11 @@ export async function walkResumedLevel<TOut, TScope>(
       const hasNoValue = !tables && fanOuts.slice(i).every((outer) => !outer.join);
       if (failFast || hasNoValue) {
         waiting = undefined;
+        tables?.drop(id);
+        const failed = { failed: true, failure: ended.result } as const;
+        if (batch) {
+          ended = await walk(i + 1, (branchPath) => walker.land(batch, failed, lastFrame(context), branchPath));
+        }
         continue;
       }
     }
@@ -161,7 +186,10 @@ export async function walkResumedLevel<TOut, TScope>(
     // The run goes on without it, so it is not what the run fails with, should it fail later.
     if (ended.isError) last.failureState.release(ended.result);
     if (waiting) break;
-    if (join) ended = await walk(i + 1, (branchPath) => walker.moveOn(join, last, branchPath));
+    if (batch) {
+      const results = { failed: false, count: tables!.size(id), results: table! } as const;
+      ended = await walk(i + 1, (branchPath) => walker.land(batch, results, last, branchPath));
+    } else if (join) ended = await walk(i + 1, (branchPath) => walker.moveOn(join, last, branchPath));
     else ended = { result: table ?? ended.result, isError: false };
   }
   if (waiting) {
