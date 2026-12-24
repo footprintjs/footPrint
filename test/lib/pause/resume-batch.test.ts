@@ -444,6 +444,43 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
     expect(ran).toEqual(['a', 'b', 'c', 'd']);
   });
 
+  it('a step after the answer still gets the item and its place as its input', async () => {
+    const chart = (asks: Asks) =>
+      flowChart(
+        'A',
+        set('items', () => ITEMS),
+        'a',
+      )
+        .addParallelForEach(
+          'Each',
+          'each',
+          each((item) =>
+            flowChart(
+              'Ask',
+              set('by', (s) => (item.asks && asks !== 'never' ? interrupt(s, { question: item.name }) : 'maya')),
+              'ask',
+            )
+              .addFunction(
+                'Out',
+                set('out', (s) => (s.$getArgs as () => unknown)()),
+                'out',
+              )
+              .build(),
+          ),
+        )
+        .addFunction(
+          'End',
+          set('end', (s) => (s.results as S[]).map((r) => r.out)),
+          'end',
+        )
+        .build();
+    const inputs = ITEMS.map((item, index) => ({ item, index }));
+    expect((await finish(chart('never'), mode)).state!.end).toEqual(inputs);
+    const resumed = await finish(chart('interrupts'), mode);
+    expect(resumed.questions).toEqual(['b', 'd']);
+    expect(resumed.state!.end).toEqual(inputs);
+  });
+
   it('what `branch` does to an item does not reach a checkpoint', async () => {
     const chart = flowChart(
       'A',
