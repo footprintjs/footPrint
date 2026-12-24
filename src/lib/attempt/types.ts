@@ -150,7 +150,8 @@ export type AttemptNext = 'retry' | 'done' | 'stop';
 /**
  * Why the series went on or ended — the matched rule's label in `retryRules` (`attempt/decision.ts`), or the
  * default's (`'retryable'`). `'refused'` stands apart: the step asked a question that cannot be asked, such as one after
- * its own `$break`, or refused its answer (`refuseAnswer`), so another attempt would only repeat it. Neither the attempts left nor `retryOn` is looked at.
+ * its own `$break`, or refused its answer (`refuseAnswer`), so another attempt would only repeat it. Neither the attempts
+ * left nor `retryOn` is looked at.
  */
 export type AttemptReason =
   | 'answered'

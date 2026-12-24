@@ -73,6 +73,7 @@
  * would have held), exactly as 9.27.0 did.
  */
 
+import { AnswerRefusal } from '../../pause/answerRefusal.js';
 import { decodePendingPauses } from '../../pause/record.js';
 import type { PendingPause, SettledFanOut } from '../../pause/types.js';
 import { isPausedExecution, isSameFanOut, PauseSignal } from '../../pause/types.js';
@@ -150,6 +151,8 @@ export class ResumeEntry<TOut = any, TScope = any> {
    * missing its capture re-runs from its root.
    */
   readonly stepsBeforeStandIn: number | undefined;
+  /** The answers that steps of this resumed run refused. One for the whole run: nested traversers share this entry. */
+  readonly refusal = new AnswerRefusal();
   /** Hops not taken yet, by subflow id. A hop leaves this map when it is taken. */
   private readonly pending: Map<string, ResumeHop<TOut, TScope>>;
   /** Lazy charts loaded for the plan and not taken yet, by their mount's subflow id. */

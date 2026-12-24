@@ -12,7 +12,7 @@
  *   6  timeLeftAfterWaitMs ≤ 0         → stop  no-time-left
  *      default                         → retry retryable
  *
- * A step that asked a question that cannot be asked, or refused its answer (`pause/refusal.ts`), is decided by
+ * A step that asked a question that cannot be asked, or refused its answer (`scope/refuseAnswer.ts`), is decided by
  * `refusedRules` instead: rules 1 to 3, then `refused`. Another attempt would only repeat it, so neither the attempts left nor `retryOn` is asked,
  * and the record must not say that they were. A table of its own, so the evidence of every other attempt stays as it is.
  *

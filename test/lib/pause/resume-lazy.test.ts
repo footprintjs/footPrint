@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { FlowChart, FlowchartCheckpoint } from '../../../src/index.js';
-import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
+import { flowChart, FlowChartExecutor, interrupt, refuseAnswer } from '../../../src/index.js';
 import type { ResumeMode, S } from './resume-real-chart-fixture.js';
 
 type Load = () => FlowChart | Promise<FlowChart>;
@@ -238,6 +238,40 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside a lazy sub-flow 
     expect(JSON.stringify(checkpoint)).toBe(before);
 
     expect(await answered(executor, checkpoint)).toMatchObject({ who: 'Who? maya!' });
+  });
+
+  it('a step inside it refuses the answer: the resume rejects, and the question stays open', async () => {
+    const asks = flowChart<S>(
+      'Ask',
+      {
+        execute: () => 'Who?',
+        resume: (s, by) => {
+          if (by !== 'maya') refuseAnswer(s, new Error(`not ${by}`));
+          s.answer = by;
+        },
+      },
+      'ask',
+    ).build();
+    const chart = flowChart('A', noop, 'a')
+      .addLazySubFlowChart('lz', later(asks), 'Lazy', { ...gives('who'), catchError: { into: 'kept' } })
+      .addListOfFunction([{ id: 'beside', name: 'Beside', fn: noop }])
+      .addFunction(
+        'End',
+        (s: S) => {
+          s.end = true;
+        },
+        'end',
+      )
+      .build();
+    const first = new FlowChartExecutor(chart);
+    await first.run();
+    const checkpoint = first.getCheckpoint()!;
+    const executor = mode === 'same' ? first : new FlowChartExecutor(chart);
+    await expect(executor.resume(checkpoint, 'eve')).rejects.toThrow('not eve');
+    expect(executor.getSnapshot().sharedState.end).toBeUndefined();
+
+    await executor.resume(checkpoint, 'maya');
+    expect(executor.getSnapshot().sharedState).toMatchObject({ who: 'maya', end: true });
   });
 
   it('a load that fails is not a failed branch: a fan-out and a catchError do not keep it', async () => {
