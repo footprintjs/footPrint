@@ -39,6 +39,7 @@ import type {
   WhereFilter,
 } from '../decide/types.js';
 import { SCOPE_PLACEHOLDER } from '../memory/redactionValues.js';
+import { isRefusal } from '../pause/refusedQuestion.js';
 import { evaluateFilter } from './evaluator.js';
 
 /** `decide()`'s summary length for an evidence value (filter/evaluator.ts, decide/evidence.ts). */
@@ -247,6 +248,7 @@ function evaluateRule<S extends object>(
     try {
       returned = rule.when(view.facts);
     } catch (error) {
+      if (isRefusal(error)) throw error;
       returned = false;
       matchError = keeping.matchError(error);
     } finally {

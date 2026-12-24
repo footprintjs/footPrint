@@ -55,7 +55,8 @@ export interface DecisionFromFacts {
  *
  * A rule that throws does not match and does not throw out: its row says `matched: false` and carries `matchError`, as
  * in `decide()`. Unlike `decide()`, and like the retry table's own evaluation, this door prints no dev-mode warning for
- * a rule that threw: the row is the report.
+ * a rule that threw: the row is the report. One error does come out: `refuseAnswer` called with something that is not the
+ * scope of a step, such as these facts.
  *
  * **Refused, up front, with a `TypeError` whose message names no value** (a fact that cannot be read as data would
  * otherwise read as missing, and decide a different branch than `decide()` would):

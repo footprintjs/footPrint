@@ -506,12 +506,23 @@ the question is closed.
 
 - It cannot be taken back. Catching the error changes nothing, and neither does
   another error that comes after it.
-- A step that already runs beside it finishes. What it did outside the run is
-  done, and it runs again with the next answer.
+- A step that already runs beside it finishes, with the retries it has. What it
+  did outside the run is done, and it runs again with the next answer. If it asks
+  a question of its own, `onPause` tells nobody: that question could not be
+  answered.
 - It counts as long as the resume goes on, also from a step whose own time limit
-  has passed. When the resume has already ended, it is too late.
-- Pass the scope that the step was given. A mapper of a sub-flow has none: check
-  the answer in a step. With any other object the run stops with an error.
+  has passed. That step can no longer read its scope then, so read what the check
+  needs first. When the resume has already ended, it is too late.
+- Pass the scope that the step was given for this answer, or any other view of
+  it, such as `scope.$toRaw()`. A mapper of a sub-flow has none: check the answer
+  in a step.
+- With anything else, also a scope kept from before the pause, the run stops with
+  an error that says so, even in a rule of `decide()` or in an `addRetryLoop`. Do
+  not count on that error: a `catch` around the call hides it, and so does another
+  failure of the same step. The run can then go on as if nobody had refused.
+- A step that resumes another executor itself gets that resume's refusal as an
+  ordinary error. To refuse its own answer too, it calls `refuseAnswer` with its
+  own scope.
 - In a `run()` nobody has answered yet: there it throws the error like any other.
 
 The checkpoint's size is the state's, never the run's length (format 2, the lean
