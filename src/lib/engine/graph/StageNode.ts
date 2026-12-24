@@ -197,7 +197,7 @@ export type StageNode<TOut = any, TScope = any> = {
    *  (`addLazySubFlowChart`, `addLazySubFlowChartNext`, `addLazySubFlowChartBranch`).
    *  A run asks on its first visit, and keeps the chart. It asks again after a load that failed, and when a second path
    *  reaches the mount while it still loads. A mount inside another subflow is asked for on each entry of that
-   *  subflow. */
+   *  subflow. A resume of a question asked inside the chart asks for it first. */
   subflowResolver?: () => BranchChart | PromiseLike<BranchChart>;
 };
 

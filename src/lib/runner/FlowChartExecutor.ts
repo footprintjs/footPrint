@@ -449,11 +449,16 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       const root = storedControl?.root ?? this.flowChartArgs.flowChart.root;
       // Every refusal happens in the plan — before any state below is touched,
       // so a rejected checkpoint leaves the executor (and its checkpoint) as it was.
-      const plan = planResume(this.flowChartArgs.flowChart, root, checkpoint, resumeInput);
       // The resumed leg's env, read ONCE, and its OWN correlation — refused here, before any state moves. Never
       // the paused leg's: the checkpoint carries none.
       const { env, correlation } = admitRunEnv(options?.env);
       const startedAtMs = Date.now();
+      const { stageMap, subflows } = this.flowChartArgs.flowChart;
+      const planned = planResume({ root, stageMap, subflows }, checkpoint, resumeInput, () =>
+        armExecutorRun(options, env, undefined, startedAtMs),
+      );
+      // Awaited only when a lazy chart had to be loaded: another await would move the events of every other resume.
+      const plan = planned instanceof Promise ? await planned : planned;
 
       // This executor's own latest pause: reuse the runtime (it holds that pause's heap and log). Any other
       // checkpoint — a fresh executor, an older pause, another executor's — seeds a NEW runtime from
@@ -474,7 +479,7 @@ export class FlowChartExecutor<TOut = any, TScope = any> {
       // env as admitted (`admitRunEnv`, one read), so the deadline and the correlation read the same snapshot. Armed
       // BEFORE the runId, the counters and the checkpoint move (the order `run()` uses), so a refused signal leaves
       // the paused checkpoint in place.
-      const armed = armExecutorRun(options, env, record);
+      const armed = armExecutorRun(options, env, record, startedAtMs);
       this.openNativeLeg(admission, root, terminal, armed, startedAtMs, correlation);
       seedCounters(plan.checkpoint, this._executionCounter, this._visitCounts);
       this.lastCheckpoint = undefined;

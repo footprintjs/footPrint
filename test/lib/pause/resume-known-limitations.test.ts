@@ -4,12 +4,10 @@
  * What a resume still does NOT rebuild. Number 3 loses an answer without an
  * error; the others refuse or give a smaller table.
  *
- *   1. A pause inside a LAZY subflow (`addLazySubFlowChart*`) is not
- *      resumable: the lazy graph is resolved at run time and is not in the
- *      chart a resume walks, so `resume()` refuses the checkpoint ("not
- *      found") instead of guessing. (The same holds for a pause inside an
- *      `addParallelForEach` branch — its branch charts are generated at run
- *      time too.)
+ *   1. A pause inside an `addParallelForEach` branch is not resumable: its
+ *      charts are made at run time and are not in the chart a resume walks,
+ *      so `resume()` refuses the checkpoint ("not found") instead of
+ *      guessing.
  *   2. A branch that loops back ABOVE its own fork or selector, with nothing
  *      after that fan-out: each pass is then a table inside the table of the
  *      pass before. A resume gives the table of the last pass only. (Before
@@ -30,7 +28,8 @@
  * 16.0.0: a paused STAGE in a branch of a fork or selector wrote over its
  * dispatcher's keys instead of its own `runs.<branch>` (resume-in-branch.test.ts),
  * and a resumed branch that failed always failed the run
- * (resume-branch-failure.test.ts).
+ * (resume-branch-failure.test.ts); a pause inside a LAZY subflow was refused
+ * (resume-lazy.test.ts).
  *
  * WHEN A TEST HERE FAILS, the limitation is fixed: move the chart into the
  * suite with its healthy expectation, delete it here, and update the engine
@@ -59,20 +58,18 @@ function asks(): FlowChart {
 }
 
 describe.each<ResumeMode>(['same', 'cross'])('KNOWN LIMITATION — %s-executor', (mode) => {
-  it('1: a pause inside a LAZY subflow is refused, loudly, at resume()', async () => {
-    const chart = flowChart('Init', () => undefined, 'init')
-      .addLazySubFlowChartNext('lz', asks, 'Lazy', {
-        outputMapper: (sf: Record<string, unknown>) => ({ answer: sf.answer }),
-      })
-      .build();
-    const first = new FlowChartExecutor(chart);
-    await first.run();
-    const checkpoint = mode === 'cross' ? JSON.parse(JSON.stringify(first.getCheckpoint())) : first.getCheckpoint()!;
-    expect(checkpoint.subflowPath).toEqual(['lz']);
-    const executor = mode === 'cross' ? new FlowChartExecutor(chart) : first;
-
-    // Healthy: the answer lands. Today: refused — the lazy graph is not in the chart.
-    await expect(executor.resume(checkpoint, { n: 1 })).rejects.toThrow(/Cannot resume: stage 'lz\/sf-ask' not found/);
+  it('1: a pause inside an item of a per-item step is refused, loudly, at resume()', async () => {
+    const build = () =>
+      flowChart('Seed', () => undefined, 'seed')
+        .addParallelForEach('Each', 'each', { items: () => ['a', 'b'], branch: asks, maxBranches: 2, into: 'answers' })
+        .build();
+    const executor = new FlowChartExecutor(build());
+    await executor.run();
+    const checkpoint = executor.getCheckpoint()!;
+    expect(checkpoint.pausedStageId).toBe('each~0/sf-ask');
+    const resumed = mode === 'same' ? executor : new FlowChartExecutor(build());
+    // Healthy: the answer reaches the item. Today: refused, and the question stays open.
+    await expect(resumed.resume(checkpoint, 'yes')).rejects.toThrow(/not found in flowchart/);
   });
 
   it('2: a branch that loops back above its own selector keeps the table of the last pass only', async () => {

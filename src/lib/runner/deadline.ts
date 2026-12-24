@@ -34,6 +34,8 @@ export interface RunTiming {
    * with the `RecordSinkError` as its reason. Composed like the others; absent for every other run.
    */
   readonly stop?: AbortSignal;
+  /** When the leg began (epoch ms), if that was before now: a resume loads a lazy chart first. `timeoutMs` counts from it. */
+  readonly startedAt?: number;
 }
 
 /** The armed run: the signal the traverser races, the env stages read, and the one call that releases both. */
@@ -50,9 +52,10 @@ export interface ArmedRun {
 
 /** Both native entries arm the same admitted env and record stop. */
 export function armExecutorRun(
-  options: Omit<RunTiming, 'env' | 'stop'> | undefined,
+  options: Omit<RunTiming, 'env' | 'stop' | 'startedAt'> | undefined,
   env: ExecutionEnv | undefined,
   record: { readonly stopSignal: AbortSignal | undefined } | undefined,
+  startedAt?: number,
 ): ArmedRun {
   return armRun({
     signal: options?.signal,
@@ -60,12 +63,14 @@ export function armExecutorRun(
     deadline: options?.deadline,
     env,
     stop: record?.stopSignal,
+    startedAt,
   });
 }
 
 /** Compose the run's signal and deadline from its options; `now` is the clock (epoch ms). */
 export function armRun(timing: RunTiming, now: () => number = Date.now): ArmedRun {
-  const startedAt = now();
+  const armedAt = now();
+  const startedAt = timing.startedAt ?? armedAt;
   // Each input read ONCE: a getter on the env cannot stamp a deadline that was never armed.
   const env = timing.env;
   const envDeadline = env?.deadline;
@@ -88,7 +93,7 @@ export function armRun(timing: RunTiming, now: () => number = Date.now): ArmedRu
   let cancelTimer: (() => void) | undefined;
   if (controller !== undefined && deadline !== undefined) {
     const reason = deadlineReason(deadlineMessage(timing, deadline, startedAt));
-    const left = deadline - startedAt;
+    const left = deadline - armedAt;
     if (left <= 0) controller.abort(reason);
     else cancelTimer = setLongTimeout(() => controller.abort(reason), left);
   }

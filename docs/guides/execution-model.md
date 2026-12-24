@@ -420,6 +420,13 @@ Ask before a branch loops back above its own fork or selector, not after. The
 resume reads a step's place from the chart, which cannot show that the step ran
 inside another branch, so its answer can be lost and a later step skipped.
 
+A question can be asked inside a lazy sub-flow. Its chart is not in the
+checkpoint: `resume()` loads it again first, with the same loader and within its
+own signal and time limit. If the load fails, `resume()` rejects before it
+touches anything, and the question stays open. The charts of questions that still
+wait beside it are loaded too. If one of those fails to load, this answer is
+refused as well, and you can give it again.
+
 A resume runs an interrupted stage from its top, so a stage may ask more than
 one question:
 
@@ -520,8 +527,8 @@ the question is closed.
   pause: the run stops with an error that says so, even in a rule of `decide()` or
   in an `addRetryLoop`. Do not count on that error. These mistakes are not seen,
   and the run can then go on as if nobody had refused:
-  - a `catch` around the call, or another failure that comes first (of the same
-    step, or of another branch under `failFast`), hides the error;
+  - a `catch` around the call, another failure of the same step, or another branch
+    that fails first under `failFast`, hides the error;
   - the scope of another run that still goes on speaks for that run, not for this
     one: for example the scope of a step that runs this chart itself;
   - a [custom scope](scope.md#custom-scope-runtime-capabilities) with no

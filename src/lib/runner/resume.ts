@@ -4,7 +4,8 @@
  * Three steps, in the order the executor takes them:
  *
  *   1. {@link planResume} — decode the checkpoint (the ONE codec,
- *      `pause/record.ts`), find the paused stage in the chart as built, build
+ *      `pause/record.ts`), find the paused stage in the chart as built (a
+ *      lazy chart it is in is loaded first, `traversal/lazyPath.ts`), build
  *      the resume half and the paused stage's stand-in, and plan the one-shot
  *      re-entry (`ResumeEntry.plan`). Every refusal happens HERE, before any
  *      executor state is touched.
@@ -21,11 +22,12 @@ import { buildRuntimeStageId } from 'foottrace';
 
 import { carriedTouches, interruptProblem } from '../attempt/effect.js';
 import type { RunCorrelation } from '../attempt/types.js';
-import type { FlowChart } from '../builder/types.js';
 import { isDevMode } from '../devMode.js';
 import { copyStageNode } from '../engine/graph/StageNode.js';
 import { ResumeEntry } from '../engine/handlers/ResumeEntry.js';
+import { refuseStopped } from '../engine/handlers/stopSignal.js';
 import type { ResumeLink } from '../engine/narrative/types.js';
+import { type ResumableChart, needsLazyChart, withLazyCharts } from '../engine/traversal/lazyPath.js';
 import { resumeTraversalContext } from '../engine/traversalContext.js';
 import type { StageFunction, StageNode } from '../engine/types.js';
 import { copyRunComponentRoot } from '../memory/RunComponent.js';
@@ -38,6 +40,7 @@ import { isPausedExecution } from '../pause/types.js';
 import { componentRecorders } from '../recorder/ComponentRunControl.js';
 import { fire, recorderFailureEvent, warnInDevMode } from '../recorder/hooks.js';
 import type { RunObservers } from './attach.js';
+import type { ArmedRun } from './deadline.js';
 
 /** Everything a resume decided before any executor state was touched. */
 export interface ResumePlan<TOut, TScope> {
@@ -56,18 +59,53 @@ const RESUME_FLOW_FAILURE = warnInDevMode('FlowChartExecutor');
  * Plan the resume against the chart as built. Throws — leaving the executor
  * untouched — when the checkpoint is malformed, the paused stage is gone, it
  * cannot be resumed, or its path does not fit this chart.
+ *
+ * A promise only when a paused stage is inside a lazy chart: that chart is
+ * loaded first. `arm` gives the resume's own signal and deadline for the load.
  */
 export function planResume<TOut, TScope>(
-  fc: FlowChart<TOut, TScope>,
-  root: StageNode<TOut, TScope>,
+  fc: ResumableChart<TOut, TScope>,
   stored: FlowchartCheckpoint,
   resumeInput: unknown,
-): ResumePlan<TOut, TScope> {
+  arm: () => ArmedRun,
+): ResumePlan<TOut, TScope> | Promise<ResumePlan<TOut, TScope>> {
   // Decode the checkpoint (may come from untrusted external storage, from
   // any release) — the ONE codec: upcast, then check every pause record.
   const checkpoint = decodeCheckpoint(stored);
+  if (!needsLazyChart(fc, pathsOf(checkpoint))) return planAgainst(fc, checkpoint, resumeInput);
 
-  const pausedNode = findNodeInGraph(fc, root, checkpoint.pausedStageId, checkpoint.subflowPath);
+  // The caller still holds the checkpoint, and may edit it while a chart loads.
+  const own = structuredClone(checkpoint);
+  const armed = arm();
+  return withLazyCharts(fc, pathsOf(own), armed.signal)
+    .finally(armed.dispose)
+    .then((chart) => {
+      refuseLate(arm());
+      return planAgainst(chart, own, resumeInput);
+    });
+}
+
+/** The way to each question that waits: the one that is answered now, and those of its siblings. */
+function pathsOf(checkpoint: FlowchartCheckpoint): (readonly string[])[] {
+  return [checkpoint, ...(checkpoint.pendingPauses ?? [])].map((pause) => pause.subflowPath);
+}
+
+/**
+ * Refuse a resume that was stopped by its last load. A loader can block the program past the time limit, and then no
+ * timer has told of it yet, or cancel the resume itself. `again`, armed after the load, has read the clock and the
+ * signals anew.
+ */
+function refuseLate(again: ArmedRun): void {
+  again.dispose();
+  refuseStopped(again.signal);
+}
+
+function planAgainst<TOut, TScope>(
+  fc: ResumableChart<TOut, TScope>,
+  checkpoint: FlowchartCheckpoint,
+  resumeInput: unknown,
+): ResumePlan<TOut, TScope> {
+  const pausedNode = findNodeInGraph(fc, checkpoint.pausedStageId, checkpoint.subflowPath);
   if (!pausedNode) {
     throw new Error(
       `Cannot resume: stage '${checkpoint.pausedStageId}' not found in flowchart. ` +
@@ -159,13 +197,14 @@ export function planResume<TOut, TScope>(
   // the caller may have already persisted. The same for the waiting
   // siblings' captures.
   const entry = ResumeEntry.plan<TOut, TScope>({
-    root,
+    root: fc.root,
     subflows: fc.subflows,
     path: checkpoint.subflowPath,
     captures: structuredClone(checkpoint.subflowStates),
     standIn,
     ...(checkpoint.pendingPauses !== undefined && { pendingPauses: structuredClone(checkpoint.pendingPauses) }),
     ...(checkpoint.settledFanOuts !== undefined && { settledFanOuts: structuredClone(checkpoint.settledFanOuts) }),
+    ...(fc.lazyCharts && { lazyCharts: fc.lazyCharts }),
   });
   return { checkpoint, pausedNode, entry };
 }
@@ -303,7 +342,7 @@ export function announceResume<TOut, TScope>(
  * the `StageFunction` shape.
  */
 function resumeHalfOf<TOut, TScope>(
-  fc: FlowChart<TOut, TScope>,
+  fc: ResumableChart<TOut, TScope>,
   pausedNode: StageNode<TOut, TScope>,
   isInterruptResume: boolean,
   resumeInput: unknown,
@@ -404,12 +443,11 @@ function resumeLinkOf(checkpoint: FlowchartCheckpoint): ResumeLink | undefined {
  * subflows along `subflowPath` and searching from the last subflow's root.
  */
 function findNodeInGraph<TOut, TScope>(
-  fc: FlowChart<TOut, TScope>,
-  root: StageNode<TOut, TScope>,
+  fc: ResumableChart<TOut, TScope>,
   stageId: string,
   subflowPath: readonly string[],
 ): StageNode<TOut, TScope> | undefined {
-  if (subflowPath.length === 0) return dfsFind(root, stageId);
+  if (subflowPath.length === 0) return dfsFind(fc.root, stageId);
   let subflowRoot: StageNode<TOut, TScope> | undefined;
   for (const sfId of subflowPath) {
     const subflow = fc.subflows?.[sfId];

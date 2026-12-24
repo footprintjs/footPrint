@@ -24,13 +24,12 @@
  * Supported topologies: linear, subflow (at any depth — mounted linearly, as a
  * decider or selector branch, or as a fork child), loop, nested subflow in
  * loop, and several parallel siblings pausing in one fan-out (each asks in
- * turn — `FlowchartCheckpoint.pendingPauses`).
+ * turn — `FlowchartCheckpoint.pendingPauses`). A lazy subflow is loaded again
+ * before the resume starts (`engine/traversal/lazyPath.ts`).
  *
- * NOT resumable yet: a pause inside a LAZY subflow (`addLazySubFlowChart*`) or
- * inside an `addParallelForEach` branch. Their graphs are resolved at run time
- * and are not in the chart a resume walks, so `resume()` refuses the
- * checkpoint ("not found") instead of guessing. Pinned in
- * test/lib/pause/resume-known-limitations.test.ts.
+ * NOT resumable yet: a pause inside an `addParallelForEach` branch. Its charts
+ * are made at run time and are not in the chart a resume walks, so `resume()`
+ * refuses the checkpoint ("not found") instead of guessing.
  */
 
 import type { AnsweredQuestion } from './answers.js';

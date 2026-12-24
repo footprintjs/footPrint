@@ -78,6 +78,7 @@ import { decodePendingPauses } from '../../pause/record.js';
 import type { PendingPause, SettledFanOut } from '../../pause/types.js';
 import { isPausedExecution, isSameFanOut, PauseSignal } from '../../pause/types.js';
 import { type StageNode, copyStageNode } from '../graph/StageNode.js';
+import type { BranchChart } from '../types.js';
 import { type OpenBranchTable, ResumedBranchTables } from './branchTables.js';
 import type { ResumedBranch, ResumedFanOut, ResumedJoin } from './resumedBranch.js';
 
@@ -154,6 +155,8 @@ export class ResumeEntry<TOut = any, TScope = any> {
   readonly refusal = new AnswerRefusal();
   /** Hops not taken yet, by subflow id. A hop leaves this map when it is taken. */
   private readonly pending: Map<string, ResumeHop<TOut, TScope>>;
+  /** Lazy charts loaded for the plan and not taken yet, by their mount's subflow id. */
+  private readonly lazyCharts: Map<string, BranchChart>;
 
   private constructor(
     start: StageNode<TOut, TScope> | undefined,
@@ -162,6 +165,7 @@ export class ResumeEntry<TOut = any, TScope = any> {
     stepsBeforeStandIn?: number,
     startBranchTables?: ResumedBranchTables,
     startBranch?: ResumedBranch<TOut, TScope>,
+    lazyCharts?: ReadonlyMap<string, BranchChart>,
   ) {
     this.start = start;
     this.startBranch = startBranch;
@@ -169,6 +173,7 @@ export class ResumeEntry<TOut = any, TScope = any> {
     this.startBranchTables = startBranchTables;
     this.stepsBeforeStandIn = stepsBeforeStandIn;
     this.pending = new Map(hops.map((hop) => [hop.subflowId, hop]));
+    this.lazyCharts = new Map(lazyCharts);
   }
 
   /**
@@ -185,7 +190,9 @@ export class ResumeEntry<TOut = any, TScope = any> {
    *   runs the resume half — the paused stage's own node, function swapped
    *   (its continuation is attached here); `pendingPauses`:
    *   `checkpoint.pendingPauses` (a detached copy); `settledFanOuts`:
-   *   `checkpoint.settledFanOuts` (a detached copy).
+   *   `checkpoint.settledFanOuts` (a detached copy); `lazyCharts`: the lazy
+   *   charts already in `subflows`, by their mount's subflow id
+   *   (`traversal/lazyPath.ts`), for the resumed run to use.
    * @throws when a subflow on the path is missing, mounted more than once, or
    *   its mount cannot be reached from the enclosing graph; or when a pending
    *   pause is malformed or is not a parallel sibling of the paused stage
@@ -198,6 +205,7 @@ export class ResumeEntry<TOut = any, TScope = any> {
     standIn: StageNode<TOut, TScope>;
     pendingPauses?: readonly PendingPause[];
     settledFanOuts?: readonly SettledFanOut[];
+    lazyCharts?: ReadonlyMap<string, BranchChart>;
   }): ResumeEntry<TOut, TScope> {
     const { root, subflows, path, captures, standIn, settledFanOuts = [] } = args;
     const chart = new ChartIndex<TOut, TScope>();
@@ -275,7 +283,7 @@ export class ResumeEntry<TOut = any, TScope = any> {
     // Every level entered at its entry: one execution (the mount) per level
     // runs before the stand-in.
     const steps = everyLevelAtItsEntry ? path.length : undefined;
-    return new ResumeEntry(entryAt(0), hops, queues[0]?.pauses, steps, tablesAt(0), branchAt(0));
+    return new ResumeEntry(entryAt(0), hops, queues[0]?.pauses, steps, tablesAt(0), branchAt(0), args.lazyCharts);
   }
 
   /**
@@ -302,6 +310,16 @@ export class ResumeEntry<TOut = any, TScope = any> {
     const hop = this.pending.get(subflowId);
     if (hop !== undefined) this.pending.delete(subflowId);
     return hop;
+  }
+
+  /**
+   * The chart of the lazy mount `subflowId`, taken — or `undefined`, and the mount asks its loader. ONE-SHOT, like a
+   * hop: a later entry that a run would load for is loaded for.
+   */
+  takeLazyChart(subflowId: string): BranchChart | undefined {
+    const chart = this.lazyCharts.get(subflowId);
+    this.lazyCharts.delete(subflowId);
+    return chart;
   }
 
   /** `true` once every hop has been taken — the rest of the run is ordinary. */
