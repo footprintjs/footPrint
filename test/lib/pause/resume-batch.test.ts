@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { FlowChart, FlowchartCheckpoint } from '../../../src/index.js';
-import { flowChart, FlowChartExecutor, interrupt } from '../../../src/index.js';
+import { flowChart, FlowChartExecutor, interrupt, refuseAnswer } from '../../../src/index.js';
 import type { ResumeMode, S } from './resume-real-chart-fixture.js';
 
 type Asks = 'returns' | 'interrupts' | 'never';
@@ -468,6 +468,41 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
     const names = waits().map(({ item }) => (item as Item).name);
     await resume(executor.getCheckpoint()!);
     expect(names).toEqual(['d+']); // once, by the run
+  });
+
+  it('an item that refuses its answer: the resume rejects, no other item is asked, and the question stays open', async () => {
+    const ended = vi.fn();
+    const guarded = (item: Item) =>
+      flowChart<S>(
+        'Ask',
+        {
+          execute: () => (item.asks ? { question: `${item.name}?` } : undefined),
+          resume: (s, by) => {
+            if (by !== 'maya') refuseAnswer(s, new Error(`not ${by}`));
+            s.out = by;
+          },
+        },
+        'ask',
+      ).build();
+    const chart = flowChart(
+      'A',
+      set('items', () => ITEMS),
+      'a',
+    )
+      .addParallelForEach('Each', 'each', each(guarded))
+      .catchError({ into: 'kept' })
+      .addFunction('End', ended, 'end')
+      .build();
+    const { checkpoint, resume, executor } = await paused(chart);
+    const stored = JSON.stringify(checkpoint);
+
+    await expect(resume(checkpoint, 'eve')).rejects.toThrow('not eve');
+    expect(ended).not.toHaveBeenCalled();
+    expect(JSON.stringify(checkpoint)).toBe(stored);
+
+    await resume(checkpoint, 'maya');
+    await resume(executor.getCheckpoint()!, 'maya');
+    expect(ended).toHaveBeenCalledTimes(1);
   });
 
   describe('an item that fails', () => {

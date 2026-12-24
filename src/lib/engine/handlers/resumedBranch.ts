@@ -19,8 +19,8 @@ import { isPauseSignal } from '../../pause/types.js';
 import type { StageNode } from '../graph/StageNode.js';
 import type { IExecutionRuntime } from '../types.js';
 import { isStorable, resultOfItem } from './batchItem.js';
-import { endsTheRun } from './branchFailure.js';
 import type { EndedBranch, ResumedBranchTables } from './branchTables.js';
+import { commitStageWrites } from './commitStage.js';
 import type { EndedBranches } from './ParallelForEachHandler.js';
 import type { QueuedPause } from './ResumeEntry.js';
 import { queueBehind } from './ResumeEntry.js';
@@ -109,15 +109,16 @@ export interface LevelWalker<TOut = any, TScope = any> {
   askWaiting(waiting: readonly QueuedPause[], context: StageContext): PauseSignal;
   /** A branch failed: tell whoever a fan-out tells. */
   branchFailed(branch: ResumedFanOut['branch'], context: StageContext, error: unknown): void;
-  /** The run was cancelled, or is out of time. */
-  hasStopped(): boolean;
+  /** A failure that no branch may keep: the run was cancelled, is out of time, or a step refused its answer. */
+  endsTheRun(error: unknown): boolean;
 }
 
 /**
  * Walk the level: the branch, and then outward, fan-out by fan-out, what a run does once that branch has ended.
  *
  *   - It FAILED: a `failFast` fan-out fails as well, and the questions that siblings still wait with are not asked. Any
- *     other keeps the failure as the branch's result and goes on.
+ *     other keeps the failure as the branch's result and goes on. Unless the branch's first step wrote a value that
+ *     cannot be stored: a fan-out commits that step once more when the branch ends, and fails with that commit.
  *   - SIBLINGS WAIT (9.28.0): the first waiting pause is raised again, the rest behind it. Nothing of the sibling
  *     re-runs; its question comes back as it was asked. A pause raised from inside the branch (the resumed step asking
  *     again) carries every waiting sibling instead, so none is dropped.
@@ -125,10 +126,12 @@ export interface LevelWalker<TOut = any, TScope = any> {
  *     that error if it says so (`catchError`).
  *   - Otherwise the step after the fan-out runs, or, with none, the fan-out gives the table of its branches.
  *
- * A STOPPED run is not a failed branch: the level fails, whatever the fan-outs say, and no sibling is asked. Kept as a
- * result, a resume that was cancelled before the answer reached its step would use the answer up. A run keeps a question
- * asked before it was cancelled, because the question would be gone with it. Here the caller still has the checkpoint,
- * with this question and the siblings' in it.
+ * A step of this level that fails in a STOPPED run (cancelled, out of time, or an answer was refused) is not a failed
+ * branch: the level fails, whatever the fan-outs say, and no sibling is asked. Kept as a result, a resume that was
+ * cancelled before the answer reached its step would use the answer up. A run keeps a question asked before it was
+ * cancelled, because the question would be gone with it. Here the caller still has the checkpoint, with this question
+ * and the siblings' in it. (A fork further on in the branch keeps a step that a cancel cut, as on a run: nothing failed
+ * here then.)
  */
 export async function walkResumedLevel<TOut, TScope>(
   level: ResumedLevel<TOut, TScope>,
@@ -153,13 +156,15 @@ export async function walkResumedLevel<TOut, TScope>(
         tables?.carry(error);
         throw error;
       }
-      if (endsTheRun(error) || walker.hasStopped()) throw error;
+      if (walker.endsTheRun(error)) throw error;
       return { result: error, isError: true };
     }
   };
 
   let ended = await walk(0, () => ({ node: entry, context }));
   if (ended.isError && fanOuts.length === 0) throw ended.result;
+  const notStored = ended.isError && branch?.mergesInto !== undefined ? commitAgain(context) : undefined;
+  if (notStored) ended = notStored;
   for (const [i, { id, branch: inside, failFast, join, batch }] of fanOuts.entries()) {
     if (batch && !ended.isError) {
       ended = { result: resultOfItem(ended.result, () => walker.stateOf(inside.id)), isError: false };
@@ -167,11 +172,13 @@ export async function walkResumedLevel<TOut, TScope>(
       if (waiting && !isStorable(ended.result)) waiting = undefined;
     }
     if (ended.isError) {
-      walker.branchFailed(inside, context, ended.result);
+      // The fan-out failed with a commit of its own. No branch did, so there is nobody to tell.
+      const itself = i === 0 && notStored !== undefined;
+      if (!itself) walker.branchFailed(inside, context, ended.result);
       // A checkpoint of an older release does not say what the other branches gave. Where the table is the level's
       // value there is then nothing to give, and the failure must not be lost with it.
       const hasNoValue = !tables && fanOuts.slice(i).every((outer) => !outer.join);
-      if (failFast || hasNoValue) {
+      if (itself || failFast || hasNoValue) {
         waiting = undefined;
         tables?.drop(id);
         const failed = { failed: true, failure: ended.result } as const;
@@ -199,6 +206,16 @@ export async function walkResumedLevel<TOut, TScope>(
   }
   if (ended.isError) throw ended.result;
   return ended.result;
+}
+
+/** The fan-out's own commit of its branch's first step. The failure, if it fails. */
+function commitAgain(context: StageContext): EndedBranch | undefined {
+  try {
+    commitStageWrites(context, 'repeat');
+    return undefined;
+  } catch (error: unknown) {
+    return { result: error, isError: true };
+  }
 }
 
 /** The end of the chain of steps that `context` started. */

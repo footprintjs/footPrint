@@ -501,20 +501,31 @@ approval, put what is approved in it (`refund-4200`), so a changed amount is
 asked again. A question whose text changed and has no `id` still gets the new
 answer, and dev mode warns.
 
-A step that does not accept its answer calls `refuseAnswer(error)`:
+A step that does not accept its answer calls `refuseAnswer(scope, error)`:
 
 ```typescript
 resume: (scope, answer) => {
   const { by } = answer as { by: string };
-  if (by !== scope.approver) refuseAnswer(new Error('Not the right person'));
+  if (by !== scope.approver) refuseAnswer(scope, new Error('Not the right person'));
   scope.approvedBy = by;
 },
 ```
 
-`resume()` rejects with that error, wherever the step is, and nothing after the
-step runs. The question stays open: call `resume()` again with the same
-checkpoint. Any other error is a failed step. In a branch without `failFast`,
-or under a `catchError`, the run then goes on, and the question is closed.
+It ends the resume, as a cancellation does. `resume()` rejects with that error,
+wherever the step is, and no other step starts. The question stays open: call
+`resume()` again with the same checkpoint. Any other error is a failed step. In
+a branch without `failFast`, or under a `catchError`, the run then goes on, and
+the question is closed.
+
+- It cannot be taken back. Catching the error changes nothing, and neither does
+  another error that comes after it.
+- A step that already runs beside it finishes. What it did outside the run is
+  done, and it runs again with the next answer.
+- It counts as long as the resume goes on, also from a step whose own time limit
+  has passed. When the resume has already ended, it is too late.
+- Pass the scope that the step was given. A mapper of a sub-flow has none: check
+  the answer in a step. With any other object the run stops with an error.
+- In a `run()` nobody has answered yet: there it throws the error like any other.
 
 The checkpoint's size is the state's, and that of the items and results named
 above, never the run's length (format 2, the lean checkpoint). The earlier answers of a stage that asks more than once are in it

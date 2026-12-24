@@ -15,7 +15,6 @@ import { stageRunFrameFor } from '../../memory/RunFrame.js';
 import type { StageContext } from '../../memory/StageContext.js';
 import { prepareErrorSources } from '../../memory/stageErrorRetention/index.js';
 import { isInterruptSignal } from '../../pause/interrupt.js';
-import { dropRefusal } from '../../pause/refuseAnswer.js';
 import { questionAfterBreak } from '../../pause/refusedQuestion.js';
 import { isPauseResult, isPauseSignal, PauseSignal } from '../../pause/types.js';
 import { bindComponentScope } from '../../recorder/ComponentRunControl.js';
@@ -25,6 +24,7 @@ import type { StageNode } from '../graph/StageNode.js';
 import { type StopCallback, nativeStopPort } from '../nativeStopPort.js';
 import { terminalLegs } from '../terminalDispositionPort.js';
 import type { HandlerDeps, StageFunction, StreamCallback } from '../types.js';
+import { hearRefusals } from './refusedAnswer.js';
 import { servedPause } from './servedPause.js';
 import { stopReason, stopSignalOf } from './stopSignal.js';
 
@@ -47,6 +47,10 @@ export class StageRunner<TOut = any, TScope = any> {
     breakFn: () => void,
     attempt?: AttemptContext,
   ): Promise<TOut> {
+    const refusals = this.deps.resume?.refusal;
+    // An earlier attempt was given up, and refused the answer after that.
+    const alreadyRefused = refusals?.of(context);
+    if (alreadyRefused) throw alreadyRefused;
     const invokeErrorSources = prepareErrorSources(context, this.deps.readOnlyContext, () => context.taintedReads);
     // Before the scope exists: the facade reads its attempt (and the run's signal) at construction.
     const signal = stopSignalOf(context, this.deps.signal);
@@ -70,6 +74,7 @@ export class StageRunner<TOut = any, TScope = any> {
 
     const frame = stageRunFrameFor(context);
     bindComponentScope(frame, scope);
+    hearRefusals(this.deps, context, rawScope, scope);
 
     // Set up streaming callback if this is a streaming stage
     let streamCallback: StreamCallback | undefined;
@@ -148,12 +153,12 @@ export class StageRunner<TOut = any, TScope = any> {
         result = output as TOut;
         observation?.settle();
       }
-    } catch (error: unknown) {
+    } catch (thrown: unknown) {
       context.endDeclaredAttemptInvocation();
       // The abort race may have ended only our wait. Its existing Promise handlers observe the original answer.
       if (!raced) observation?.settle();
-      // Only a resumed run has an answer that a step can refuse.
-      if (!this.deps.resume) dropRefusal(error);
+      // Whatever else it threw then, a question included: a step that refused its answer fails with that.
+      const error = refusals?.of(context) ?? thrown;
       const paused = isPauseSignal(error);
       if ((paused || isInterruptSignal(error)) && this.broken.has(context)) throw questionAfterBreak(node.id);
       if (isInterruptSignal(error)) {
@@ -177,6 +182,10 @@ export class StageRunner<TOut = any, TScope = any> {
       throw error;
     }
     context.endDeclaredAttemptInvocation();
+
+    // It caught its own refusal, or a rule of `decide()` or a retry loop did. It failed all the same.
+    const refused = refusals?.of(context);
+    if (refused) throw refused;
 
     // Notify recorders of stage end (if scope supports it)
     runtime.target.notifyStageEnd?.();

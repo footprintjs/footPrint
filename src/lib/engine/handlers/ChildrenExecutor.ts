@@ -126,7 +126,7 @@ export class ChildrenExecutor<TOut = any, TScope = any> {
             if (isPauseSignal(error)) throw error;
             // `failFast`: the first failure stops the others, those that still wait for their turn too.
             siblings?.stop(child.name);
-            if (endsTheRun(error)) throw error;
+            if (endsTheRun(this.deps, error)) throw error;
             // No commit for a branch stopped before its first stage: it has no execution to name.
             if (childContext.runtimeStageId) commitChild();
             updateParentBreakFlag();

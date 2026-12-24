@@ -66,7 +66,7 @@
 import type { StructuredErrorInfo } from '../errors/errorInfo.js';
 import { extractErrorInfo } from '../errors/errorInfo.js';
 import { isInterruptSignal } from '../pause/interrupt.js';
-import { isRefusal } from '../pause/refusal.js';
+import { isRefusedQuestion } from '../pause/refusedQuestion.js';
 import { isPauseSignal } from '../pause/types.js';
 import { setLongTimeout } from '../timers/longTimeout.js';
 import { anySignal } from './anySignal.js';
@@ -148,10 +148,12 @@ export interface AttemptRunOptions {
    * The outside system the target touches (P3, design §3.3). Every record then says what its attempt did to it
    * (`effect`) and names the system and the RECORDED key; every attempt's context carries the REAL key. A series
    * that ends without an answer after any attempt of unknown effect fails with `UnknownEffectError` (its `cause` the attempt's own error) —
-   * except a pause, which stays a pause, and a refusal (`pause/refusal.ts`), which ends the run as itself. A touching
-   * series that may retry without a key is refused before anything runs: the law's last door.
+   * except a pause, which stays a pause, and a question or an answer that was refused, which ends the run as itself. A
+   * touching series that may retry without a key is refused before anything runs: the law's last door.
    */
   readonly effect?: EffectTarget;
+  /** The step this series belongs to has refused its answer (`pause/answerRefusal.ts`): no further attempt. */
+  readonly answerRefused?: () => boolean;
   /** Internal capture-only observer; no Promise hop and never changes the answer. */
   readonly onAnswer?: (answer: unknown) => void;
 }
@@ -307,7 +309,7 @@ function stoppedFailure(
   unknownSoFar: boolean,
   terminal: AttemptCategory,
 ): unknown {
-  const error = stopError(options.effect, record, failure, unknownSoFar);
+  const error = stopError(options, record, failure, unknownSoFar);
   if (record.outcome !== 'paused') {
     const category = record.next === 'stop' && Object.is(error, failure?.error) ? terminal : 'unknown';
     options.onFailure?.(error, category);
@@ -319,18 +321,24 @@ function stoppedFailure(
  * What a stopped series throws: the last attempt's own error — or, on a touching target where ANY attempt left the
  * effect unknown, `UnknownEffectError` with the last attempt's error as its cause. An earlier timeout may have
  * applied the effect; a later attempt that says "nothing was sent" speaks for itself only, so it cannot turn the
- * series into a plain failure. A pause is never converted: it is control flow. Nor is a refusal
- * (`pause/refusal.ts`), which must end the run as itself; the record still tells the effect.
+ * series into a plain failure. A pause is never converted: it is control flow. Nor is what a step fails with whose
+ * question or answer was refused: that must end the run as itself. The record still tells the effect.
  */
 function stopError(
-  effect: EffectTarget | undefined,
+  options: AttemptRunOptions,
   record: AttemptRecord,
   failure: Failure | undefined,
   unknownSoFar: boolean,
 ): unknown {
+  const { effect } = options;
   if (effect === undefined || !unknownSoFar || record.outcome === 'paused') return failure?.error;
-  if (isRefusal(failure?.error)) return failure?.error;
+  if (wasRefused(options, failure?.error)) return failure?.error;
   return unknownEffectError(effect, record, failure?.error);
+}
+
+/** The step's question cannot be asked, or the step refused its answer. Another attempt would only repeat it. */
+function wasRefused(options: AttemptRunOptions, error: unknown): boolean {
+  return isRefusedQuestion(error) || options.answerRefused?.() === true;
 }
 
 /**
@@ -501,7 +509,7 @@ class AttemptInputReader {
     private readonly now: () => number,
   ) {
     this.failed = failure && outcome !== 'paused' ? failure : undefined;
-    this.refused = isRefusal(this.failed?.error);
+    this.refused = this.failed !== undefined && wasRefused(options, this.failed.error);
   }
 
   /** One input by its `AttemptInputs` key. */

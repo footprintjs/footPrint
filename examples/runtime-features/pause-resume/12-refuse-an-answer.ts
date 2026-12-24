@@ -14,7 +14,8 @@
  * A step that throws inside a branch is a FAILED BRANCH: the fork keeps the
  * failure there and the run goes on. That is right for work that failed. For
  * an answer that was not accepted it would close the question, and Pay would
- * run without that sign-off. `refuseAnswer(error)` says which of the two it is.
+ * run without that sign-off. `refuseAnswer(scope, error)` ends the resume instead,
+ * wherever the step is.
  *
  * Run: npx tsx examples/runtime-features/pause-resume/12-refuse-an-answer.ts
  */
@@ -47,7 +48,7 @@ function signOff(person: string): FlowChart {
       execute: () => ({ reason: `${person}, do you sign off?` }),
       resume: (scope, answer) => {
         const { by } = answer as SignOff;
-        if (by !== person) refuseAnswer(new Error(`${by} cannot sign off for ${person}`));
+        if (by !== person) refuseAnswer(scope, new Error(`${by} cannot sign off for ${person}`));
         scope.signedBy = by;
       },
     },

@@ -242,34 +242,35 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // 463,496, advanced 273,056 → 274,324, detach 359,264 → 360,590, the minimal app 427,634 → 428,912. Those four ceilings
 // move, by the same rule.
 // A resumed branch that fails is handled as its fan-out handles any failed branch (`engine/handlers/branchFailure.ts`; who
-// carries on after it, `resumedBranch.ts`), and a step can refuse its answer (`pause/refuseAnswer.ts`, `refusal.ts`); the
-// rest is the entry, the traverser, the stage, the attempt runner and the fan-out asking them. Against a1e1429c with the
-// same tools: index 463,496 → 464,431, advanced 274,324 → 275,149, detach 360,590 → 361,531, the minimal app 428,912 →
-// 429,737. Those four ceilings move, by the same rule.
+// carries on after it, `resumedBranch.ts`), and a step can refuse its answer (`scope/refuseAnswer.ts`,
+// `pause/answerRefusal.ts`, `engine/handlers/refusedAnswer.ts`); the rest is the entry, the traverser, the stage, the
+// attempt runner and the fan-out asking them. Against a1e1429c with the same tools: index
+// 463,496 → 465,999, advanced 274,324 → 276,322, detach 360,590 → 362,722, the minimal app 428,912 → 430,912. Those four
+// ceilings move, by the same rule.
 // A question asked inside a lazy chart can be answered: the chart is loaded before the resume is planned
-// (`engine/traversal/chartsOnPath.ts`; the rest is the plan and the entry handing it on). Against 9896d83f with the same
-// tools: index 464,431 → 465,577, advanced 275,149 → 275,284, detach 361,531 → 362,741, the minimal app 429,737 →
-// 430,883. Those four ceilings move, by the same rule.
+// (`engine/traversal/chartsOnPath.ts`; the rest is the plan and the entry handing it on). Against 3ac7e6e9 with the same
+// tools: index 465,999 → 467,145, advanced 276,322 → 276,457, detach 362,722 → 363,932, the minimal app 430,912 →
+// 432,058. Those four ceilings move, by the same rule.
 // A question asked in an item of `addParallelForEach` can be answered: the pause saves the items that wait and what the
 // finished ones gave (`engine/handlers/batchItem.ts`; the rest is `chartsOnPath.ts` making their charts, the tables, the
-// per-item step taking the results, and the check of the stored field). Against 89387cbb with the same tools: index
-// 465,577 → 470,378, advanced 275,284 → 278,865, detach 362,741 → 367,633, the minimal app 430,883 → 435,691. Those four
-// ceilings move, by the same rule.
+// per-item step taking the results, and the check of the stored field). Against 5ebb3dd0 with the same tools: index
+// 467,145 → 471,917, advanced 276,457 → 280,040, detach 363,932 → 368,795, the minimal app 432,058 → 436,829. Those
+// four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
-  index: 470_400,
-  advanced: 278_900,
+  index: 472_000,
+  advanced: 280_100,
   'declared-attempts': 4_000,
   recorders: 55_000,
   // Optional worker protocol, dispatch and acknowledgement tracking. No Node runtime imports.
   // Raised from 6,400 for the sending-side waiting list (`maxWaiting`), measured at 6,782.
   'worker-recorders': 7_000,
   trace: 46_500,
-  detach: 367_700,
+  detach: 368_900,
   sinks: 26_700,
   'skipped-writers': 27_900,
   zod: 78_200,
 };
-const MINIMAL_APP_BUDGET_BYTES = 435_800;
+const MINIMAL_APP_BUDGET_BYTES = 436_900;
 
 const MINIMAL_APP = `
 import { flowChart, FlowChartExecutor } from './dist/esm/index.js';

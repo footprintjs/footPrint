@@ -106,6 +106,7 @@ import type { ChildrenExecutor } from './ChildrenExecutor.js';
 import { commitStage } from './commitStage.js';
 import { failStage } from './failStage.js';
 import { dropKeptError, keepError, keepsError, tellKeptError } from './keptError.js';
+import { hearRefusals } from './refusedAnswer.js';
 
 /**
  * Traverser-owned operations the handler needs. Passed as functions (not the
@@ -196,6 +197,7 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
             stageName: node.name,
           }) as TScope);
       bindComponentScope(stageRunFrameFor(context), scope);
+      hearRefusals(this.deps, context, rawScope, scope);
       runtime.target.notifyStageStart?.();
 
       if (ended) {
@@ -214,6 +216,8 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
         } finally {
           stopSelector?.();
         }
+        // The selector may have refused an answer and caught it.
+        this.deps.resume?.refusal.check();
         // The items selector is a mapper boundary: what it read becomes each branch's `item`, and the
         // branches' results land under `into`. A selector that READ a selected value hands both the
         // redaction, by name, for the rest of the run (the conservative half of `MapperTaint`).
@@ -333,7 +337,7 @@ export class ParallelForEachHandler<TOut = any, TScope = any> {
     if (!fromBranch) return failStage(this.deps, node, context, branchPath, traversalContext, error);
     // Reported by the branch's own stage, ownership already adopted: commit and pass it on, or keep it. A commit that
     // fails here is this stage's own failure, reported as one.
-    const kept = keepsError(context, error, this.deps.signal);
+    const kept = keepsError(this.deps, context, error);
     if (kept) keepError(context, error);
     commitStage(context, this.deps.narrativeGenerator, node.name, traversalContext);
     if (kept) tellKeptError(this.deps, node.name, context, traversalContext, error);
