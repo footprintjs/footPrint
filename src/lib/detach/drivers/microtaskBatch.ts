@@ -59,6 +59,8 @@ export function createMicrotaskBatchDriver(runChild: ChildRunner = defaultRunChi
 }
 
 /**
+ * Starts the other flows as soon as the current piece of code is done.
+ *
  * Ready-made singleton. Most consumers import this and pass it as the first
  * argument: `executor.detachAndJoinLater(microtaskBatchDriver, child, input)`.
  * It is not an implicit default — nothing picks a driver for you.

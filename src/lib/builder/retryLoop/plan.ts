@@ -9,14 +9,31 @@ export interface RetryLoopContext extends AttemptContext {
 }
 
 export interface RetryLoopOptions<TScope = any, TValue = unknown> {
+  /** The name of the outside system. */
   readonly touches: string;
+  /** Makes the one key that all tries share. */
   readonly idempotencyKey: (context: IdempotencyKeyContext) => string;
+  /** How often to try, and how long to wait, as for `retry()`. */
   readonly retry: RetryPolicy;
+  /** Makes the call to the outside system. */
   readonly attempt: (scope: TScope, context: RetryLoopContext) => TValue | Promise<TValue>;
-  /** 'none' must authoritatively establish that the operation was not applied; an empty search is not enough. */
+  /**
+   * Finds out what a failed try did outside: `'applied'`, `'none'` or `'unknown'`.
+   *
+   * 'none' must authoritatively establish that the operation was not applied; an empty search is not enough.
+   */
   readonly reconcile: (scope: TScope, context: RetryLoopContext) => AttemptEffect | Promise<AttemptEffect>;
+  /** The key in the state for the record of the loop. The answer is its `value`. Without it, that is the `id`. */
   readonly into?: string;
+  /**
+   * What to do when the loop ends without success: `'throw'` ends the run, `'continue'` goes on. Without it, `'throw'`.
+   *
+   * It can end with tries left, for example when `retryOn` says no, or when nobody knows what a failed try did outside.
+   */
   readonly onStop?: 'throw' | 'continue';
+  /**
+   * `'sleep'` waits inside the run. `'pause'` stops the run, so that you can resume it later. Without it, `'sleep'`.
+   */
   readonly wait?: 'sleep' | 'pause';
 }
 

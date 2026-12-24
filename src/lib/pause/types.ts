@@ -650,6 +650,8 @@ export interface FlowchartCheckpoint {
  */
 export interface PausableHandler<TScope = any, TInput = unknown, TPauseData = unknown> {
   /**
+   * Runs first. What it returns is the question, and the run stops. When it returns nothing, the run goes on.
+   *
    * First-run phase. Return data to pause, or void/undefined to continue normally.
    *
    * Any non-void return value becomes the `pauseData` in the checkpoint.
@@ -671,6 +673,8 @@ export interface PausableHandler<TScope = any, TInput = unknown, TPauseData = un
    */
   execute: (scope: TScope) => Promise<TPauseData | void> | TPauseData | void;
   /**
+   * Runs when the answer is there, and gets it.
+   *
    * Resume phase. Called with the resume input when execution continues.
    *
    * The scope is restored from the checkpoint's `sharedState`. Writes during

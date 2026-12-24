@@ -137,7 +137,9 @@ interface PendingDecision {
 let _counter = 0;
 
 /**
- * Factory — matches the `topologyRecorder()` / `inOutRecorder()` style.
+ * Keeps the reason for each turn: the rule, and the value that it saw.
+ *
+ * @param options - The name of this recorder, as `id`.
  */
 export function controlDepRecorder(options: ControlDepRecorderOptions = {}): ControlDepRecorder {
   return new ControlDepRecorder(options);

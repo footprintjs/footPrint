@@ -67,19 +67,31 @@ const DEFAULT_READ_MAX_BYTES = 256 * 1024 * 1024;
 /** `fileSink`'s options — every resource the sink can spend, bounded. */
 export interface FileSinkOptions {
   /**
+   * The most that the file may hold, in bytes. Without it, that is 64 MiB.
+   *
    * The most bytes the file may hold (the bytes already in it count). Once an entry would pass it, the file is FULL:
    * that entry and every later one is refused and counted by the run, never written — except a closing entry, which
    * may use 64 KiB more so a full file can still say how the run ended. Default 64 MiB.
    */
   readonly maxBytes?: number;
-  /** The largest ONE entry's line may be; a larger entry is refused whole (`maxEntryBytes` named). Default 8 MiB. */
+  /**
+   * The most that one line may hold, in bytes. Without it, that is 8 MiB.
+   *
+   * The largest ONE entry's line may be; a larger entry is refused whole (`maxEntryBytes` named). Default 8 MiB.
+   */
   readonly maxEntryBytes?: number;
   /**
+   * How much may wait to be written, in bytes. Without it, that is 16 MiB.
+   *
    * The most bytes accepted and not yet on disk. Writes are asynchronous, so a sink slower than the run queues; past
    * this bound an entry is DROPPED and counted (never buffered without limit, never a stall). Default 16 MiB.
    */
   readonly maxQueuedBytes?: number;
-  /** How long `flush()` (drain the queue, then `fsync`) may take before it rejects. Default 10 s. */
+  /**
+   * How long `flush()` may take, in milliseconds. Without it, that is 10 seconds.
+   *
+   * How long `flush()` (drain the queue, then `fsync`) may take before it rejects. Default 10 s.
+   */
   readonly flushTimeoutMs?: number;
 }
 
@@ -105,12 +117,15 @@ export interface FileSink extends RecordSink, Pick<CaptureHistoryOptions, 'ackno
 }
 
 /**
+ * Writes the record to a file while the run is at work, one line for each entry.
+ *
  * A record sink that appends each entry to `path` as one JSON line — the crash-safe record on a Node host.
  *
  * Every method returns at once: the line is encoded, checked against every bound, given its offset and handed to
  * the I/O pool. The method's promise settles when that line is written; a write that fails rejects it, and the run
  * counts the loss.
  *
+ * @param path - Where the file is.
  * @throws TypeError when `path` is not a non-empty string or does not name a regular file the writer owns alone;
  *   RangeError for a bound that is not a whole number ≥ 1; the operating system's error when
  *   the file cannot be opened (a symbolic link at `path` included). Made once, at setup — never during a run.
@@ -477,13 +492,22 @@ export interface RecordFile {
 }
 
 /**
+ * Reads a record file back, and names the lines that it could not read.
+ *
  * Read a record file back, line by line — the entries for `readStoredRecord`, and every line that could not be
  * read, by number, never a failed read. A stored key named `__proto__` stays data (`JSON.parse` makes it an own
  * property). The file is untrusted: a file larger than `maxBytes` (default 256 MiB) is refused before it is read.
  *
+ * @param path - Where the file is.
  * @throws RangeError when the file is larger than `maxBytes`; the operating system's error when it cannot be read.
  */
-export function readRecordFile(path: string, options?: { readonly maxBytes?: number }): RecordFile {
+export function readRecordFile(
+  path: string,
+  options?: {
+    /** The most to read, in bytes. A larger file is refused. Without it, that is 256 MiB. */
+    readonly maxBytes?: number;
+  },
+): RecordFile {
   if (typeof path !== 'string' || path === '') throw new TypeError('readRecordFile: path must be a non-empty string');
   const maxBytes = bound('maxBytes', options?.maxBytes, DEFAULT_READ_MAX_BYTES, 1);
   // One descriptor for the check AND the read; a regular file only (a FIFO would block, a device never end). The

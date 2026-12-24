@@ -112,8 +112,13 @@ export interface BudgetAssumptions {
 }
 
 export interface TimeBudgetOptions {
-  /** The budget to check against. Defaults to the chart's declared `.budget(ms)`. A finite number > 0. */
+  /**
+   * The time you have, in milliseconds. The report says if the chart may need more.
+   *
+   * The budget to check against. Defaults to the chart's declared `.budget(ms)`. A finite number > 0.
+   */
   readonly budgetMs?: number;
+  /** What the chart itself cannot know, such as the most rounds of a loop. */
   readonly assume?: BudgetAssumptions;
 }
 

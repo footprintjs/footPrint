@@ -41,9 +41,15 @@ export interface DebugEntry {
 }
 
 export interface DebugRecorderOptions {
+  /** The name of this recorder. */
   id?: string;
+  /** `'minimal'` leaves out the reads, the writes and the plain steps. Without it, everything is kept. */
   verbosity?: DebugVerbosity;
-  /** Preferred UI operation. Defaults to 'translate' (per-step diagnostic detail). */
+  /**
+   * A hint for a screen: show each step, a running total, or one total.
+   *
+   * Preferred UI operation. Defaults to 'translate' (per-step diagnostic detail).
+   */
   preferredOperation?: RecorderOperation;
 }
 

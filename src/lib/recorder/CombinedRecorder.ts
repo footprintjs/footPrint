@@ -74,6 +74,8 @@ type SharedLifecycleOverlap = 'onError' | 'onPause' | 'onResume';
 type SharedLifecycle = 'id' | 'clear' | 'toSnapshot';
 
 /**
+ * The shape of a recorder: an `id`, and a function for each moment that it wants to hear.
+ *
  * A recorder that MAY observe any combination of supported event streams.
  *
  * Today's streams:

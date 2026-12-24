@@ -46,20 +46,36 @@ export type BackoffJitter = 'none' | 'equal' | 'full';
 
 /** The schedule {@link exponentialBackoff} builds a `RetryPolicy.backoffMs` function from. */
 export interface BackoffSpec {
-  /** The ceiling of the first wait (after attempt 1), in milliseconds — a finite number >= 0. */
+  /**
+   * The longest that the first wait may be, in milliseconds.
+   *
+   * The ceiling of the first wait (after attempt 1), in milliseconds — a finite number >= 0.
+   */
   readonly baseDelayMs: number;
-  /** How much each ceiling grows over the one before — a finite number >= 1. Default `2`. */
+  /**
+   * How many times longer each wait may be than the one before. Without it, that is 2.
+   *
+   * How much each ceiling grows over the one before — a finite number >= 1. Default `2`.
+   */
   readonly multiplier?: number;
   /**
+   * The longest that any wait may be, in milliseconds. Without it, the waits go on getting longer.
+   *
    * The most a ceiling may grow to, in milliseconds — a finite number >= `baseDelayMs`. It caps the SCHEDULE before
    * the jitter is drawn, so waits at the cap still spread (`'equal'` between `maxDelayMs / 2` and `maxDelayMs`). It
    * is not `RetryPolicy.maxBackoffMs`, which caps every wait after the draw, a stated one included. Absent: the
    * ceiling grows until it saturates at `Number.MAX_SAFE_INTEGER`.
    */
   readonly maxDelayMs?: number;
-  /** How much of each wait is random. Default `'none'`: the wait IS the ceiling. */
+  /**
+   * How much of each wait is random, so that many callers do not come back at the same moment. Without it, nothing is.
+   *
+   * How much of each wait is random. Default `'none'`: the wait IS the ceiling.
+   */
   readonly jitter?: BackoffJitter;
   /**
+   * Where the random part comes from: a function that returns a number from 0 to 1. Without it, `Math.random`.
+   *
    * The jitter's random source, answering in [0, 1]. Default `Math.random`, looked up at each draw; a fixed one makes a
    * test exact. A draw outside [0, 1] (or a throw) makes that wait the ceiling — never 0.
    */
@@ -81,6 +97,8 @@ const MAX_WAIT_MS = Number.MAX_SAFE_INTEGER;
 const drawMathRandom = (): number => Math.random();
 
 /**
+ * For `backoffMs`: lets the waits get longer after each failed try, up to a limit you set.
+ *
  * A `RetryPolicy.backoffMs` function for an exponential schedule: the wait after failed attempt `n` is drawn under the
  * ceiling `min(maxDelayMs, baseDelayMs × multiplier^(n − 1))` by the declared jitter — the schedule is capped BEFORE
  * the draw, so it keeps its spread. The policy's `maxBackoffMs` still caps every wait after it.
@@ -104,6 +122,8 @@ export function exponentialBackoff(spec: BackoffSpec): BackoffFunction {
 }
 
 /**
+ * For `backoffMs`: waits as long as the other side asked for, and else as long as you say.
+ *
  * A `RetryPolicy.backoffMs` function that honours a wait the outside system stated: when `readStatedWaitMs(error)`
  * answers a finite number >= 0, that is the wait; otherwise `inner` (a backoff function, or a fixed number of
  * milliseconds) decides. A reader that throws or answers anything else states nothing — a malformed `Retry-After`
@@ -113,6 +133,8 @@ export function exponentialBackoff(spec: BackoffSpec): BackoffFunction {
  * The outside system chooses this wait, and a broken or hostile one can ask for an hour: whenever the wait comes from
  * the server, declare the policy's `maxBackoffMs` (or run under a deadline).
  *
+ * @param readStatedWaitMs - Reads the wait from the error, for example from a `retry-after` header.
+ * @param inner - Your own wait: milliseconds, or a function such as `exponentialBackoff()`.
  * @example
  * ```ts
  * const retryAfterMs = (error: unknown) => (error as { retryAfterMs?: number }).retryAfterMs;

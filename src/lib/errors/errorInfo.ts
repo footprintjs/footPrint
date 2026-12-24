@@ -35,11 +35,16 @@ export interface StructuredErrorInfo {
 }
 
 /**
+ * Turns anything that was thrown into one shape: a message and, when there is one, a name and a code. `raw` is the
+ * thrown value itself.
+ *
  * Extract structured error info from any thrown value.
  *
  * - InputValidationError → preserves .issues array
  * - Standard Error → preserves .name, .message
  * - Non-Error thrown values → coerces to string
+ *
+ * @param error - What was thrown.
  */
 export function extractErrorInfo(error: unknown): StructuredErrorInfo {
   // `instanceof` asks the value's prototype — a Proxy whose `getPrototypeOf`

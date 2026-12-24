@@ -1,7 +1,8 @@
 ---
 /** One kind of flow: its moving picture and its words, and behind a click the code that ran and what the record says about it. */
 import source from '../kinds/charts.ts?raw';
-import { marked } from '../kinds/kinds.ts';
+import { hrefOf, slugOf } from '../by-feature/list.ts';
+import { marked } from '../by-feature/marked.ts';
 import { said } from '../kinds/said.ts';
 import { region } from '../model/region.ts';
 import Script from '../model/Script.astro';
@@ -9,8 +10,7 @@ import { colours, Sheet } from '../motion/frames.ts';
 import View from '../motion/View.astro';
 import type { Shape } from '../shapes/shapes.ts';
 interface Props { shape: Shape; wide: boolean }
-const { shape: { id, name, what, call, also, guide: [path, title], seen, draw }, wide } = Astro.props;
-const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { shape: { id, name, what, call, also, seen, draw }, wide } = Astro.props;
 const { picture, still } = await draw();
 const sheet = new Sheet(picture, still);
 const lines = await said(id);
@@ -22,11 +22,12 @@ const lines = await said(id);
     <h2>{name}</h2>
     <p>{what}</p>
     <code>{call}</code>
+    <p class="small"><a href={hrefOf({ slug: slugOf(name) })} aria-label={`${name}: Its API and options`}>Its API and options</a></p>
     <details>
       <summary>The code, and what the record says</summary>
       <Script code={region(source, id)} />
       <ol>{lines.map((line) => <li>{line}</li>)}</ol>
-      <p><Fragment set:html={marked(also)} /> <a href={`${base}/${path}`}>Guide: {title}</a></p>
+      <p set:html={marked(also)} />
     </details>
   </div>
   <script is:inline type="application/json" data-frames set:html={sheet.data} />
