@@ -1,55 +1,61 @@
-import { expect, it } from 'vitest';
-import { runScenario } from '../testing.ts';
+import { describe, expect, it } from 'vitest';
+import { flowChart, FlowChartExecutor, interrupt } from '../index.js';
+import { comparePauseResume } from '../testing.ts';
 
-it.each([
-  ['lazy-subflow-pause', 'native-lazy-subflow-resume-unavailable'],
-  ['parallel-for-each-pause', 'native-parallel-for-each-resume-unavailable'],
-  ['parallel-stage-namespace', 'native-parallel-stage-namespace-differs'],
-  ['resumed-fanout-failure-containment', 'native-resumed-fanout-containment-differs'],
-])('names the declared %s limitation without running a misleading parity arm', async (limitation, reason) => {
-  let calls = 0;
-  await expect(
-    runScenario({
-      limitation,
-      mode: 'cross',
-      maxPauses: 1,
-      answer: () => true,
-      acceptPause: () => true,
-      fresh() {
-        calls++;
-        throw new Error('must not run');
-      },
-    }),
-  ).rejects.toMatchObject({ code: 'scenario-unavailable', reason });
-  expect(calls).toBe(0);
-});
-import { flowChart, FlowChartExecutor } from '../index.js';
+const noop = () => undefined;
+/** What the step that asks does: it keeps the answer. `direct`: the answer is there already. */
+const ask = (mode) => (s) => {
+  s.answer = mode === 'direct' ? 'yes' : interrupt(s, { question: 'q' });
+};
+const child = (mode) => flowChart('In', noop, 'in').addFunction('Ask', ask(mode), 'ask').build();
+const bringBack = { outputMapper: (out) => ({ answer: out.answer }) };
 
-it.each(['same', 'cross'])('keeps the actual parallel-for-each native limitation pinned (%s)', async (mode) => {
-  const ask = () =>
-    flowChart('Seed', () => undefined, 'seed')
-      .addPausableFunction(
-        'Ask',
-        {
-          execute: () => ({ question: 'q' }),
-          resume: (s, answer) => {
-            s.answer = answer;
-          },
-        },
-        'ask',
-      )
-      .build();
-  const chart = flowChart('Seed', () => undefined, 'seed')
-    .addParallelForEach('Each', 'each', {
-      items: () => ['one'],
-      branch: ask,
-      maxBranches: 1,
+/** The four places that an older version of the kit named as impossible, each with a step after the question. */
+const places = {
+  'in a lazy sub-flow': (mode) =>
+    flowChart('Seed', noop, 'seed').addLazySubFlowChartNext('lazy', async () => child(mode), 'Lazy', bringBack),
+  'in an item of a per-item step': (mode) =>
+    flowChart('Seed', noop, 'seed').addParallelForEach('Each', 'each', {
+      items: () => ['one', 'two'],
+      branch: () => child(mode),
+      maxBranches: 2,
       into: 'results',
-    })
-    .build();
-  const first = new FlowChartExecutor(chart);
-  await first.run();
-  const checkpoint = JSON.parse(JSON.stringify(first.getCheckpoint()));
-  const executor = mode === 'same' ? first : new FlowChartExecutor(chart);
-  await expect(executor.resume(checkpoint, true)).rejects.toThrow(/Cannot resume: stage .*not found/);
+    }),
+  'in a step of a parallel branch, which writes in a place of its own': (mode) =>
+    flowChart('Seed', noop, 'seed').addListOfFunction([
+      { id: 'asks', name: 'Asks', fn: ask(mode) },
+      { id: 'beside', name: 'Beside', fn: noop },
+    ]),
+  'in a branch that fails after the answer': (mode) =>
+    flowChart('Seed', noop, 'seed').addListOfFunction([
+      {
+        id: 'asks',
+        name: 'Asks',
+        fn: (s) => {
+          ask(mode)(s);
+          throw new Error('after the answer');
+        },
+      },
+      { id: 'beside', name: 'Beside', fn: noop },
+    ]),
+};
+
+describe.each(['same', 'cross'])('a question that can be resumed can be compared (%s)', (mode) => {
+  it.each(Object.keys(places))('%s', async (place) => {
+    const end = (s) => {
+      s.end = 'reached';
+    };
+    const { run, reference } = await comparePauseResume({
+      mode,
+      maxPauses: 2,
+      fresh: (arm) => ({ executor: new FlowChartExecutor(places[place](arm).addFunction('End', end, 'end').build()) }),
+      answer: () => 'yes',
+      acceptPause: () => true,
+      observe: (snapshot) => snapshot.sharedState,
+      assertEqual: (actual, expected) => expect(actual).toEqual(expected),
+    });
+    expect(run.pauses).toBeGreaterThan(0);
+    expect(reference.end).toBe('reached');
+    expect(JSON.stringify(reference)).toContain('"answer":"yes"');
+  });
 });

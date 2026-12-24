@@ -53,9 +53,9 @@ interrupt re-enters its body and safe work remains the fixture author's job.
 Initial `options` belong only to run(). The optional `resumeOptions` callback
 supplies each native resume leg verbatim; no env, signal or timeout is inherited
 or fabricated.
-Only declared finite scenarios are tested, not all possible graph paths. The
-four pinned unsupported native resume cases are caller-declared named refusals;
-the kit never infers their absence by swallowing a native error.
+Only declared finite scenarios are tested, not all possible graph paths. The kit
+never swallows a native error: when the engine cannot resume a chart, the
+comparison rejects with the engine's own error.
 
 `observe` names the business answer/final-state fields. Keep lifecycle, run IDs,
 extra interrupt executions and same/fresh log identities out of that comparison;
