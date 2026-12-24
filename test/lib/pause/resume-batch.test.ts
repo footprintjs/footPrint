@@ -444,7 +444,7 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
     expect(ran).toEqual(['a', 'b', 'c', 'd']);
   });
 
-  it('what `branch` does to an item does not reach the next checkpoint', async () => {
+  it('what `branch` does to an item does not reach a checkpoint', async () => {
     const chart = flowChart(
       'A',
       set('items', () => ITEMS),
@@ -460,9 +460,11 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
         }),
       )
       .build();
-    const { resume, executor } = await paused(chart);
+    const { checkpoint, resume, executor } = await paused(chart);
     const waits = () => executor.getCheckpoint()!.settledFanOuts![0].batch!.items;
+    const stored = JSON.stringify(checkpoint);
     await resume();
+    expect(JSON.stringify(checkpoint)).toBe(stored);
     const names = waits().map(({ item }) => (item as Item).name);
     await resume(executor.getCheckpoint()!);
     expect(names).toEqual(['d+']); // once, by the run
@@ -727,6 +729,17 @@ describe.each<ResumeMode>(['same', 'cross'])('a question inside an item — %s e
         'with an item that waits and has finished',
         (c) => c.settledFanOuts[0].branches.push({ id: 'each~1', isError: false }),
         /what became of each of the 4 items/,
+      ],
+      [
+        'whose count is no number',
+        (c) => (c.settledFanOuts[0].batch.count = '4'),
+        /^Invalid checkpoint: settledFanOuts/,
+      ],
+      ['whose items are no list', (c) => (c.settledFanOuts[0].batch.items = {}), /^Invalid checkpoint: settledFanOuts/],
+      [
+        'with an item without a place',
+        (c) => delete c.settledFanOuts[0].batch.items[0].index,
+        /^Invalid checkpoint: settledFanOuts/,
       ],
       ['with an item of another step', (c) => (c.subflowPath[0] = 'other~1'), /Cannot resume: /],
     ])('%s', async (_what, edit, message) => {
