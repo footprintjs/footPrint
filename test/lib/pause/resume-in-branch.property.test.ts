@@ -231,13 +231,13 @@ async function finish(plan: Plan, mode: ResumeMode, answersAtOnce: boolean, ran?
   return { pauses, gave: { result, breaks: breaks.sort(), state: executor.getSnapshot().sharedState } };
 }
 
-/** The plan with one of its plain steps, `pick`, made to call `$break` and ask, and the id that step gets. */
+/** The plan with one of its steps, `pick`, made to call `$break` and ask, and the id that step gets. */
 function refuseOne(plan: Plan, pick: number): { plan: Plan; id: string } {
   const ids: string[] = [];
   const mark = (chain: Step[], at: string, target?: string): Step[] =>
     chain.map((step, i) => {
       const id = `${at}${chain.length - i}`;
-      if (step.branches.length === 0) ids.push(id);
+      ids.push(id);
       const branches = step.branches.map((branch, n) => mark(branch, `${id}-${n}-`, target));
       return { ...step, branches, ...(id === target && { refused: true as const }) };
     });
@@ -246,8 +246,9 @@ function refuseOne(plan: Plan, pick: number): { plan: Plan; id: string } {
   return { plan: { ...plan, steps: mark(plan.steps, 's', id) }, id };
 }
 
-/** Is `other` a later step of the chain `id` is in, or of a chain around it, or inside such a step? */
+/** Is `other` in a branch of `id`, or a later step of the chain `id` is in or of a chain around it, or inside such a step? */
 function comesAfter(id: string, other: string): boolean {
+  if (other.startsWith(`${id}-`)) return true;
   const [mine, theirs] = [id, other].map((text) => text.slice(1).split('-').map(Number));
   // An id is step, branch, step, …: the steps count down along their chain.
   const differs = mine.findIndex((n, level) => n !== theirs[level]);

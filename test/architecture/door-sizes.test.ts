@@ -237,9 +237,9 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // Against 421ec1d1 with the same tools: index 460,794 → 462,218, advanced 271,697 → 273,056, detach 357,748 → 359,264, the
 // minimal app 426,210 → 427,634. Those four ceilings move, by the same rule.
 // A stage that calls `$break` and also asks stops the run with an error (`pause/refusedQuestion.ts`, most of it the text
-// that says what to do; the rest is `StageRunner`, `breakFlag.ts · hasBroken` and `attempt/runner.ts` asking it). With the
-// same tools: index 462,218 → 462,764, advanced 273,056 → 273,602, detach 359,264 → 359,824, the minimal app 427,634 →
-// 428,180. Those four ceilings move, by the same rule.
+// that says what to do; the rest is `StageRunner` and `attempt/runner.ts` asking it). With the
+// same tools: index 462,218 → 462,759, advanced 273,056 → 273,597, detach 359,264 → 359,815, the minimal app 427,634 →
+// 428,175. Those four ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
   index: 462_800,
   advanced: 273_700,
