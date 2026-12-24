@@ -268,13 +268,13 @@ function shape(value: any): any {
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]));
 }
 
-/** The plan with one of its plain steps, `pick`, made to call `$break` and ask, and the id it gets. Nothing else fails. */
+/** The plan with one of its steps, `pick`, made to call `$break` and ask, and the id it gets. Nothing else fails. */
 function withBoth(plan: Plan, pick: number): { plan: Plan; id: string } {
   const ids: string[] = [];
   const mark = (chain: Step[], at: string, target?: string): Step[] =>
     chain.map((step, i) => {
       const id = `${at}${chain.length - i}`;
-      if (step.branches.length === 0) ids.push(id);
+      ids.push(id);
       const branches = step.branches.map((branch, n) => mark(branch, `${id}-${n}-`, target));
       return { ...step, fails: false, branches, ...(id === target && { both: true as const }) };
     });
@@ -283,8 +283,9 @@ function withBoth(plan: Plan, pick: number): { plan: Plan; id: string } {
   return { plan: { ...plan, refused: [], steps: mark(plan.steps, 's', id) }, id };
 }
 
-/** Is `other` a later step of the chain `id` is in, or of a chain around it, or inside such a step? */
+/** Is `other` in a branch of `id`, or a later step of the chain `id` is in or of a chain around it, or inside such a step? */
 function comesAfter(id: string, other: string): boolean {
+  if (other.startsWith(`${id}-`)) return true;
   const [mine, theirs] = [id, other].map((text) => text.slice(1).split('-').map(Number));
   // An id is step, branch, step, …: the steps count down along their chain.
   const differs = mine.findIndex((n, level) => n !== theirs[level]);

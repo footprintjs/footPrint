@@ -219,15 +219,47 @@ describe.each(['same', 'cross'] as const)('a step that calls $break and also ask
     });
   });
 
-  it('an ordinary step is no exception', async () => {
-    const ask = (s: S) => {
-      s.$break('refused');
+  // The engine makes the `$break` of a decider in another place. The refusal is in state, so a second pass would not
+  // call it again.
+  describe.each(['by the scope', 'by the callback'])('a step of another kind is no exception, %s', (by) => {
+    const ask = (s: S, breakPipeline: () => void) => {
+      if (s.refused === undefined) {
+        s.refused = true;
+        if (by === 'by the scope') s.$break('refused');
+        else breakPipeline();
+      }
       interrupt(s as never, approval);
     };
-    const chart = start().addFunction('Approve', ask, 'approve').addFunction('Pay', pay, 'pay').build();
-    const run = await runTo(chart, mode, ['maya']);
-    expect(run.failure?.message).toMatch(REFUSED);
-    expect(run.state.paid).toBeUndefined();
+    const kinds: Record<string, (b: any) => any> = {
+      'an ordinary step': (b) => b.addFunction('Approve', ask, 'approve'),
+      'a streaming step': (b) => b.addStreamingFunction('Approve', ask, 'approve', 'tokens'),
+      'a decider': (b) =>
+        b
+          .addDeciderFunction('Approve', (s: S, end: () => void) => ask(s, end) ?? 'yes', 'approve')
+          .addFunctionBranch('yes', 'Yes', pay)
+          .addFunctionBranch('no', 'No', () => undefined)
+          .end(),
+      'a selector': (b) =>
+        b
+          .addSelectorFunction('Approve', (s: S, end: () => void) => ask(s, end) ?? ['yes'], 'approve')
+          .addFunctionBranch('yes', 'Yes', pay)
+          .addFunctionBranch('no', 'No', () => undefined)
+          .end(),
+    };
+    it.each(Object.keys(kinds))('%s, at the top and in a mounted chart', async (kind) => {
+      const top = kinds[kind](start()).addFunction('Pay', pay, 'pay').build();
+      const inner = kinds[kind](start()).build();
+      const nested = start()
+        .addSubFlowChartNext('review', inner, 'Review', kept)
+        .addFunction('Pay', pay, 'pay')
+        .build();
+      for (const chart of [top, nested]) {
+        const run = await runTo(chart, mode, ['maya']);
+        expect(run.failure?.message).toMatch(REFUSED);
+        expect(run.asked).toBe(0);
+        expect(run.state.paid).toBeUndefined();
+      }
+    });
   });
 
   it('a branch of a per-item step is no exception', async () => {
