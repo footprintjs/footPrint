@@ -420,6 +420,11 @@ Ask before a branch loops back above its own fork or selector, not after. The
 resume reads a step's place from the chart, which cannot show that the step ran
 inside another branch, so its answer can be lost and a later step skipped.
 
+A question can be asked inside a lazy sub-flow. Its chart is not in the
+checkpoint: `resume()` loads it again first, with the same loader and within its
+own signal and time limit. If the load fails, `resume()` rejects before it
+touches anything, and the question stays open.
+
 A resume runs an interrupted stage from its top, so a stage may ask more than
 one question:
 
