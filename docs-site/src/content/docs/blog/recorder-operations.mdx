@@ -1,10 +1,10 @@
 ---
-title: "Three Operations on Auto-Collected Data: The Recorder Pattern That Saves You $15/1M Tokens"
-description: "Translate, Accumulate, Aggregate — how footprintjs recorders turn execution data into LLM-ready context at 60x less cost than reasoning models."
+title: "Three Operations on Auto-Collected Data: Translate, Accumulate, Aggregate"
+description: "A footprintjs recorder writes down one entry for each step while a flow runs. Translate, Accumulate and Aggregate are the three ways to read those entries, shown with real output."
 date: 2026-04-13
 authors:
   - sanjay
-excerpt: "Your agent makes 8 tool calls. The LLM spends 2,500 tokens reasoning across scattered logs to answer one question. With recorder operations, it spends 200."
+excerpt: "A recorder writes down one entry for each step while your flow runs. There are three ways to read those entries: one step, the steps up to a point, or the whole run."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -13,152 +13,180 @@ import { Aside } from '@astrojs/starlight/components';
 
 ---
 
-## The $15 question
+A flow in footprintjs runs step by step. A **recorder** listens while it runs and writes down one entry for each step: how long it took, for example, or how many tokens it used.
 
-A user asks: **"Why was my loan rejected?"**
+When the run is over, you can read those entries in three ways:
 
-Your agent has the data. Credit score, DTI ratio, employment history — all computed across 8 pipeline stages. The LLM needs to answer.
+| Operation | The question it answers |
+|---|---|
+| **Translate** | What happened at this step? |
+| **Accumulate** | What is the sum up to this step? |
+| **Aggregate** | What is the sum of the whole run? |
 
-**Without recorder operations:**
-The LLM retrieves scattered logs. Makes 4 tool calls. Spends 4 reasoning steps connecting disconnected data points. Total: ~2,500 tokens, requires an expensive reasoning model ($15/1M tokens).
+<Aside type="note" title="Corrected in December 2026">
+  An earlier version of this post claimed a saving in tokens and money. That saving had not been measured, so the claim and its numbers are gone.
+</Aside>
 
-**With recorder operations:**
-The recorder already has the causal chain. One read. The LLM sees the connected trace. Total: ~200 tokens, any lightweight model works ($0.25/1M tokens).
+---
 
-That's **60x cost reduction per question**. At 10,000 questions/day, that's **$2,190/day** in savings.
+## One run to read from
+
+This program has three steps. Each step reports how many tokens it used. No model is called here: the numbers are fixed in the code, so you will see the same output as we do.
+
+```typescript
+import { flowChart, FlowChartExecutor } from 'footprintjs';
+import type { EmitEvent, EmitRecorder } from 'footprintjs';
+import { KeyedStore } from 'footprintjs/trace';
+
+type Usage = { input: number; output: number };
+const add = (sum: number, use: Usage) => sum + use.input + use.output;
+
+// The recorder keeps one entry for each step.
+class TokenRecorder implements EmitRecorder {
+  readonly id = 'tokens';
+  private readonly store = new KeyedStore<Usage>();
+
+  onEmit(event: EmitEvent) {
+    if (event.name !== 'demo.tokens') return;
+    this.store.set(event.runtimeStageId, event.payload as Usage);
+  }
+
+  steps() { return [...this.store.getMap().keys()]; }
+
+  // Translate
+  at(step: string) { return this.store.get(step); }
+  // Accumulate
+  upTo(steps: ReadonlySet<string>) { return this.store.accumulate(add, 0, steps); }
+  // Aggregate
+  total() { return this.store.aggregate(add, 0); }
+}
+
+type State = { plan: string; found: string; answer: string };
+const chart = flowChart<State>('Plan', (scope) => {
+  scope.plan = 'find the order, then answer';
+  scope.$emit('demo.tokens', { input: 100, output: 20 });
+}, 'plan')
+  .addFunction('Search', (scope) => {
+    scope.found = 'order 7 was sent on Monday';
+    scope.$emit('demo.tokens', { input: 200, output: 30 });
+  }, 'search')
+  .addFunction('Answer', (scope) => {
+    scope.answer = `Good news: ${scope.found}.`;
+    scope.$emit('demo.tokens', { input: 300, output: 50 });
+  }, 'answer')
+  .build();
+
+const tokens = new TokenRecorder();
+const executor = new FlowChartExecutor(chart);
+executor.attachEmitRecorder(tokens);
+await executor.run();
+
+console.log('steps:     ', tokens.steps().join(', '));
+console.log('translate: ', tokens.at('search#1'));
+console.log('accumulate:', tokens.upTo(new Set(['plan#0', 'search#1'])));
+console.log('aggregate: ', tokens.total());
+```
+
+It prints:
+
+```text
+steps:      plan#0, search#1, answer#2
+translate:  { input: 200, output: 30 }
+accumulate: 350
+aggregate:  700
+```
+
+`search#1` is the name of one step in this run: the step `search`, and the number of its place in the run. The first step has the number 0. In a loop, each pass gets its own number, so each pass has its own entry.
 
 ---
 
 ## The three operations
 
-Every recorder in footprintjs collects data during the single DFS traversal — no post-processing, never stale. The consumer chooses how to read that data at query time:
-
 ### 1. Translate — "What happened at this step?"
 
-Per-step raw value. O(1) lookup by `runtimeStageId`.
+Look up the entry of one step by its name in the run. In the store, that is `get(id)`. In the built-in recorders, it is `getByKey(id)`.
+
+**Use it** when someone clicks a step and wants to see what was written down there.
+
+### 2. Accumulate — "What happened up to this point?"
+
+Give the store the names of the steps that count, and it adds up only those. In the example, `plan#0` and `search#1` count, and `answer#2` does not.
+
+**Use it** for a slider that moves through a run. When the slider moves, you pass in the steps that it has reached.
+
+### 3. Aggregate — "What is the total?"
+
+Add up every entry into one value.
+
+**Use it** for a number that describes the whole run, such as its total tokens, its total time or its average score.
+
+You choose how entries are put together. `add` above is an ordinary function, so the same two operations can also find a maximum or build a list.
+
+---
+
+## The built-in recorders have them too
+
+`MetricRecorder` keeps the time, the reads and the writes of each step. `QualityRecorder` keeps a score for each step, and your own function gives that score.
+
+| | `MetricRecorder` | `QualityRecorder` |
+|---|---|---|
+| Translate | `getByKey(id)` | `getByKey(id)` |
+| Accumulate | `accumulate(fn, start, ids)` | `accumulate(fn, start, ids)`, `getScoreUpTo(ids)` |
+| Aggregate | `aggregate(fn, start)`, `getMetrics()` | `aggregate(fn, start)`, `getOverallScore()` |
+
+Here is `QualityRecorder` on a run of two steps:
 
 ```typescript
-import { QualityRecorder } from 'footprintjs/trace';
 import { flowChart, FlowChartExecutor } from 'footprintjs';
+import { QualityRecorder } from 'footprintjs/trace';
 
-const chart = flowChart<{ systemPrompt: string; response: string }>(
-  'Seed', (scope) => { scope.systemPrompt = 'Answer using the supplied facts'; }, 'seed',
+const chart = flowChart<{ question: string; answer: string }>(
+  'Ask', (scope) => { scope.question = 'When was order 7 sent?'; }, 'ask',
 )
-  .addFunction('CallLLM', (scope) => {
-    // A local response fixture; replace with your model call in an application.
-    scope.response = `${scope.systemPrompt}: unsupported claim`;
-  }, 'call-llm')
+  .addFunction('Answer', (scope) => {
+    scope.answer = `${scope.question} I am not sure.`; // a fixed text, no model
+  }, 'answer')
   .build();
-const quality = new QualityRecorder((_id, context) =>
-  context.keysWritten.includes('response')
-    ? { score: 0.3, factors: ['demo quality check failed'] }
+
+// A rule for this example only: the step that writes the answer gets 0.3.
+const quality = new QualityRecorder((_id, { keysWritten }) =>
+  keysWritten.includes('answer')
+    ? { score: 0.3, factors: ['no date in the answer'] }
     : { score: 1 },
 );
 const executor = new FlowChartExecutor(chart);
 executor.attachScopeRecorder(quality);
 await executor.run();
 
-// What was the quality score at the response-writing step?
-const lowest = quality.getLowest();
-if (lowest) {
-  const entry = quality.getByKey(lowest.runtimeStageId);
-  console.log(entry?.score); // 0.3
-}
+console.log('translate: ', quality.getByKey('answer#1')?.score);
+console.log('accumulate:', quality.getScoreUpTo(new Set(['ask#0'])));
+console.log('aggregate: ', quality.getOverallScore());
 ```
 
-**Use case:** Time-travel debugger. Click a stage in the UI → see its data. The explainable-ui slider calls `getByKey()` at each position.
+It prints:
 
-**ROI:** Developer debugging time drops from "read 500 log lines" to "click the stage." At $150/hr senior eng rate, even 10 minutes saved per debug session × 5 sessions/day = **$125/day**.
-
-### 2. Accumulate — "What happened up to this point?"
-
-Progressive running total filtered by a set of visible keys. For time-travel sliders where you scrub forward/backward.
-
-```typescript
-// Quality score up to the slider position
-const visibleKeys = new Set(['seed#0', 'classify#1', 'call-llm#2']);
-const scoreUpTo = quality.accumulate(
-  (sum, entry) => sum + entry.score,
-  0,
-  visibleKeys,
-);
-// → 2.1 (sum of scores for first 3 steps)
+```text
+translate:  0.3
+accumulate: 1
+aggregate:  0.65
 ```
 
-**Use case:** Progressive metrics in the UI. As the slider moves, the dashboard updates: "Duration so far: 120ms, Reads: 5, Writes: 3, Quality: 0.7."
-
-**ROI:** Users understand performance characteristics without reading code. Support tickets drop because the UI *shows* what happened instead of requiring a human to explain it.
-
-### 3. Aggregate — "What's the grand total?"
-
-Reduce all entries to a single value. For dashboards, SLA checks, billing.
-
-```typescript
-// Overall pipeline quality
-const overallScore = quality.aggregate(
-  (sum, entry) => sum + entry.score,
-  0,
-) / quality.size;
-// → 0.65
-
-// Total cost across all LLM calls
-const totalCost = costRecorder.aggregate(
-  (sum, entry) => sum + entry.cost,
-  0,
-);
-// → $0.0042
-```
-
-**Use case:** SLA monitoring. "Average quality this hour: 0.82. Cost per request: $0.004." These numbers go to Grafana/Datadog dashboards.
-
-**ROI:** You catch quality degradation before users report it. One prevented outage saves more than a year of infrastructure cost.
+`getScoreUpTo` and `getOverallScore` give an average, not a sum.
 
 ---
 
-## The foundation for everything
+## Build your own
 
-These three operations aren't just a nice API. They're the **foundation** for the backward causal chain — footprintjs's answer to "why did quality drop?"
-
-When `qualityTrace()` backtracks from a low-scoring step:
-- It uses **Translate** to read the quality at each step
-- It uses **Accumulate** to compute progressive quality up to the drop point  
-- It uses **Aggregate** to compute the overall pipeline score
-
-The `KeyedStore<T>` composition primitive provides all three operations. Own one as a field on your recorder — "one purpose per recorder" — and the built-ins (`MetricRecorder`, `QualityRecorder`) expose them too. Your custom recorders get them for free.
-
-```typescript
-import { KeyedStore } from 'footprintjs/trace';
-import type { EmitEvent, EmitRecorder } from 'footprintjs';
-
-// A single-purpose recorder that owns a KeyedStore for storage:
-class TokenRecorder implements EmitRecorder {
-  readonly id = 'tokens';
-  private readonly store = new KeyedStore<{ input: number; output: number }>();
-  onEmit(e: EmitEvent) {
-    const usage = e.payload;
-    if (e.name !== 'tokens' || typeof usage !== 'object' || usage === null) return;
-    if (!('input' in usage) || typeof usage.input !== 'number') return;
-    if (!('output' in usage) || typeof usage.output !== 'number') return;
-    this.store.set(e.runtimeStageId, { input: usage.input, output: usage.output });
-  }
-
-  // All three operations on auto-collected data:
-  getForStep(id: string) { return this.store.get(id); }                                   // Translate
-  getTokensUpTo(keys: Set<string>) { return this.store.accumulate((s, e) => s + e.input + e.output, 0, keys); } // Accumulate
-  getTotal() { return this.store.aggregate((s, e) => s + e.input + e.output, 0); }         // Aggregate
-}
-```
+You do not extend a class. Keep a `KeyedStore` as a field of your recorder, as `TokenRecorder` does, and offer the methods that you need. The store holds one entry for each step: if a step reports twice, the second entry replaces the first.
 
 <Aside type="note">
-  The abstract `KeyedRecorder<T>` / `SequenceRecorder<T>` base classes were removed in 7.0.0 — compose a `KeyedStore<T>` / `SequenceStore<T>` field instead. Same three operations, no inheritance (composition is the only model).
+  The base classes `KeyedRecorder<T>` and `SequenceRecorder<T>` were removed in version 7.0.0. Keep a `KeyedStore<T>` or a `SequenceStore<T>` as a field instead.
 </Aside>
 
-**One interface. Three operations. Collected during traversal. Never stale.**
-
-In the [next post](/footPrint/blog/backward-causal-chain/), we'll show how these operations power the backward causal chain — an algorithm that answers "why did quality drop at step 5?" by walking the dependency graph backward.
+The [next post](/footPrint/blog/backward-causal-chain/) starts from a step with a low score and walks back to the steps that it depends on. It uses the first operation: it looks up the score of each step on the way.
 
 ---
 
 <Aside>
-  Try the recorder operations in the [interactive playground](https://footprintjs.github.io/footprint-playground/). The "Recorder Operations" sample lets you switch between translate, accumulate, and aggregate views on the same data.
+  The sample [Translate / Accumulate / Aggregate](https://footprintjs.github.io/footprint-playground/samples/recorder-operations) in the playground runs the three operations on another flow, with made-up costs.
 </Aside>

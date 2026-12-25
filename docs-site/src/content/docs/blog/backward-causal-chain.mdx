@@ -85,7 +85,7 @@ The consumer never sees this. It's chosen internally — like a database query o
 
 ## Built on recorder operations
 
-This is where the [recorder operations](/footPrint/blog/recorder-operations/) become the foundation:
+The scores come from a recorder. Its [three operations](/footPrint/blog/recorder-operations/) read them back:
 
 ```typescript
 import { causalChain, flattenCausalDAG, formatCausalChain } from 'foottrace';
@@ -128,43 +128,24 @@ const trace = qualityTrace(
 console.log(formatQualityTrace(trace));
 ```
 
-The `QualityRecorder` uses **Translate** (per-step scores), **Accumulate** (progressive quality up to slider), and **Aggregate** (overall score). The `causalChain()` utility reads from the commit log — which was built during the same traversal, zero post-processing.
+The `QualityRecorder` offers **Translate** (the score of one step), **Accumulate** (the average up to a point) and **Aggregate** (the average of the run). `qualityTrace()` needs only the first: it looks up the score of each step on the way back. The `causalChain()` utility reads from the commit log, which was built during the same traversal.
 
 **Everything is collected during the single DFS pass.** The backtracking is a post-execution query over data that was already captured.
 
 ---
 
-## The ROI
+## What the trace tells you
 
-### Time saved
-
-| Scenario | Without causal chain | With causal chain |
-|---|---|---|
-| Debug low-quality agent response | 30 min reading logs | 10 seconds reading trace |
-| Root cause analysis | Senior eng required | Any engineer (or the LLM itself) |
-| SLA investigation | "We'll look into it" | Immediate root cause ID |
-
-At 5 quality incidents per week, 20 minutes saved each: **~8.7 hours/month** of senior eng time returned.
-
-### Cost saved
-
-The causal chain is **LLM context** — instead of the LLM reasoning across scattered data, it reads the pre-computed dependency graph:
-
-| Approach | Tokens | Model Required | Cost/1M |
-|---|---|---|---|
-| LLM reasons across logs | ~2,500 | Reasoning model | $15.00 |
-| LLM reads causal chain | ~200 | Any model | $0.25 |
-
-At 10,000 queries/day: **$2,190/day savings**.
-
-### Quality improvement
-
-When you can see exactly where quality dropped, you fix the right thing:
+The trace names the step where the score fell. That is the first place to look:
 - System prompt too vague? → Fix the prompt, not the model
 - Tool returned bad data? → Fix the tool, not the agent loop
 - Context window too large? → Trim the right messages
 
-Without the causal chain, teams throw money at bigger models hoping it fixes quality. With it, they make targeted fixes.
+A drop in the score is a hint, not a proof. Your own function gives the scores, so the trace is only as good as that function.
+
+<Aside type="note" title="Corrected in December 2026">
+  An earlier version of this post claimed savings in time, tokens and money. They had not been measured, so the claims and their numbers are gone.
+</Aside>
 
 ---
 
