@@ -13,11 +13,12 @@ const PAGE = 'https://footprintjs.github.io/footPrint/features/';
 
 test('each film belongs to a feature, begins with a question and is about a minute long', () => {
   const slugs = FEATURES.map(({ slug }) => slug);
-  for (const [slug, { question, seconds, made }] of Object.entries(FILMS)) {
+  for (const [slug, { question, seconds, made, youtube }] of Object.entries(FILMS)) {
     assert.ok(slugs.includes(slug), `There is no feature “${slug}”.`);
     assert.match(question, /^[A-Z].*\?$/);
     assert.ok(seconds >= 30 && seconds <= 75, `${slug}: ${seconds} seconds`);
     assert.match(made, /^\d{4}-\d{2}-\d{2}$/);
+    if (youtube) assert.match(youtube, /^[\w-]{11}$/, `${slug}: the address of a film has 11 letters`);
   }
   assert.equal(fileOf('fork', 'mp4'), 'https://footprintjs.github.io/films/fork.mp4');
 });

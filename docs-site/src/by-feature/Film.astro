@@ -2,7 +2,7 @@
 /** The film of a feature. Nothing of it is loaded before somebody plays it, but its first picture. */
 import { fileOf, type Film } from './films.ts';
 interface Props { slug: string; name: string; film: Film }
-const { slug, name, film: { question, seconds, version } } = Astro.props;
+const { slug, name, film: { question, seconds, version, youtube } } = Astro.props;
 ---
 
 <div class="film">
@@ -14,7 +14,7 @@ const { slug, name, film: { question, seconds, version } } = Astro.props;
   {/* The bar of the browser would hide the words of the first picture. */}
   <button type="button" hidden><i aria-hidden="true"></i>Play, {seconds} s</button>
 </div>
-<p class="also">With a voice, and with subtitles if you like. Made with footprintjs {version}.</p>
+<p class="also">With a voice, and with subtitles if you like. Made with footprintjs {version}.{youtube && <Fragment> Also <a href={`https://youtu.be/${youtube}`}>on YouTube</a>.</Fragment>}</p>
 <script>
   for (const film of document.querySelectorAll('.feature .film')) {
     const [video, play] = [film.querySelector('video')!, film.querySelector('button')!];

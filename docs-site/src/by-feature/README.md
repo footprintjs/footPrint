@@ -26,7 +26,7 @@ The docs, one page for each feature: its moving picture, its code, what the run 
 ## A new film
 
 1. Put its three files beside the front page, in `films/` of the repository `footprintjs.github.io`: `<slug>.mp4`, `<slug>.jpg` and `<slug>.vtt`.
-2. When they are live, name it in `films.ts` with its question, its seconds and the version of footprintjs that ran for it.
+2. When they are live, name it in `films.ts` with its question, its seconds and the version of footprintjs that ran for it. If the same film is on YouTube, add what stands behind `youtu.be/`: a small link appears under the player.
 
 ## The rules
 
