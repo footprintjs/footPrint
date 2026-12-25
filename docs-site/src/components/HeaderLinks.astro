@@ -21,12 +21,8 @@ import { AUTHOR, PAGES, PLAYGROUND } from '../site.ts';
     display: grid;
     line-height: 1.2;
   }
-  /* The library's own colour, the same as on its planet at footprintjs.github.io. Violet belongs to VizFootprint. */
   .brand .site-title {
-    color: #ffa06a;
-  }
-  :root[data-theme='light'] .brand .site-title {
-    color: #b0451a;
+    color: var(--name);
   }
   .by,
   .header-links a {

@@ -13,7 +13,9 @@
 }
 
 /* ── Dark mode accent (default) ─────────────────────────────────────────── */
+/* --name colours the library's name: orange, like its planet at footprintjs.github.io. Violet belongs to VizFootprint. */
 :root {
+  --name: #ffa06a;
   --sl-color-accent-low: #1a1540;
   --sl-color-accent: #7c6cf0;
   --sl-color-accent-high: #bdb5fa;
@@ -21,6 +23,7 @@
 
 /* ── Light mode accent ──────────────────────────────────────────────────── */
 :root[data-theme='light'] {
+  --name: #b0451a;
   --sl-color-accent-low: #ede9fe;
   --sl-color-accent: #4f46e5;
   --sl-color-accent-high: #3730a3;
