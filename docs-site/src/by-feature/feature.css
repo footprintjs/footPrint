@@ -133,6 +133,101 @@ starlight-theme-select {
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
+.feature .share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.feature .share a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 16px 0 13px;
+  border: 1px solid rgb(185 196 234 / 0.26);
+  border-radius: 12px;
+  color: #f2f5ff;
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+.feature .share a:hover {
+  border-color: var(--edge);
+}
+.feature .share .copy {
+  border-color: transparent;
+  background: #ffc83a;
+  color: #1d1600;
+  font-weight: 620;
+}
+.feature .share svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+/* It is only heard: the button shows the same words. */
+.feature .share .said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* On a phone all three have to stand side by side, so two of them are only their sign. */
+@media (max-width: 30rem) {
+  .feature .share a:not(.copy) {
+    justify-content: center;
+    width: 48px;
+    padding: 0;
+  }
+  .feature .share a:not(.copy) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.feature .film {
+  position: relative;
+}
+.feature video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 18px;
+  background: var(--far);
+}
+.feature .film button {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 16px 0 14px;
+  border: 0;
+  border-radius: 99px;
+  background: #ffc83a;
+  color: #1d1600;
+  font: 640 0.95rem/1 var(--sl-font);
+  cursor: pointer;
+}
+.feature .film button[hidden] {
+  display: none;
+}
+.feature .film i {
+  width: 13px;
+  height: 15px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.feature .film + .also {
+  margin-top: 0.6rem;
+  font-size: 0.9rem;
+}
+
 .feature h2 {
   margin: 2.4rem 0 0.8rem;
   color: #f2f5ff;

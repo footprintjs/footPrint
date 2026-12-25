@@ -1,0 +1,30 @@
+---
+/** Copy the page for an AI, or tell others about it. */
+import { linksOf } from './share.ts';
+import { textAt } from './text.ts';
+import type { Feature } from './list.ts';
+interface Props { feature: Feature; text: string }
+const { feature, text } = Astro.props;
+const LOGOS = {
+  X: 'M13.9 10.5 21.3 2h-1.8l-6.4 7.4L8 2H2l7.8 11.3L2 22.3h1.8l6.8-7.9 5.4 7.9h6zm-2.4 2.8-.8-1.1L4.4 3.3h2.7l5 7.2.8 1.1 6.6 9.4h-2.7z',
+  LinkedIn: 'M20.5 2h-17A1.5 1.5 0 0 0 2 3.5v17A1.5 1.5 0 0 0 3.5 22h17a1.5 1.5 0 0 0 1.5-1.5v-17A1.5 1.5 0 0 0 20.5 2zM8 19H5V9.5h3zM6.5 8.2a1.7 1.7 0 1 1 0-3.5 1.7 1.7 0 0 1 0 3.5zM19 19h-3v-4.7c0-1.4-.5-2.2-1.6-2.2-1.2 0-1.9.8-1.9 2.2V19h-3V9.5h2.9v1.3a3.2 3.2 0 0 1 2.9-1.6c2.2 0 3.7 1.4 3.7 4.2z',
+};
+---
+
+<div class="share" data-pagefind-ignore>
+  <a class="copy" href={textAt(feature)} type="text/markdown">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v11H9zM15 9V4H5v11h4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"></path></svg>
+    <span>Copy for your agent</span>
+  </a>
+  <script is:inline type="application/json" set:html={JSON.stringify(text).replaceAll('<', '\\u003c')} />
+  {linksOf(feature).map(([network, href]) => (
+    <a {href} target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={LOGOS[network]} fill="currentColor"></path></svg>
+      <span>{network === 'X' ? 'Post on X' : `Share on ${network}`}</span>
+    </a>
+  ))}
+  <span class="said" role="status"></span>
+</div>
+<script>
+  import './copy.ts';
+</script>

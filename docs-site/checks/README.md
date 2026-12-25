@@ -16,7 +16,7 @@ After the Astro build generates `.astro/types.d.ts`, run the strict source check
 from `docs-site` (the repository's root TypeScript is already installed):
 
 ```sh
-../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --allowJs --allowImportingTsExtensions --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/reference/*.ts src/by-feature/*.ts src/pages/blog/rss.xml.ts src/pages/api/*.ts
+../node_modules/.bin/tsc --noEmit --strict --skipLibCheck --allowJs --allowImportingTsExtensions --moduleResolution bundler --module preserve --target esnext .astro/types.d.ts src/env.d.ts src/content.config.ts src/blog/*.ts src/reference/*.ts src/pages/blog/rss.xml.ts src/pages/api/*.ts
 ```
 
 The home page, How it works, Features and the page of each feature run flows while they are built. They have

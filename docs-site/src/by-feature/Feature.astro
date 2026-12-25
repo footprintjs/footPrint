@@ -2,10 +2,6 @@
 /** The page of one feature: its moving picture, its code, what the run wrote down, its API, and where to read on. */
 import '../motion/picture.css';
 import './feature.css';
-import source from '../kinds/charts.ts?raw';
-import { KINDS } from '../kinds/kinds.ts';
-import { said } from '../kinds/said.ts';
-import { region } from '../model/region.ts';
 import Script from '../model/Script.astro';
 import { colours } from '../motion/iso.ts';
 import { Sheet } from '../motion/frames.ts';
@@ -14,23 +10,23 @@ import Shared from '../motion/Shared.astro';
 import View from '../motion/View.astro';
 import { SHAPES } from '../shapes/shapes.ts';
 import Card from './Card.astro';
+import Film from './Film.astro';
+import { FILMS } from './films.ts';
 import { FEATURES, hrefOf, type Feature } from './list.ts';
 import { marked } from './marked.ts';
 import Moments from './Moments.astro';
+import { momentsOf } from './moments.ts';
+import { plainText } from './plain.ts';
+import { ran } from './ran.ts';
+import Share from './Share.astro';
+
 interface Props { feature: Feature }
-const { feature: { slug, name, what, group, world, kind, api, deeper } } = Astro.props;
+const { feature } = Astro.props;
+const { slug, name, what, group, world, kind, api, deeper } = feature;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
-/** A kind of flow has a chart that ran for its picture. Every other feature has a small program of its own, which runs here. */
-async function ran() {
-  if (kind) return { code: region(source, kind), title: 'What the run wrote down', lines: await said(kind), told: true, also: KINDS.find(({ id }) => id === kind)!.also };
-  const file = `./samples/${slug}.ts`;
-  const sample = import.meta.glob<{ answer: { title: string; lines: string[] } }>('./samples/*.ts')[file];
-  const text = import.meta.glob<string>('./samples/*.ts', { query: '?raw', import: 'default' })[file];
-  if (!sample || !text) throw new Error(`The feature “${name}” has no code. Write ${file}.`);
-  return { code: region(await text(), 'code'), ...(await sample()).answer, told: false, also: undefined };
-}
-const { code, title, lines, told, also } = await ran();
+const { code, title, lines, told, also } = await ran(feature);
+const [film, moments] = [FILMS[slug], momentsOf(slug)];
 const shape = SHAPES.find(({ id }) => id === kind);
 const shown = shape && (await shape.draw());
 const sheet = shown && new Sheet(shown.picture, shown.still);
@@ -52,6 +48,11 @@ const at = others.findIndex((one) => one.slug === slug);
     {sheet && <script is:inline type="application/json" data-frames set:html={sheet.data} />}
   </header>
 
+  <Share {feature} text={await plainText(feature)} />
+
+  {film && <h2>Watch it</h2>}
+  {film && <Film {slug} {name} {film} />}
+
   <h2>Write it</h2>
   <div class="card code"><Script {code} /></div>
   {also && <p class="also" set:html={marked(also)} />}
@@ -61,7 +62,7 @@ const at = others.findIndex((one) => one.slug === slug);
 
   <h2>Its API, and what each option means</h2>
   {api.map((one) => <Card api={one} />)}
-  {slug === 'recorders' && <Moments />}
+  {moments && <Moments {moments} />}
 
   <h2>Go deeper</h2>
   <ul class="deeper">{deeper.map(([name, path]) => <li><a href={/^https:/.test(path) ? path : `${base}/${path}`}>{name}</a></li>)}</ul>
