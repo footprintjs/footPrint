@@ -208,6 +208,16 @@ const samples = globSync('*.ts', { cwd: inside('by-feature/samples') }).map((fil
 const answers = new Map(await Promise.all(samples.map(async (name) => [name, (await from(`by-feature/samples/${name}.ts`)).answer])));
 const told = (name) => answers.get(name).lines.join('\n');
 
+test('the night of a feature page has every colour that the light theme changes', () => {
+  const colours = (file, block) => new Map([...(block.exec(readFileSync(inside(file), 'utf8'))?.[1] ?? assert.fail(`${file} has no ${block}`)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
+  const dark = colours('styles/custom.css', /:root \{([^}]*--sl-color-accent:[^}]*)\}/);
+  const light = colours('styles/custom.css', /:root\[data-theme='light'\] \{([^}]*)\}/);
+  const night = colours('by-feature/feature.css', /:root:root:root \{([^}]*)\}/);
+  assert.ok(light.has('--name'));
+  // Without its line here, a colour for light paper would stand on the night of the page.
+  for (const name of light.keys()) assert.equal(night.get(name), dark.get(name), `feature.css needs ${name}, with the value for the dark theme`);
+});
+
 test('each feature without a picture has a small program, and no program is left over', () => {
   assert.deepEqual(samples.sort(), FEATURES.filter(({ kind }) => !kind).map(({ slug }) => slug).sort());
   for (const [name, { title, lines }] of answers) assert.ok(title && lines.length > 1 && lines.every((line) => !/undefined|\[object/.test(line)), name);
