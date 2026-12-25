@@ -13,7 +13,8 @@ export function codeOfKind(source: string, kind: string): Code {
   const code = region(source, kind);
   const uses = (name: string) => new RegExp(`\\b${name}\\b`).test(code);
   const names = /^import \{ (.+) \} from 'footprintjs';$/m.exec(source)![1]!.split(', ').filter(uses);
-  return { code, whole: [`import { ${names.join(', ')} } from 'footprintjs';`, uses('wait') && WAIT, code].filter(Boolean).join('\n\n') };
+  const [imports] = /^(?:import .+\n)*/.exec(code)!;
+  return { code, whole: [`import { ${names.join(', ')} } from 'footprintjs';\n${imports}`.trim(), uses('wait') && WAIT, code.slice(imports.length).trim()].filter(Boolean).join('\n\n') };
 }
 /** A program of its own begins with its imports. What it gets from above says so there: `// In an app: const file = 'orders.jsonl';` */
 export function codeOfSample(source: string): Code {
