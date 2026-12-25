@@ -1,5 +1,5 @@
 /** A click on “Copy for your agent”. Without a script, or where a browser has no clipboard, the button is what it is in the page: a link to the same text. */
-const COPIED = 'Copied. Paste it to your agent';
+const COPIED = 'Copied. Now paste it';
 /** So long it says so, in milliseconds. */
 const SAID = 4000;
 

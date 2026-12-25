@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 const folder = await mkdtemp(join(tmpdir(), 'footprint-'));
 const file = join(folder, 'orders.jsonl');
+// In an app: const file = 'orders.jsonl';
 // #region code
 import { flowChart, FlowChartExecutor } from 'footprintjs';
 import { fileSink, readRecordFile } from 'footprintjs/sinks';

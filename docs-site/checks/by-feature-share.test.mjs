@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import ts from '../../node_modules/typescript/lib/typescript.js';
 import { register } from '../../node_modules/tsx/dist/esm/api/index.mjs';
 
 register({ tsconfig: fileURLToPath(new URL('../tsconfig.pages.json', import.meta.url)) });
 const from = (path) => import(new URL(`../src/by-feature/${path}`, import.meta.url).href);
-const [{ FEATURES }, { cardOf }, { FILMS, fileOf }, { headOf, linksOf }, { textAt, textOf }] = await Promise.all(['list.ts', 'cards.ts', 'films.ts', 'share.ts', 'text.ts'].map(from));
-const RAN = { code: 'const one = 1;', title: 'What the run wrote down', lines: ['Write one = 1'], told: true };
+const [{ FEATURES }, { cardOf }, { codeOfKind, codeOfSample }, { FILMS, fileOf }, { MOMENTS, momentsOf }, { headOf, linksOf }, { textAt, textOf }] = await Promise.all(['list.ts', 'cards.ts', 'code.ts', 'films.ts', 'moments.ts', 'share.ts', 'text.ts'].map(from));
+const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+const RAN = { whole: 'const one = 1;', title: 'What the run wrote down', lines: ['Write one = 1'], told: true };
 const PAGE = 'https://footprintjs.github.io/footPrint/features/';
 
 test('each film belongs to a feature, begins with a question and is about a minute long', () => {
@@ -37,7 +39,7 @@ test('a post on X has room for its words, and both links lead to the page', () =
 
 test('beside a link stands the question and the picture of the film, or the first sentence and the picture of the site', () => {
   const metaOf = (slug) => Object.fromEntries(headOf(FEATURES.find((one) => one.slug === slug)).filter(({ tag }) => tag === 'meta').map(({ attrs }) => [attrs.property, attrs.content]));
-  assert.equal(metaOf('fork')['og:title'], 'Fork: Why did my order go by road?');
+  assert.equal(metaOf('fork')['og:title'], 'Fork: Why does my order go by road?');
   assert.equal(metaOf('fork')['og:image'], fileOf('fork', 'jpg'));
   const without = FEATURES.find(({ slug }) => !FILMS[slug]);
   if (without) assert.deepEqual(Object.keys(metaOf(without.slug)), ['og:title']);
@@ -63,20 +65,55 @@ test('the text for an AI has every card and every option of the page, and only w
   }
 });
 
-test('the text has the code with what it imports, and an answer of a program as it stands', () => {
+test('the text of the recorders has all moments of the page, and no other text has them', () => {
+  assert.deepEqual(FEATURES.filter(({ slug }) => momentsOf(slug)).map(({ slug }) => slug), ['recorders']);
+  const text = textOf(FEATURES.find(({ slug }) => slug === 'recorders'), RAN, [], '1.2.3', MOMENTS);
+  assert.ok(text.includes(`## ${MOMENTS.title}\n\n${MOMENTS.what}\n\nThe run:\n- \`onRunStart\`: a run begins, or goes on\n`));
+  for (const { hook, when } of MOMENTS.groups.flatMap(({ hooks }) => hooks)) assert.ok(text.includes(`- \`${hook}\`: ${when}`), hook);
+  assert.match(read('by-feature/Feature.astro'), /\{moments && <Moments \{moments\} \/>\}/);
+});
+
+test('the text has the whole code, and an answer of a program as it stands', () => {
   const [feature] = FEATURES;
   const text = (more) => textOf(feature, { ...RAN, ...more }, [], '1.2.3');
-  assert.ok(text({ needs: "import { flowChart } from 'footprintjs';" }).includes("```ts\nimport { flowChart } from 'footprintjs';\n\nconst one = 1;\n```"));
-  assert.ok(text({ needs: 'import a;', code: 'import b;' }).includes('```ts\nimport a;\nimport b;\n```'));
+  assert.ok(text({}).includes('```ts\nconst one = 1;\n```'));
   assert.ok(text({}).includes('## What the run wrote down\n\n- Write one = 1\n'));
   assert.ok(text({ told: false, title: 'What you get', lines: ['a', '  b'] }).includes('## What you get\n\n```text\na\n  b\n```'));
 });
 
+const charts = read('kinds/charts.ts');
+const codeOf = ({ kind, slug }) => (kind ? codeOfKind(charts, kind) : codeOfSample(read(`by-feature/samples/${slug}.ts`)));
+
+test('the code to paste is the code of the page, with what it needs above it', () => {
+  for (const feature of FEATURES) {
+    const { code, whole } = codeOf(feature);
+    const rest = code.replace(/^(?:import .+\n)+/, '');
+    assert.ok(whole.endsWith(rest), feature.slug);
+    assert.match(whole, /^import /, feature.slug);
+  }
+  assert.match(codeOf({ kind: 'together' }).whole, /^import \{ flowChart \} from 'footprintjs';\n\nconst wait = /);
+  assert.match(codeOf({ slug: 'the-record-outlives-the-program' }).whole, /footprintjs\/sinks';\n\nconst file = 'orders\.jsonl';\n\nconst chart/);
+});
+
+test('the code to paste compiles for every feature, each on its own', () => {
+  const site = fileURLToPath(new URL('..', import.meta.url));
+  const { config } = ts.readConfigFile(`${site}tsconfig.pages.json`, ts.sys.readFile);
+  const { options } = ts.parseJsonConfigFileContent({ ...config, include: [] }, ts.sys, site);
+  const pasted = new Map(FEATURES.map((feature) => [`${site}src/pasted-${feature.slug}.ts`, codeOf(feature).whole]));
+  const host = ts.createCompilerHost(options);
+  const { fileExists, readFile, getSourceFile } = host;
+  host.fileExists = (path) => pasted.has(path) || fileExists(path);
+  host.readFile = (path) => pasted.get(path) ?? readFile(path);
+  host.getSourceFile = (path, ...how) => (pasted.has(path) ? ts.createSourceFile(path, pasted.get(path), ...how) : getSourceFile(path, ...how));
+  const program = ts.createProgram([...pasted.keys(), `${site}src/env.d.ts`, `${site}.astro/types.d.ts`], options, host);
+  const faults = [...pasted.keys()].flatMap((path) => { const file = program.getSourceFile(path); return [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]; });
+  assert.deepEqual(faults.map(({ file, start, messageText }) => `${file.fileName.slice(site.length)}:${file.getLineAndCharacterOfPosition(start).line + 1} ${ts.flattenDiagnosticMessageText(messageText, ' ')}`), []);
+});
+
 test('no script of a network is on the page, and nothing of a film is loaded before somebody plays it', () => {
-  const read = (path) => readFileSync(new URL(`../src/by-feature/${path}`, import.meta.url), 'utf8');
-  assert.match(read('Film.astro'), /<video[^>]* preload="none"/);
-  assert.match(read('Share.astro'), /target="_blank" rel="noopener"/);
-  assert.doesNotMatch(read('Share.astro') + read('Film.astro'), /<script[^>]* src=|<iframe/);
+  assert.match(read('by-feature/Film.astro'), /<video[^>]* preload="none"/);
+  assert.match(read('by-feature/Share.astro'), /target="_blank" rel="noopener"/);
+  assert.doesNotMatch(read('by-feature/Share.astro') + read('by-feature/Film.astro'), /<script[^>]* src=|<iframe/);
 });
 
 /** The parts of a page that the click on the button needs. */
@@ -102,7 +139,7 @@ test('a click copies the text and says so, and stays a link where it cannot', as
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const copied = [];
   const works = { writeText: async (text) => { copied.push(text); } };
-  assert.deepEqual(await clicked({ clipboard: works }), { kept: true, says: 'Copied. Paste it to your agent', heard: 'Copied. Paste it to your agent', place: 'here' });
+  assert.deepEqual(await clicked({ clipboard: works }), { kept: true, says: 'Copied. Now paste it', heard: 'Copied. Now paste it', place: 'here' });
   assert.deepEqual(copied, ['# Fork </script>']);
   const untouched = { kept: false, says: 'Copy for your agent', heard: '', place: 'here' };
   assert.deepEqual(await clicked({ clipboard: undefined }), untouched);

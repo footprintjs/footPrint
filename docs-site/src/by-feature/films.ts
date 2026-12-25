@@ -11,12 +11,13 @@ export interface Film {
   readonly seconds: number;
   /** The version of footprintjs that ran for it. */
   readonly version: number;
+  /** The day it was made. A search engine asks for it. */
   readonly made: string;
   /** What stands behind `youtu.be/`, when the same film is on YouTube too. */
   readonly youtube?: string;
 }
 export const FILMS: Readonly<Record<string, Film>> = {
-  fork: { question: 'Why did my order go by road?', seconds: 48, version: 17, made: '2026-12-25', youtube: 'oAdN3eDlF6U' },
+  fork: { question: 'Why does my order go by road?', seconds: 48, version: 17, made: '2026-12-25', youtube: 'oAdN3eDlF6U' },
   loop: { question: 'Why did this take three tries?', seconds: 54, version: 17, made: '2026-12-25', youtube: 'ssch5exBnDQ' },
 };
 export const fileOf = (slug: string, kind: 'mp4' | 'jpg' | 'vtt') => `${ECOSYSTEM}films/${slug}.${kind}`;
