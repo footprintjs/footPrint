@@ -1,13 +1,17 @@
 /* Retained visual rules adapted from starlight-blog, MIT.
  * See docs-site/THIRD-PARTY-NOTICES.txt. No plugin runtime is used. */
-.sl-blog-posts {
+.sl-blog-posts,
+.sl-blog-preview,
+.sl-blog-metadata,
+.sl-blog-author-details,
+.sl-blog-post-footer {
   display: flex;
   flex-direction: column;
+}
+.sl-blog-posts {
   gap: 3rem;
 }
 .sl-blog-preview {
-  display: flex;
-  flex-direction: column;
   gap: 1.5rem;
 }
 .sl-blog-preview-link {
@@ -22,8 +26,6 @@
   color: var(--sl-color-white);
 }
 .sl-blog-metadata {
-  display: flex;
-  flex-direction: column;
   gap: 0.75rem;
 }
 .sl-blog-metadata-items {
@@ -44,10 +46,6 @@
   line-height: var(--sl-line-height-headings);
   text-decoration: none;
 }
-.sl-blog-author-details {
-  display: flex;
-  flex-direction: column;
-}
 .sl-blog-author-name {
   font-size: var(--sl-text-base);
   font-weight: 600;
@@ -67,8 +65,6 @@
   font-weight: 600;
 }
 .sl-blog-post-footer {
-  display: flex;
-  flex-direction: column;
   gap: 1.5rem;
   margin-block-start: 2rem !important;
 }
