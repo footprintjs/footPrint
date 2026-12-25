@@ -41,8 +41,7 @@ test('beside a link stands the question and the picture of the film, or the firs
   const metaOf = (slug) => Object.fromEntries(headOf(FEATURES.find((one) => one.slug === slug)).filter(({ tag }) => tag === 'meta').map(({ attrs }) => [attrs.property, attrs.content]));
   assert.equal(metaOf('fork')['og:title'], 'Fork: Why does my order go by road?');
   assert.equal(metaOf('fork')['og:image'], fileOf('fork', 'jpg'));
-  const without = FEATURES.find(({ slug }) => !FILMS[slug]);
-  if (without) assert.deepEqual(Object.keys(metaOf(without.slug)), ['og:title']);
+  assert.deepEqual(headOf({ slug: 'no-film-yet', name: 'New', what: 'One sentence. And one more.' }).map(({ attrs }) => attrs), [{ property: 'og:title', content: 'New: One sentence.' }]);
   for (const feature of FEATURES) assert.ok(headOf(feature)[0].attrs.content.length <= 110, headOf(feature)[0].attrs.content);
   const video = JSON.parse(headOf(FEATURES.find(({ slug }) => slug === 'fork')).at(-1).content);
   assert.deepEqual([video['@type'], video.duration, video.contentUrl], ['VideoObject', 'PT48S', fileOf('fork', 'mp4')]);
@@ -70,6 +69,7 @@ test('the text of the recorders has all moments of the page, and no other text h
   const text = textOf(FEATURES.find(({ slug }) => slug === 'recorders'), RAN, [], '1.2.3', MOMENTS);
   assert.ok(text.includes(`## ${MOMENTS.title}\n\n${MOMENTS.what}\n\nThe run:\n- \`onRunStart\`: a run begins, or goes on\n`));
   for (const { hook, when } of MOMENTS.groups.flatMap(({ hooks }) => hooks)) assert.ok(text.includes(`- \`${hook}\`: ${when}`), hook);
+  assert.match(read('by-feature/plain.ts'), /textOf\(.+, momentsOf\(feature\.slug\)\)/);
   assert.match(read('by-feature/Feature.astro'), /\{moments && <Moments \{moments\} \/>\}/);
 });
 
@@ -87,9 +87,11 @@ const codeOf = ({ kind, slug }) => (kind ? codeOfKind(charts, kind) : codeOfSamp
 test('the code to paste is the code of the page, with what it needs above it', () => {
   for (const feature of FEATURES) {
     const { code, whole } = codeOf(feature);
-    const rest = code.replace(/^(?:import .+\n)+/, '');
+    const rest = code.replace(/^(?:import .+\n)+\n*/, '');
     assert.ok(whole.endsWith(rest), feature.slug);
     assert.match(whole, /^import /, feature.slug);
+    // the imports stand together at the top, as a formatter wants them
+    assert.doesNotMatch(whole.replace(/^(?:import .+\n)+/, ''), /^import /m, feature.slug);
   }
   assert.match(codeOf({ kind: 'together' }).whole, /^import \{ flowChart \} from 'footprintjs';\n\nconst wait = /);
   assert.match(codeOf({ slug: 'the-record-outlives-the-program' }).whole, /footprintjs\/sinks';\n\nconst file = 'orders\.jsonl';\n\nconst chart/);
