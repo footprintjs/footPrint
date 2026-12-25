@@ -1,0 +1,28 @@
+---
+/** The film of a feature. Nothing of it is loaded before somebody plays it, but its first picture. */
+import { fileOf, type Film } from './films.ts';
+interface Props { slug: string; name: string; film: Film }
+const { slug, name, film: { question, seconds, version } } = Astro.props;
+---
+
+<div class="film">
+  <video controls playsinline preload="none" width="1920" height="1080" poster={fileOf(slug, 'jpg')} aria-label={`${name}: ${question}`}>
+    <source src={fileOf(slug, 'mp4')} type="video/mp4" />
+    <track kind="captions" srclang="en" label="English" src={fileOf(slug, 'vtt')} />
+    <a href={fileOf(slug, 'mp4')}>The film</a>
+  </video>
+  {/* The bar of the browser would hide the words of the first picture. */}
+  <button type="button" hidden><i aria-hidden="true"></i>Play, {seconds} s</button>
+</div>
+<p class="also">With a voice, and with subtitles if you like. Made with footprintjs {version}.</p>
+<script>
+  for (const film of document.querySelectorAll('.feature .film')) {
+    const [video, play] = [film.querySelector('video')!, film.querySelector('button')!];
+    [video.controls, play.hidden] = [false, false];
+    play.addEventListener('click', () => {
+      [video.controls, play.hidden] = [true, true];
+      video.focus();
+      void video.play();
+    });
+  }
+</script>

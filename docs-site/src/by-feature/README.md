@@ -11,6 +11,10 @@ The docs, one page for each feature: its moving picture, its code, what the run 
 | `menu.ts` | The features as items of the menu, each with its dot. |
 | `guides.ts` | On the page of a guide, marks its feature in the menu. |
 | `samples/` | A small whole program for each feature that has no moving picture. It runs while the site is built, and the page shows its code and its answer. |
+| `ran.ts` | The code of a feature and what its run answered. |
+| `text.ts`, `plain.ts` | The same page as plain text, for an AI: `/features/<slug>.md`. The page has it too, for the button that copies it (`copy.ts`). |
+| `films.ts`, `Film.astro` | The film of a feature, if it has one: a minute with a voice. |
+| `share.ts`, `Share.astro` | The words of a post about a feature, and what stands beside a link to it. |
 | `Feature.astro`, `Card.astro`, `Moments.astro`, `feature.css` | The page. It is dark in both themes, as the Features page is. |
 
 ## A new feature
@@ -18,6 +22,11 @@ The docs, one page for each feature: its moving picture, its code, what the run 
 1. Give it a place in `list.ts`. A new kind of flow goes into `../kinds/kinds.ts`, and its API into `FLOWS`.
 2. Without a moving picture, write `samples/<slug>.ts`: the code between `// #region code` and `// #endregion`, and an `answer`.
 3. Run `npm run docs` in the root, then the tests.
+
+## A new film
+
+1. Put its three files beside the front page, in `films/` of the repository `footprintjs.github.io`: `<slug>.mp4`, `<slug>.jpg` and `<slug>.vtt`.
+2. When they are live, name it in `films.ts` with its question, its seconds and the version of footprintjs that ran for it.
 
 ## The rules
 
