@@ -18,7 +18,7 @@ const data = {
 };
 
 /** The picture that a chat or a social network shows beside a link: 1200 x 630, a moment of the film on the home page. */
-const card = { 'og:image': `${SITE}card.jpg`, 'og:image:width': '1200', 'og:image:height': '630', 'og:image:alt': 'Flow first. A robot, and a shop owner who points at a flow of seven steps and says: I can read this!' };
+const card = { 'og:image': `${SITE}card.jpg`, 'og:image:width': '1200', 'og:image:height': '630', 'og:image:alt': 'Flow first. A robot and a shop owner beside a flow of seven steps on yellow paper: green at both ends, orange between them, and a blue decision.' };
 
 /** The look of every page. The address has the hash of the file, so that no page meets an old one. */
 const look = `/footPrint/theme.css?${createHash('sha256').update(readFileSync(new URL('../public/theme.css', import.meta.url))).digest('hex').slice(0, 8)}`;
