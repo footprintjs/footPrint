@@ -30,7 +30,7 @@ function run(to: Scene, dot: CanvasTexture, which: Which, { why, steps }: Run): 
   const skipped = steps.flatMap(({ id }, box) => (onWay.has(id) ? [] : [placeOf(box).x]));
   const shapes = feet();
   const foot = (n: number, size: number, lit: number) => {
-    const material = glow('gold', lit);
+    const material = glow('print', lit);
     const mesh = solid(to, shapes[n % 2 ? 1 : 0], material, [0, 0, 0], false);
     mesh.scale.setScalar(size);
     return { mesh, material };
@@ -80,7 +80,7 @@ function run(to: Scene, dot: CanvasTexture, which: Which, { why, steps }: Run): 
       mesh.position.copy(at);
       mesh.position.y += fly * 6;
       material.opacity = much * (1 - quiet * 0.7);
-      material.color.lerpColors(colour.gold, colour.green, green);
+      material.color.lerpColors(colour.print, colour.green, green);
       material.emissive = material.color;
       material.emissiveIntensity = 0.35 + green * 0.4 + fly * 2;
       if (!star) return;

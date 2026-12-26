@@ -1,7 +1,7 @@
 /** The flowchart: it stands first, gets its small pieces of code, runs, is walked back, and one box of it changes. */
 import { Group, type Mesh, type TubeGeometry } from 'three';
 import type { Run, Step } from '../../order/record.ts';
-import { colour, fade, glow, matter, put, slab, solid, tube, words, type V } from '../../film/look.ts';
+import { boxOf, colour, fade, glow, matter, put, slab, solid, tube, words, type V } from '../../film/look.ts';
 import { ease, lerp, win } from '../../film/math.ts';
 import { CHANGE, CODE, LAST_X, SCANS, backAt, filledAt, placeOf, reaches, risesAt } from '../plan.ts';
 import { T, type Runs } from '../script.ts';
@@ -14,22 +14,22 @@ export function flow(to: Group, { before, after }: Runs): Act {
   const onWay = new Set(before.why.flatMap(({ from, to: cause }) => [from, cause]));
   // the branch the first run did not take is in the record of the second
   const boxes = [...before.steps, after.steps[STANDARD]!].map(({ id, stage, name: text }, box) => {
-    const fork = stage === 'pick';
+    const { role, fork, round } = boxOf(stage);
     const { x, z } = placeOf(box);
     const one = put(to, new Group(), [x, 0, z]);
     const face = put(one, new Group(), [0, 0.45, 0]);
     face.rotation.x = -Math.PI / 2;
-    const paint = matter('tile', { transparent: true });
-    solid(face, slab(fork ? 3.7 : 3.05, 2.05, 0.39, { fork }), paint);
+    const paint = matter(role, { transparent: true });
+    solid(face, slab(fork ? 3.7 : 3.05, 2.05, 0.39, { fork, round }), paint);
     const rim = glow('gold', 0.6);
-    solid(face, slab(fork ? 3.84 : 3.19, 2.19, 0.09, { fork, round: 0.28 }), rim, [0, 0, -0.34], false);
+    solid(face, slab(fork ? 3.84 : 3.19, 2.19, 0.09, { fork, round: round + 0.06 }), rim, [0, 0, -0.34], false);
     const name = words(face, text, 0.36, [0, 0.42, 0.012], { from: 'middle' });
     const code = words(face, CODE[stage]!, Math.min(0.28, 4.6 / CODE[stage]!.length), [0, -0.42, 0.012], { role: 'blue', mono: true, weight: 650, from: 'middle' });
     // the piece on its way from the helper to the box
     const piece = put(to, new Group());
     const small = words(piece, CODE[stage]!, 0.32, [0, 0, 0.012], { role: 'ink', mono: true, weight: 700, from: 'middle' });
     solid(piece, slab(small.wide + 0.5, 0.8, 0.08, { round: 0.12 }), matter('paper', { roughness: 0.8, metalness: 0 }));
-    return { box, one, x, z, paint, rim, name, code, piece, way: onWay.has(id) };
+    return { box, one, x, z, paint, role, rim, name, code, piece, way: onWay.has(id) };
   });
   const joins = JOINS.map(([a, b]) => {
     const [from, on] = [placeOf(a), placeOf(b)];
@@ -52,7 +52,7 @@ export function flow(to: Group, { before, after }: Runs): Act {
     const leaves = win(T.rise + 0.5, T.rise + 1.8, t);
     const reset = 1 - win(T.fix, T.fix + 0.5, t);
     const back = win(T.trace, T.trace + 0.5, t) * reset;
-    for (const { box, one, x, z, paint, rim, name, code, piece, way } of boxes) {
+    for (const { box, one, x, z, paint, role, rim, name, code, piece, way } of boxes) {
       const up = win(risesAt(box), risesAt(box) + 0.55, t);
       one.visible = up > 0.01 && leaves < 0.99;
       const full = win(filledAt(box) + 0.42, filledAt(box) + 0.62, t);
@@ -72,7 +72,7 @@ export function flow(to: Group, { before, after }: Runs): Act {
       rim.emissive = rim.color;
       rim.emissiveIntensity = 0.6 + press * 1.2 + (seen + wave) * 1.6 + changed * 1.4;
       rim.opacity = 1 - quiet;
-      paint.color.copy(colour.slot).lerp(colour.tile, Math.max(full, seen * 0.45)); // dark while it is empty
+      paint.color.copy(colour.slot).lerp(colour[role], Math.max(full, seen * 0.45)); // dark while it is empty
       paint.opacity = 1 - quiet;
       fade(name, 1 - quiet);
       fade(code, full * (1 - stood * 0.92) * (1 - quiet));

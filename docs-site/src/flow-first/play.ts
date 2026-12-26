@@ -33,7 +33,8 @@ export function play(root: HTMLElement, runs: Runs, open: (canvas: HTMLCanvasEle
   };
   const draw = () => {
     film.draw(t, clock);
-    const { sky, glow } = world(t);
+    const { sky, glow, day } = world(t);
+    root.classList.toggle('on-paper', day > 0.5);
     root.style.setProperty('--sky', css(sky));
     root.style.setProperty('--glow', css(glow));
     const beat = all.findLastIndex(({ from }) => t >= from);

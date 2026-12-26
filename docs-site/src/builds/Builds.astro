@@ -28,7 +28,7 @@ const WAYS = [
       <li>
         <Road />
         <span class="way">{way}</span>
-        <a class:list={['step', 'flow', 'press', { day }]} href={href} style={world && `${colours(world)};--rim:var(--edge);--side:var(--left)`}><b>{name}</b><span>{what}</span></a>
+        <a class:list={['step', 'flow', 'press', { day }]} href={href} style={world && `${colours(world)};${day ? '--rim:var(--left);--side:var(--right)' : '--ink:#fff;--rim:var(--far);--side:var(--left)'}`}><b>{name}</b><span>{what}</span></a>
       </li>
     ))}
   </ul>

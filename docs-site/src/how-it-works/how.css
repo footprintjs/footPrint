@@ -170,7 +170,7 @@
 }
 .how .live-board h3 {
   margin: 0 0 0.8rem;
-  color: #fff;
+  color: var(--ink);
   font-size: 1.18rem;
   font-weight: 680;
   letter-spacing: -0.015em;
@@ -187,7 +187,7 @@
   min-height: 48px;
   padding: 12px 14px;
   border: 0;
-  border-top: 1px solid rgb(255 200 170 / 0.22);
+  border-top: 1px solid var(--sl-color-hairline-shade);
   background: none;
   color: var(--soft);
   font: inherit;
@@ -196,10 +196,10 @@
 }
 .live-log button[data-on-the-way] {
   box-shadow: inset 3px 0 var(--way);
-  color: #fff;
+  color: var(--ink);
 }
 .live-log button:hover {
-  background: rgb(255 200 170 / 0.12);
+  background: var(--sl-color-bg-inline-code);
 }
 .live-log button[aria-pressed='true'] {
   background: var(--gold);
@@ -244,7 +244,7 @@
   background: var(--gold);
 }
 .live-why b {
-  color: #fff;
+  color: var(--ink);
   font-weight: 600;
 }
 .live dl {
@@ -260,7 +260,7 @@
   color: var(--soft);
 }
 .how .live dd {
-  color: #fff;
+  color: var(--ink);
   font-weight: 600;
 }
 .live-says {
@@ -299,7 +299,7 @@
   padding: 16px 18px;
   border-radius: 10px;
   background: none !important;
-  color: var(--ink);
+  color: #fff3ea;
   font: 400 0.84rem/1.65 var(--sl-font-mono);
   overflow-x: auto;
 }
@@ -312,7 +312,7 @@
 }
 .sheets p {
   margin: 0 18px;
-  color: var(--soft);
+  color: #e2bfae;
 }
 .how .sheets .printed {
   margin: 12px 18px 0;
@@ -331,7 +331,7 @@
 }
 /* The whole box is the link, so it is easy to hit. */
 :is(.code, .built) dt a {
-  color: var(--gold);
+  color: var(--name);
   font-weight: 650;
   text-decoration: none;
 }

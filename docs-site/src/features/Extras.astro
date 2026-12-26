@@ -3,6 +3,7 @@
 import { FEATURES, hrefOf } from '../by-feature/list.ts';
 import { marked } from '../by-feature/marked.ts';
 import { colours } from '../motion/iso.ts';
+import Logo from '../signs/Logo.astro';
 import { extras } from './extras.ts';
 const { secret, time, tool, drawing, killed, back } = await extras();
 const ms = (value: number) => `${value.toLocaleString('en-US')} ms`;
@@ -34,7 +35,7 @@ const EXTRAS = FEATURES.filter(({ group }) => group === 'And more').map((feature
     {EXTRAS.map(({ feature, more, call, answer, also }) => (
       <article class="picture step tile" style={colours(feature.world)}>
         <div class="tile-words">
-          <h3>{feature.name}</h3>
+          <h3><Logo slug={feature.slug} />{feature.name}</h3>
           <p>{feature.what}{more && ` ${more}`}</p>
           <code>{call}</code>
           <pre class="sheet">{answer}</pre>

@@ -1,5 +1,5 @@
-/* The sections below the film of the home page. They stay dark in both themes, as the film does: their colours, their floor and
-   their signs are in ../../public/theme.css. */
+/* The sections below the film of the home page. They are on paper in both themes: their colours, their floor and their signs are
+   in ../../public/theme.css. */
 .home {
   margin: 0;
   padding-bottom: clamp(56px, 9vh, 96px);
@@ -39,10 +39,10 @@
 .home .play i {
   width: 12px;
   height: 12px;
-  background: linear-gradient(90deg, var(--gold) 34%, transparent 34% 66%, var(--gold) 66%);
+  background: linear-gradient(90deg, currentcolor 34%, transparent 34% 66%, currentcolor 66%);
 }
 .home .play[data-state='paused'] i {
-  background: var(--gold);
+  background: currentcolor;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 .bento {
@@ -52,7 +52,7 @@
 }
 /* A tile is a step, and its edge and its side have the colours of its picture. */
 .tile {
-  --rim: var(--edge);
+  --rim: var(--far);
   --side: var(--left);
   display: flex;
   flex-direction: column;
@@ -83,6 +83,13 @@
   font-weight: 680;
   line-height: 1.15;
   letter-spacing: -0.025em;
+}
+.tile .logo {
+  display: inline-block;
+  width: 1.55em;
+  height: 1.55em;
+  margin: -0.35em 0.45em -0.35em 0;
+  vertical-align: middle;
 }
 .tile.wide :is(h2, h3) {
   font-size: 2.1rem;
@@ -157,7 +164,7 @@
   color: var(--soft);
 }
 .home .more a:not(.oval) {
-  color: var(--gold);
+  color: var(--name);
   font-size: 1.1rem;
   font-weight: 600;
   text-decoration: underline;

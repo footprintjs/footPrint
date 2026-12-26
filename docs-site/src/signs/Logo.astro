@@ -1,0 +1,8 @@
+---
+/** The logo of a feature, beside its name. Whoever listens to the page hears the name alone. */
+import type { Feature } from '../by-feature/list.ts';
+import { logo } from './icons.ts';
+type Props = Pick<Feature, 'kind' | 'slug'>;
+---
+
+<i class="logo" style={logo(Astro.props, import.meta.env.BASE_URL.replace(/\/$/, ''))} aria-hidden="true"></i>

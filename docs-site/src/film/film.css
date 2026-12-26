@@ -1,23 +1,15 @@
 /* The film. First the plain list of cards, which is all there is without scripts, 3D or motion. */
 .film {
-  --sky: #210d07;
-  --ink: #fff3ea;
-  --soft: #e2bfae;
-  --code: #ffb48a;
-  --line: rgb(255 180 138 / 0.32);
-  --glow: #6d2a12;
+  --sky: #fcf1cd;
+  --ink: #2a1d10;
+  --soft: #59452d;
+  --code: #9a3a0f;
+  --line: rgb(150 100 30 / 0.36);
+  --glow: #fffdf2;
   position: relative;
   background: var(--sky);
   color: var(--ink);
   font-family: var(--sl-font);
-}
-:root[data-theme='light'] .film {
-  --sky: #fbeee3;
-  --ink: #2a1610;
-  --soft: #5a3b2d;
-  --code: #9a3a0f;
-  --line: rgb(150 70 30 / 0.3);
-  --glow: #ffffff;
 }
 .film :where(canvas, .film-stops) {
   display: none;
@@ -150,7 +142,7 @@
   background: var(--soft);
 }
 .film-stops [aria-current]::before {
-  background: #ffc83a;
+  background: var(--foot);
 }
 .film-stops span {
   position: absolute;

@@ -1,7 +1,12 @@
 /* A hall with one counter and one line. */
 .home.turns {
+  --ink: #fff;
+  --soft: #f6dbe2;
   overflow: clip;
   background: radial-gradient(80% 900px at 34% 520px, var(--near), transparent), var(--far);
+}
+.turns .oval {
+  --ink: #2a1d10;
 }
 .home.turns header p {
   color: #f6dbe2;

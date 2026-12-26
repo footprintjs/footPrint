@@ -1,9 +1,7 @@
-/* The end of the home page: the sun comes up. */
+/* The end of the home page. */
 .home.begin {
   padding: clamp(80px, 15vh, 170px) 0 clamp(40px, 7vh, 72px);
-  background:
-    radial-gradient(62% 40% at 50% 52%, #f08a4b, rgb(207 90 58 / 0.72) 38%, rgb(140 46 30 / 0.4) 68%, transparent),
-    linear-gradient(var(--floor), #4a1610 42%, #4a1610 74%, var(--floor));
+  background: none;
   text-align: center;
 }
 .begin h2 {
@@ -39,6 +37,7 @@
   text-align: left;
 }
 .begin nav a {
+  --top: var(--board);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -47,7 +46,7 @@
   text-decoration: none;
 }
 .begin nav b {
-  color: var(--gold);
+  color: var(--name);
   font-size: 1.2rem;
   letter-spacing: -0.02em;
 }

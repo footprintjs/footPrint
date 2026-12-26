@@ -4,14 +4,16 @@ import {
   type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import { clamp } from './math.ts';
-import { EMBER, type Palette, type Role } from './palette.ts';
+import { NIGHT, type Palette, type Role } from './palette.ts';
 export type { Role } from './palette.ts';
 
-/** The colours as they are now. Everything points at these, so a change of theme is one call. */
-export const colour = Object.fromEntries(Object.entries(EMBER).map(([role, hex]) => [role, new Color(hex)])) as Record<Role, Color>;
+/** The colours as they are now. Everything points at these, so another look is one call. */
+export const colour = Object.fromEntries(Object.entries(NIGHT).map(([role, hex]) => [role, new Color(hex)])) as Record<Role, Color>;
 const worn = new Map<Material & { color: Color }, Role>();
-export function wear(palette: Palette) {
-  for (const role of Object.keys(EMBER) as Role[]) colour[role].set(palette[role]);
+const other = new Color();
+/** Takes the colours of a palette. With a second one, `much` of the way to that. */
+export function wear(palette: Palette, next = palette, much = 0) {
+  for (const role of Object.keys(NIGHT) as Role[]) colour[role].set(palette[role]).lerp(other.set(next[role]), much);
   for (const [material, role] of worn) material.color.copy(colour[role]);
 }
 const dress = <M extends Material & { color: Color }>(material: M, role: Role): M => {
@@ -55,6 +57,11 @@ function roundRect(w: number, h: number, r: number) {
 function pointed(w: number, h: number) {
   const [x, y] = [w / 2, h / 2];
   return new Shape().moveTo(-x + 0.6, -y).lineTo(x - 0.6, -y).lineTo(x, 0).lineTo(x - 0.6, y).lineTo(-x + 0.6, y).lineTo(-x, 0).closePath();
+}
+/** What a step of the order looks like, in both films: it begins or ends, it decides, or it is a step like the others. */
+export function boxOf(stage: string): { readonly role: 'ends' | 'fork' | 'tile'; readonly fork: boolean; readonly round: number } {
+  const role = stage === 'pick' ? 'fork' : stage === 'add' || stage === 'day' ? 'ends' : 'tile';
+  return { role, fork: role === 'fork', round: role === 'ends' ? 1 : 0.22 };
 }
 /** A slab with soft edges. Its face is at z = 0, so that whatever lies on it starts there. */
 export function slab(w: number, h: number, deep: number, { round = 0.22, fork = false } = {}) {

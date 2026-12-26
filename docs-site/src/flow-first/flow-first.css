@@ -2,14 +2,13 @@
    page can be loaded in any order. `pages.test.mjs` checks it. */
 @import '../film/film.css';
 
-/* The home page film has skies of its own (worlds.ts): grey for the old way, ember for flow first. All are dark, whatever the theme of the site. */
-.film.flow-first,
-:root[data-theme='light'] .film.flow-first {
-  --sky: #4a1608;
+/* The skies of the home page film are in worlds.ts: the old way is in grey fog, the new one on yellow paper. The words are light in
+   the fog and dark on paper. */
+.film.flow-first.is-live:not(.on-paper) {
+  --sky: #3b4049;
   --ink: #fff3ea;
   --soft: #ecd8cd;
   --line: rgb(255 243 234 / 0.3);
-  --glow: #cf5019;
 }
 .film.flow-first.is-live {
   height: calc(100svh - var(--sl-nav-height) - var(--small-nav));
@@ -102,12 +101,12 @@
   inset: auto 2px 6px;
   height: 3px;
   border-radius: 2px;
-  background: var(--gold);
+  background: var(--foot);
   transform: scaleX(var(--done, 0));
   transform-origin: 0 50%;
 }
 .flow-first .film-stops [data-old]::after {
-  background: #c9cdd3;
+  background: #8f97a3;
 }
 .flow-first-play {
   display: grid;
@@ -117,12 +116,12 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgb(255 255 255 / 0.12);
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
   color: var(--ink);
   cursor: pointer;
 }
 .flow-first-play:hover {
-  background: rgb(255 255 255 / 0.22);
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
 }
 .flow-first-play:focus-visible {
   outline: 2px solid var(--ink);
@@ -161,7 +160,7 @@
   }
 }
 /* The words lie on the picture here: on a phone on its side, and in a window that is low for the letters (in this line a rem is the
-   letter size the reader has set). The dark ground is only as large as the words, so that it hides nothing else. */
+   letter size the reader has set). The ground is only as large as the words, so that it hides nothing else. */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1), (min-width: 761px) and (max-height: 41rem) and (min-aspect-ratio: 1/1) {
   .flow-first.is-live .film-cards li::before {
     --fades: clamp(64px, 12vw, 160px);

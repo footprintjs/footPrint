@@ -66,7 +66,22 @@
   font: 600 12px var(--sl-font-mono);
 }
 .as-is .print {
-  fill: var(--gold);
+  fill: var(--foot);
+}
+/* In the colours that most people know: green begins and ends, orange is a step, blue is a decision. */
+.as-is g {
+  --top: #ffc48a;
+  --side: #e08a45;
+}
+.as-is [data-sign='end'] {
+  --top: var(--end);
+  --side: var(--end-side);
+  --rim: var(--end-rim);
+}
+.as-is [data-sign='choice'] {
+  --top: var(--if);
+  --side: var(--if-side);
+  --rim: var(--if-rim);
 }
 /* Only a change moves: the picture that a page begins with is there at once. */
 .as-is[data-moves] :is(.face, .under, .line, .road-of, .print, text) {
@@ -86,16 +101,9 @@
   fill: var(--top);
   stroke: var(--rim);
 }
-[data-as-is='app'] .ran .face {
-  fill: var(--gold);
-  stroke: var(--gold-rim);
-}
-[data-as-is='app'] .ran .under {
-  fill: var(--gold-side);
-  stroke: var(--gold-rim);
-}
-[data-as-is='app'] .ran text {
-  fill: var(--on-gold);
+/* The run did not come here. */
+[data-as-is='app'] g:not(.ran) {
+  opacity: 0.5;
 }
 [data-as-is='app'] .ran text:not(:last-child) {
   transform: translateY(-4px);

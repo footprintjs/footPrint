@@ -41,7 +41,7 @@ const WAYS = [
             {STEPS.map((name, i) => {
               const outline = i === 1 ? 'M232-20H346L360 0 346 20H232L218 0Z' : 'M228-19H350A8 8 0 0 1 358-11V11A8 8 0 0 1 350 19H228A8 8 0 0 1 220 11V-11A8 8 0 0 1 228-19Z';
               return (
-                <g transform={`translate(0 ${at(i)})`}>
+                <g data-sign={i === 1 ? 'choice' : 'step'} transform={`translate(0 ${at(i)})`}>
                   <path class="line" d={`M146 0H${i === 1 ? 218 : 220}`} />
                   <path class="under" d={outline} transform="translate(0 5)" />
                   <path class="face" d={outline} />

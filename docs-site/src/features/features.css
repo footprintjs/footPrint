@@ -202,7 +202,7 @@
 }
 .features .hooks h4 {
   margin-bottom: 8px;
-  color: var(--gold);
+  color: var(--name);
   font-size: 1.06rem;
   font-weight: 650;
 }
@@ -211,7 +211,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 16px;
   padding: 7px 0;
-  border-top: 1px solid rgb(255 255 255 / 0.1);
+  border-top: 1px solid var(--sl-color-hairline-shade);
 }
 .hooks dt code {
   padding: 0;
@@ -231,7 +231,7 @@
 .features .hooks .count {
   grid-area: 1 / 2 / 3 / 3;
   align-self: center;
-  color: var(--gold);
+  color: var(--name);
   font-size: 1.15rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;

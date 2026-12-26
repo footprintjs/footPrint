@@ -36,7 +36,7 @@ const drawings = [[wide, 'wide-only'], [narrow, 'narrow-only']] as const;
       {ways.map(({ points, ran }) => <polyline class:list={['line', { ran: ran !== undefined }]} points={points.map((point) => point.join()).join(' ')} marker-end="url(#as-is-head)" />)}
       {ways.map(({ points, ran }) => ran !== undefined && feet(points).map(({ x, y, turn, left }, i) => <path class="print" style={`--at:${(ran + i / 9).toFixed(2)}`} d={FOOT} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${turn}) translate(${left ? -5 : 5} 0) scale(${left ? -0.25 : 0.25} .25) translate(-33 -31)`} />))}
       {boxes.map(({ sign, name, shows, at, ran, nth }) => (
-        <g class:list={{ ran }} style={`--at:${nth}`} transform={`translate(${at.join(' ')})`}>
+        <g class:list={{ ran }} data-sign={sign} style={`--at:${nth}`} transform={`translate(${at.join(' ')})`}>
           <path class="under" d={outline(sign)} />
           <path class="face" d={outline(sign)} />
           <text y={shows ? undefined : 5}>{name}</text>

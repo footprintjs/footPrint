@@ -8,6 +8,7 @@ import { region } from '../model/region.ts';
 import Script from '../model/Script.astro';
 import { colours, Sheet } from '../motion/frames.ts';
 import View from '../motion/View.astro';
+import Logo from '../signs/Logo.astro';
 import type { Shape } from '../shapes/shapes.ts';
 interface Props { shape: Shape; wide: boolean }
 const { shape: { id, name, what, call, also, seen, draw }, wide } = Astro.props;
@@ -19,7 +20,7 @@ const lines = await said(id);
 <article class:list={['picture', 'step', 'tile', { wide }]} {id} style={colours(picture)} data-picture>
   <View picture={picture} still={still} seen={seen} />
   <div class="tile-words">
-    <h2>{name}</h2>
+    <h2><Logo kind={id} slug={id} />{name}</h2>
     <p>{what}</p>
     <code>{call}</code>
     <p class="small"><a href={hrefOf({ slug: slugOf(name) })} aria-label={`${name}: Its API and options`}>Its API and options</a></p>

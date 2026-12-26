@@ -18,7 +18,7 @@
   content: '';
 }
 .road::after {
-  background: var(--gold);
+  background: var(--foot);
   clip-path: inset(0 0 calc(100% - var(--walked)) 0);
 }
 /* On the walk back, what lies behind the reader is green. */
@@ -30,14 +30,14 @@
 .choice {
   display: inline-grid;
   margin: 0;
-  filter: drop-shadow(0 6px 0 var(--side));
+  filter: drop-shadow(0 6px 0 var(--if-side));
 }
 .choice > b {
   --six: polygon(1.4rem 0, calc(100% - 1.4rem) 0, 100% 50%, calc(100% - 1.4rem) 100%, 1.4rem 100%, 0 50%);
   position: relative;
   isolation: isolate;
   padding: 0.95rem 2.4rem;
-  background: var(--rim);
+  background: var(--if-rim);
   clip-path: var(--six);
   color: var(--ink);
   font-size: 1.05rem;
@@ -48,7 +48,7 @@
   position: absolute;
   z-index: -1;
   inset: 1.5px 2px;
-  background: var(--top);
+  background: var(--if);
   clip-path: var(--six);
   content: '';
 }

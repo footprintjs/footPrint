@@ -62,7 +62,7 @@
   letter-spacing: -0.02em;
 }
 .builds a b {
-  color: var(--edge, var(--gold));
+  color: var(--edge, var(--name));
   font-size: 1.3rem;
 }
 .builds .day {

@@ -8,20 +8,17 @@ import { around } from './around.ts';
 import { chart } from './chart.ts';
 import { ledger } from './ledger.ts';
 import { wear } from '../../film/look.ts';
-import { DAYLIGHT, EMBER } from '../../film/palette.ts';
+import { DAY } from '../../film/palette.ts';
 import { paper } from '../../film/paper.ts';
 import { walk } from './walk.ts';
 
 const ABOVE = 0.92; // how steeply the eye looks down, in radians
-const isDay = () => document.documentElement.dataset.theme === 'light';
 
 /** All that plays on the table. It needs no screen, so a test can play it. */
 export function parts(to: Group, run: Run) {
-  const step = walk(to);
-  const acts = [chart(to, run), ledger(to, run), around(to, run)];
-  return (at: number, clock: number, day: boolean) => {
+  const acts = [chart(to, run), ledger(to, run), around(to, run), walk(to)];
+  return (at: number, clock: number) => {
     for (const act of acts) act(at, clock);
-    step(at, clock, day);
   };
 }
 
@@ -33,22 +30,20 @@ export function table(run: Run) {
     renderer.shadowMap.type = PCFShadowMap;
     const scene = new Scene();
     const eye = new OrthographicCamera(-1, 1, 1, -1, 1, 160);
-    const sun = new DirectionalLight('#fff4e0', 2.3);
+    const sun = new DirectionalLight('#fff4e0', 1.9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.radius = 5;
     sun.shadow.normalBias = 0.05;
     Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 22, bottom: -22, near: 1, far: 90 });
-    const fill = new HemisphereLight('#dfe6ff', '#5b4a8a', 1.3);
-    const soft = new AmbientLight('#ffffff', 0.45);
-    scene.add(sun, sun.target, fill, soft);
+    scene.add(sun, sun.target, new HemisphereLight('#fff6e0', '#8a6a3a', 1.7), new AmbientLight('#ffffff', 1));
 
     const all = new Group();
     scene.add(all);
-    const lay = paper(scene);
+    wear(DAY);
+    paper(scene)(true);
     const play = parts(all, run);
     let aspect = 1;
-    let day: boolean | undefined;
     const target = new Vector3();
 
     return {
@@ -58,12 +53,6 @@ export function table(run: Run) {
         aspect = width / height;
       },
       draw(at, clock) {
-        if (day !== isDay()) {
-          day = isDay();
-          wear(day ? DAYLIGHT : EMBER);
-          lay(day);
-          [sun.intensity, fill.intensity, soft.intensity] = day ? [1.9, 1.7, 1] : [2.3, 1.3, 0.45];
-        }
         const keys = cameraKeys(aspect < 1);
         const [x, z, wide, turn] = [1, 2, 3, 4].map((which) => through(keys, at, which)) as [number, number, number, number];
         // a phone sees as much of the width; a very wide window still sees enough of the height
@@ -77,7 +66,7 @@ export function table(run: Run) {
         eye.lookAt(target);
         sun.position.set(x - 12, 32, z - 6);
         sun.target.position.set(x, 0, z);
-        play(at, clock, day);
+        play(at, clock);
         renderer.render(scene, eye);
       },
     };

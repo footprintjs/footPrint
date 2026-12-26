@@ -2,6 +2,7 @@
 /** One kind of flow: its moving picture, its words, and what the record says at each moment. All of it leads to its code on the Features page. */
 import { colours, Sheet } from '../motion/frames.ts';
 import View from '../motion/View.astro';
+import Logo from '../signs/Logo.astro';
 import type { Shape } from './shapes.ts';
 interface Props { shape: Shape; wide?: boolean }
 const { shape: { id, name, what, call, seen, draw }, wide } = Astro.props;
@@ -14,7 +15,7 @@ const said = sheet.lines(lines);
 <article class:list={['picture', 'step', 'press', 'tile', 'leads', { wide }]} id={`shape-${id}`} style={colours(picture)} data-picture>
   <View picture={picture} still={still} seen={seen} />
   <div class="tile-words">
-    <h3><a href={`${base}/features/#${id}`}>{name}</a></h3>
+    <h3><Logo kind={id} slug={id} /><a href={`${base}/features/#${id}`}>{name}</a></h3>
     <p>{what}</p>
     <code>{call}</code>
     <div class="step sheet tile-said">{said.map(({ text, moves }) => <p {...moves}>{text}</p>)}</div>

@@ -1,6 +1,6 @@
 /*
- * The page of a feature. It is dark in both themes (`data-own-look`, see ../../public/theme.css), and its cards have the
- * colour of the feature, toned down. Only these pages load this file.
+ * The page of a feature. It is on paper in both themes (../../public/theme.css). Its picture has the colours of the feature, and
+ * so has the edge of each card. Only these pages load this file.
  */
 /* There is one look here, so there is nothing to choose. */
 starlight-theme-select {
@@ -21,8 +21,6 @@ starlight-theme-select {
 }
 
 .feature {
-  /* White, because the boxes here have the colour of the feature, and some of those are light. */
-  --ink: #fff;
   color: var(--ink);
   line-height: 1.5;
 }
@@ -47,8 +45,11 @@ starlight-theme-select {
 .feature > header,
 .feature .card,
 .feature .film {
-  --rim: color-mix(in srgb, var(--edge) 70%, var(--far));
-  --side: color-mix(in srgb, var(--left) 70%, var(--far));
+  --rim: var(--near);
+  --side: color-mix(in srgb, var(--near) 45%, #fff);
+}
+.feature :is(.card, .deeper a) {
+  --top: var(--board);
 }
 .feature > header {
   border-radius: 1.1rem;
@@ -62,7 +63,7 @@ starlight-theme-select {
 }
 .feature > header p {
   max-width: 54ch;
-  color: rgb(255 255 255 / 0.86);
+  color: rgb(255 255 255 / 0.9);
   font-size: 1.1rem;
   text-wrap: pretty;
 }
@@ -75,6 +76,9 @@ starlight-theme-select {
   text-underline-offset: 0.2em;
 }
 .feature > header .title {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
   margin: 0.15rem 0 0.5rem;
   color: #fff;
   font-size: clamp(2.2rem, 7vw, 3.2rem);
@@ -83,16 +87,20 @@ starlight-theme-select {
   letter-spacing: -0.04em;
   text-wrap: balance;
 }
+.feature .title .logo {
+  width: 1.35em;
+  height: 1.35em;
+}
 .feature .play {
   margin-top: 0.9rem;
 }
 .feature .play i {
   width: 12px;
   height: 12px;
-  background: linear-gradient(90deg, var(--gold) 34%, transparent 34% 66%, var(--gold) 66%);
+  background: linear-gradient(90deg, currentcolor 34%, transparent 34% 66%, currentcolor 66%);
 }
 .feature .play[data-state='paused'] i {
-  background: var(--gold);
+  background: currentcolor;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
@@ -166,23 +174,19 @@ starlight-theme-select {
   line-height: 1.2;
   letter-spacing: -0.025em;
 }
-/* the tile of the Features page: the same colour, but mostly night */
 .feature .card {
   margin-bottom: 22px;
   padding: 18px 20px;
 }
-.feature .card.step {
-  background: radial-gradient(120% 130% at 85% 0, color-mix(in srgb, var(--near) 56%, #150a07), color-mix(in srgb, var(--far) 62%, #120805));
-}
 .feature .card :is(p, dd) {
-  color: rgb(255 255 255 / 0.82);
+  color: var(--soft);
   font-size: 0.98rem;
 }
 .feature .card :is(p, dd) code {
   padding: 0.05em 0.3em;
   border-radius: 4px;
-  background: rgb(0 0 0 / 0.3);
-  color: #fff;
+  background: var(--sl-color-bg-inline-code);
+  color: var(--ink);
 }
 .feature .card h3 {
   margin-bottom: 0.35rem;
@@ -190,7 +194,7 @@ starlight-theme-select {
   overflow-wrap: anywhere;
 }
 .feature .card h3 a {
-  color: var(--edge);
+  color: var(--near);
   text-decoration: none;
 }
 .feature .card a:hover {
@@ -202,7 +206,7 @@ starlight-theme-select {
 }
 .feature .card dl > div {
   padding: 0.75rem 0;
-  border-top: 1px solid rgb(255 255 255 / 0.11);
+  border-top: 1px solid var(--sl-color-hairline-shade);
 }
 .feature dt {
   display: flex;
@@ -211,17 +215,17 @@ starlight-theme-select {
   gap: 0 0.7rem;
 }
 .feature dt :is(a, span) {
-  color: #fff;
+  color: var(--ink);
   font: 600 0.98rem/1.5 var(--sl-font-mono);
   text-decoration: none;
 }
 .feature dt i {
-  color: rgb(255 255 255 / 0.62);
+  color: var(--soft);
   font: 400 0.8rem/1.5 var(--sl-font-mono);
 }
 .feature dt b {
   margin-left: auto;
-  color: var(--gold);
+  color: var(--name);
   font-size: 0.8rem;
   font-weight: 600;
 }
@@ -233,7 +237,7 @@ starlight-theme-select {
 }
 .feature .card .small {
   margin-top: 0.7rem;
-  color: rgb(255 255 255 / 0.68);
+  color: var(--soft);
   font-size: 0.86rem;
 }
 .feature .card .small a {
@@ -270,7 +274,7 @@ starlight-theme-select {
   color: var(--sl-color-gray-2);
 }
 .feature .also code {
-  color: #fff;
+  color: var(--ink);
 }
 .feature :is(.answer, .wrote) {
   border-radius: 0.45rem;
