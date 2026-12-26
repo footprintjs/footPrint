@@ -20,7 +20,7 @@ with the signs of an algorithm, and each sign means here what it means there.
   at the top of the home page has the same rule (`../film/palette.ts`), so nobody has to read which is which.
 - What can be pressed goes down when it is pressed (`press`). Gold is where you are, and what is pressed.
 - Where the keyboard is, there is one ring for the whole site: a light line and a dark one, so that it can be seen on paper and on
-  every tile. No page makes its own.
+  every tile. No page makes its own. Something with a shadow of its own adds `var(--lit, 0 0 #0000)` to it.
 - Boxes are plain. Each kind of flow keeps its own colour in its picture (`../shapes/worlds.ts`).
 - **Each feature has a logo**, a flowchart so small that one glance says what the feature does. `icons.ts` draws all of them into one
   file, and `Logo.astro` shows one. The menu has them too. A feature without a logo stops the build.

@@ -186,7 +186,7 @@
   cursor: pointer;
 }
 .live-log button[data-on-the-way] {
-  box-shadow: inset 3px 0 var(--way);
+  box-shadow: var(--lit, 0 0 #0000), inset 3px 0 var(--way);
   color: var(--ink);
 }
 .live-log button:hover {

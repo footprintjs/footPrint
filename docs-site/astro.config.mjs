@@ -74,7 +74,7 @@ export default defineConfig({
       expressiveCode: {
         themes: ['starlight-dark'],
         styleOverrides: {
-          borderRadius: '0.8rem', borderWidth: '1.5px', borderColor: 'var(--plate-rim)', codeBackground: 'var(--plate)',
+          borderRadius: '0.8rem', borderWidth: '1.5px', borderColor: 'var(--plate-rim)', focusBorder: 'var(--ring)', codeBackground: 'var(--plate)',
           frames: {
             frameBoxShadowCssValue: '0 6px 0 var(--plate-side), 0 6px 0 1.5px var(--plate-rim)',
             editorBackground: 'var(--plate)', terminalBackground: 'var(--plate)', terminalTitlebarBackground: 'var(--plate-side)', editorTabBarBackground: 'var(--plate-side)', editorActiveTabBackground: 'var(--plate)',

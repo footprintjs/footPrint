@@ -44,27 +44,29 @@
 }
 
 /* There is one look on them, so there is nothing to choose. */
-:root:has(.home, .feature) starlight-theme-select { display: none; }
+:root:has(.home, .feature) starlight-theme-select, :root:has(.home, .feature) .social-icons::after { display: none; }
 
 /* ---- The floor: squared paper, and each fifth line is a strong one. */
 body, .home {
   background: linear-gradient(var(--lines-5) 1px, transparent 1px) 0 0 / 100% 110px, linear-gradient(90deg, var(--lines-5) 1px, transparent 1px) 50% 0 / 110px 100%, linear-gradient(var(--lines) 1px, transparent 1px) 0 0 / 100% 22px, linear-gradient(90deg, var(--lines) 1px, transparent 1px) 50% 0 / 22px 100%, var(--floor);
 }
 
-/* ---- Where the keyboard is: a light line and a dark one around it, so that it can be seen on every ground. */
-:where(a, button, summary, select):focus-visible { box-shadow: var(--lit); }
+/* ---- Where the keyboard is: a light line and a dark one around it, so that it can be seen on every ground. What has a shadow of its
+   own adds the light one to it. Code that scrolls is cut at its edge, so there both lines are inside. */
+@property --lit { syntax: '*'; inherits: false; }
+:where(a, button, summary, select, pre, video, [tabindex]):focus-visible, .leads:has(h3 a:focus-visible), .live label:has(:focus-visible) { --lit: 0 0 0 3px #fff; outline: 3px solid var(--ring); outline-offset: 3px; }
+:where(a, button, summary, select, video, [tabindex]):focus-visible { box-shadow: var(--lit); }
+pre:focus-visible { box-shadow: inset 0 0 0 6px #fff; outline-offset: -3px; }
 
 /* ---- A box is a step. It has an edge, and a side below it, so that it can be pressed. */
 .step, .oval, .pagination-links a, .sl-link-card, .sl-markdown-content article.card, .sl-link-button.sl-link-button:not(.minimal), .pm-tab, site-search button[data-open-modal], .sl-menu-button {
   --deep: 6px;
-  --lit: 0 0 #0000;
   border: 1.5px solid var(--rim);
   border-radius: 0.8rem;
   background: var(--top);
-  box-shadow: var(--lit), 0 var(--deep) 0 0 var(--side), 0 var(--deep) 0 1.5px var(--rim);
+  box-shadow: var(--lit, 0 0 #0000), 0 var(--deep) 0 0 var(--side), 0 var(--deep) 0 1.5px var(--rim);
   color: var(--ink);
 }
-:where(a, button, summary, select):focus-visible, .leads:has(h3 a:focus-visible), .live label:has(:focus-visible) { --lit: 0 0 0 3px #fff; outline: 3px solid var(--ring); outline-offset: 3px; }
 article.card { --sl-color-bg-inline-code: color-mix(in srgb, var(--side) 25%, transparent); }
 /* A large one, that holds other things, is dark. */
 .board { --top: var(--board); }

@@ -60,7 +60,8 @@ for (const theme of ['night', 'day']) {
 }
 
 test('the ring of the keyboard can be seen on every ground, and no page makes its own', () => {
-  const [, light, ring] = css.match(/:focus-visible\) \{ --lit: 0 0 0 3px (#fff); outline: 3px solid var\((--ring)\); outline-offset: 3px; \}/).map((one) => (one === '#fff' ? '#ffffff' : one));
+  const [, reached, light, ring] = css.match(/:where\(([^)]+)\):focus-visible, [^{]*\{ --lit: 0 0 0 3px (#fff); outline: 3px solid var\((--ring)\); outline-offset: 3px; \}/).map((one) => (one === '#fff' ? '#ffffff' : one));
+  assert.equal(reached, 'a, button, summary, select, pre, video, [tabindex]');
   const dark = colours(':root {').all[ring];
   assert.ok(contrast(light, dark) >= 3, 'the two lines differ');
   // what lies behind something that can be pressed
@@ -73,10 +74,26 @@ test('the ring of the keyboard can be seen on every ground, and no page makes it
       const most = Math.max(contrast(light, ground), contrast(dark, ground));
       assert.ok(most >= 3, `the ring on ${name} by ${theme}: ${most.toFixed(2)}`);
     }
-  // what is pressed, and has a side, keeps both
-  assert.match(css, /\.step, \.oval,[^{]*\{[^}]*--lit: 0 0 #0000;[^}]*box-shadow: var\(--lit\), 0 var\(--deep\)/);
+  // what has a shadow of its own keeps it, and gets the light line too: nothing but the rules of the ring may set `--lit`, and it stays where it is set
+  assert.match(css, /@property --lit \{ syntax: '\*'; inherits: false; \}/);
+  const shadows = [...css.matchAll(/([^{}]+)\{[^}]*?box-shadow: ([^;]+);/g)].filter(([, on]) => !/::(before|after)/.test(on)).map(([, , what]) => what);
+  assert.ok(shadows.length >= 4);
+  for (const what of shadows) assert.match(what, /^(var\(--lit(, 0 0 #0000)?\)|inset 0 0 0 6px #fff)/);
+  assert.equal(css.match(/--lit:/g).length, 1);
+  assert.match(read('src/how-it-works/how.css'), /\.live-log button\[data-on-the-way\] \{\n {2}box-shadow: var\(--lit, 0 0 #0000\), /);
+  // code that scrolls has the ring inside: the blocks of the docs take its colour from the config
+  assert.match(css, /\npre:focus-visible \{ box-shadow: inset 0 0 0 6px #fff; outline-offset: -3px; \}/);
+  assert.match(read('astro.config.mjs'), /focusBorder: 'var\(--ring\)'/);
   const styles = readdirSync(new URL('../src', import.meta.url), { recursive: true }).filter((path) => /\.(css|astro)$/.test(path));
   assert.deepEqual(styles.filter((path) => /outline:(?!\s*none)/.test(read(`src/${path}`))), []);
+});
+
+test('a page with one look has no choice of a theme, and no line where the choice would begin', () => {
+  assert.match(css, /:root:has\(\.home, \.feature\) starlight-theme-select, :root:has\(\.home, \.feature\) \.social-icons::after \{ display: none; \}/);
+});
+
+test('of the two lines below the switch, the one that is not seen is not read out', () => {
+  assert.match(read('src/as-is/as-is.css'), /\[data-as-is='plan'\] \.in-app,\n\[data-as-is='app'\] \.in-plan \{\n {2}opacity: 0;\n {2}visibility: hidden;/);
 });
 
 test('what led to a value can be seen by its green', () => {

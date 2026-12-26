@@ -24,6 +24,10 @@ import { AUTHOR, current, PAGES, PLAYGROUND } from '../site.ts';
   .brand .site-title {
     color: var(--name);
   }
+  /* there is no room above it */
+  .brand .site-title:focus-visible {
+    outline-offset: 0;
+  }
   .by,
   .header-links a {
     color: var(--sl-color-gray-2);
