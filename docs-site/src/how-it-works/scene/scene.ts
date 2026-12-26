@@ -8,6 +8,7 @@ import { around } from './around.ts';
 import { chart } from './chart.ts';
 import { ledger } from './ledger.ts';
 import { wear } from '../../film/look.ts';
+import { DAYLIGHT, EMBER } from './palette.ts';
 import { paper } from '../../film/paper.ts';
 import { walk } from './walk.ts';
 
@@ -59,7 +60,7 @@ export function table(run: Run) {
       draw(at, clock) {
         if (day !== isDay()) {
           day = isDay();
-          wear(day);
+          wear(day ? DAYLIGHT : EMBER);
           lay(day);
           [sun.intensity, fill.intensity, soft.intensity] = day ? [1.9, 1.7, 1] : [2.3, 1.3, 0.45];
         }

@@ -8,7 +8,6 @@
   --sky: #0a1030;
   --ink: #f2f5ff;
   --soft: #c0caec;
-  --gold: #ffc83a;
   --good: #35e09a;
   --warn: #ff9d5c;
   --line: rgb(143 160 214 / 0.32);
@@ -87,14 +86,6 @@
   margin-top: 1.25rem;
   color: var(--ink); /* its sky is the brightest */
 }
-.flow-first-links a + a {
-  background: var(--sky);
-  box-shadow: inset 0 0 0 1px var(--soft);
-  color: var(--ink);
-}
-.flow-first-links a + a:hover {
-  background: color-mix(in srgb, var(--ink) 14%, var(--sky));
-}
 .flow-first-rail {
   display: none;
 }
@@ -139,7 +130,7 @@
   background: rgb(255 255 255 / 0.22);
 }
 .flow-first-play:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 .flow-first-play i {

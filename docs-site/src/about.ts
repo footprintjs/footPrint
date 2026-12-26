@@ -1,4 +1,6 @@
 /** What a search engine and a link preview get to know about this site. A post of the blog adds its own part (blog/structured-data.ts). */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { AUTHOR, ECOSYSTEM, NAME, NPM, ORGANIZATION, PERSON, REPOSITORY, SITE } from './site.ts';
 
 const feed = `${SITE}blog/rss.xml`;
@@ -18,7 +20,11 @@ const data = {
 /** The picture that a chat or a social network shows beside a link: 1200 x 630, a moment of the film on the home page. */
 const card = { 'og:image': `${SITE}card.jpg`, 'og:image:width': '1200', 'og:image:height': '630', 'og:image:alt': 'Flow first. A robot, and a shop owner who points at a flow of seven steps and says: I can read this!' };
 
+/** The look of every page. The address has the hash of the file, so that no page meets an old one. */
+const look = `/footPrint/theme.css?${createHash('sha256').update(readFileSync(new URL('../public/theme.css', import.meta.url))).digest('hex').slice(0, 8)}`;
+
 export const head = [
+  { tag: 'link' as const, attrs: { rel: 'stylesheet', href: look } },
   { tag: 'link' as const, attrs: { rel: 'alternate', type: 'application/rss+xml', title: 'Blog', href: feed } },
   { tag: 'link' as const, attrs: { rel: 'author', href: AUTHOR.site } },
   { tag: 'meta' as const, attrs: { name: 'author', content: AUTHOR.name } },

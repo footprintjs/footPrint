@@ -16,7 +16,7 @@ const sheet = new Sheet(picture, still);
 const lines = await said(id);
 ---
 
-<article class:list={['picture', 'tile', { wide }]} {id} style={colours(picture)} data-picture>
+<article class:list={['picture', 'step', 'tile', { wide }]} {id} style={colours(picture)} data-picture>
   <View picture={picture} still={still} seen={seen} />
   <div class="tile-words">
     <h2>{name}</h2>
@@ -24,9 +24,9 @@ const lines = await said(id);
     <code>{call}</code>
     <p class="small"><a href={hrefOf({ slug: slugOf(name) })} aria-label={`${name}: Its API and options`}>Its API and options</a></p>
     <details>
-      <summary>The code, and what the record says</summary>
+      <summary class="oval chip">The code, and what the record says</summary>
       <Script code={region(source, id)} />
-      <ol>{lines.map((line) => <li>{line}</li>)}</ol>
+      <ol class="sheet">{lines.map((line) => <li>{line}</li>)}</ol>
       <p set:html={marked(also)} />
     </details>
   </div>

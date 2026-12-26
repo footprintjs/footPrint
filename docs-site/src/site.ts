@@ -11,10 +11,14 @@ export const PERSON = `${AUTHOR.site}#person`;
 export const ECOSYSTEM = 'https://footprintjs.github.io/';
 export const ORGANIZATION = 'https://github.com/footprintjs';
 
+/** Two libraries that are built with footprintjs. */
+export const AGENTS = 'https://agentfootprint.dev/';
+export const SHOPS = 'https://footprintjs.github.io/smallbusiness-footprint/';
+
 /** The libraries that a reader of this site may need next. */
 export const FAMILY = [
   ['foottrace', 'https://footprintjs.github.io/foottrace/', 'The record itself, and the tools to read it.'],
-  ['agentfootprint', 'https://agentfootprint.dev/', 'Build AI agents whose steps you can trace.'],
+  ['agentfootprint', AGENTS, 'Build AI agents whose steps you can trace.'],
   ['HACI Footprint', 'https://footprintjs.github.io/hcifootprint/', 'Apps that people and AI agents use together.'],
   ['VizFootprint', 'https://footprintjs.github.io/vizfootprint/', 'Charts that keep the way to each finding.'],
   ['Flow Lens', 'https://footprintjs.github.io/explainable-ui/', 'See a recorded flow on the screen.'],
@@ -32,5 +36,11 @@ export const PAGES = [
   ['Blog', '/footPrint/blog/'],
   ['Ecosystem', ECOSYSTEM],
 ] as const;
+/** Which of them a page belongs to. The start page is none of them, and what has no place of its own is a page of the docs. */
+export function here(path: string): (typeof PAGES)[number][0] | undefined {
+  const [, , first] = path.split('/');
+  if (!first) return undefined;
+  return ({ 'how-it-works': 'How it works', features: 'Features', blog: 'Blog' } as const)[first] ?? 'Docs';
+}
 /** In the header only where there is room for one more. */
 export const PLAYGROUND = ['Playground', 'https://footprintjs.github.io/footprint-playground/'] as const;

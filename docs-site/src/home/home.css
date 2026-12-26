@@ -1,12 +1,9 @@
-/* The sections below the film of the home page. They stay dark in both themes, as the film does. */
+/* The sections below the film of the home page. They stay dark in both themes, as the film does: their colours, their floor and
+   their signs are in ../../public/theme.css. */
 .home {
-  --ink: #f2f5ff;
-  --soft: #b9c4ea;
-  --gold: #ffc83a;
   margin: 0;
   padding-bottom: clamp(56px, 9vh, 96px);
   color: var(--ink);
-  background: #050818;
 }
 .home > :is(header, .bento, .more) {
   width: min(1320px, 100% - 48px);
@@ -37,25 +34,7 @@
   text-wrap: pretty;
 }
 .home .play {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
   margin-top: 1rem;
-  padding: 0 16px 0 14px;
-  border: 1px solid rgb(185 196 234 / 0.35);
-  border-radius: 8px;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.95rem;
-  cursor: pointer;
-}
-.home .play[hidden] {
-  display: none;
-}
-.home .play:hover {
-  border-color: var(--gold);
 }
 .home .play i {
   width: 12px;
@@ -69,13 +48,16 @@
 .bento {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 16px;
+  gap: 26px 18px;
 }
+/* A tile is a step, and its edge and its side have the colours of its picture. */
 .tile {
+  --rim: var(--edge);
+  --side: var(--left);
   display: flex;
   flex-direction: column;
   grid-column: span 2;
-  border-radius: 18px;
+  border-radius: 1.1rem;
 }
 .tile.wide {
   display: grid;
@@ -160,24 +142,21 @@
   display: grid;
   width: 100%;
   margin-top: auto;
-  padding: 11px 13px;
-  border-radius: 9px;
-  background: rgb(0 0 0 / 0.3);
+  padding: 11px 13px 20px;
+  border-radius: 0.45rem;
 }
 .tile-said p {
   grid-area: 1 / 1;
   margin: 0;
-  color: #fff;
-  font: 400 0.78rem/1.55 var(--sl-font-mono);
+  color: var(--paper-ink);
+  font: 500 0.78rem/1.55 var(--sl-font-mono);
   overflow-wrap: anywhere;
 }
 .home .more {
-  padding-top: 28px;
-}
-.home .more {
+  padding-top: 34px;
   color: var(--soft);
 }
-.home .more a {
+.home .more a:not(.oval) {
   color: var(--gold);
   font-size: 1.1rem;
   font-weight: 600;

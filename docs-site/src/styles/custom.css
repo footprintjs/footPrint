@@ -1,43 +1,6 @@
-/* footprintjs — Starlight theme overrides
- *
- * Brand accent: matches playground palette (purple #7c6cf0 dark / #4f46e5 light).
- * Body font: Inter (same as playground). Code font: JetBrains Mono.
- */
+/* What the pages of the docs need besides the look, which is in ../../public/theme.css. */
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
-/* ── Fonts ──────────────────────────────────────────────────────────────── */
-:root {
-  --sl-font: 'Inter', system-ui, -apple-system, sans-serif;
-  --sl-font-mono: 'JetBrains Mono', ui-monospace, monospace;
-}
-
-/* ── Dark mode accent (default) ─────────────────────────────────────────── */
-/* --name colours the library's name: orange, like its planet at footprintjs.github.io. Violet belongs to VizFootprint. */
-:root {
-  --name: #ffa06a;
-  --sl-color-accent-low: #1a1540;
-  --sl-color-accent: #7c6cf0;
-  --sl-color-accent-high: #bdb5fa;
-}
-
-/* ── Light mode accent ──────────────────────────────────────────────────── */
-:root[data-theme='light'] {
-  --name: #b0451a;
-  --sl-color-accent-low: #ede9fe;
-  --sl-color-accent: #4f46e5;
-  --sl-color-accent-high: #3730a3;
-}
-
-/* ── Sidebar category labels ────────────────────────────────────────────── */
-.sidebar-content summary span {
-  font-weight: 600;
-}
-
-/* ── Code blocks ────────────────────────────────────────────────────────── */
-.expressive-code .frame {
-  border-color: var(--sl-color-gray-5);
-}
 
 /* ── Cards side by side ─────────────────────────────────────────────────── */
 /* Both get half of the width. Otherwise a long word in one of them makes the page wider than a tablet. */

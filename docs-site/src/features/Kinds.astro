@@ -15,9 +15,9 @@ import Kind from './Kind.astro';
     </div>
   </header>
   <ul class="names-of-all">
-    {SHAPES.map(({ id, name }) => <li><a href={`#${id}`} style={`--edge: ${WORLDS[id].edge}`}>{name}</a></li>)}
-    <li><a href="#recorders">Recorders</a></li>
-    <li><a href="#more">And more</a></li>
+    {SHAPES.map(({ id, name }) => <li><a class="oval chip" href={`#${id}`} style={`--edge: ${WORLDS[id].edge}`}>{name}</a></li>)}
+    <li><a class="oval chip" href="#recorders">Recorders</a></li>
+    <li><a class="oval chip" href="#more">And more</a></li>
   </ul>
   <div class="bento">{SHAPES.map((shape, i) => <Kind {shape} wide={i === 0} />)}</div>
 </section>

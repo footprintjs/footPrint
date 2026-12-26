@@ -51,6 +51,7 @@ export default defineConfig({
     referencePages(),
     starlight({
       title: 'footprintjs',
+      logo: { src: './src/assets/logo.svg', alt: '' },
       description: 'The flowchart pattern for backend code. Self-explainable systems that AI can reason about.',
       routeMiddleware: ['./src/blog/navigation.ts', './src/reference/menu.ts', './src/by-feature/guides.ts'],
       social: [
@@ -68,6 +69,18 @@ export default defineConfig({
         Hero: './src/components/NoHero.astro',
         LanguageSelect: './src/components/NoLanguages.astro',
         Footer: './src/components/Footer.astro',
+      },
+      // Code lies on a dark plate, by day too. Its edge and its side are those of a step (public/theme.css).
+      expressiveCode: {
+        themes: ['starlight-dark'],
+        styleOverrides: {
+          borderRadius: '0.8rem', borderWidth: '1.5px', borderColor: 'var(--plate-rim)', codeBackground: 'var(--plate)',
+          frames: {
+            frameBoxShadowCssValue: '0 6px 0 var(--plate-side), 0 6px 0 1.5px var(--plate-rim)',
+            editorBackground: 'var(--plate)', terminalBackground: 'var(--plate)', terminalTitlebarBackground: 'var(--plate-side)', editorTabBarBackground: 'var(--plate-side)', editorActiveTabBackground: 'var(--plate)',
+            editorActiveTabIndicatorTopColor: 'var(--gold)', editorTabBarBorderBottomColor: 'var(--plate-rim)', terminalTitlebarBorderBottomColor: 'var(--plate-rim)',
+          },
+        },
       },
       customCss: ['./src/styles/custom.css', './src/styles/blog.css'],
       head,

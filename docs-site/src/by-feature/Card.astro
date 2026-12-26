@@ -8,7 +8,7 @@ const { name, line, href, door, first, more, others } = cardOf(Astro.props.api);
 const groups: readonly [open: boolean, options: readonly Option[]][] = [[true, first], [false, more]];
 ---
 
-<section class="card">
+<section class="card step">
   <h3><a {href} set:html={breakable(name)} /></h3>
   <p set:html={marked(line)} />
   {groups.map(([open, options]) => {
@@ -22,7 +22,7 @@ const groups: readonly [open: boolean, options: readonly Option[]][] = [[true, f
         ))}
       </dl>
     );
-    return open || !list ? list : <details><summary>{options.length === 1 ? 'One more option' : `${options.length} more options`}</summary>{list}</details>;
+    return open || !list ? list : <details><summary class="oval chip">{options.length === 1 ? 'One more option' : `${options.length} more options`}</summary>{list}</details>;
   })}
   {others && <p class="small"><a href={others}>All of its options</a></p>}
   {door && <p class="small">From <code>{door}</code></p>}

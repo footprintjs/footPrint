@@ -11,13 +11,13 @@ const sheet = new Sheet(picture, still);
 const said = sheet.lines(lines);
 ---
 
-<article class:list={['picture', 'tile', 'leads', { wide }]} id={`shape-${id}`} style={colours(picture)} data-picture>
+<article class:list={['picture', 'step', 'press', 'tile', 'leads', { wide }]} id={`shape-${id}`} style={colours(picture)} data-picture>
   <View picture={picture} still={still} seen={seen} />
   <div class="tile-words">
     <h3><a href={`${base}/features/#${id}`}>{name}</a></h3>
     <p>{what}</p>
     <code>{call}</code>
-    <div class="tile-said">{said.map(({ text, moves }) => <p {...moves}>{text}</p>)}</div>
+    <div class="step sheet tile-said">{said.map(({ text, moves }) => <p {...moves}>{text}</p>)}</div>
   </div>
   <script is:inline type="application/json" data-frames set:html={sheet.data} />
 </article>

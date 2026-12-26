@@ -1,0 +1,134 @@
+/* The look of every page: the colours of footprintjs, and the signs of an algorithm. Every page loads this file, so it has a size
+   limit of its own (checks/README.md). What each sign means, and where it stands: src/signs/README.md. */
+
+/* ---- The night. The header and the pages with pictures always have it. */
+:root, .page > .header, .sl-menu-button, .small-nav, .home, .feature, .flow-first {
+  color-scheme: dark;
+  --floor: #210d07; --lines: rgb(255 170 120 / 0.055); --glow: rgb(196 74 26 / 0.26);
+  --ink: #fff3ea; --soft: #e2bfae; --name: #ffa06a;
+  --gold: #ffc93a; --gold-side: #a8690a; --gold-rim: #fff0b5; --on-gold: #2b1500; --green: #4be3a0;
+  --top: #7a2f14; --side: #3f1407; --rim: #ffb48a; --board: #34150b; --road: rgb(255 200 170 / 0.12);
+  --paper: #f3ead9; --paper-ink: #2b2016; --plate: #0c0706; --plate-side: #45190a; --plate-rim: #c9693a;
+  --sl-color-white: var(--ink); --sl-color-gray-1: #f8e4d8; --sl-color-gray-2: var(--soft); --sl-color-gray-3: #c29a87; --sl-color-gray-4: #7d5241; --sl-color-gray-5: #552a1a; --sl-color-gray-6: #35170c; --sl-color-gray-7: #2a1009; --sl-color-black: #170904;
+  --sl-color-accent-low: #4a1c08; --sl-color-accent: #d2601f; --sl-color-accent-high: #ffb48a;
+  --sl-color-text: var(--sl-color-gray-2); --sl-color-text-accent: var(--sl-color-accent-high); --sl-color-text-invert: var(--on-gold);
+  --sl-color-bg: var(--floor); --sl-color-bg-nav: #1d0b07; --sl-color-bg-sidebar: #1d0b07; --sl-color-bg-inline-code: rgb(255 180 138 / 0.13); --sl-color-bg-accent: var(--gold);
+  --sl-color-hairline-light: #552a1a; --sl-color-hairline: #35170c; --sl-color-hairline-shade: #5f2410; --sl-color-backdrop-overlay: rgb(15 5 2 / 0.72);
+}
+:root {
+  --sl-font: 'Inter', system-ui, -apple-system, sans-serif;
+  --sl-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* the signs beside a text: green for a tip, ember for a note. Violet belongs to VizFootprint. */
+  --sl-hue-purple: 152; --sl-hue-blue: 18;
+  --print: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='10 0 46 62'%3E%3Cpath d='M33 12.6c8.2-.6 16 3.8 16 12.4 0 8.8-4.6 13.4-6.4 21.2C41.2 52.8 36 60 28.6 60c-7 0-11.4-5.4-10.4-12.2.8-5.4 5.2-8.8 5-14.8-.2-4.6-5.6-5.6-5.6-12 0-5.6 6.6-8 15.4-8.4ZM14.8 6.9a5 5 0 1 0 10 0a5 5 0 1 0 -10 0ZM27.7 5.2a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0ZM37.6 6.2a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0ZM45.1 10.2a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0ZM50.2 16a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z'/%3E%3C/svg%3E");
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 0H100V3C78-3 62 4 45 7.500 28 11 12 10 0 6Z'/%3E%3C/svg%3E");
+}
+/* ---- The day, for pages to read: the same signs on warm paper. */
+:root[data-theme='light']:not(:has([data-own-look])) {
+  color-scheme: light;
+  --floor: #fbf6f0; --lines: rgb(190 80 30 / 0.075); --glow: transparent;
+  --ink: #2a1610; --soft: #5a3b2d; --name: #a8410f;
+  --gold-side: #b97a10; --gold-rim: #a8690a;
+  --top: #fffdfa; --side: #e2b69c; --rim: #c2501d; --board: #fffdfa; --road: rgb(194 80 29 / 0.14);
+  --paper: #fff4d6; --plate: #22100a; --plate-side: #7a3215;
+  --sl-color-gray-1: #3b2318; --sl-color-gray-3: #6f4c3c; --sl-color-gray-4: #a07a66; --sl-color-gray-5: #dcc0ad; --sl-color-gray-6: #f2e4d8; --sl-color-gray-7: #f8efe6; --sl-color-black: #fffdfa;
+  --sl-color-accent-low: #ffe3d2; --sl-color-accent: #b0451a; --sl-color-accent-high: #8a3410;
+  --sl-color-text-accent: var(--sl-color-accent);
+  --sl-color-bg-nav: #fffdfa; --sl-color-bg-sidebar: #fdf8f3; --sl-color-bg-inline-code: rgb(194 80 29 / 0.1);
+  --sl-color-hairline-light: #ecd8c9; --sl-color-hairline: #f2e4d8; --sl-color-hairline-shade: #e6cbb8; --sl-color-backdrop-overlay: rgb(60 30 18 / 0.6);
+}
+
+/* ---- The floor: drawing paper. */
+body, .home {
+  background: linear-gradient(var(--lines) 1px, transparent 1px) 0 0 / 100% 44px, linear-gradient(90deg, var(--lines) 1px, transparent 1px) 50% 0 / 44px 100%, var(--floor);
+}
+
+/* ---- A box is a step. It has an edge, and a side below it, so that it can be pressed. */
+.step, .oval, .pagination-links a, .sl-link-card, .sl-markdown-content article.card, .sl-link-button.sl-link-button:not(.minimal), .pm-tab, site-search button[data-open-modal], .sl-menu-button {
+  --deep: 6px;
+  border: 1.5px solid var(--rim);
+  border-radius: 0.8rem;
+  background: var(--top);
+  box-shadow: 0 var(--deep) 0 0 var(--side), 0 var(--deep) 0 1.5px var(--rim);
+  color: var(--ink);
+}
+article.card { --sl-color-bg-inline-code: color-mix(in srgb, var(--side) 25%, transparent); }
+/* A large one, that holds other things, is dark. */
+.board { --top: var(--board); }
+.pagination-links a:hover, .sl-link-card:hover { border-color: var(--rim); background: var(--top); }
+/* An oval starts or ends something: it is what you press. Gold is the main one. */
+.oval, .sl-link-button.sl-link-button:not(.minimal) {
+  --deep: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 1.35rem;
+  border-radius: 99rem;
+  font: 650 1rem/1.25 var(--sl-font);
+  text-decoration: none;
+  cursor: pointer;
+}
+.oval[hidden] { display: none; }
+.chip { --deep: 4px; gap: 0.55rem; min-height: 2.5rem; padding: 0.2rem 1rem 0.2rem 0.85rem; font-size: 0.95rem; font-weight: 600; }
+.chip[style] { --rim: var(--edge); }
+.chip::before { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--edge, var(--gold)); content: ''; }
+/* What opens and closes: a plus, and gold when it is open. */
+summary.chip { width: fit-content; list-style: none; }
+summary.chip::-webkit-details-marker { display: none; }
+summary.chip::before { height: 0.65rem; border-radius: 0; background: linear-gradient(currentColor 0 0) center / 100% 2px no-repeat, linear-gradient(currentColor 0 0) center / 2px 100% no-repeat; }
+[open] > summary.chip::before { background-size: 100% 2px, 0 0; }
+.gold, .chip[aria-current], [open] > summary.chip, .sl-link-button.primary.primary, [aria-selected='true'].pm-tab { --top: var(--gold); --side: var(--gold-side); --rim: var(--gold-rim); color: var(--on-gold) !important; }
+/* The two in the header. */
+body :is([data-open-modal], .sl-menu-button) { --deep: 3px; }
+@media (max-width: 49.99rem) { body :is([data-open-modal], .sl-menu-button) { align-items: center; justify-content: center; width: 2.4rem; height: 2.2rem; padding: 0; } }
+/* What is pressed goes down. */
+.oval, .press, .pagination-links a, .sl-link-button, .pm-tab { transition: translate 0.09s, box-shadow 0.09s; }
+@media (hover: hover) {
+  :is(.oval, .press, .pagination-links a, .sl-link-button):hover { --deep: 3px; translate: 0 2px; }
+}
+:is(.oval, .press, .pagination-links a, .sl-link-button):active, .chip[aria-current], [open] > summary.chip, [aria-selected='true'].pm-tab { --deep: 1px; translate: 0 4px; }
+/* A step that is a flow of its own has a second line at each side: it leads to another page. */
+.flow, .pagination-links a, .sl-link-card { background: linear-gradient(90deg, transparent 7px, var(--rim) 7px 8.5px, transparent 8.5px calc(100% - 8.5px), var(--rim) calc(100% - 8.5px) calc(100% - 7px), transparent 0), var(--top) !important; }
+.pagination-links a { padding-inline: 1.5rem; }
+/* A sheet with a wave: what the record says. */
+.sheet { --rim: transparent; padding-bottom: 1.25rem; background: var(--paper); color: var(--paper-ink); mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 9px) no-repeat, var(--wave) 0 100% / 100% 10px no-repeat; }
+
+/* ---- The header: a footprint stands under the page you are on. */
+.header-links a, .small-nav a { position: relative; }
+:is(.header-links, .small-nav) [aria-current] { color: var(--gold) !important; }
+:is(.header-links, .small-nav) [aria-current]::after, .sidebar-content a[aria-current='page']::after, starlight-toc a[aria-current='true']::before {
+  position: absolute;
+  bottom: -0.1rem;
+  left: calc(50% - 0.4rem);
+  width: 0.8rem;
+  height: 1.05rem;
+  rotate: 90deg;
+  background: var(--gold);
+  mask: var(--print) center / contain no-repeat;
+  content: '';
+}
+.small-nav [aria-current]::after { bottom: -0.15rem; }
+/* The menu: the page you are on is a step that is pressed. */
+.sidebar-content a[aria-current='page'] { position: relative; padding-inline-end: 1.9rem; background: var(--gold); box-shadow: 0 2px 0 var(--gold-side); color: var(--on-gold); }
+.sidebar-content a[aria-current='page']::after { top: calc(50% - 0.52rem); right: 0.6rem; bottom: auto; left: auto; background: var(--on-gold); }
+.sidebar-content summary span { font-weight: 600; }
+/* What is on this page: a road, and a footprint where you are. */
+starlight-toc nav > ul { position: relative; padding-inline-start: 1.6rem; background: linear-gradient(var(--road) 0 0) 0 0 / 1.15rem 100% no-repeat; }
+starlight-toc a { position: relative; }
+starlight-toc a[aria-current='true'] { font-weight: 600; }
+starlight-toc a[aria-current='true']::before { bottom: auto; left: -1.43rem; top: 0.3rem; rotate: 180deg; }
+
+/* ---- A page to read. Each part begins with a step that is gold: the road of the page goes over it. */
+:is(.sl-markdown-content .level-h2, .feature h2) { position: relative; padding-inline-start: 2.6rem; }
+:is(.sl-markdown-content .level-h2, .feature h2)::before, :is(.sl-markdown-content .level-h2, .feature h2)::after { position: absolute; top: calc(var(--sl-text-h2, 1.45rem) * 0.6 - 0.85rem); left: 0; width: 1.8rem; height: 1.55rem; box-sizing: border-box; content: ''; }
+:is(.sl-markdown-content .level-h2, .feature h2)::before { border: 1.5px solid var(--gold-rim); border-radius: 0.4rem; background: var(--gold); box-shadow: 0 4px 0 var(--gold-side); }
+:is(.sl-markdown-content .level-h2, .feature h2)::after { background: var(--on-gold); mask: var(--print) center / auto 1.1rem no-repeat; }
+.sl-markdown-content .expressive-code { margin-bottom: 0.6rem; }
+/* Words beside the flow stand in a bracket, as in a drawing. */
+.starlight-aside { border: 0; border-radius: 0.3rem; background-image: linear-gradient(var(--sl-color-asides-border) 0 0), linear-gradient(var(--sl-color-asides-border) 0 0), linear-gradient(var(--sl-color-asides-border) 0 0); background-position: 0 0, 0 0, 0 100%; background-size: 4px 100%, 1.6rem 4px, 1.6rem 4px; background-repeat: no-repeat; padding: 1.1rem 1.25rem; }
+.sl-markdown-content code { border-radius: 0.3rem; }
+.maker { border-color: var(--sl-color-hairline-shade); }
+::selection { background: var(--gold); color: var(--on-gold); }
+@media (prefers-reduced-motion: reduce) { .oval, .press, .pagination-links a, .sl-link-button, .pm-tab { transition: none; } }

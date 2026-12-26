@@ -1,24 +1,22 @@
 /* The film. First the plain list of cards, which is all there is without scripts, 3D or motion. */
 .film {
-  --sky: #0a1030;
-  --ink: #f2f5ff;
-  --soft: #b9c4ea;
-  --gold: #ffc83a;
-  --blue: #8fc0ff;
-  --line: rgb(143 160 214 / 0.32);
-  --glow: #1a2566;
+  --sky: #210d07;
+  --ink: #fff3ea;
+  --soft: #e2bfae;
+  --code: #ffb48a;
+  --line: rgb(255 180 138 / 0.32);
+  --glow: #6d2a12;
   position: relative;
   background: var(--sky);
   color: var(--ink);
   font-family: var(--sl-font);
 }
 :root[data-theme='light'] .film {
-  --sky: #e6edfb;
-  --ink: #141c40;
-  --soft: #3f4b7a;
-  --gold: #8a5a00;
-  --blue: #1f55b5;
-  --line: rgb(40 60 130 / 0.24);
+  --sky: #fbeee3;
+  --ink: #2a1610;
+  --soft: #5a3b2d;
+  --code: #9a3a0f;
+  --line: rgb(150 70 30 / 0.3);
   --glow: #ffffff;
 }
 .film :where(canvas, .film-stops) {
@@ -59,17 +57,7 @@
   text-wrap: pretty;
 }
 .film-cards a {
-  display: inline-block;
   margin-top: 1.2rem;
-  padding: 0.7rem 1.15rem;
-  border-radius: 8px;
-  background: #ffc83a;
-  color: #1c1400;
-  font-weight: 650;
-  text-decoration: none;
-}
-.film-cards a:hover {
-  background: #ffd766;
 }
 
 .film.is-live {
@@ -186,7 +174,7 @@
   opacity: 1 !important;
 }
 .film-stops button:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {

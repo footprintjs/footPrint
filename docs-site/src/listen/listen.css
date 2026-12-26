@@ -87,7 +87,10 @@
 .listen {
   width: min(1320px, 100% - 48px);
   margin-inline: auto;
-  border-radius: 18px;
+}
+.picture.listen {
+  --rim: var(--edge);
+  --side: var(--left);
 }
 .listen .narrow-only {
   display: none;
@@ -161,7 +164,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
-  padding: 0 16px 16px;
+  padding: 0 16px 24px;
 }
 .decks article {
   position: relative;
@@ -169,8 +172,10 @@
   flex-direction: column;
   align-items: start;
   padding: 18px 18px 20px;
-  border: 1px solid rgb(201 178 255 / 0.28);
-  border-radius: 14px;
+}
+.decks .step {
+  --deep: 5px;
+  --side: #0d0626;
   background: #160a3c;
 }
 /* the plug of the cable */

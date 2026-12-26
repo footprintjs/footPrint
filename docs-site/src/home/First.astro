@@ -43,12 +43,12 @@ const output = sheet.lines(printed, { stay: true, at: seconds - 1 });
     <h2 id="first">{words.map(({ text, moves }) => <><span {...moves}>{text}</span>{' '}</>)}</h2>
     <p>The functions are yours, or your AI's. The flow between them is one chart, and every run tells its own story.</p>
   </header>
-  <div class="first-parts">
+  <div class="step first-parts">
     <LitCode class="first-code" code={code} lights={lights} />
     <div class="picture first-run">
       <View picture={picture} still={still} seen="Four blocks drop into place. A run walks over Set tier and Pick shipping to Express." />
     </div>
-    <div class="first-out">
+    <div class="step sheet first-out">
       <h3>It prints</h3>
       {output.map(({ text, moves }) => <p {...moves}>{text}</p>)}
     </div>

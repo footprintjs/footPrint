@@ -1,6 +1,6 @@
 /** The home page film in 3D: the light, and the parts that play in it. Where it is seen from is in eye.ts. */
 import { AmbientLight, DirectionalLight, Group, HemisphereLight, LineSegments, NeutralToneMapping, PCFShadowMap, Scene, WebGLRenderer, type BufferGeometry, type LineBasicMaterial } from 'three';
-import { put, wear } from '../../film/look.ts';
+import { NIGHT, put, wear } from '../../film/look.ts';
 import { paper } from '../../film/paper.ts';
 import { OLD } from '../plan.ts';
 import type { Film } from '../play.ts';
@@ -44,7 +44,7 @@ export function flowFirst(canvas: HTMLCanvasElement, runs: Runs): Film {
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 20, bottom: -20, near: 1, far: 80 });
   const front = new DirectionalLight('#ffffff', 0.85); // so that faces and boards are not in their own shadow
   scene.add(sun, sun.target, front, front.target, new HemisphereLight('#dfe6ff', '#5b4a8a', 1.3), new AmbientLight('#ffffff', 0.45));
-  wear(false); // its words are always light and its sky dark, whatever the theme of the site
+  wear(NIGHT); // its words are always light and its sky dark, whatever the theme of the site
   const play = parts(scene, runs);
   const ground = put(scene, new Group());
   paper(ground, 0)(false);

@@ -32,12 +32,12 @@ const EXTRAS = FEATURES.filter(({ group }) => group === 'And more').map((feature
   </header>
   <div class="bento">
     {EXTRAS.map(({ feature, more, call, answer, also }) => (
-      <article class="picture tile" style={colours(feature.world)}>
+      <article class="picture step tile" style={colours(feature.world)}>
         <div class="tile-words">
           <h3>{feature.name}</h3>
           <p>{feature.what}{more && ` ${more}`}</p>
           <code>{call}</code>
-          <pre>{answer}</pre>
+          <pre class="sheet">{answer}</pre>
           <p class="small">{also && <Fragment set:html={marked(also)} />} <a href={hrefOf(feature)} aria-label={`${feature.name}: Its API and options`}>Its API and options</a></p>
         </div>
       </article>

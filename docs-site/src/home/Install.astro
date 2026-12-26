@@ -3,7 +3,7 @@
 const INSTALL = 'npm install footprintjs';
 ---
 
-<div class="install"><code>{INSTALL}</code><button type="button" data-copy={INSTALL} hidden><span aria-live="polite">Copy</span></button></div>
+<div class="install slanted"><code>{INSTALL}</code><button class="oval gold" type="button" data-copy={INSTALL} hidden><span aria-live="polite">Copy</span></button></div>
 
 <script>
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {

@@ -116,8 +116,9 @@
   width: min(1320px, 100% - 48px);
   margin: 26px auto 0;
   padding: 20px 24px 40px;
-  border-radius: 14px;
+  border-color: var(--edge);
   background: rgb(0 0 0 / 0.36);
+  box-shadow: 0 6px 0 var(--left), 0 6px 0 1.5px var(--edge);
 }
 .turns-roll {
   position: relative;

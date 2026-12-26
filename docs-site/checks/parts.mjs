@@ -2,6 +2,7 @@
  * Makes every part of the pages that runs a flow, and prints them: `node checks/parts.mjs one-by-one` or `at-once`.
  * The site makes them at once. `pages.test.mjs` compares the two.
  */
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { register } from '../../node_modules/tsx/dist/esm/api/index.mjs';
 
@@ -25,6 +26,7 @@ const { heard } = await load('recorders/hooks.ts');
 const { recorded } = await load('long-order/run.ts');
 const { line } = await load('turns/line.ts');
 const { extras } = await load('features/extras.ts');
+const { asIs } = await load('as-is/as-is.ts');
 
 const PARTS = [
   ['the order, before and after the fix', async () => ({ before: await record([60, 40]), after: await record([60, 40], fixed) })],
@@ -39,6 +41,7 @@ const PARTS = [
   ['one line for all', line],
   ['the extras', extras],
   ['the first flow', firstPicture],
+  ['the algorithm as the app', () => asIs(readFileSync(new URL('../src/first/first.ts', import.meta.url), 'utf8'))],
 ];
 /** For how many milliseconds something is still at work when the run itself has ended. All runs share one clock, so only a run on its own can tell. */
 async function after(chart) {

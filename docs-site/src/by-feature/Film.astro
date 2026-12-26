@@ -12,7 +12,7 @@ const { slug, name, film: { question, seconds, version, youtube } } = Astro.prop
     <a href={fileOf(slug, 'mp4')}>The film</a>
   </video>
   {/* The bar of the browser would hide the words of the first picture. */}
-  <button type="button" aria-label={`Play, ${seconds} s. ${question}`} hidden><i aria-hidden="true"></i>Play, {seconds} s</button>
+  <button class="oval gold" type="button" aria-label={`Play, ${seconds} s. ${question}`} hidden><i aria-hidden="true"></i>Play, {seconds} s</button>
 </div>
 <p class="also">With a voice, and with subtitles if you like. Made with footprintjs {version}.{youtube && <Fragment> Also <a href={`https://youtu.be/${youtube}`}>on YouTube</a>.</Fragment>}</p>
 <script>
