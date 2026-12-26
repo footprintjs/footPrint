@@ -19,7 +19,7 @@ export function sky(to: Scene, dot: CanvasTexture, cross: CanvasTexture): Act {
     const spots = Array.from({ length: count! }, () => [(random() - 0.5) * 260 + SKY.x, 4 + random() ** 1.2 * 125, SKY.z - 25 - random() * 40]);
     const shape = new BufferGeometry();
     shape.setAttribute('position', new Float32BufferAttribute(spots.flat(), 3));
-    const points = new Points(shape, new PointsMaterial({ map: dot, color: '#dbe5ff', size: size!, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
+    const points = new Points(shape, new PointsMaterial({ map: dot, color: '#fff1e2', size: size!, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
     to.add(points);
     return points;
   });

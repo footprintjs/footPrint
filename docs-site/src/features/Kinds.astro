@@ -2,7 +2,7 @@
 /** Every kind of flow, each as a moving picture of one recorded run. */
 import Pause from '../motion/Pause.astro';
 import { SHAPES } from '../shapes/shapes.ts';
-import { WORLDS } from '../shapes/worlds.ts';
+import Logo from '../signs/Logo.astro';
 import Kind from './Kind.astro';
 ---
 
@@ -15,9 +15,9 @@ import Kind from './Kind.astro';
     </div>
   </header>
   <ul class="names-of-all">
-    {SHAPES.map(({ id, name }) => <li><a href={`#${id}`} style={`--edge: ${WORLDS[id].edge}`}>{name}</a></li>)}
-    <li><a href="#recorders">Recorders</a></li>
-    <li><a href="#more">And more</a></li>
+    {SHAPES.map(({ id, name }) => <li><a class="oval chip" href={`#${id}`} ><Logo kind={id} slug={id} />{name}</a></li>)}
+    <li><a class="oval chip" href="#recorders">Recorders</a></li>
+    <li><a class="oval chip" href="#more">And more</a></li>
   </ul>
   <div class="bento">{SHAPES.map((shape, i) => <Kind {shape} wide={i === 0} />)}</div>
 </section>

@@ -1,38 +1,7 @@
 /*
- * The page of a feature. It has the night of the Features page in both themes, and its cards have the colour of the
- * feature, toned down. Only these pages load this file.
+ * The page of a feature. It is on paper in both themes (../../public/theme.css). Its picture has the colours of the feature, and
+ * so has the edge of each card. Only these pages load this file.
  */
-:root:root:root {
-  color-scheme: dark;
-  --name: #ffa06a;
-  --sl-color-white: #fff;
-  --sl-color-gray-1: #eef1ff;
-  --sl-color-gray-2: #c3cdf0;
-  --sl-color-gray-3: #8c98c4;
-  --sl-color-gray-4: #4c5788;
-  --sl-color-gray-5: #232c56;
-  --sl-color-gray-6: #0d1330;
-  --sl-color-black: #050818;
-  --sl-color-accent-low: #1a1540;
-  --sl-color-accent: #7c6cf0;
-  --sl-color-accent-high: #bdb5fa;
-  --sl-color-text: var(--sl-color-gray-2);
-  --sl-color-text-accent: var(--sl-color-accent-high);
-  --sl-color-text-invert: var(--sl-color-accent-low);
-  --sl-color-bg: var(--sl-color-black);
-  --sl-color-bg-nav: #080c22;
-  --sl-color-bg-sidebar: #080c22;
-  --sl-color-bg-inline-code: var(--sl-color-gray-5);
-  --sl-color-bg-accent: var(--sl-color-accent-high);
-  --sl-color-hairline-light: var(--sl-color-gray-5);
-  --sl-color-hairline: var(--sl-color-gray-6);
-  --sl-color-hairline-shade: var(--sl-color-gray-5);
-  --sl-color-backdrop-overlay: rgb(3 5 15 / 0.7);
-}
-/* There is one look here, so there is nothing to choose. */
-starlight-theme-select {
-  display: none;
-}
 /* The picture has the title in large. This one stays for search engines and for those who listen to the page. */
 .content-panel:has(h1#_top) {
   position: absolute;
@@ -48,7 +17,7 @@ starlight-theme-select {
 }
 
 .feature {
-  color: #f2f5ff;
+  color: var(--ink);
   line-height: 1.5;
 }
 .feature :is(h2, h3, p, ol, ul, dl, dt, dd, pre) {
@@ -63,14 +32,18 @@ starlight-theme-select {
   font: 500 0.88em/1.4 var(--sl-font-mono);
   overflow-wrap: anywhere;
 }
-.feature :is(a, summary, button):focus-visible {
-  outline: 3px solid #ffc83a;
-  outline-offset: 3px;
-  border-radius: 6px;
-}
 
+.feature > header,
+.feature .card,
+.feature .film {
+  --rim: var(--near);
+  --side: color-mix(in srgb, var(--near) 45%, #fff);
+}
+.feature :is(.card, .deeper a) {
+  --top: var(--board);
+}
 .feature > header {
-  border-radius: 18px;
+  border-radius: 1.1rem;
 }
 .feature > header > div:last-of-type:not(.view) {
   position: relative;
@@ -81,12 +54,12 @@ starlight-theme-select {
 }
 .feature > header p {
   max-width: 54ch;
-  color: rgb(255 255 255 / 0.86);
+  color: rgb(255 255 255 / 0.9);
   font-size: 1.1rem;
   text-wrap: pretty;
 }
 .feature > header .crumb {
-  color: var(--edge);
+  color: color-mix(in srgb, var(--edge) 55%, #fff);
   font-size: 0.86rem;
 }
 .feature .crumb a {
@@ -94,6 +67,9 @@ starlight-theme-select {
   text-underline-offset: 0.2em;
 }
 .feature > header .title {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
   margin: 0.15rem 0 0.5rem;
   color: #fff;
   font-size: clamp(2.2rem, 7vw, 3.2rem);
@@ -102,63 +78,28 @@ starlight-theme-select {
   letter-spacing: -0.04em;
   text-wrap: balance;
 }
+.feature .title .logo {
+  width: 1.35em;
+  height: 1.35em;
+}
 .feature .play {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
   margin-top: 0.9rem;
-  padding: 0 14px 0 12px;
-  border: 1px solid rgb(255 255 255 / 0.3);
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-.feature .play[hidden] {
-  display: none;
-}
-.feature .play:hover {
-  border-color: #ffc83a;
 }
 .feature .play i {
   width: 12px;
   height: 12px;
-  background: linear-gradient(90deg, #ffc83a 34%, transparent 34% 66%, #ffc83a 66%);
+  background: linear-gradient(90deg, currentcolor 34%, transparent 34% 66%, currentcolor 66%);
 }
 .feature .play[data-state='paused'] i {
-  background: #ffc83a;
+  background: currentcolor;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 .feature .share {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-.feature .share a {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 44px;
-  padding: 0 16px 0 13px;
-  border: 1px solid rgb(185 196 234 / 0.26);
-  border-radius: 12px;
-  color: #f2f5ff;
-  font-size: 0.95rem;
-  text-decoration: none;
-}
-.feature .share a:hover {
-  border-color: var(--edge);
-}
-.feature .share .copy {
-  border-color: transparent;
-  background: #ffc83a;
-  color: #1d1600;
-  font-weight: 620;
+  gap: 12px;
+  margin-top: 26px;
 }
 .feature .share svg {
   width: 18px;
@@ -176,8 +117,7 @@ starlight-theme-select {
 /* On a phone all three have to stand side by side, so two of them are only their sign. */
 @media (max-width: 30rem) {
   .feature .share a:not(.copy) {
-    justify-content: center;
-    width: 48px;
+    width: 52px;
     padding: 0;
   }
   .feature .share a:not(.copy) span {
@@ -195,27 +135,15 @@ starlight-theme-select {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 18px;
+  border: 1.5px solid var(--rim);
+  border-radius: 1.1rem;
   background: var(--far);
+  box-shadow: 0 6px 0 var(--side), 0 6px 0 1.5px var(--rim);
 }
 .feature .film button {
   position: absolute;
   right: 14px;
-  bottom: 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 16px 0 14px;
-  border: 0;
-  border-radius: 99px;
-  background: #ffc83a;
-  color: #1d1600;
-  font: 640 0.95rem/1 var(--sl-font);
-  cursor: pointer;
-}
-.feature .film button[hidden] {
-  display: none;
+  bottom: 20px;
 }
 .feature .film i {
   width: 13px;
@@ -224,35 +152,32 @@ starlight-theme-select {
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 .feature .film + .also {
-  margin-top: 0.6rem;
+  margin-top: 1.1rem;
   font-size: 0.9rem;
 }
 
 .feature h2 {
-  margin: 2.4rem 0 0.8rem;
-  color: #f2f5ff;
-  font-size: 1.45rem;
+  margin: 2.8rem 0 1rem;
+  --sl-text-h2: 1.45rem;
+  color: inherit;
+  font-size: var(--sl-text-h2);
   font-weight: 680;
   line-height: 1.2;
   letter-spacing: -0.025em;
 }
-/* the tile of the Features page: the same colour, but mostly night */
 .feature .card {
-  margin-bottom: 14px;
+  margin-bottom: 22px;
   padding: 18px 20px;
-  border: 1px solid color-mix(in srgb, var(--edge) 20%, transparent);
-  border-radius: 18px;
-  background: radial-gradient(120% 130% at 85% 0, color-mix(in srgb, var(--near) 48%, #0a0d20), color-mix(in srgb, var(--far) 52%, #080b1c));
 }
 .feature .card :is(p, dd) {
-  color: rgb(255 255 255 / 0.82);
+  color: var(--soft);
   font-size: 0.98rem;
 }
 .feature .card :is(p, dd) code {
   padding: 0.05em 0.3em;
   border-radius: 4px;
-  background: rgb(0 0 0 / 0.3);
-  color: #fff;
+  background: var(--sl-color-bg-inline-code);
+  color: var(--ink);
 }
 .feature .card h3 {
   margin-bottom: 0.35rem;
@@ -260,7 +185,7 @@ starlight-theme-select {
   overflow-wrap: anywhere;
 }
 .feature .card h3 a {
-  color: var(--edge);
+  color: var(--near);
   text-decoration: none;
 }
 .feature .card a:hover {
@@ -272,7 +197,7 @@ starlight-theme-select {
 }
 .feature .card dl > div {
   padding: 0.75rem 0;
-  border-top: 1px solid rgb(255 255 255 / 0.11);
+  border-top: 1px solid var(--sl-color-hairline-shade);
 }
 .feature dt {
   display: flex;
@@ -281,36 +206,29 @@ starlight-theme-select {
   gap: 0 0.7rem;
 }
 .feature dt :is(a, span) {
-  color: #fff;
+  color: var(--ink);
   font: 600 0.98rem/1.5 var(--sl-font-mono);
   text-decoration: none;
 }
 .feature dt i {
-  color: rgb(255 255 255 / 0.62);
+  color: var(--soft);
   font: 400 0.8rem/1.5 var(--sl-font-mono);
 }
 .feature dt b {
   margin-left: auto;
-  color: #ffc83a;
+  color: var(--name);
   font-size: 0.8rem;
   font-weight: 600;
 }
 .feature summary {
-  padding: 0.75rem 0 0.2rem;
-  border-top: 1px solid rgb(255 255 255 / 0.11);
-  color: var(--edge);
-  font-weight: 600;
-  cursor: pointer;
-}
-.feature .card p + details {
-  margin-top: 0.9rem;
+  margin: 0.4rem 0 0.5rem;
 }
 .feature details dl {
   margin-top: 0.55rem;
 }
 .feature .card .small {
   margin-top: 0.7rem;
-  color: rgb(255 255 255 / 0.68);
+  color: var(--soft);
   font-size: 0.86rem;
 }
 .feature .card .small a {
@@ -319,11 +237,11 @@ starlight-theme-select {
 
 .feature .card.code {
   padding: 0;
-  overflow: hidden;
+  background: var(--plate);
 }
 .feature .script {
   --astro-code-background: transparent;
-  --astro-code-foreground: #f2f5ff;
+  --astro-code-foreground: #fff;
   --astro-code-token-constant: #fff;
   --astro-code-token-string: #ffcf5c;
   --astro-code-token-string-expression: #ffcf5c;
@@ -346,13 +264,20 @@ starlight-theme-select {
   padding: 0 4px;
   color: var(--sl-color-gray-2);
 }
+.feature .also a {
+  color: var(--name);
+}
 .feature .also code {
-  color: #fff;
+  color: var(--ink);
+}
+.feature :is(.answer, .wrote) {
+  border-radius: 0.45rem;
+  padding-bottom: 28px;
 }
 .feature .answer pre {
   background: none;
-  color: rgb(255 255 255 / 0.9);
-  font: 400 0.8rem/1.7 var(--sl-font-mono);
+  color: inherit;
+  font: 500 0.8rem/1.7 var(--sl-font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -362,61 +287,36 @@ starlight-theme-select {
 }
 .feature .wrote li {
   position: relative;
-  padding: 0.3rem 0 0.3rem 1.2rem;
-  color: rgb(255 255 255 / 0.88);
-  font-size: 0.97rem;
+  padding: 0.3rem 0 0.3rem 1.3rem;
+  font: 500 0.86rem/1.6 var(--sl-font-mono);
+  overflow-wrap: anywhere;
 }
 .feature .wrote li::before {
   position: absolute;
-  top: 0.8rem;
+  top: 0.55rem;
   left: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #ffc83a;
+  width: 0.72rem;
+  height: 0.95rem;
+  rotate: 90deg;
+  background: #a8410f;
+  mask: var(--print) center / contain no-repeat;
   content: '';
 }
 
+.feature .deeper {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 20px 14px;
+}
 .feature .deeper a {
   display: block;
-  padding: 0.55rem 4px;
-  border-bottom: 1px solid var(--sl-color-gray-5);
-  color: #fff;
+  height: 100%;
+  padding: 0.75rem 1.6rem 0.8rem;
+  font-weight: 600;
   text-decoration: none;
-}
-.feature .deeper a::after {
-  color: var(--edge);
-  content: ' →';
-  content: ' →' / '';
-}
-.feature .deeper a:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
 }
 .feature .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-}
-.feature .chips a {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 40px;
-  padding: 0 15px 0 13px;
-  border: 1px solid rgb(185 196 234 / 0.26);
-  border-radius: 99px;
-  color: #f2f5ff;
-  font-size: 0.95rem;
-  text-decoration: none;
-}
-.feature .chips a::before {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--edge);
-  content: '';
-}
-.feature .chips a:is(:hover, [aria-current]) {
-  border-color: var(--edge);
+  gap: 14px 10px;
 }

@@ -42,6 +42,9 @@ guide without its feature. It reads `api-docs.json` too.
 makes every such part once for it. `film*.test.mjs` and `pictures.test.mjs` check the
 two films and the moving pictures.
 
+`theme.test.mjs` holds the colours of [the look](../src/signs/README.md) to what can be read by night and by day, and
+the footprints to the reader. `logos.test.mjs` holds each feature to a logo of its own.
+
 `playground-links.test.mjs` holds the names of the playground samples that the pages link
 to. The playground opens its first sample for a name it does not know, so a wrong link
 looks like a working one. The test reads only this repository: it cannot see that the
@@ -110,7 +113,7 @@ own and counts only toward the total. Gzip figures are also reported, but raw by
 are the deterministic gate: a changed content hash can alone alter gzip compression.
 No percentage allowance or fixed extra kilobytes are granted.
 
-Two named exceptions, the first for page budgets only and the second for every budget:
+Three named exceptions, the first for page budgets only and the others for every budget:
 
 - A page that moves bytes from scripts to styles. Each page's CSS may grow by as
   many bytes as that page's JavaScript shrank in the same comparison with the
@@ -132,6 +135,11 @@ Two named exceptions, the first for page budgets only and the second for every b
   only while it has such a design (`data-wide-page`, or `data-own-look` beside the menu). **Load a film's script directly, not with `import()`:** a second
   lazy import makes the bundler split a helper out of the search script, and every
   page of the site grows.
+
+- The look of every page: `theme.css`, which holds the colours and the signs of the whole site
+  ([its notes](../src/signs/README.md)). Zero growth cannot hold for a new look either. It stays out of every
+  other budget and has one limit, `THEME` in `site-audit.mjs`, in raw bytes. The name is exact: a second file for
+  the look counts as any other style sheet.
 
 Any further exception needs a named, reviewed change here and a test that proves
 the rule around it still fails.

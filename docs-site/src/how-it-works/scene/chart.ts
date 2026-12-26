@@ -3,7 +3,7 @@ import { Group, InstancedMesh, Object3D, Vector3, CapsuleGeometry, CatmullRomCur
 import type { Run } from '../../order/record.ts';
 import { AT, JOINS, PLACE, TIMES, standing } from '../script.ts';
 import { ease, win } from '../../film/math.ts';
-import { colour, fade, glow, matter, put, slab, solid, words } from '../../film/look.ts';
+import { boxOf, colour, fade, glow, matter, put, slab, solid, words } from '../../film/look.ts';
 import { LANE } from './walk.ts';
 
 const HIGH = 0.45;
@@ -14,16 +14,16 @@ export const BACK: Readonly<Record<string, number>> = Object.fromEntries(['day',
 export function chart(to: Group, run: Run) {
   const boxes = Object.entries(PLACE).map(([stage, [x, z]], i) => {
     const step = run.steps.find((one) => one.stage === stage);
-    const fork = stage === 'pick';
+    const { role, fork, round } = boxOf(stage);
     const one = put(to, new Group(), [x, 0, z]);
     const face = put(one, new Group(), [0, HIGH, 0]);
     face.rotation.x = -Math.PI / 2;
     const [wide, deep] = fork ? [3.7, 2.2] : [3.05, 2.05];
-    const paint = matter('tile', { transparent: true });
-    solid(face, slab(wide, deep, HIGH - 0.06, { fork }), paint);
+    const paint = matter(role, { transparent: true });
+    solid(face, slab(wide, deep, HIGH - 0.06, { fork, round }), paint);
     // a thin line of light around the foot of the box: it says what the box has been through
     const rim = glow('line', 0.5);
-    solid(face, slab(wide + 0.14, deep + 0.14, 0.09, { fork, round: 0.28 }), rim, [0, 0, -HIGH + 0.11], false);
+    solid(face, slab(wide + 0.14, deep + 0.14, 0.09, { fork, round: round + 0.06 }), rim, [0, 0, -HIGH + 0.11], false);
     const name = words(face, step?.name ?? NAMES[stage]!, 0.36, [0, 0.42, 0.012], { from: 'middle' });
     // its number, once a run has stood on it
     const tag = put(face, new Group(), [0, deep / 2 + 0.06, 0.12]);

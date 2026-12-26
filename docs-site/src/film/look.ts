@@ -4,21 +4,16 @@ import {
   type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import { clamp } from './math.ts';
+import { NIGHT, type Palette, type Role } from './palette.ts';
+export type { Role } from './palette.ts';
 
-const NIGHT = {
-  grid: '#33457f', tile: '#34468f', words: '#eef2ff', dim: '#a3b3e4', line: '#6f97ff', slot: '#0d1538', gold: '#ffc83a', green: '#35e09a', blue: '#6bb0ff', warn: '#ff9d5c',
-  paper: '#f7f1df', ink: '#1b2350', soft: '#6a6f8f', read: '#2563c9', wrote: '#8a5a00', panel: '#1b2657', onGold: '#2b1e00', shade: '#000000',
-};
-export type Role = keyof typeof NIGHT;
-const DAY: Record<Role, string> = {
-  grid: '#b9c8ee', tile: '#ffffff', words: '#16204a', dim: '#5d6b99', line: '#4d78e6', slot: '#dbe4f8', gold: '#ffbe1a', green: '#12b272', blue: '#2f74ea', warn: '#e8641b',
-  paper: '#fffaf0', ink: '#1b2350', soft: '#6a6f8f', read: '#2563c9', wrote: '#8a5a00', panel: '#ffffff', onGold: '#2b1e00', shade: '#24366f',
-};
-/** The colours as they are now. Everything points at these, so a change of theme is one call. */
+/** The colours as they are now. Everything points at these, so another look is one call. */
 export const colour = Object.fromEntries(Object.entries(NIGHT).map(([role, hex]) => [role, new Color(hex)])) as Record<Role, Color>;
 const worn = new Map<Material & { color: Color }, Role>();
-export function wear(day: boolean) {
-  for (const role of Object.keys(NIGHT) as Role[]) colour[role].set((day ? DAY : NIGHT)[role]);
+const other = new Color();
+/** Takes the colours of a palette. With a second one, `much` of the way to that. */
+export function wear(palette: Palette, next = palette, much = 0) {
+  for (const role of Object.keys(NIGHT) as Role[]) colour[role].set(palette[role]).lerp(other.set(next[role]), much);
   for (const [material, role] of worn) material.color.copy(colour[role]);
 }
 const dress = <M extends Material & { color: Color }>(material: M, role: Role): M => {
@@ -62,6 +57,11 @@ function roundRect(w: number, h: number, r: number) {
 function pointed(w: number, h: number) {
   const [x, y] = [w / 2, h / 2];
   return new Shape().moveTo(-x + 0.6, -y).lineTo(x - 0.6, -y).lineTo(x, 0).lineTo(x - 0.6, y).lineTo(-x + 0.6, y).lineTo(-x, 0).closePath();
+}
+/** What a step of the order looks like, in both films: it begins or ends, it decides, or it is a step like the others. */
+export function boxOf(stage: string): { readonly role: 'ends' | 'fork' | 'tile'; readonly fork: boolean; readonly round: number } {
+  const role = stage === 'pick' ? 'fork' : stage === 'add' || stage === 'day' ? 'ends' : 'tile';
+  return { role, fork: role === 'fork', round: role === 'ends' ? 1 : 0.22 };
 }
 /** A slab with soft edges. Its face is at z = 0, so that whatever lies on it starts there. */
 export function slab(w: number, h: number, deep: number, { round = 0.22, fork = false } = {}) {

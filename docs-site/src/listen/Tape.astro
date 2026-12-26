@@ -43,7 +43,7 @@ const code = region(source, 'mine');
 const seen = 'A run walks from Set tier over Pick shipping to Express. Each thing that happens calls a hook of the recorders below.';
 ---
 
-<div class="picture listen" style={colours(wide)} data-picture>
+<div class="picture step listen" style={colours(wide)} data-picture>
   <div class="listen-run">
     <View class="wide-only" picture={wide} still={still} seen={seen} />
     <View class="narrow-only" picture={narrow} still={still} seen={seen} first={second} />
@@ -62,7 +62,7 @@ const seen = 'A run walks from Set tier over Pick shipping to Express. Each thin
   </svg>
   <div class="decks">
     {decks.map(({ name, call, lamp, reels }, i) => (
-      <article>
+      <article class="step">
         <svg viewBox="0 0 132 48" aria-hidden="true">
           <path class="run-by" d="M24 40H108" />
           {reels.map((moves, side) => (

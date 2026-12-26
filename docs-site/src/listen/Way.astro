@@ -20,7 +20,7 @@ const rows = [{ name: 'Step', bars: bars('step') }, { name: 'Recorder', bars: ba
 const mark = sheet.add(new Track({ o: 0 }).to(when(done), 0.2, { o: 1 }).to(picture.seconds - 0.3, 0.3, { o: 0 }), when(end));
 ---
 
-<article class="picture tile hands" style={colours(picture)} data-picture>
+<article class="picture step tile hands" style={colours(picture)} data-picture>
   <View picture={picture} still={still} seen={seen} />
   <div class="busy" role="img" aria-label={`Who is busy when. ${rows.map((row) => `${row.name}: ${row.bars.map(({ kind, says }) => `${kind === 'wait' ? 'waits ' : ''}${says}`).join(', ')}`).join('. ')}. The result is there at ${done} ms.`}>
     {rows.map((row) => (

@@ -16,6 +16,8 @@ export const CEILINGS = {
   'features/index.html': { js: 200_000, css: 95_000 },
   'features/*/index.html': { js: 125_000, css: 90_000 },
 };
+/** The look of every page, in one file. It has a limit of its own, in bytes, in place of a share in every other budget. */
+export const THEME = { file: 'theme.css', most: 14_000 };
 /** The ceiling of a page, or nothing for an ordinary one. */
 export function ceilingOf(page) {
   const parts = page.split('/');
@@ -166,7 +168,7 @@ export async function auditSite(root) {
     const budget = { js: { bytes: 0, gzipBytes: 0 }, css: { bytes: 0, gzipBytes: 0 } };
     for (const kind of ['js', 'css']) {
       const buffers = [...resources]
-        .filter((path) => path.endsWith(`.${kind}`))
+        .filter((path) => path !== THEME.file && path.endsWith(`.${kind}`))
         .map((path) => files.get(path));
       buffers.push(...inline[kind].map((source) => Buffer.from(source)));
       for (const bytes of buffers) for (const key of ['bytes', 'gzipBytes']) budget[kind][key] += size(bytes)[key];
@@ -183,6 +185,7 @@ export async function auditSite(root) {
   for (const [path, bytes] of files) {
     const kind = path.endsWith('.js') ? 'js' : path.endsWith('.css') ? 'css' : undefined;
     // One other page that loads the file is enough to put it back in the total.
+    if (path === THEME.file) continue;
     if (kind && ownLoads.has(path) && !otherLoads.has(path)) ownOnly[path] = size(bytes);
     else if (kind) for (const key of ['bytes', 'gzipBytes']) totals[kind][key] += size(bytes)[key];
   }
@@ -192,6 +195,6 @@ export async function auditSite(root) {
     feeds,
     feedProblems: feedProblems(feeds, posts, files, pages),
     brokenLinks: [...new Map(brokenLinks.map((link) => [JSON.stringify(link), link])).values()],
-    budgets: { totals, perPage, ownPages, ownOnly },
+    budgets: { totals, perPage, ownPages, ownOnly, theme: files.get(THEME.file)?.length ?? 0 },
   };
 }

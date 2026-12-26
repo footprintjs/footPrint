@@ -7,8 +7,10 @@ import * as flow from '../src/flow-first/script.ts';
 import * as plan from '../src/flow-first/plan.ts';
 import * as cast from '../src/flow-first/cast.ts';
 import { world } from '../src/flow-first/worlds.ts';
+import { DAY, OLD_WAY } from '../src/film/palette.ts';
 import { run, runs } from './film-run.mjs';
 
+const rgbOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
 const words = (beats) => beats.map(({ h, s, code = '' }) => `${h} ${s} ${code}`).join(' ');
 test('the words of both films take their values from the runs', () => {
   assert.match(words(how.beats(run({ total: '777' }))), /adds them up: 777\..*because 777\./);
@@ -202,11 +204,47 @@ test('each part of the home page film has its own place, and its words can be re
       .map((part) => part / 255)
       .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4))
       .reduce((sum, part, i) => sum + part * [0.2126, 0.7152, 0.0722][i], 0);
-  const css = readFileSync(new URL('../src/flow-first/flow-first.css', import.meta.url), 'utf8');
-  for (const name of ['--ink', '--soft', '--good', '--warn']) {
-    const [, hex] = css.match(new RegExp(`${name}: #([0-9a-f]{6})`));
-    const ink = light([0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)));
-    for (let t = 0; t <= flow.T.end; t += 0.1)
-      assert.ok((ink + 0.05) / (light(world(t).sky) + 0.05) >= 4.5, `${name} at ${t.toFixed(1)}`);
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  const [dark, bright] = [read('src/flow-first/flow-first.css'), read('src/film/film.css')];
+  const times = Array.from({ length: Math.round(flow.T.end / 0.05) }, (_, n) => n * 0.05);
+  for (const name of ['--ink', '--soft']) {
+    const [night, day] = [dark, bright].map((css) => light(rgbOf(css.match(new RegExp(`${name}: (#[0-9a-f]{6})`))[1])));
+    const seen = (t) => {
+      const { sky, day: much } = world(t);
+      const [low, high] = [much > 0.5 ? day : night, light(sky)].sort((a, b) => a - b);
+      return (high + 0.05) / (low + 0.05);
+    };
+    for (const { still, name: beat } of beats) assert.ok(seen(still) >= 4.5, `${name}: ${beat}`);
+    // only while the paper comes, and while the night comes, nothing can be read for a moment
+    const hard = times.filter((t) => seen(t) < 4.5);
+    assert.ok(hard.length * 0.05 <= 0.9, `${name} is hard to read for ${(hard.length * 0.05).toFixed(2)} s`);
+    for (const t of hard) assert.ok(world(t).day > 0 && world(t).day < 1, `${name} at ${t.toFixed(2)}`);
   }
+});
+
+test('one can see which way it is without reading: the old way is dark and grey, flow first is a flowchart on yellow paper', () => {
+  const strong = (rgb) => Math.max(...rgb) - Math.min(...rgb); // 0 is grey
+  for (const { id, still, name } of flow.beats(runs())) {
+    const { sky, glow, day } = world(still);
+    if (id === 'start' || id === 'old') {
+      assert.equal(day, 0, name);
+      for (const one of [sky, glow]) assert.ok(strong(one) <= 20, name);
+    }
+    if (['turn', 'title', 'first', 'piles'].includes(id)) {
+      const [r, g, b] = sky;
+      assert.ok(day === 1 && r >= g && g - b >= 30 && b > 140, name);
+    }
+  }
+  const { alarm, ...greys } = OLD_WAY;
+  for (const [role, hex] of Object.entries(greys)) assert.ok(strong(rgbOf(hex)) <= 20, role);
+  // the colours that most people know: green begins and ends, orange is a step, blue is a decision
+  const first = (role) => { const [r, g, b] = rgbOf(DAY[role]); return r > g && g > b ? 'orange' : g > r && g > b ? 'green' : b > g && g > r ? 'blue' : 'none'; };
+  assert.deepEqual(['ends', 'tile', 'fork'].map(first), ['green', 'orange', 'blue']);
+});
+
+test('the film marks the old way by its look, not only by its words', () => {
+  const beats = flow.beats(runs()).filter(({ k }) => k);
+  assert.ok(beats.some(({ id }) => id === 'old') && beats.some(({ id }) => id !== 'old'));
+  for (const { id, k } of beats) assert.equal(id === 'old', k.startsWith('The old way'), k);
+  assert.match(readFileSync(new URL('../src/flow-first/FlowFirst.astro', import.meta.url), 'utf8'), /class:list=\{\['way', \{ old: id === 'old' \}\]\}/);
 });

@@ -1,4 +1,5 @@
 /** The docs by feature: one list makes the menu, the pages and their cards. These tests hold the list to the library, and the pages to the list. It needs api-docs.json: `npm run docs` in the root. */
+import { logo } from '../src/signs/icons.ts';
 import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -160,10 +161,11 @@ test('the Features page and the docs have the same features, with the same names
   for (const { slug, name } of FEATURES) assert.equal(slug, slugOf(name));
 });
 
-test('the menu has every feature once, with its colour', () => {
+test('the menu has every feature once, with its logo', () => {
   const groups = [...new Set(FEATURES.map(({ group }) => group))];
-  assert.deepEqual(groups.flatMap(featuresIn).map(({ label, link }) => [label, link]), FEATURES.map(({ name, slug }) => [name, `/features/${slug}/`]));
-  for (const [i, { attrs }] of groups.flatMap(featuresIn).entries()) assert.ok(attrs.style.includes(FEATURES[i].world.edge));
+  const items = groups.flatMap((group) => featuresIn(group));
+  assert.deepEqual(items.map(({ label, link }) => [label, link]), FEATURES.map(({ name, slug }) => [name, `/features/${slug}/`]));
+  assert.deepEqual(items.map(({ attrs }) => attrs.style), FEATURES.map((one) => logo(one)));
   const config = readFileSync(inside('../astro.config.mjs'), 'utf8');
   for (const group of groups) assert.ok(config.includes(`featuresIn('${group}')`), `The menu in astro.config.mjs has no “${group}”`);
 });
@@ -208,15 +210,6 @@ const samples = globSync('*.ts', { cwd: inside('by-feature/samples') }).map((fil
 const answers = new Map(await Promise.all(samples.map(async (name) => [name, (await from(`by-feature/samples/${name}.ts`)).answer])));
 const told = (name) => answers.get(name).lines.join('\n');
 
-test('the night of a feature page has every colour that the light theme changes', () => {
-  const colours = (file, block) => new Map([...(block.exec(readFileSync(inside(file), 'utf8'))?.[1] ?? assert.fail(`${file} has no ${block}`)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
-  const dark = colours('styles/custom.css', /:root \{([^}]*--sl-color-accent:[^}]*)\}/);
-  const light = colours('styles/custom.css', /:root\[data-theme='light'\] \{([^}]*)\}/);
-  const night = colours('by-feature/feature.css', /:root:root:root \{([^}]*)\}/);
-  assert.ok(light.has('--name'));
-  // Without its line here, a colour for light paper would stand on the night of the page.
-  for (const name of light.keys()) assert.equal(night.get(name), dark.get(name), `feature.css needs ${name}, with the value for the dark theme`);
-});
 
 test('each feature without a picture has a small program, and no program is left over', () => {
   assert.deepEqual(samples.sort(), FEATURES.filter(({ kind }) => !kind).map(({ slug }) => slug).sort());

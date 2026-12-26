@@ -41,18 +41,20 @@ export const size = (one: Group, much: number) => {
   one.scale.setScalar(Math.max(0.001, much));
 };
 
-interface Look { readonly high?: number; readonly role?: 'paper' | 'gold' | 'panel'; readonly lean?: number; readonly mono?: boolean; readonly tail?: number }
+/** What is written on a board of each kind. */
+const INK = { paper: 'ink', panel: 'dim', gold: 'onGold', oldBox: 'oldWords' } as const satisfies Partial<Record<Role, Role>>;
+interface Look { readonly high?: number; readonly role?: keyof typeof INK; readonly lean?: number; readonly mono?: boolean; readonly tail?: number }
 /** A small board with words on it, one under the other. With a `tail` it is something somebody says. */
 export function board(to: Object3D, lines: readonly (string | readonly [text: string, role: Role])[], at: V, { high = 0.46, role = 'paper', lean = FACING, mono = false, tail }: Look = {}): Group {
   const one = put(to, new Group(), at);
   one.rotation.x = lean;
-  const ink: Role = role === 'panel' ? 'dim' : role === 'paper' ? 'ink' : 'onGold';
+  const ink: Role = INK[role];
   const tall = lines.length * high * 1.32;
   const wide = Math.max(...lines.map((line, i) => {
     const [text, own] = typeof line === 'string' ? [line, ink] as const : line;
     return words(one, text, high, [0, tall / 2 - (i + 0.5) * high * 1.32, 0.02], { role: own, weight: 700, mono, from: 'middle' }).wide;
   }));
-  const paint = role === 'paper' || role === 'panel' ? matter(role, { roughness: 0.7, metalness: 0 }) : glow(role, 0.3);
+  const paint = role === 'gold' ? glow(role, 0.3) : matter(role, { roughness: 0.7, metalness: 0 });
   solid(one, slab(wide + high * 1.4, tall + high * 0.8, 0.14, { round: high * 0.6 }), paint);
   if (tail !== undefined) solid(one, slab(0.5, 0.5, 0.1, { round: 0.06 }), paint, [tail, -tall / 2 - high * 0.36, -0.02]).rotation.z = Math.PI / 4;
   return one;

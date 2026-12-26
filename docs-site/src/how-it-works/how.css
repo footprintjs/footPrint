@@ -24,11 +24,6 @@
   width: min(1320px, 100% - 48px);
   margin-inline: auto;
 }
-.how :is(a, summary, button):focus-visible {
-  outline: 3px solid var(--gold);
-  outline-offset: 3px;
-  border-radius: 6px;
-}
 
 /* ---- The film: what only this one has. */
 .film :where(.film-skip, .film-cue) {
@@ -41,7 +36,7 @@
   padding: 0;
   overflow-wrap: anywhere;
   background: none;
-  color: var(--blue);
+  color: var(--code);
   font-family: var(--sl-font-mono);
   font-size: 0.82rem;
   line-height: 1.5;
@@ -112,13 +107,12 @@
 
 /* ---- Run it yourself. */
 .home.live {
-  --way: #35e09a;
-  background: radial-gradient(70% 60% at 22% 0, #14245f, transparent), #050818;
+  --way: var(--green);
 }
 .live fieldset {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 14px 10px;
   align-items: center;
   padding: 0;
   border: 0;
@@ -135,25 +129,22 @@
   align-items: center;
   min-height: 44px;
   padding: 0 15px;
-  border: 1px solid rgb(185 196 234 / 0.35);
-  border-radius: 8px;
-  color: var(--soft);
   cursor: pointer;
 }
+/* what is in the basket is pressed */
 .live label:has(:checked) {
-  border-color: var(--gold);
-  background: var(--gold);
-  color: #1c1400;
-}
-.live label:has(:focus-visible) {
-  outline: 3px solid var(--gold);
-  outline-offset: 3px;
+  --deep: 1px;
+  --top: var(--gold);
+  --side: var(--gold-side);
+  --rim: var(--gold-rim);
+  color: var(--on-gold);
+  translate: 0 4px;
 }
 .live input {
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: #1c1400;
+  accent-color: var(--on-gold);
 }
 .live [data-said] {
   margin: 0 0 0 8px;
@@ -162,17 +153,15 @@
 .live-board {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 28px;
+  gap: 24px 18px;
+  margin-top: 30px;
 }
 .live-board > div {
   padding: 24px 24px 22px;
-  border-radius: 18px;
-  background: rgb(0 0 0 / 0.34);
 }
 .how .live-board h3 {
   margin: 0 0 0.8rem;
-  color: #fff;
+  color: var(--ink);
   font-size: 1.18rem;
   font-weight: 680;
   letter-spacing: -0.015em;
@@ -189,7 +178,7 @@
   min-height: 48px;
   padding: 12px 14px;
   border: 0;
-  border-top: 1px solid rgb(185 196 234 / 0.22);
+  border-top: 1px solid var(--sl-color-hairline-shade);
   background: none;
   color: var(--soft);
   font: inherit;
@@ -197,19 +186,23 @@
   cursor: pointer;
 }
 .live-log button[data-on-the-way] {
-  box-shadow: inset 3px 0 var(--way);
-  color: #fff;
+  box-shadow: var(--lit, 0 0 #0000), inset 3px 0 var(--way);
+  color: var(--ink);
 }
 .live-log button:hover {
-  background: rgb(185 196 234 / 0.1);
+  background: var(--sl-color-bg-inline-code);
 }
 .live-log button[aria-pressed='true'] {
-  background: rgb(143 192 255 / 0.2);
+  background: var(--gold);
+  color: var(--on-gold);
+}
+.live-log button[aria-pressed='true'] code {
+  color: inherit;
 }
 .live code {
   padding: 0;
   background: none;
-  color: #9ad8ff;
+  color: var(--name);
   font-family: var(--sl-font-mono);
   font-size: 0.86em;
 }
@@ -239,10 +232,10 @@
   content: '';
 }
 .live-why .gap::before {
-  background: #ff9a57;
+  background: var(--gold);
 }
 .live-why b {
-  color: #fff;
+  color: var(--ink);
   font-weight: 600;
 }
 .live dl {
@@ -258,13 +251,14 @@
   color: var(--soft);
 }
 .how .live dd {
-  color: #fff;
+  color: var(--ink);
   font-weight: 600;
 }
 .live-says {
   margin: 0;
-  color: var(--soft);
-  line-height: 1.6;
+  padding: 12px 14px 22px;
+  border-radius: 0.45rem;
+  font: 500 0.82rem/1.65 var(--sl-font-mono);
 }
 
 /* ---- The code, the guides, and who builds on the record. */
@@ -275,13 +269,12 @@
   align-items: start;
 }
 .sheets {
-  padding: 8px 6px 14px;
-  border-radius: 18px;
-  background: #0b1230;
+  padding: 8px 6px 18px;
+  background: var(--plate);
 }
 .how .script {
   --astro-code-background: transparent;
-  --astro-code-foreground: #e6f1ff;
+  --astro-code-foreground: #fff3ea;
   --astro-code-token-constant: #ffc83a;
   --astro-code-token-string: #8ef0b8;
   --astro-code-token-string-expression: #8ef0b8;
@@ -297,7 +290,7 @@
   padding: 16px 18px;
   border-radius: 10px;
   background: none !important;
-  color: #e6f1ff;
+  color: #fff3ea;
   font: 400 0.84rem/1.65 var(--sl-font-mono);
   overflow-x: auto;
 }
@@ -306,37 +299,37 @@
   font: inherit;
 }
 .sheets summary {
-  width: fit-content;
-  margin: 0 18px;
-  padding: 0.55rem 0;
-  color: #fff;
-  cursor: pointer;
-  font-weight: 600;
-}
-.sheets summary:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  margin: 6px 18px 14px;
 }
 .sheets p {
   margin: 0 18px;
-  color: var(--soft);
+  color: #e2bfae;
 }
 .how .sheets .printed {
-  color: #8ef0b8;
+  margin: 12px 18px 0;
+  padding-bottom: 26px;
+  border-radius: 0.45rem;
+  background: var(--paper) !important;
+  color: var(--paper-ink);
+}
+:is(.code, .built) dl {
+  display: grid;
+  gap: 22px 18px;
 }
 :is(.code, .built) dl > div {
-  padding: 13px 0;
-  border-top: 1px solid rgb(185 196 234 / 0.24);
+  position: relative;
+  padding: 13px 26px 15px;
 }
-.code dl > div:last-child {
-  border-bottom: 1px solid rgb(185 196 234 / 0.24);
-}
+/* The whole box is the link, so it is easy to hit. */
 :is(.code, .built) dt a {
-  color: #fff;
+  color: var(--name);
   font-weight: 650;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
+  text-decoration: none;
+}
+:is(.code, .built) dt a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
 }
 .how :is(.code, .built) dd {
   margin-top: 3px;
@@ -344,9 +337,7 @@
   line-height: 1.5;
 }
 .built dl {
-  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  column-gap: clamp(28px, 5vw, 72px);
 }
 @media (max-width: 860px) {
   .live-board,

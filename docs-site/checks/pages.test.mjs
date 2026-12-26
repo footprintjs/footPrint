@@ -108,6 +108,19 @@ test('a recorder finishes the note it is writing, and what is left at the end is
   }
 });
 
+test('the algorithm and the app are one drawing, and the run on it is the recorded one', () => {
+  const { wide, narrow, said } = oneByOne.get('the algorithm as the app');
+  for (const { boxes, ways, size } of [wide, narrow]) {
+    assert.deepEqual(boxes.map(({ name, shows, ran }) => [name, shows, ran]), [
+      ['Start', 'total = 149', true], ['Set tier', 'tier = premium', true], ['Pick shipping', 'premium ✓', true],
+      ['Express', 'ship = by air', true], ['Standard', undefined, false], ['Done', undefined, true],
+    ]);
+    assert.equal(ways.filter(({ ran }) => ran === undefined).length, 2, 'no footprints to Standard, and none from it');
+    for (const [x, y] of [...boxes.map(({ at }) => at), ...ways.flatMap(({ points }) => points)]) assert.ok(x >= 0 && y >= 0 && x <= size[0] && y <= size[1]);
+  }
+  assert.match(said, /tier "premium" eq "premium" ✓, and chose Express/);
+});
+
 test('the rules of a film come after those that both films share', async () => {
   for (const sheet of ['flow-first/flow-first.css', 'how-it-works/how.css']) {
     const [first] = (await read(sheet)).replace(/\/\*[\s\S]*?\*\//g, '').trim().split('\n');

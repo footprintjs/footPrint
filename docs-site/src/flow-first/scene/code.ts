@@ -8,7 +8,7 @@ import { FACING, type Act } from './stage.ts';
 
 const [WIDE, HIGH] = [3.35, 2.15];
 const WORD = /('[^']*'?)|\b(const|let|for|of|if|return|export|await|async|switch|case)\b|([^'\w]+|\w+)/g;
-/** One sheet: the name of its file, and a few lines, in ink of three colours. */
+/** One sheet: the name of its file, and a few lines, in grey ink. */
 function print(to: Object3D, file: string, lines: readonly string[]) {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [670, 430];
@@ -18,7 +18,7 @@ function print(to: Object3D, file: string, lines: readonly string[]) {
     pen.clearRect(0, 0, canvas.width, canvas.height);
     pen.textBaseline = 'middle';
     pen.font = font(34);
-    pen.fillStyle = `#${colour.soft.getHexString()}`;
+    pen.fillStyle = `#${colour.oldSoft.getHexString()}`;
     pen.globalAlpha = 1;
     pen.fillText(file, 40, 56);
     pen.globalAlpha = 0.3;
@@ -28,13 +28,13 @@ function print(to: Object3D, file: string, lines: readonly string[]) {
     lines.forEach((line, i) => {
       let x = 40;
       for (const [bit, text, key] of line.matchAll(WORD)) {
-        pen.fillStyle = `#${colour[text ? 'wrote' : key ? 'read' : 'ink'].getHexString()}`;
+        pen.fillStyle = `#${colour[text || key ? 'oldSoft' : 'oldInk'].getHexString()}`;
         pen.fillText(bit, x, 142 + i * 62);
         x += pen.measureText(bit).width;
       }
     });
     // what comes after the lines one can read
-    pen.fillStyle = `#${colour.soft.getHexString()}`;
+    pen.fillStyle = `#${colour.oldSoft.getHexString()}`;
     pen.globalAlpha = 0.22;
     for (let i = lines.length; i < 5; i++) pen.fillRect(40 + (i % 2) * 40, 134 + i * 62, 300 - i * 34 + (file.length * 23) % 190, 15);
   });
@@ -49,12 +49,12 @@ export function sheets(to: Group): Act {
     const one = put(to, new Group());
     const flat = put(one, new Group());
     print(flat, file, lines);
-    const sheet = matter('paper', { roughness: 0.8, metalness: 0 });
+    const sheet = matter('old', { roughness: 0.8, metalness: 0 });
     sheet.emissive = colour.blue;
     solid(flat, shape, sheet);
     return { one, flat, sheet };
   });
-  const label = words(put(to, new Group(), [15.4, 0.12, 3.5]), 'example code', 0.42, [0, 0, 0], { role: 'dim', weight: 600, from: 'middle' });
+  const label = words(put(to, new Group(), [15.4, 0.12, 3.5]), 'example code', 0.42, [0, 0, 0], { role: 'oldWords', weight: 600, from: 'middle' });
   label.rotation.x = -Math.PI / 2;
   return (t) => {
     const now = reading(t);
@@ -82,8 +82,8 @@ export function strips(to: Group): Act {
     const one = put(to, new Group());
     const flat = put(one, new Group());
     flat.rotation.x = -Math.PI / 2;
-    const line = words(flat, text, 0.36, [0, 0, 0.012], { role: /^\w+:/.test(text) ? 'gold' : 'dim', mono: true, weight: 650, from: 'middle' });
-    solid(flat, slab(line.wide + 0.55, 0.82, 0.08, { round: 0.14 }), matter('slot', { roughness: 0.6 }));
+    const line = words(flat, text, 0.36, [0, 0, 0.012], { role: 'oldWords', mono: true, weight: 650, from: 'middle' });
+    solid(flat, slab(line.wide + 0.55, 0.82, 0.08, { round: 0.14 }), matter('oldDark', { roughness: 0.6 }));
     return { one, ...STRIPS[i]! };
   });
   return (t) => {
@@ -102,12 +102,12 @@ export function strips(to: Group): Act {
 export function guesses(to: Group): Act {
   const all = GUESSES.map(({ from, to: on, at }) => {
     const high = 1.7 + Math.hypot(from.x - on.x, from.z - on.z) * 0.12;
-    const material = glow('warn', 0.8);
+    const material = glow('alarm', 0.8);
     const line = solid(to, tube([[from.x, 0.45, from.z], [lerp(from.x, on.x, 0.25), high, lerp(from.z, on.z, 0.25)], [lerp(from.x, on.x, 0.75), high, lerp(from.z, on.z, 0.75)], [on.x, 0.3, on.z]], 0.065, 40), material, [0, 0, 0], false) as Mesh<TubeGeometry>;
     const mark = put(to, new Group(), [(from.x + on.x) / 2, high + 0.55, (from.z + on.z) / 2]);
     mark.rotation.x = FACING;
-    words(mark, '?', 0.8, [0, 0, 0.03], { role: 'onGold', weight: 800, from: 'middle' });
-    solid(mark, slab(0.95, 1.05, 0.14, { round: 0.3 }), glow('warn', 0.35));
+    words(mark, '?', 0.8, [0, 0, 0.03], { role: 'words', weight: 800, from: 'middle' });
+    solid(mark, slab(0.95, 1.05, 0.14, { round: 0.3 }), glow('alarm', 0.35));
     return { line, material, mark, at };
   });
   return (t, clock) => {

@@ -46,17 +46,17 @@ export function walk(to: Group) {
     return spot;
   };
   const prints = Array.from({ length: PRINTS }, (_, n) => {
-    const material = glow('gold', 0.35);
+    const material = glow('print', 0.35);
     return { n, material, spot: one(n, material), x: print(n).at.x };
   });
-  const bright = glow('gold', 0.9);
+  const bright = glow('print', 0.9);
   const walker = [one(0, bright, 0.92), one(1, bright, 0.92)] as const;
   const light = patch('gold', 5);
   light.rotation.x = -Math.PI / 2;
   to.add(light);
   const intro = opening(to, shapes);
 
-  return (at: number, clock: number, day: boolean) => {
+  return (at: number, clock: number) => {
     intro(at, clock);
     const q = through(PACE, at);
     const step = Math.floor(q);
@@ -75,7 +75,7 @@ export function walk(to: Group) {
     bright.opacity = here;
     light.visible = here > 0.01;
     light.position.set((stands.position.x + swings.position.x) / 2, 0.47, (stands.position.z + swings.position.z) / 2);
-    light.material.opacity = here * (day ? 0.5 : 0.55) * (0.9 + Math.sin(clock * 3) * 0.1);
+    light.material.opacity = here * 0.5 * (0.9 + Math.sin(clock * 3) * 0.1);
 
     // the walk back lights the prints again from the last to the first
     const back = lerp(PRINTS, -1, win(AT.why - 0.72, AT.why - 0.08, at));
@@ -87,7 +87,7 @@ export function walk(to: Group) {
       const green = n > back && !offWay(x) ? 1 - away : 0;
       const later = n > STAND.tier ? stood : 0;
       const quiet = Math.max(at > AT.why - 0.72 && offWay(x) ? 1 - away : 0, later);
-      material.color.lerpColors(colour.gold, colour.green, green);
+      material.color.lerpColors(colour.print, colour.green, green);
       material.emissive = material.color;
       material.emissiveIntensity = 0.3 + green * 0.4;
       material.opacity = came * (0.92 - quiet * 0.78);
@@ -99,7 +99,7 @@ export function walk(to: Group) {
 function opening(to: Group, shapes: ReturnType<typeof feet>) {
   const COUNT = 26;
   const trail = Array.from({ length: COUNT }, (_, n) => {
-    const material = glow('gold', 0.8);
+    const material = glow('print', 0.8);
     const u = n / (COUNT - 1);
     const spot = (v: number) => new Vector3(lerp(-7, 26, v), 0.03, 2.6 + Math.sin(v * 5.2) * 2.1);
     const [at, on] = [spot(u), spot(u + 0.01)];

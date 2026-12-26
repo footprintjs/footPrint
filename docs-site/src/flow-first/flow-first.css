@@ -2,17 +2,13 @@
    page can be loaded in any order. `pages.test.mjs` checks it. */
 @import '../film/film.css';
 
-/* The home page film has skies of its own (worlds.ts), all of them dark, whatever the theme of the site. */
-.film.flow-first,
-:root[data-theme='light'] .film.flow-first {
-  --sky: #0a1030;
-  --ink: #f2f5ff;
-  --soft: #c0caec;
-  --gold: #ffc83a;
-  --good: #35e09a;
-  --warn: #ff9d5c;
-  --line: rgb(143 160 214 / 0.32);
-  --glow: #1a2566;
+/* The skies of the home page film are in worlds.ts: the old way is in grey fog, the new one on yellow paper. The words are light in
+   the fog and dark on paper. */
+.film.flow-first.is-live:not(.on-paper) {
+  --sky: #3b4049;
+  --ink: #fff3ea;
+  --soft: #ecd8cd;
+  --line: rgb(255 243 234 / 0.3);
 }
 .film.flow-first.is-live {
   height: calc(100svh - var(--sl-nav-height) - var(--small-nav));
@@ -68,14 +64,8 @@
 .flow-first.is-live .film-stage::after {
   opacity: 0.8;
 }
-.flow-first .film-cards .flow-first-kind {
-  margin: 0 0 0.55rem;
-  color: var(--good);
-  font-size: 0.86rem;
-  font-weight: 650;
-}
-.flow-first .film-cards .old .flow-first-kind {
-  color: var(--warn);
+.flow-first .film-cards .way {
+  margin: 0 0 0.75rem;
 }
 .flow-first-links {
   display: flex;
@@ -86,14 +76,6 @@
 .flow-first .start p {
   margin-top: 1.25rem;
   color: var(--ink); /* its sky is the brightest */
-}
-.flow-first-links a + a {
-  background: var(--sky);
-  box-shadow: inset 0 0 0 1px var(--soft);
-  color: var(--ink);
-}
-.flow-first-links a + a:hover {
-  background: color-mix(in srgb, var(--ink) 14%, var(--sky));
 }
 .flow-first-rail {
   display: none;
@@ -119,9 +101,12 @@
   inset: auto 2px 6px;
   height: 3px;
   border-radius: 2px;
-  background: #ffc83a;
+  background: var(--foot);
   transform: scaleX(var(--done, 0));
   transform-origin: 0 50%;
+}
+.flow-first .film-stops [data-old]::after {
+  background: #8f97a3;
 }
 .flow-first-play {
   display: grid;
@@ -131,16 +116,12 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgb(255 255 255 / 0.12);
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
   color: var(--ink);
   cursor: pointer;
 }
 .flow-first-play:hover {
-  background: rgb(255 255 255 / 0.22);
-}
-.flow-first-play:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
 }
 .flow-first-play i {
   width: 12px;
@@ -175,7 +156,7 @@
   }
 }
 /* The words lie on the picture here: on a phone on its side, and in a window that is low for the letters (in this line a rem is the
-   letter size the reader has set). The dark ground is only as large as the words, so that it hides nothing else. */
+   letter size the reader has set). The ground is only as large as the words, so that it hides nothing else. */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1), (min-width: 761px) and (max-height: 41rem) and (min-aspect-ratio: 1/1) {
   .flow-first.is-live .film-cards li::before {
     --fades: clamp(64px, 12vw, 160px);

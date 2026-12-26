@@ -1,0 +1,56 @@
+---
+/** The idea of the library: first the old way beside the new one, then the new one in one picture. The algorithm that somebody drew is the app that runs, and between the two nothing changes its place. */
+import '../home/home.css';
+import '../signs/signs.css';
+import './as-is.css';
+import source from '../first/first.ts?raw';
+import Ways from './Ways.astro';
+import { asIs, feet, half, type Drawing } from './as-is.ts';
+const { wide, narrow, said } = await asIs(source);
+/** The footprint of the logo, from its middle and with its toes up. */
+const FOOT = 'M33 12.6c8.2-.6 16 3.8 16 12.4 0 8.8-4.6 13.4-6.4 21.2C41.2 52.8 36 60 28.6 60c-7 0-11.4-5.4-10.4-12.2.8-5.4 5.2-8.8 5-14.8-.2-4.6-5.6-5.6-5.6-12 0-5.6 6.6-8 15.4-8.4ZM14.8 7a5 5 0 1 0 10 0 5 5 0 1 0-10 0ZM27.7 5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0ZM37.6 6a3.2 3.2 0 1 0 6.4 0 3.2 3.2 0 1 0-6.4 0ZM45 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0ZM50 16a2.6 2.6 0 1 0 5.2 0 2.6 2.6 0 1 0-5.2 0Z';
+/** The outline of a sign around [0, 0]. */
+const outline = (sign: Drawing['boxes'][number]['sign']) => {
+  const [x, y] = half(sign);
+  if (sign === 'choice') return `M0 ${-y}L${x} 0 0 ${y} ${-x} 0Z`;
+  const r = sign === 'end' ? y : 11;
+  return `M${r - x} ${-y}H${x - r}A${r} ${r} 0 0 1 ${x} ${r - y}V${y - r}A${r} ${r} 0 0 1 ${x - r} ${y}H${r - x}A${r} ${r} 0 0 1 ${-x} ${y - r}V${r - y}A${r} ${r} 0 0 1 ${r - x} ${-y}Z`;
+};
+const seen = 'An algorithm as a flowchart. Start, then Set tier, then a decision: Pick shipping goes to Express or to Standard. Both lead to Done. As the app, the same boxes run in the same places, and footprints show the way of one run: over Express.';
+const drawings = [[wide, 'wide-only'], [narrow, 'narrow-only']] as const;
+---
+
+<section class="home two-ways not-content" aria-labelledby="as-is">
+  <header>
+    <h2 id="as-is">Your algorithm is the app.</h2>
+    <p>Draw the steps and the rules as a flowchart. What you drew is what runs, as it is.</p>
+  </header>
+  <Ways />
+  <div class="as-is" data-as-is="app">
+  <div class="as-is-switch" role="group" aria-label="Show it as" hidden data-switch>
+    <button type="button" class="step press" data-to="plan" aria-pressed="false">The algorithm</button>
+    <button type="button" class="step press" data-to="app" aria-pressed="true">The app</button>
+  </div>
+  {drawings.map(([{ size, boxes, ways }, only]) => (
+    <svg class={only} viewBox={`0 0 ${size.join(' ')}`} role="img" aria-label={seen}>
+      {ways.map(({ points }) => <polyline class="road-of" points={points.map((point) => point.join()).join(' ')} />)}
+      {ways.map(({ points, ran }) => <polyline class:list={['line', { ran: ran !== undefined }]} points={points.map((point) => point.join()).join(' ')} marker-end="url(#as-is-head)" />)}
+      {ways.map(({ points, ran }) => ran !== undefined && feet(points).map(({ x, y, turn, left }, i) => <path class="print" style={`--at:${(ran + i / 9).toFixed(2)}`} d={FOOT} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${turn}) translate(${left ? -5 : 5} 0) scale(${left ? -0.25 : 0.25} .25) translate(-33 -31)`} />))}
+      {boxes.map(({ sign, name, shows, at, ran, nth }) => (
+        <g class:list={{ ran }} data-sign={sign} style={`--at:${nth}`} transform={`translate(${at.join(' ')})`}>
+          <path class="under" d={outline(sign)} />
+          <path class="face" d={outline(sign)} />
+          <text y={shows ? undefined : 5}>{name}</text>
+          {shows && <text class="value" y="17">{shows}</text>}
+        </g>
+      ))}
+    </svg>
+  ))}
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="as-is-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10Z" fill="context-stroke" /></marker></defs></svg>
+  <p class="step sheet as-is-said"><span class="in-plan">Nothing has run yet. It is a plan.</span><span class="in-app">{said}</span></p>
+  </div>
+</section>
+<script>
+  import { switches } from './switch.ts';
+  switches(document.querySelector<HTMLElement>('[data-as-is]')!);
+</script>

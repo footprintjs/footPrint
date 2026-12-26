@@ -3,7 +3,7 @@ import { Scene, seen, under, type At, type Picture, type World } from '../motion
 import { helper, OWNER, person } from '../motion/person.ts';
 import { Track } from '../motion/track.ts';
 
-const DAWN: World = { near: '#e8784a', far: '#2a0d38', top: '#a34a6c', left: '#5a1f4c', right: '#7f3560', edge: '#ffd0a8' };
+const DAWN: World = { near: '#e8784a', far: '#3a1008', top: '#a8431c', left: '#5a1c0a', right: '#823010', edge: '#ffd0a8' };
 const NAMES = ['Check', 'Charge', 'Pack', 'Send'] as const;
 /** The step that is missing at first. */
 const GAP = 2;

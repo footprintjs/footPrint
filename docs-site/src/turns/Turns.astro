@@ -49,7 +49,7 @@ const says = turns.map(({ who, step, from, to, left }) => `${from} to ${to} ms: 
       {said.map(({ name, text, light }) => <li><i {...light} aria-hidden="true"></i><h3>{name}</h3><p>{text}</p></li>)}
     </ol>
   </div>
-  <div class="turns-strip" role="img" aria-label={`Who has a turn. ${says}. The result is there at ${result} ms.`}>
+  <div class="step turns-strip" role="img" aria-label={`Who has a turn. ${says}. The result is there at ${result} ms.`}>
     <div class="turns-roll" style={`height:${HIGH}px`}>
       <Roll id="turns-marks" columns={whole} rows={HIGH} marks={marks} played={bright} head={goes}>
         <Fragment slot="dim">{names.map((one) => <span class="turns-who" style={one.place}>{one.name}</span>)}</Fragment>
@@ -62,6 +62,6 @@ const says = turns.map(({ who, step, from, to, left }) => `${from} to ${to} ms: 
     <p>{kinds.map(([, [name, colour]]) => <span><i style={`background:${colour}`}></i>{name}</span>)}</p>
   </div>
   <p class="more turns-small">The real library, and the real order. Only the times are ours: a step takes {COST.step} ms, a note {COST.note} ms, and each turn of the other request {COST.other} ms. The queue has room for {DEFAULT_MAX_QUEUE.toLocaleString('en')} events. If it is ever full, the oldest give way, and the snapshot tells you how many.</p>
-  <p class="more"><a href={`${base}/guides/features/recorders/#when-a-recorder-gets-its-turn`}>Guide: When a recorder gets its turn</a></p>
+  <p class="more"><a class="oval" href={`${base}/guides/features/recorders/#when-a-recorder-gets-its-turn`}>Guide: When a recorder gets its turn</a></p>
   <script is:inline type="application/json" data-frames set:html={sheet.data} />
 </section>

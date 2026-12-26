@@ -1,0 +1,104 @@
+/* A decision and its ways out: beside each other under it, and on a phone along one road. */
+.builds {
+  text-align: center;
+}
+.builds > header {
+  text-align: left;
+}
+.builds .choice {
+  position: relative;
+  z-index: 1;
+}
+.builds ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 18px;
+  width: min(1320px, 100% - 48px);
+  margin: -26px auto 0;
+  padding: 0;
+  list-style: none;
+}
+.builds li {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  margin: 0;
+}
+/* the road from the decision to the ways on both sides */
+.builds li:not(:nth-child(2))::before {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 16px);
+  width: calc(100% + 34px);
+  height: 32px;
+  border-radius: 16px 0 0;
+  background: var(--road);
+  content: '';
+}
+.builds li:last-child::before {
+  right: calc(50% - 16px);
+  left: auto;
+  border-radius: 0 16px 0 0;
+}
+.builds .road {
+  height: 112px;
+  margin-top: 32px;
+}
+.builds .way {
+  margin: 4px 0 10px;
+  color: var(--soft);
+  font-weight: 600;
+}
+.builds li a {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 28px 22px;
+  line-height: 1.45;
+  text-align: left;
+  text-decoration: none;
+}
+.builds b {
+  letter-spacing: -0.02em;
+}
+.builds a b {
+  color: var(--edge, var(--name));
+  font-size: 1.3rem;
+}
+.builds .day {
+  color: #55302f;
+}
+.builds .day b {
+  color: #7a2f3c;
+}
+@media (max-width: 700px) {
+  .builds ul {
+    grid-template-columns: minmax(0, 1fr);
+    width: calc(100% - 32px);
+    padding-left: 44px;
+  }
+  .builds li {
+    display: block;
+    padding-bottom: 26px;
+    text-align: left;
+  }
+  .builds .road {
+    position: absolute;
+    top: 0;
+    left: -44px;
+    height: 100%;
+    margin: 0;
+  }
+  .builds li:last-child .road {
+    height: 84px;
+  }
+  .builds li::before {
+    content: none !important;
+  }
+  .builds li:first-child {
+    padding-top: 40px;
+  }
+  .builds .way {
+    display: block;
+  }
+}

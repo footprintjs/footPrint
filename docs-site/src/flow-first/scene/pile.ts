@@ -1,4 +1,4 @@
-/** Everything AI reads costs tokens, so everything it has read lands on a pile. At the end both piles stand side by side. */
+/** Everything AI reads costs tokens, so everything it has read lands on a pile. At the end both piles stand side by side: the old way in grey, the new one in gold. */
 import { Group } from 'three';
 import { matter, put, slab, solid, words } from '../../film/look.ts';
 import { ease, lerp, rng, win } from '../../film/math.ts';
@@ -16,26 +16,26 @@ const drops = (at: number, t: number) => {
 
 export function piles(to: Group, there: Group): Act {
   const random = rng(31);
-  const paints = { file: matter('paper', { roughness: 0.8, metalness: 0 }), log: matter('panel', { roughness: 0.7 }) };
+  const paints = { file: matter('old', { roughness: 0.8, metalness: 0 }), log: matter('oldDark', { roughness: 0.7 }), flow: matter('gold', { roughness: 0.6, metalness: 0 }) };
   const shape = slab(3.1, 2, THICK * 0.86, { round: 0.08 });
-  const one = (where: Group, kind: 'file' | 'log') => {
+  const one = (where: Group, kind: keyof typeof paints) => {
     const sheet = put(where, new Group());
     solid(sheet, shape, paints[kind]).rotation.x = FLAT;
     return sheet;
   };
   const old = LOOKS.map((look, i) => ({ look, i, grows: one(there, look.kind), stands: one(to, look.kind), turn: (random() - 0.5) * 0.35, x: (random() - 0.5) * 0.3, z: (random() - 0.5) * 0.24 }));
   const first = FIRST_READ.map((text, i) => {
-    const sheet = one(to, 'file');
-    const print = words(sheet, text, 0.5, [0, 0.012, 0], { role: 'ink', weight: 700, from: 'middle' });
+    const sheet = one(to, 'flow');
+    const print = words(sheet, text, 0.5, [0, 0.012, 0], { role: 'onGold', weight: 700, from: 'middle' });
     print.rotation.x = FLAT;
     return { i, sheet, turn: (random() - 0.5) * 0.2 };
   });
   const names = [
-    board(to, ['the old way'], [SIDE_BY_SIDE.old.x, 0.32, SIDE_BY_SIDE.old.z + 2.5], { role: 'panel', lean: -0.4 }),
-    board(to, ['flow first'], [SIDE_BY_SIDE.first.x, 0.32, SIDE_BY_SIDE.first.z + 2.5], { role: 'panel', lean: -0.4 }),
+    board(to, ['the old way'], [SIDE_BY_SIDE.old.x, 0.32, SIDE_BY_SIDE.old.z + 2.5], { role: 'oldBox', lean: -0.4 }),
+    board(to, ['the new way'], [SIDE_BY_SIDE.first.x, 0.32, SIDE_BY_SIDE.first.z + 2.5], { role: 'gold', lean: -0.4 }),
   ];
 
-  const soFar = board(there, ['read so far'], [PILE.x - 0.1, 0.3, PILE.z + 2], { role: 'panel', lean: -0.5, high: 0.42 });
+  const soFar = board(there, ['read so far'], [PILE.x - 0.1, 0.3, PILE.z + 2], { role: 'oldBox', lean: -0.5, high: 0.42 });
 
   return (t) => {
     size(soFar, pop(t, landsAt(LOOKS[0]!) + 0.3, T.turn + 0.3));

@@ -8,6 +8,7 @@ import { Sheet } from '../motion/frames.ts';
 import Pause from '../motion/Pause.astro';
 import Shared from '../motion/Shared.astro';
 import View from '../motion/View.astro';
+import Logo from '../signs/Logo.astro';
 import { SHAPES } from '../shapes/shapes.ts';
 import Card from './Card.astro';
 import Film from './Film.astro';
@@ -37,11 +38,11 @@ const at = others.findIndex((one) => one.slug === slug);
 
 <div class="not-content feature" data-own-look style={colours(world)}>
   {shown && <Shared />}
-  <header class="picture" data-picture={shown && ''}>
+  <header class="picture step" data-picture={shown && ''}>
     {shown && <View picture={shown.picture} still={shown.still} seen={shape!.seen} />}
     <div>
       <p class="crumb"><a href={`${base}/features/`}>Features</a> · {group} · {at + 1} of {others.length}</p>
-      <p class="title" aria-hidden="true">{name}</p>
+      <p class="title" aria-hidden="true"><Logo {kind} {slug} />{name}</p>
       <p>{what}</p>
       {shown && <Pause />}
     </div>
@@ -54,21 +55,21 @@ const at = others.findIndex((one) => one.slug === slug);
   {film && <Film {slug} {name} {film} />}
 
   <h2>Write it</h2>
-  <div class="card code"><Script {code} /></div>
+  <div class="card step code"><Script {code} /></div>
   {also && <p class="also" set:html={marked(also)} />}
 
   <h2>{title}</h2>
-  {told ? <ol class="card wrote">{lines.map((line) => <li>{line}</li>)}</ol> : <div class="card answer"><pre>{lines.join('\n')}</pre></div>}
+  {told ? <ol class="card sheet wrote">{lines.map((line) => <li>{line}</li>)}</ol> : <div class="card sheet answer"><pre>{lines.join('\n')}</pre></div>}
 
   <h2>Its API, and what each option means</h2>
   {api.map((one) => <Card api={one} />)}
   {moments && <Moments {moments} />}
 
   <h2>Go deeper</h2>
-  <ul class="deeper">{deeper.map(([name, path]) => <li><a href={/^https:/.test(path) ? path : `${base}/${path}`}>{name}</a></li>)}</ul>
+  <ul class="deeper">{deeper.map(([name, path]) => <li><a class="step flow press" href={/^https:/.test(path) ? path : `${base}/${path}`}>{name}</a></li>)}</ul>
 
   <h2 data-pagefind-ignore>{group}</h2>
   <ul class="chips" data-pagefind-ignore>
-    {others.map((one) => <li><a href={hrefOf(one)} style={`--edge:${one.world.edge}`} aria-current={one.slug === slug ? 'page' : undefined}>{one.name}</a></li>)}
+    {others.map((one) => <li><a class="oval chip" href={hrefOf(one)} aria-current={one.slug === slug ? 'page' : undefined}><Logo kind={one.kind} slug={one.slug} />{one.name}</a></li>)}
   </ul>
 </div>

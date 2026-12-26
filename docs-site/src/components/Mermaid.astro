@@ -12,17 +12,19 @@ const uid = `mermaid-${Math.random().toString(36).slice(2, 9)}`;
 
 <script is:inline>
 (function () {
-  // Starlight sets data-theme="light" or data-theme="dark" on <html>.
-  function getMermaidTheme() {
-    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'default';
+  // the colours of the page, from public/theme.css
+  function colour(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
 
   var mermaidModule = null;
 
   function renderAll() {
     if (!mermaidModule) return;
-    var theme = getMermaidTheme();
-    mermaidModule.initialize({ startOnLoad: false, theme: theme, fontFamily: 'inherit' });
+    mermaidModule.initialize({
+      startOnLoad: false, theme: 'base', fontFamily: 'inherit',
+      themeVariables: { primaryColor: colour('--top'), primaryBorderColor: colour('--rim'), primaryTextColor: colour('--ink'), lineColor: colour('--rim'), edgeLabelBackground: colour('--floor') },
+    });
 
     var wraps = document.querySelectorAll('.mermaid-wrap');
     for (var w of wraps) {
@@ -30,11 +32,9 @@ const uid = `mermaid-${Math.random().toString(36).slice(2, 9)}`;
       var code = w.dataset.code;
       var out = document.getElementById(uid);
       if (!out || !code) continue;
-      // Clear previous render before re-rendering on theme change
       out.textContent = '';
       (function (el, c, id) {
-        // SVG from mermaid.render() is developer-authored content, not user input.
-        // DOMParser parses it as XML for safe DOM insertion.
+        // the text of the diagram is ours, never a visitor's
         mermaidModule.render(id + '-svg', c).then(function (r) {
           var parser = new DOMParser();
           var doc = parser.parseFromString(r.svg, 'image/svg+xml');
@@ -56,7 +56,6 @@ const uid = `mermaid-${Math.random().toString(36).slice(2, 9)}`;
       mermaidModule = m;
       renderAll();
 
-      // Re-render when Starlight toggles light/dark (watches data-theme attribute)
       var observer = new MutationObserver(function (mutations) {
         for (var mut of mutations) {
           if (mut.attributeName === 'data-theme') {
