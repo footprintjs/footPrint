@@ -7,6 +7,7 @@ import * as flow from '../src/flow-first/script.ts';
 import * as plan from '../src/flow-first/plan.ts';
 import * as cast from '../src/flow-first/cast.ts';
 import { world } from '../src/flow-first/worlds.ts';
+import { EMBER, OLD_WAY } from '../src/film/palette.ts';
 import { run, runs } from './film-run.mjs';
 
 const words = (beats) => beats.map(({ h, s, code = '' }) => `${h} ${s} ${code}`).join(' ');
@@ -203,10 +204,23 @@ test('each part of the home page film has its own place, and its words can be re
       .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4))
       .reduce((sum, part, i) => sum + part * [0.2126, 0.7152, 0.0722][i], 0);
   const css = readFileSync(new URL('../src/flow-first/flow-first.css', import.meta.url), 'utf8');
-  for (const name of ['--ink', '--soft', '--good', '--warn']) {
+  for (const name of ['--ink', '--soft']) {
     const [, hex] = css.match(new RegExp(`${name}: #([0-9a-f]{6})`));
     const ink = light([0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)));
     for (let t = 0; t <= flow.T.end; t += 0.1)
       assert.ok((ink + 0.05) / (light(world(t).sky) + 0.05) >= 4.5, `${name} at ${t.toFixed(1)}`);
   }
+});
+
+test('one can see which way it is without reading: the old way is grey, flow first is ember', () => {
+  const strong = (rgb) => Math.max(...rgb) - Math.min(...rgb); // 0 is grey
+  const rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  for (const { id, still, name } of flow.beats(runs())) {
+    const { sky, glow } = world(still);
+    if (id === 'start' || id === 'old') for (const one of [sky, glow]) assert.ok(strong(one) <= 20, name);
+    if (id === 'title' || id === 'first' || id === 'piles') for (const one of [sky, glow]) assert.ok(strong(one) >= 30 && one[0] > one[1] && one[1] >= one[2], name);
+  }
+  const { alarm, ...greys } = OLD_WAY;
+  for (const [role, hex] of Object.entries(greys)) assert.ok(strong(rgb(hex)) <= 20, role);
+  for (const role of ['tile', 'line', 'gold', 'panel']) assert.ok(strong(rgb(EMBER[role])) >= 40, role);
 });

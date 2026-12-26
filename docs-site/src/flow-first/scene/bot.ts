@@ -65,7 +65,7 @@ export function helper(to: Group): Act {
 /** The flow in its head: a box for each sheet it has read, some of them only a guess. Then the session ends, and it is empty again. */
 const LINKS = [[0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [4, 6], [5, 6]] as const;
 export function mind(to: Group): Act {
-  const [base, edge] = [matter('panel', { transparent: true, opacity: 0.9, roughness: 0.7 }), glow('line', 0.5)];
+  const [base, edge] = [matter('oldDark', { transparent: true, opacity: 0.9, roughness: 0.7 }), glow('oldBox', 0.5)];
   /** A cloud, large or small. It is dark with a thin edge, so that words in front of it can be read. */
   const cloud = (at: V, wide: number, high: number, round: number) => {
     const made = put(to, new Group(), at);
@@ -78,20 +78,20 @@ export function mind(to: Group): Act {
   const random = rng(4);
   const nodes = NODES.map(([text, x, y, fork]) => {
     const box = put(one, new Group(), [x, y, 0.1]);
-    const paint = glow('tile', 0.12);
+    const paint = glow('oldBox', 0.05);
     solid(box, slab(1.3, 0.72, 0.08, { round: 0.14 }), paint, [0, 0, 0], false);
-    const rim = glow(text.endsWith('?') ? 'warn' : 'line', 0.7);
+    const rim = glow(text.endsWith('?') ? 'alarm' : 'old', 0.4);
     solid(box, slab(1.4, 0.82, 0.05, { round: 0.18 }), rim, [0, 0, -0.04], false);
     const name = words(box, text, fork ? 0.31 : 0.27, [0, 0, 0.012], { from: 'middle', weight: 700 });
     return { box, paint, rim, name, x, y, spin: (random() - 0.5) * 3, late: random() * 0.25 };
   });
   const links = LINKS.map(([a, b]) => {
     const [from, on] = [NODES[a]!, NODES[b]!];
-    const paint = glow('line', 0.5);
+    const paint = glow('old', 0.3);
     solid(one, tube([[from[1] + 0.66, from[2], 0.06], [on[1] - 0.66, on[2], 0.06]], 0.035, 4), paint, [0, 0, 0], false);
     return { paint, after: Math.max(a, b) };
   });
-  const over = words(one, 'new session', 0.62, [0, 0, 0.12], { role: 'dim', weight: 700, from: 'middle' });
+  const over = words(one, 'new session', 0.62, [0, 0, 0.12], { role: 'oldWords', weight: 700, from: 'middle' });
   const dots = [0.34, 0.46, 0.62].map((wide) => cloud([0, 0, 0], wide, wide, wide / 2));
 
   const [once, more] = [LOOKS.slice(0, READS.length), LOOKS.slice(READS.length)];

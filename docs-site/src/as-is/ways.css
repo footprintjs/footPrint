@@ -1,0 +1,119 @@
+/* The old way and the new way beside each other: grey against gold, a tangle against straight lines. */
+.home .ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px 18px;
+  width: min(1320px, 100% - 48px);
+  margin: 0 auto clamp(40px, 7vh, 72px);
+  padding: 0;
+  list-style: none;
+}
+.ways li {
+  --top: #7a2f14;
+  margin: 0;
+  overflow: hidden;
+}
+.ways li:not(.old) {
+  --rim: var(--gold);
+  --side: var(--gold-side);
+}
+.ways .old {
+  --top: #33383f;
+  --side: #1d2025;
+  --rim: #8a919b;
+}
+.ways svg {
+  display: block;
+  width: min(560px, 100%);
+  height: auto;
+  margin: 0 auto;
+  padding: 18px 18px 0;
+  box-sizing: border-box;
+}
+.ways div {
+  padding: 14px clamp(18px, 2.4vw, 32px) 26px;
+}
+.ways h3 {
+  margin: 14px 0 8px;
+  color: var(--ink);
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.ways div > p:last-child {
+  max-width: 46ch;
+  margin: 0;
+  color: #f3dfd4;
+  font-size: 1.02rem;
+  line-height: 1.5;
+}
+.ways .old div > p:last-child {
+  color: #dfe3e8;
+}
+.ways svg text {
+  font: 650 14px var(--sl-font);
+}
+.ways .list {
+  fill: var(--paper);
+}
+.ways .old .list {
+  fill: #c9cdd3;
+}
+.ways .written {
+  fill: var(--paper-ink);
+  text-anchor: start;
+}
+.ways .nth {
+  fill: #9a4a14;
+}
+.ways .old :is(.written, .nth) {
+  fill: #2f343b;
+}
+.ways .file {
+  fill: #c9cdd3;
+}
+.ways .code {
+  fill: none;
+  stroke: #646b75;
+  stroke-width: 3;
+  opacity: 0.55;
+}
+.ways .thread {
+  fill: none;
+  stroke: #8f97a3;
+  stroke-width: 2;
+}
+.ways .lost {
+  fill: #e0424a;
+}
+.ways .ask {
+  fill: #fff;
+  font-weight: 800;
+  font-size: 17px;
+  text-anchor: middle;
+}
+.ways .road-of {
+  stroke: rgb(255 201 58 / 0.4);
+  stroke-width: 12;
+}
+.ways .line {
+  stroke: var(--gold);
+  stroke-width: 3;
+}
+.ways .under {
+  fill: var(--gold-side);
+}
+.ways .face {
+  fill: var(--gold);
+}
+.ways .name {
+  fill: var(--on-gold);
+  text-anchor: middle;
+}
+@media (max-width: 760px) {
+  .home .ways {
+    grid-template-columns: minmax(0, 1fr);
+    width: calc(100% - 36px);
+  }
+}

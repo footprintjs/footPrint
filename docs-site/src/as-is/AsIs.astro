@@ -1,9 +1,10 @@
 ---
-/** The idea of the library in one picture: the algorithm that somebody drew is the app that runs. Between the two nothing changes its place. */
+/** The idea of the library: first the old way beside the new one, then the new one in one picture. The algorithm that somebody drew is the app that runs, and between the two nothing changes its place. */
 import '../home/home.css';
 import '../signs/signs.css';
 import './as-is.css';
 import source from '../first/first.ts?raw';
+import Ways from './Ways.astro';
 import { asIs, feet, half, type Drawing } from './as-is.ts';
 const { wide, narrow, said } = await asIs(source);
 /** The footprint of the logo, from its middle and with its toes up. */
@@ -24,6 +25,7 @@ const drawings = [[wide, 'wide-only'], [narrow, 'narrow-only']] as const;
     <h2 id="as-is">Your algorithm is the app.</h2>
     <p>Draw the steps and the rules as a flowchart. What you drew is what runs, as it is.</p>
   </header>
+  <Ways />
   <div class="as-is-switch" role="group" aria-label="Show it as" hidden data-switch>
     <button type="button" class="step press" data-to="plan" aria-pressed="false">The algorithm</button>
     <button type="button" class="step press" data-to="app" aria-pressed="true">The app</button>

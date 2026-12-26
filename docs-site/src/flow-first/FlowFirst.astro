@@ -1,6 +1,7 @@
 ---
 /** The film at the top of the home page: the old way and its problem, then one flowchart, from the idea to the live app and back. It plays by itself and can be paused. */
 import './flow-first.css';
+import '../signs/signs.css';
 import Live from '../film/Live.astro';
 import { record } from '../order/record.ts';
 import { fixed } from '../order/fixed.ts';
@@ -18,7 +19,7 @@ const all = beats(runs);
     <ol class="film-cards">
       {all.map(({ id, k, h, s }, i) => (
         <li data-card class:list={[id, { on: i === 0 }]}>
-          {k && <p class="flow-first-kind">{k}</p>}
+          {k && <p class:list={['way', { old: id === 'old' }]}>{k}</p>}
           <h2>{sentences(h).map((words) => <><span>{words.map(({ word, n }) => <><span style={`--n:${n}`}>{word}</span>{' '}</>)}</span>{' '}</>)}</h2>
           {s && <p>{s}</p>}
           {(i === 0 || i === all.length - 1) && (
@@ -33,7 +34,7 @@ const all = beats(runs);
     <div class="flow-first-rail">
       <button type="button" class="flow-first-play" data-play data-state="playing" aria-label="Pause the film"><i aria-hidden="true"></i></button>
       <div class="film-stops">
-        {all.map(({ name }) => <button type="button" data-stop aria-label={`Go to: ${name}`}><span>{name}</span></button>)}
+        {all.map(({ id, name }) => <button type="button" data-stop data-old={id === 'start' || id === 'old' ? '' : undefined} aria-label={`Go to: ${name}`}><span>{name}</span></button>)}
       </div>
     </div>
   </div>

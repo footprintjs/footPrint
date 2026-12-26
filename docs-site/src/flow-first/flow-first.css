@@ -2,16 +2,14 @@
    page can be loaded in any order. `pages.test.mjs` checks it. */
 @import '../film/film.css';
 
-/* The home page film has skies of its own (worlds.ts), all of them dark, whatever the theme of the site. */
+/* The home page film has skies of its own (worlds.ts): grey for the old way, ember for flow first. All are dark, whatever the theme of the site. */
 .film.flow-first,
 :root[data-theme='light'] .film.flow-first {
-  --sky: #0a1030;
-  --ink: #f2f5ff;
-  --soft: #c0caec;
-  --good: #35e09a;
-  --warn: #ff9d5c;
-  --line: rgb(143 160 214 / 0.32);
-  --glow: #1a2566;
+  --sky: #4a1608;
+  --ink: #fff3ea;
+  --soft: #ecd8cd;
+  --line: rgb(255 243 234 / 0.3);
+  --glow: #cf5019;
 }
 .film.flow-first.is-live {
   height: calc(100svh - var(--sl-nav-height) - var(--small-nav));
@@ -67,14 +65,8 @@
 .flow-first.is-live .film-stage::after {
   opacity: 0.8;
 }
-.flow-first .film-cards .flow-first-kind {
-  margin: 0 0 0.55rem;
-  color: var(--good);
-  font-size: 0.86rem;
-  font-weight: 650;
-}
-.flow-first .film-cards .old .flow-first-kind {
-  color: var(--warn);
+.flow-first .film-cards .way {
+  margin: 0 0 0.75rem;
 }
 .flow-first-links {
   display: flex;
@@ -110,9 +102,12 @@
   inset: auto 2px 6px;
   height: 3px;
   border-radius: 2px;
-  background: #ffc83a;
+  background: var(--gold);
   transform: scaleX(var(--done, 0));
   transform-origin: 0 50%;
+}
+.flow-first .film-stops [data-old]::after {
+  background: #c9cdd3;
 }
 .flow-first-play {
   display: grid;

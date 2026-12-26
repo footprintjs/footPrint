@@ -14,6 +14,8 @@ with the signs of an algorithm, and each sign means here what it means there.
 | Bracket | a remark | a note or a tip in the docs | (all asides) |
 | Road with footprints | the way of a run | between two parts of a page, in the list of a page's parts, under the page you are on in the header | `Road.astro` |
 
+- The old way of working is grey, with a knot (`way old`); the new way is gold, with a footprint (`way`). The film at the top of the
+  home page has the same rule (`../film/palette.ts`).
 - What can be pressed goes down when it is pressed (`press`). Gold is where you are, where you have been, or the main thing to do.
 - Boxes are plain. The floor has a faint grid, as drawing paper has.
 - Each kind of flow keeps its own colour (`../shapes/worlds.ts`). A box takes it when it sets `--rim` and `--side`.

@@ -8,7 +8,7 @@ import { around } from './around.ts';
 import { chart } from './chart.ts';
 import { ledger } from './ledger.ts';
 import { wear } from '../../film/look.ts';
-import { DAYLIGHT, EMBER } from './palette.ts';
+import { DAYLIGHT, EMBER } from '../../film/palette.ts';
 import { paper } from '../../film/paper.ts';
 import { walk } from './walk.ts';
 

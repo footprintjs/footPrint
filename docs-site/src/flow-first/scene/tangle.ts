@@ -8,7 +8,7 @@ import type { Act } from './stage.ts';
 const BITS = 110;
 export function tangle(to: Group): Act {
   const [all, random] = [put(to, new Group()), rng(41)];
-  const paints = ['#8a4a2e', '#6a3626', '#a5632f'].map((hex) => ({ was: new Color(hex), paint: new MeshStandardMaterial({ roughness: 0.9, transparent: true }) }));
+  const paints = ['#5d646e', '#474c55', '#7a818c'].map((hex) => ({ was: new Color(hex), paint: new MeshStandardMaterial({ roughness: 0.9, transparent: true }) }));
   const threads = Array.from({ length: 13 }, (_, n) => {
     const points: V[] = Array.from({ length: 9 }, (_, i) => [-1 + i * 4.4 + (random() - 0.5) * 7, 0.03 + random() * 0.05, -9.5 + random() * 16]);
     const line = put(all, new Mesh(tube(points, 0.05, BITS), paints[n % 3]!.paint)) as Mesh<TubeGeometry>;

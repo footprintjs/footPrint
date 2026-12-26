@@ -4,19 +4,14 @@ import {
   type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import { clamp } from './math.ts';
+import { EMBER, type Palette, type Role } from './palette.ts';
+export type { Role } from './palette.ts';
 
-/** The night of the home film. */
-export const NIGHT = {
-  grid: '#33457f', tile: '#34468f', words: '#eef2ff', dim: '#a3b3e4', line: '#6f97ff', slot: '#0d1538', gold: '#ffc83a', green: '#35e09a', blue: '#6bb0ff', warn: '#ff9d5c',
-  paper: '#f7f1df', ink: '#1b2350', soft: '#6a6f8f', read: '#2563c9', wrote: '#8a5a00', panel: '#1b2657', onGold: '#2b1e00', shade: '#000000',
-};
-export type Role = keyof typeof NIGHT;
-export type Palette = Readonly<Record<Role, string>>;
 /** The colours as they are now. Everything points at these, so a change of theme is one call. */
-export const colour = Object.fromEntries(Object.entries(NIGHT).map(([role, hex]) => [role, new Color(hex)])) as Record<Role, Color>;
+export const colour = Object.fromEntries(Object.entries(EMBER).map(([role, hex]) => [role, new Color(hex)])) as Record<Role, Color>;
 const worn = new Map<Material & { color: Color }, Role>();
 export function wear(palette: Palette) {
-  for (const role of Object.keys(NIGHT) as Role[]) colour[role].set(palette[role]);
+  for (const role of Object.keys(EMBER) as Role[]) colour[role].set(palette[role]);
   for (const [material, role] of worn) material.color.copy(colour[role]);
 }
 const dress = <M extends Material & { color: Color }>(material: M, role: Role): M => {

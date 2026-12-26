@@ -42,12 +42,12 @@ export function beats({ before, after }: Runs): readonly Beat[] {
     { id: 'old', name: 'Someone asks why', from: 13.6, to: 21.7, k: 'The old way: live', h: 'Then a customer asks why.', s: 'AI digs through log lines, then through the files again. The answer is in there, somewhere.', still: 20.9 },
     { id: 'turn', name: 'The turn', from: T.turn, to: 25.7, h: 'What if the flow came first?', s: '', still: 23.6 },
     { id: 'title', name: 'Flow first', from: T.first, to: 29.3, h: 'Flow first.', s: 'A new code pattern for the AI era. You own the flow, AI writes the steps, and every run leaves a trail.', still: 28.6 },
-    { id: 'first', name: 'Build', from: T.fill, to: 37.1, k: 'Flow first: building', h: 'AI fills in one box at a time.', s: 'The flowchart is the real code. A new session reads the flow and carries on.', still: 36.7 },
-    { id: 'first', name: 'Live', from: 37.4, to: 44.8, k: 'Flow first: live', h: 'Your app leaves footprints.', s: 'What each step read and wrote stays behind, and a recorder keeps the rule each fork followed. Then the same question comes.', still: 44.3 },
-    { id: 'first', name: 'One call', from: T.call, to: 51.2, k: 'Flow first: live', h: 'One call. The path comes back.', s: `From the answer to its cause: ${wrote(before, 5)}, because ${wrote(before, 4)}, because no rule matched, because the total was ${wrote(before, 0)}.`, still: 50.6 },
-    { id: 'first', name: 'In plain words', from: T.words, to: 56.6, k: 'Flow first: live', h: 'AI puts it into words.', s: 'To do that, it opens one step of the path, not the whole app.', still: 54.8 },
-    { id: 'first', name: 'The fix', from: T.fix, to: 63, k: 'Flow first: live', h: 'One box changes.', s: `The next order of ${wrote(after, 0)} arrives ${wrote(after, 5)}. No other step was touched.`, still: 62.4 },
-    { id: 'piles', name: 'What AI read', from: 63.3, to: 68.2, h: 'What AI had to read.', s: 'The old way: files, the files again, log lines, more files. Flow first: the flow, the flow again, one path, one step. This is an example, not a measurement.', still: 67.4 },
+    { id: 'first', name: 'Build', from: T.fill, to: 37.1, k: 'The new way: building', h: 'AI fills in one box at a time.', s: 'The flowchart is the real code. A new session reads the flow and carries on.', still: 36.7 },
+    { id: 'first', name: 'Live', from: 37.4, to: 44.8, k: 'The new way: live', h: 'Your app leaves footprints.', s: 'What each step read and wrote stays behind, and a recorder keeps the rule each fork followed. Then the same question comes.', still: 44.3 },
+    { id: 'first', name: 'One call', from: T.call, to: 51.2, k: 'The new way: live', h: 'One call. The path comes back.', s: `From the answer to its cause: ${wrote(before, 5)}, because ${wrote(before, 4)}, because no rule matched, because the total was ${wrote(before, 0)}.`, still: 50.6 },
+    { id: 'first', name: 'In plain words', from: T.words, to: 56.6, k: 'The new way: live', h: 'AI puts it into words.', s: 'To do that, it opens one step of the path, not the whole app.', still: 54.8 },
+    { id: 'first', name: 'The fix', from: T.fix, to: 63, k: 'The new way: live', h: 'One box changes.', s: `The next order of ${wrote(after, 0)} arrives ${wrote(after, 5)}. No other step was touched.`, still: 62.4 },
+    { id: 'piles', name: 'What AI read', from: 63.3, to: 68.2, h: 'What AI had to read.', s: 'The old way: files, the files again, log lines, more files. The new way: the flow, the flow again, one path, one step. This is an example, not a measurement.', still: 67.4 },
     { id: 'rest', name: 'Own the flow', from: 69.2, to: Infinity, h: 'Vibe code the steps. Own the flow.', s: '', still: T.end },
   ];
 }
