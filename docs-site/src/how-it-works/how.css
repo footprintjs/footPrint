@@ -24,11 +24,6 @@
   width: min(1320px, 100% - 48px);
   margin-inline: auto;
 }
-.how :is(a, summary, button):focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 3px;
-  border-radius: 6px;
-}
 
 /* ---- The film: what only this one has. */
 .film :where(.film-skip, .film-cue) {
@@ -144,10 +139,6 @@
   --rim: var(--gold-rim);
   color: var(--on-gold);
   translate: 0 4px;
-}
-.live label:has(:focus-visible) {
-  outline: 3px solid var(--gold);
-  outline-offset: 3px;
 }
 .live input {
   width: 16px;

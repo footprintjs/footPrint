@@ -241,3 +241,10 @@ test('one can see which way it is without reading: the old way is dark and grey,
   const first = (role) => { const [r, g, b] = rgbOf(DAY[role]); return r > g && g > b ? 'orange' : g > r && g > b ? 'green' : b > g && g > r ? 'blue' : 'none'; };
   assert.deepEqual(['ends', 'tile', 'fork'].map(first), ['green', 'orange', 'blue']);
 });
+
+test('the film marks the old way by its look, not only by its words', () => {
+  const beats = flow.beats(runs()).filter(({ k }) => k);
+  assert.ok(beats.some(({ id }) => id === 'old') && beats.some(({ id }) => id !== 'old'));
+  for (const { id, k } of beats) assert.equal(id === 'old', k.startsWith('The old way'), k);
+  assert.match(readFileSync(new URL('../src/flow-first/FlowFirst.astro', import.meta.url), 'utf8'), /class:list=\{\['way', \{ old: id === 'old' \}\]\}/);
+});

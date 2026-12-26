@@ -2,10 +2,6 @@
  * The page of a feature. It is on paper in both themes (../../public/theme.css). Its picture has the colours of the feature, and
  * so has the edge of each card. Only these pages load this file.
  */
-/* There is one look here, so there is nothing to choose. */
-starlight-theme-select {
-  display: none;
-}
 /* The picture has the title in large. This one stays for search engines and for those who listen to the page. */
 .content-panel:has(h1#_top) {
   position: absolute;
@@ -35,11 +31,6 @@ starlight-theme-select {
   color: inherit;
   font: 500 0.88em/1.4 var(--sl-font-mono);
   overflow-wrap: anywhere;
-}
-.feature :is(a, summary, button):focus-visible {
-  outline: 3px solid var(--gold);
-  outline-offset: 3px;
-  border-radius: 6px;
 }
 
 .feature > header,
@@ -272,6 +263,9 @@ starlight-theme-select {
 .feature .also {
   padding: 0 4px;
   color: var(--sl-color-gray-2);
+}
+.feature .also a {
+  color: var(--name);
 }
 .feature .also code {
   color: var(--ink);

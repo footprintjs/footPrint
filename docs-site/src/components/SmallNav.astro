@@ -1,14 +1,13 @@
 ---
 /** The links of the header for small screens. A page of the docs has the pages of the site in its sidebar, and "Ecosystem" is in the footer; the sidebar of the blog has only posts. */
 import { blogHref } from '../blog/posts';
-import { here, PAGES } from '../site.ts';
+import { current, PAGES } from '../site.ts';
 const { entry, hasSidebar } = Astro.locals.starlightRoute;
 if (entry.data.banner) throw new Error(`${entry.id} has a banner, but this component stands in the place where Starlight shows it.`);
-const at = here(Astro.url.pathname);
 const shown = !hasSidebar || Astro.url.pathname.startsWith(blogHref());
 ---
 
-{shown && <nav class="small-nav" aria-label="Pages" data-pagefind-ignore>{PAGES.map(([name, href]) => <a {href} aria-current={name === at ? 'page' : undefined}>{name}</a>)}</nav>}
+{shown && <nav class="small-nav" aria-label="Pages" data-pagefind-ignore>{PAGES.map(([name, href]) => <a {href} aria-current={current(Astro.url.pathname, name, href)}>{name}</a>)}</nav>}
 
 <style is:global>
   /* The height of the row: what fills the first screen leaves room for it. */

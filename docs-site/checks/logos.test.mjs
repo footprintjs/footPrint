@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FEATURES } from '../src/by-feature/list.ts';
+import { GET } from '../src/pages/flow-signs.svg.ts';
 import { file, logo, signOf, SIGNS } from '../src/signs/icons.ts';
 
 test('each feature has a logo of its own, and each logo has a feature', () => {
@@ -10,8 +11,9 @@ test('each feature has a logo of its own, and each logo has a feature', () => {
   assert.throws(() => signOf({ slug: 'something-new' }), /has no logo/);
 });
 
-test('the strip has the logos side by side, and no drawing is there twice', () => {
-  const svg = file();
+test('the strip has the logos side by side, and no drawing is there twice', async () => {
+  const svg = await GET().text();
+  assert.equal(svg, file());
   const drawn = [...svg.matchAll(/<g id="([^"]+)" transform="translate\((\d+)\)">(.*?)<\/g>(?=<g id|<\/svg>)/g)];
   assert.deepEqual(drawn.map(([, id, to]) => [id, Number(to)]), SIGNS.map((id, n) => [id, n * 48]));
   assert.ok(svg.includes(`width="${SIGNS.length * 48}" height="48" viewBox="0 0 ${SIGNS.length * 48} 48"`), 'without its own size, Safari would squeeze it');

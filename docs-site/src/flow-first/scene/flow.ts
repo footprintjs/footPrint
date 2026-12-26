@@ -72,7 +72,7 @@ export function flow(to: Group, { before, after }: Runs): Act {
       rim.emissive = rim.color;
       rim.emissiveIntensity = 0.6 + press * 1.2 + (seen + wave) * 1.6 + changed * 1.4;
       rim.opacity = 1 - quiet;
-      paint.color.copy(colour.slot).lerp(colour[role], Math.max(full, seen * 0.45)); // dark while it is empty
+      paint.color.copy(colour.slot).lerp(colour[role], Math.max(full, seen * 0.45)); // as pale as paper while it is empty
       paint.opacity = 1 - quiet;
       fade(name, 1 - quiet);
       fade(code, full * (1 - stood * 0.92) * (1 - quiet));

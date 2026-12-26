@@ -43,7 +43,7 @@ makes every such part once for it. `film*.test.mjs` and `pictures.test.mjs` chec
 two films and the moving pictures.
 
 `theme.test.mjs` holds the colours of [the look](../src/signs/README.md) to what can be read by night and by day, and
-the footprints to the reader.
+the footprints to the reader. `logos.test.mjs` holds each feature to a logo of its own.
 
 `playground-links.test.mjs` holds the names of the playground samples that the pages link
 to. The playground opens its first sample for a name it does not know, so a wrong link

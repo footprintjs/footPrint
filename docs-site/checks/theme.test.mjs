@@ -1,9 +1,12 @@
 /** The look of every page: its colours can be read by night and by day, and its footprints follow the reader. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { head } from '../src/about.ts';
+import { WORLDS } from '../src/shapes/worlds.ts';
 import { STEP, walked } from '../src/signs/walk.ts';
-import { here, PAGES } from '../src/site.ts';
+import { current, here, PAGES } from '../src/site.ts';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const css = read('public/theme.css').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -13,6 +16,11 @@ const colours = (start) => {
   const open = css.indexOf('{', from);
   return { on: css.slice(from, open).trim(), all: Object.fromEntries([...css.slice(open + 1, css.indexOf('}', open)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value])) };
 };
+test('every page loads the look, by an address that is new whenever the look is', () => {
+  const looks = head.filter(({ attrs }) => attrs.rel === 'stylesheet').map(({ attrs }) => attrs.href);
+  assert.deepEqual(looks, [`/footPrint/theme.css?${createHash('sha256').update(read('public/theme.css')).digest('hex').slice(0, 8)}`]);
+});
+
 const night = colours(':root, .flow-first');
 const day = colours(":root[data-theme='light']");
 const BY = { night: night.all, day: { ...night.all, ...day.all } };
@@ -51,6 +59,30 @@ for (const theme of ['night', 'day']) {
   });
 }
 
+test('the ring of the keyboard can be seen on every ground, and no page makes its own', () => {
+  const [, light, ring] = css.match(/:focus-visible\) \{ --lit: 0 0 0 3px (#fff); outline: 3px solid var\((--ring)\); outline-offset: 3px; \}/).map((one) => (one === '#fff' ? '#ffffff' : one));
+  const dark = colours(':root {').all[ring];
+  assert.ok(contrast(light, dark) >= 3, 'the two lines differ');
+  // what lies behind something that can be pressed
+  const grounds = (theme) => [
+    ...['--floor', '--top', '--board', '--paper', '--plate', '--sl-color-bg-nav', '--sl-color-bg-sidebar', '--sl-color-black'].map((name) => [name, value(theme, name)]),
+    ...Object.entries(WORLDS).flatMap(([kind, { near, far }]) => [[`${kind}, near`, near], [`${kind}, far`, far]]),
+  ];
+  for (const theme of ['night', 'day'])
+    for (const [name, ground] of grounds(theme)) {
+      const most = Math.max(contrast(light, ground), contrast(dark, ground));
+      assert.ok(most >= 3, `the ring on ${name} by ${theme}: ${most.toFixed(2)}`);
+    }
+  // what is pressed, and has a side, keeps both
+  assert.match(css, /\.step, \.oval,[^{]*\{[^}]*--lit: 0 0 #0000;[^}]*box-shadow: var\(--lit\), 0 var\(--deep\)/);
+  const styles = readdirSync(new URL('../src', import.meta.url), { recursive: true }).filter((path) => /\.(css|astro)$/.test(path));
+  assert.deepEqual(styles.filter((path) => /outline:(?!\s*none)/.test(read(`src/${path}`))), []);
+});
+
+test('what led to a value can be seen by its green', () => {
+  for (const theme of ['night', 'day']) assert.ok(contrast(value(theme, '--green'), value(theme, '--board')) >= 3, theme);
+});
+
 test('the logo in the header is the sign of the tab', () => {
   assert.equal(read('src/assets/logo.svg'), read('public/favicon.svg'));
 });
@@ -61,6 +93,13 @@ test('the footprint in the header stands under the page the reader is on', () =>
     assert.equal(here(path), name, path);
     if (name) assert.ok(names.includes(name));
   }
+});
+
+test('a link of the header is the page itself, or a part that the page belongs to', () => {
+  const said = (path) => PAGES.map(([name, href]) => current(path, name, href)).filter(Boolean);
+  for (const path of ['/footPrint/features/', '/footPrint/features', '/footPrint/blog/', '/footPrint/getting-started/quick-start/']) assert.deepEqual(said(path), ['page'], path);
+  for (const path of ['/footPrint/features/fork/', '/footPrint/blog/2/', '/footPrint/api/footprintjs/']) assert.deepEqual(said(path), ['true'], path);
+  for (const path of ['/footPrint/', '/footPrint/404/', '/footPrint/404.html', '/footPrint/404']) assert.deepEqual(said(path), [], path);
 });
 
 test('the footprints on a road go in whole steps, never back past its start and never past its end', () => {

@@ -19,10 +19,13 @@ with the signs of an algorithm, and each sign means here what it means there.
 - The old way of working is dark and grey, with a knot (`way old`). The new way is on yellow paper, with a footprint (`way`). The film
   at the top of the home page has the same rule (`../film/palette.ts`), so nobody has to read which is which.
 - What can be pressed goes down when it is pressed (`press`). Gold is where you are, and what is pressed.
+- Where the keyboard is, there is one ring for the whole site: a light line and a dark one, so that it can be seen on paper and on
+  every tile. No page makes its own.
 - Boxes are plain. Each kind of flow keeps its own colour in its picture (`../shapes/worlds.ts`).
 - **Each feature has a logo**, a flowchart so small that one glance says what the feature does. `icons.ts` draws all of them into one
   file, and `Logo.astro` shows one. The menu has them too. A feature without a logo stops the build.
-- The colours and the signs that every page needs are in `../../public/theme.css`, and it is the only place with the
-  colours of the site. `signs.css` has the ones that only the pages with pictures need. `walk.ts` lets the footprints
+- The colours and the signs that every page needs are in `../../public/theme.css`. `signs.css` has the ones that only the
+  pages with pictures need. A drawing may have colours of its own: the films (`../film/palette.ts`), and the old way beside the new
+  one (`../as-is/ways.css`). `walk.ts` lets the footprints
   follow the reader, and walks back to the start.
 - Without scripts all footprints are there, and the walk back is a link to the top.

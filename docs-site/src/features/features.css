@@ -39,11 +39,6 @@
   gap: 14px 10px;
   padding-bottom: 34px !important;
 }
-.features :is(a, summary, button):focus-visible {
-  outline: 3px solid var(--gold);
-  outline-offset: 3px;
-  border-radius: 6px;
-}
 
 /* ---- A kind of flow. When one is opened, the line that was pressed stays where it is: the tile grows downwards, and nothing changes its place. */
 .kinds .bento:has(details[open]) {

@@ -101,9 +101,12 @@
   fill: var(--top);
   stroke: var(--rim);
 }
-/* The run did not come here. */
-[data-as-is='app'] g:not(.ran) {
-  opacity: 0.5;
+/* The run did not come here. Its name can still be read. */
+[data-as-is='app'] g:not(.ran) :is(.face, .under) {
+  opacity: 0.4;
+}
+[data-as-is='app'] g:not(.ran) text {
+  opacity: 0.75;
 }
 [data-as-is='app'] .ran text:not(:last-child) {
   transform: translateY(-4px);
@@ -127,11 +130,12 @@
   grid-area: 1 / 1;
 }
 [data-moves] .as-is-said span {
-  transition: opacity 0.35s;
+  transition: opacity 0.35s, visibility 0.35s;
 }
 [data-as-is='plan'] .in-app,
 [data-as-is='app'] .in-plan {
   opacity: 0;
+  visibility: hidden;
 }
 [data-moves][data-as-is='app'] .in-app {
   transition-delay: 1.4s;

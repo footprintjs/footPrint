@@ -165,10 +165,6 @@
 .film-stops button:hover span {
   opacity: 1 !important;
 }
-.film-stops button:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
   .is-live .film-cards li,
   .is-live .film-cards li.start {

@@ -18,6 +18,7 @@
   --sl-color-hairline-light: #552a1a; --sl-color-hairline: #35170c; --sl-color-hairline-shade: #5f2410; --sl-color-backdrop-overlay: rgb(15 5 2 / 0.72);
 }
 :root {
+  --ring: #2467c9;
   --sl-font: 'Inter', system-ui, -apple-system, sans-serif;
   --sl-font-mono: 'JetBrains Mono', ui-monospace, monospace;
   /* the signs beside a text: green for a tip, ember for a note. Violet belongs to VizFootprint. */
@@ -30,7 +31,7 @@
   color-scheme: light;
   --floor: #fcf1cd; --lines: rgb(168 118 34 / 0.1); --lines-5: rgb(168 118 34 / 0.17);
   --ink: #2a1d10; --soft: #59452d; --name: #a8410f;
-  --gold-side: #b97a10; --gold-rim: #7a4e00; --foot: #b8430f;
+  --gold-side: #b97a10; --gold-rim: #7a4e00; --green: #17803f; --foot: #b8430f;
   --top: #fffaf0; --side: #f3a866; --rim: #b8430f; --board: #fffaf0; --road: rgb(184 67 15 / 0.17);
   --end: #c8f0d2; --end-side: #63b57f; --end-rim: #17683a; --main: #4fcf83; --main-side: #1c7c45; --main-rim: #0f4a28;
   --if: #bcdafc; --if-side: #6d9fdb; --if-rim: #1f4f96;
@@ -42,20 +43,28 @@
   --sl-color-hairline-light: #ecdcae; --sl-color-hairline: #f1e4bd; --sl-color-hairline-shade: #e3cf9b; --sl-color-backdrop-overlay: rgb(60 40 18 / 0.6);
 }
 
+/* There is one look on them, so there is nothing to choose. */
+:root:has(.home, .feature) starlight-theme-select { display: none; }
+
 /* ---- The floor: squared paper, and each fifth line is a strong one. */
 body, .home {
   background: linear-gradient(var(--lines-5) 1px, transparent 1px) 0 0 / 100% 110px, linear-gradient(90deg, var(--lines-5) 1px, transparent 1px) 50% 0 / 110px 100%, linear-gradient(var(--lines) 1px, transparent 1px) 0 0 / 100% 22px, linear-gradient(90deg, var(--lines) 1px, transparent 1px) 50% 0 / 22px 100%, var(--floor);
 }
 
+/* ---- Where the keyboard is: a light line and a dark one around it, so that it can be seen on every ground. */
+:where(a, button, summary, select):focus-visible { box-shadow: var(--lit); }
+
 /* ---- A box is a step. It has an edge, and a side below it, so that it can be pressed. */
 .step, .oval, .pagination-links a, .sl-link-card, .sl-markdown-content article.card, .sl-link-button.sl-link-button:not(.minimal), .pm-tab, site-search button[data-open-modal], .sl-menu-button {
   --deep: 6px;
+  --lit: 0 0 #0000;
   border: 1.5px solid var(--rim);
   border-radius: 0.8rem;
   background: var(--top);
-  box-shadow: 0 var(--deep) 0 0 var(--side), 0 var(--deep) 0 1.5px var(--rim);
+  box-shadow: var(--lit), 0 var(--deep) 0 0 var(--side), 0 var(--deep) 0 1.5px var(--rim);
   color: var(--ink);
 }
+:where(a, button, summary, select):focus-visible, .leads:has(h3 a:focus-visible), .live label:has(:focus-visible) { --lit: 0 0 0 3px #fff; outline: 3px solid var(--ring); outline-offset: 3px; }
 article.card { --sl-color-bg-inline-code: color-mix(in srgb, var(--side) 25%, transparent); }
 /* A large one, that holds other things, is dark. */
 .board { --top: var(--board); }
@@ -87,7 +96,7 @@ summary.chip::before { flex: none; width: 0.6rem; height: 0.65rem; content: ''; 
 [open] > summary.chip::before { background-size: 100% 2px, 0 0; }
 .go, .sl-link-button.primary.primary { --top: var(--main); --side: var(--main-side); --rim: var(--main-rim); color: var(--on-main) !important; }
 /* Gold is where you are: what is pressed, and stays down. */
-.gold, .chip[aria-current], [open] > summary.chip, [aria-selected='true'].pm-tab { --top: var(--gold); --side: var(--gold-side); --rim: var(--gold-rim); color: var(--on-gold) !important; }
+.chip[aria-current], [open] > summary.chip, [aria-selected='true'].pm-tab { --top: var(--gold); --side: var(--gold-side); --rim: var(--gold-rim); color: var(--on-gold) !important; }
 /* The two in the header. */
 body :is([data-open-modal], .sl-menu-button) { --deep: 3px; }
 @media (max-width: 49.99rem) { body :is([data-open-modal], .sl-menu-button) { align-items: center; justify-content: center; width: 2.4rem; height: 2.2rem; padding: 0; } }
@@ -119,7 +128,7 @@ body :is([data-open-modal], .sl-menu-button) { --deep: 3px; }
 }
 .small-nav [aria-current]::after { bottom: -0.15rem; }
 /* The menu: the page you are on is a step that is pressed. */
-.sidebar-content a[aria-current='page'] { position: relative; padding-inline-end: 1.9rem; background: var(--gold); box-shadow: 0 2px 0 var(--gold-side); color: var(--on-gold); }
+.sidebar-content a[aria-current='page'] { position: relative; padding-inline-end: 1.9rem; background: var(--gold); box-shadow: var(--lit, 0 0 #0000), 0 2px 0 var(--gold-side); color: var(--on-gold); }
 .sidebar-content a[aria-current='page']::after { top: calc(50% - 0.52rem); right: 0.6rem; bottom: auto; left: auto; background: var(--on-gold); }
 .sidebar-content a[style] { position: relative; padding-inline-start: 2.25rem; }
 .sidebar-content a[style]::before { position: absolute; top: calc(50% - 0.7rem); left: 0.4rem; width: 1.4rem; height: 1.4rem; content: ''; }

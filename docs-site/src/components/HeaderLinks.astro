@@ -1,8 +1,7 @@
 ---
 /** The name of the library with its author, and beside it the links that every page has. */
 import Default from '@astrojs/starlight/components/SiteTitle.astro';
-import { AUTHOR, here, PAGES, PLAYGROUND } from '../site.ts';
-const at = here(Astro.url.pathname);
+import { AUTHOR, current, PAGES, PLAYGROUND } from '../site.ts';
 ---
 
 <div class="brand">
@@ -10,7 +9,7 @@ const at = here(Astro.url.pathname);
   <a class="by" href={AUTHOR.site} rel="author">by {AUTHOR.name}</a>
 </div>
 <nav class="header-links" aria-label="Pages">
-  {[...PAGES, PLAYGROUND].map(([name, href]) => <a {href} aria-current={name === at ? 'page' : undefined}>{name}</a>)}
+  {[...PAGES, PLAYGROUND].map(([name, href]) => <a {href} aria-current={current(Astro.url.pathname, name, href)}>{name}</a>)}
 </nav>
 
 <style is:global>
