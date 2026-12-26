@@ -1324,6 +1324,12 @@ export class StageContext {
   commit(phase?: CommitPhase): void {
     this.endDeclaredAttemptInvocation();
     try {
+      // A refused reply never publishes its draft. Keep the failed step and what
+      // it read for inspection, unlike discardStaged() between retry attempts.
+      if (this.answerRefused?.()) {
+        if (this.record.hasStaged) this.record.release();
+        this.#forgetWrites();
+      }
       this.commitRetained(phase);
     } catch (error) {
       this.capture?.limit('commit-retention-failed');
