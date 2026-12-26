@@ -1,5 +1,5 @@
 /* One algorithm: as a plan it is lines on paper, as the app the same boxes are steps that a run has walked over. */
-.home.as-is > header {
+.home.two-ways > header {
   padding-top: clamp(28px, 5vh, 48px);
 }
 .as-is > svg {

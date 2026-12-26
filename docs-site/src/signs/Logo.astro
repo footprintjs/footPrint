@@ -5,4 +5,4 @@ import { logo } from './icons.ts';
 type Props = Pick<Feature, 'kind' | 'slug'>;
 ---
 
-<i class="logo" style={logo(Astro.props, import.meta.env.BASE_URL.replace(/\/$/, ''))} aria-hidden="true"></i>
+<i class="logo" style={logo(Astro.props)} aria-hidden="true"></i>

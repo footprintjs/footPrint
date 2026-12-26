@@ -1,4 +1,5 @@
 /** The docs by feature: one list makes the menu, the pages and their cards. These tests hold the list to the library, and the pages to the list. It needs api-docs.json: `npm run docs` in the root. */
+import { logo } from '../src/signs/icons.ts';
 import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -160,10 +161,11 @@ test('the Features page and the docs have the same features, with the same names
   for (const { slug, name } of FEATURES) assert.equal(slug, slugOf(name));
 });
 
-test('the menu has every feature once, with its colour', () => {
+test('the menu has every feature once, with its logo', () => {
   const groups = [...new Set(FEATURES.map(({ group }) => group))];
-  assert.deepEqual(groups.flatMap(featuresIn).map(({ label, link }) => [label, link]), FEATURES.map(({ name, slug }) => [name, `/features/${slug}/`]));
-  for (const [i, { attrs }] of groups.flatMap(featuresIn).entries()) assert.ok(attrs.style.includes(FEATURES[i].world.edge));
+  const items = groups.flatMap((group) => featuresIn(group));
+  assert.deepEqual(items.map(({ label, link }) => [label, link]), FEATURES.map(({ name, slug }) => [name, `/features/${slug}/`]));
+  assert.deepEqual(items.map(({ attrs }) => attrs.style), FEATURES.map((one) => logo(one)));
   const config = readFileSync(inside('../astro.config.mjs'), 'utf8');
   for (const group of groups) assert.ok(config.includes(`featuresIn('${group}')`), `The menu in astro.config.mjs has no “${group}”`);
 });

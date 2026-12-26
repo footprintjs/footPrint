@@ -47,10 +47,10 @@ export const SIGNS = Object.keys(DRAWN) as Sign[];
 /** A pastel with a dark line around it, so that each one can be seen on paper, on a dark menu and on a coloured tile. */
 const LOOK = `.step{fill:#ffb872;stroke:#8f3a0e}.off{fill:#fff3df;stroke:#b5835c;stroke-dasharray:3 2.5}.if{fill:#a9cffa;stroke:#1f4f96}.end{fill:#a5e5b4;stroke:#17683a}.sheet{fill:#fffaf0;stroke:#8f6a3e}.stop{fill:#f0545a;stroke:#8c1c22}.step,.if,.end,.sheet,.stop{stroke-width:2;stroke-linejoin:round}.way{fill:none;stroke:#b8763f;stroke-width:2.5;stroke-linejoin:round}.faint{stroke-dasharray:3 3}.back{stroke:#23a864;stroke-dasharray:4 3}.head{fill:#b8763f}.head.back{fill:#23a864;stroke:none}.pen{fill:none;stroke:#5b2a10;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.solid{fill:#3a1d10}.light{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round}`;
 const SIZE = 48;
-/** All logos in one picture, one beside the other. Each has a view of its own, and that is what an address like `#fork` shows. */
+/** All logos in one strip, one beside the other. */
 export const file = () => {
-  const each = SIGNS.map((id, n) => `<view id="${id}" viewBox="${n * SIZE} 0 ${SIZE} ${SIZE}"/><g transform="translate(${n * SIZE})">${DRAWN[id]}</g>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIGNS.length * SIZE} ${SIZE}"><style>${LOOK}</style>${each}</svg>`.replace(/(\.\d*?)0+(?=\D)/g, (_, kept) => (kept === '.' ? '' : kept));
+  const each = SIGNS.map((id, n) => `<g id="${id}" transform="translate(${n * SIZE})">${DRAWN[id]}</g>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIGNS.length * SIZE}" height="${SIZE}" viewBox="0 0 ${SIGNS.length * SIZE} ${SIZE}"><style>${LOOK}</style>${each}</svg>`.replace(/(\.\d*?)0+(?=\D)/g, (_, kept) => (kept === '.' ? '' : kept));
 };
 /** The logo of a feature. */
 export const signOf = ({ kind, slug }: Pick<Feature, 'kind' | 'slug'>): Sign => {
@@ -58,5 +58,5 @@ export const signOf = ({ kind, slug }: Pick<Feature, 'kind' | 'slug'>): Sign => 
   if (!(id in DRAWN)) throw new Error(`The feature ${slug} has no logo. Draw one in src/signs/icons.ts.`);
   return id as Sign;
 };
-/** The logo as a part of a style. `base` is the address of the site, without a slash at its end. The look of it: `.logo` in ../../public/theme.css. */
-export const logo = (feature: Pick<Feature, 'kind' | 'slug'>, base: string) => `--logo:url(${base}/flow-signs.svg#${signOf(feature)})`;
+/** The logo as a part of a style: how far along the strip it is. `.logo` in ../../public/theme.css shows that piece. Safari does not show one piece by its address (`#fork`). */
+export const logo = (feature: Pick<Feature, 'kind' | 'slug'>) => `--logo:${+((100 * SIGNS.indexOf(signOf(feature))) / (SIGNS.length - 1)).toFixed(3)}%`;

@@ -68,7 +68,7 @@ starlight-theme-select {
   text-wrap: pretty;
 }
 .feature > header .crumb {
-  color: var(--edge);
+  color: color-mix(in srgb, var(--edge) 55%, #fff);
   font-size: 0.86rem;
 }
 .feature .crumb a {

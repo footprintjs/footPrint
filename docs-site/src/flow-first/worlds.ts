@@ -11,7 +11,7 @@ const PLAN: World = { sky: rgb('#fcedbb'), glow: rgb('#fff9e3'), grid: rgb('#cfa
 const LIVE: World = { sky: rgb('#fbe6a4'), glow: rgb('#fff4cf'), grid: rgb('#c99a38'), order: 1, day: 1 };
 const STARS: World = { sky: rgb('#130604'), glow: rgb('#40160b'), grid: rgb('#6b3320'), order: 1, day: 0 };
 /** [from when, how long it takes, what it becomes] */
-const PLACES: readonly (readonly [number, number, World])[] = [[T.done + 0.6, 2.4, OLD], [T.tidy + 0.5, 1.1, PLAN], [T.walk - 0.4, 0.8, LIVE], [T.piles - 0.4, 0.8, PLAN], [T.rise + 0.4, 1, STARS]];
+const PLACES: readonly (readonly [number, number, World])[] = [[T.done + 0.6, 2.4, OLD], [T.tidy + 0.5, 0.5, PLAN], [T.walk - 0.4, 0.8, LIVE], [T.piles - 0.4, 0.8, PLAN], [T.rise + 0.1, 0.6, STARS]];
 
 const mix = (a: Rgb, b: Rgb, u: number) => a.map((from, i) => Math.round(from + (b[i]! - from) * u)) as unknown as Rgb;
 export function world(t: number): World {

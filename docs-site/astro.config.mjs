@@ -97,9 +97,9 @@ export default defineConfig({
           ],
         },
         // The guides are not here. Each one is linked from the page of its feature, under "Go deeper".
-        { label: 'Ways a flow can go', items: featuresIn('Ways a flow can go', '/footPrint') },
-        { label: 'Write it, run it', items: featuresIn('Write it, run it', '/footPrint') },
-        { label: 'And more', items: featuresIn('And more', '/footPrint') },
+        { label: 'Ways a flow can go', items: featuresIn('Ways a flow can go') },
+        { label: 'Write it, run it', items: featuresIn('Write it, run it') },
+        { label: 'And more', items: featuresIn('And more') },
         { label: 'All names', items: [{ label: 'Import map', slug: 'api/import-map' }, ...referenceSidebar(importMap)] },
         {
           label: 'Resources',

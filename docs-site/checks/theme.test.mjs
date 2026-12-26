@@ -13,17 +13,17 @@ const colours = (start) => {
   const open = css.indexOf('{', from);
   return { on: css.slice(from, open).trim(), all: Object.fromEntries([...css.slice(open + 1, css.indexOf('}', open)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value])) };
 };
-const night = colours(':root, ');
+const night = colours(':root, .flow-first');
 const day = colours(":root[data-theme='light']");
 const BY = { night: night.all, day: { ...night.all, ...day.all } };
 
-test('a page with a look of its own stays dark, whatever the theme of the reader is', () => {
-  // the day never comes to a page that has such a mark …
-  assert.equal(day.on, ":root[data-theme='light']:not(:has([data-own-look]))");
-  // … and a part that is always dark has every colour that the day changes
-  for (const part of ['.page > .header', '.home', '.feature', '.flow-first']) assert.ok(night.on.split(', ').includes(part), part);
-  for (const name of Object.keys(day.all)) assert.ok(name in night.all, `the night needs ${name}`);
+test('a page with pictures is on yellow paper, whatever the theme of the reader is', () => {
+  assert.equal(day.on, ":root[data-theme='light'], :root:has(.home, .feature), .flow-first.on-paper");
+  // a film goes from the night to the day, so each colour of the day has to be there by night as well
+  for (const name of Object.keys(day.all)) assert.ok(name in night.all || name === '--sl-color-purple-high', `the night needs ${name}`);
   assert.equal(css.match(/data-theme/g).length, 1, 'all colours of the day stand in one place');
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(day.all['--floor'].slice(at, at + 2), 16));
+  assert.ok(r >= g && g - b > 20, 'the paper is yellow');
 });
 
 const value = (theme, name) => {
@@ -38,7 +38,7 @@ const bright = (hex) => {
 const contrast = (a, b) => { const [x, y] = [bright(a), bright(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 const WORDS = [
   ['--ink', ['--floor', '--top', '--board']], ['--soft', ['--floor', '--board', '--sl-color-bg-nav', '--sl-color-bg-sidebar']],
-  ['--on-gold', ['--gold']], ['--paper-ink', ['--paper']], ['--name', ['--sl-color-bg-nav']],
+  ['--ink', ['--end', '--if']], ['--on-gold', ['--gold']], ['--on-main', ['--main']], ['--foot', ['--sl-color-bg-nav']], ['--paper-ink', ['--paper']], ['--name', ['--sl-color-bg-nav', '--board']],
   ['--sl-color-text', ['--floor', '--board', '--sl-color-black', '--sl-color-gray-6']], ['--sl-color-text-accent', ['--floor', '--board']], ['--sl-color-gray-3', ['--floor', '--board']],
 ];
 for (const theme of ['night', 'day']) {

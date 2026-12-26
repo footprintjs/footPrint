@@ -4,7 +4,7 @@
 /* ---- The night, for pages to read, and for the old way in the film. */
 :root, .flow-first.is-live:not(.on-paper) {
   color-scheme: dark;
-  --floor: #210d07; --lines: rgb(255 170 120 / 0.05); --lines-5: rgb(255 170 120 / 0.09);
+  --floor: #210d07; --lines: rgb(255 170 120 / 0.04); --lines-5: rgb(255 170 120 / 0.07);
   --ink: #fff3ea; --soft: #e2bfae; --name: #ffa06a;
   --gold: #ffc93a; --gold-side: #a8690a; --gold-rim: #fff0b5; --on-gold: #2b1500; --green: #4be3a0; --foot: #ffc93a;
   --top: #7a2f14; --side: #3f1407; --rim: #ffb48a; --board: #34150b; --road: rgb(255 200 170 / 0.12);
@@ -28,7 +28,7 @@
 /* ---- The day: a flowchart on yellow drawing paper. The pages with pictures always have it. */
 :root[data-theme='light'], :root:has(.home, .feature), .flow-first.on-paper {
   color-scheme: light;
-  --floor: #fcf1cd; --lines: rgb(168 118 34 / 0.12); --lines-5: rgb(168 118 34 / 0.24);
+  --floor: #fcf1cd; --lines: rgb(168 118 34 / 0.1); --lines-5: rgb(168 118 34 / 0.17);
   --ink: #2a1d10; --soft: #59452d; --name: #a8410f;
   --gold-side: #b97a10; --gold-rim: #7a4e00; --foot: #b8430f;
   --top: #fffaf0; --side: #f3a866; --rim: #b8430f; --board: #fffaf0; --road: rgb(184 67 15 / 0.17);
@@ -37,7 +37,7 @@
   --paper: #ffe79a; --plate: #22100a; --plate-side: #7a3215;
   --sl-color-gray-1: #3b2a18; --sl-color-gray-3: #6a5232; --sl-color-gray-4: #9c8155; --sl-color-gray-5: #dfca97; --sl-color-gray-6: #f3e5bb; --sl-color-gray-7: #f9edc6; --sl-color-black: #fffaf0;
   --sl-color-accent-low: #ffe0c2; --sl-color-accent: #a8410f; --sl-color-accent-high: #8a3410;
-  --sl-color-text-accent: var(--sl-color-accent);
+  --sl-color-text-accent: var(--sl-color-accent); --sl-color-purple-high: #0b5e37;
   --sl-color-bg-nav: #fff8e2; --sl-color-bg-sidebar: #fff6da; --sl-color-bg-inline-code: rgb(184 67 15 / 0.1);
   --sl-color-hairline-light: #ecdcae; --sl-color-hairline: #f1e4bd; --sl-color-hairline-shade: #e3cf9b; --sl-color-backdrop-overlay: rgb(60 40 18 / 0.6);
 }
@@ -78,7 +78,7 @@ article.card { --sl-color-bg-inline-code: color-mix(in srgb, var(--side) 25%, tr
 .oval[hidden] { display: none; }
 .chip { --deep: 4px; gap: 0.55rem; min-height: 2.5rem; padding: 0.2rem 1rem 0.2rem 0.85rem; font-size: 0.95rem; font-weight: 600; }
 /* The logo of a feature. */
-.logo { flex: none; width: 1.5rem; height: 1.5rem; background: var(--logo) center / contain no-repeat; }
+.logo, .sidebar-content a[style]::before { flex: none; width: 1.5rem; height: 1.5rem; background: url(flow-signs.svg) var(--logo) 0 / auto 100% no-repeat; }
 .chip .logo { margin-block: -0.2rem; }
 /* What opens and closes: a plus, and gold when it is open. */
 summary.chip { width: fit-content; list-style: none; }
@@ -121,7 +121,8 @@ body :is([data-open-modal], .sl-menu-button) { --deep: 3px; }
 /* The menu: the page you are on is a step that is pressed. */
 .sidebar-content a[aria-current='page'] { position: relative; padding-inline-end: 1.9rem; background: var(--gold); box-shadow: 0 2px 0 var(--gold-side); color: var(--on-gold); }
 .sidebar-content a[aria-current='page']::after { top: calc(50% - 0.52rem); right: 0.6rem; bottom: auto; left: auto; background: var(--on-gold); }
-.sidebar-content a[style] { padding-inline-start: 2.25rem; background-image: var(--logo); background-position: 0.4rem 50%; background-size: 1.4rem; background-repeat: no-repeat; }
+.sidebar-content a[style] { position: relative; padding-inline-start: 2.25rem; }
+.sidebar-content a[style]::before { position: absolute; top: calc(50% - 0.7rem); left: 0.4rem; width: 1.4rem; height: 1.4rem; content: ''; }
 .sidebar-content summary span { font-weight: 600; }
 /* What is on this page: a road, and a footprint where you are. */
 starlight-toc nav > ul { position: relative; padding-inline-start: 1.6rem; background: linear-gradient(var(--road) 0 0) 0 0 / 1.15rem 100% no-repeat; }
