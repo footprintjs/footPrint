@@ -59,11 +59,11 @@ describe.each(['same', 'restore'])('%s executor', (mode) => {
         const saved = first.getCheckpoint();
         if (!saved) throw new Error('expected review');
         const bytes = JSON.stringify(saved);
+        const checkpoint = mode === 'same' ? saved : JSON.parse(bytes);
         for (const answer of ['ordinary', 'invalid', 'caught']) {
           const e = mode === 'same' ? first : create();
-          const checkpoint = mode === 'same' ? saved : JSON.parse(bytes);
           await expect(e.resume(checkpoint, answer)).rejects.toBe(wrong);
-          expect(JSON.stringify(saved)).toBe(bytes);
+          expect(JSON.stringify(checkpoint)).toBe(bytes);
           const snap = e.getSnapshot();
           const expected = answer === 'ordinary' ? { count: 2, draft: answer } : { count: 1, keep: 'initial' };
           expect(snap.sharedState).toEqual(expected);
@@ -79,7 +79,7 @@ describe.each(['same', 'restore'])('%s executor', (mode) => {
           }
         }
         const retry = create();
-        await retry.resume(JSON.parse(bytes), 'ok');
+        await retry.resume(checkpoint, 'ok');
         expect(retry.getSnapshot().sharedState).toEqual({ keep: 'initial', count: 1, answer: 'ok' });
       });
     }
@@ -159,4 +159,97 @@ it('on a fresh run refusal is still an ordinary stage error', async () => {
   );
   await expect(e.run({})).rejects.toBe(wrong);
   expect(e.getSnapshot().sharedState).toMatchObject({ attempted: true });
+});
+
+describe.each(['same', 'restore'])('%s executor read window', (mode) => {
+  for (const commitValues of ['delta', 'full'] as const) {
+    for (const twice of [false, true]) {
+      it.each([false, true])(
+        `keeps ${twice ? 'both reads' : 'the first read'} on refusal (${commitValues}, draft %s)`,
+        async (draft) => {
+          let signal!: () => void;
+          const read = new Promise<void>((resolve) => {
+            signal = resolve;
+          });
+          const chart = start()
+            .addPausableFunction('Review', { execute: () => 'review', resume: () => undefined }, 'review')
+            .addListOfFunction(
+              [
+                {
+                  name: 'A',
+                  id: 'a',
+                  fn: async (s: State) => {
+                    await read;
+                    s.kept = true;
+                  },
+                },
+                {
+                  name: 'B',
+                  id: 'b',
+                  fn: async (s: State) => {
+                    const count = s.$getValue('count');
+                    signal();
+                    // Let A commit between the two reads. Check the order from the log, never the clock.
+                    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+                    if (twice) expect(s.$getValue('absent')).toBeUndefined();
+                    if (draft) s.$setValue('draft', count);
+                    refuseAnswer(s, wrong);
+                  },
+                },
+              ],
+              { failFast: false },
+            )
+            .build();
+          const create = () => new FlowChartExecutor(chart, { commitValues, writeProvenance: 'reads-prefix' });
+          const first = create();
+          await first.run({});
+          const saved = first.getCheckpoint();
+          if (!saved) throw new Error('expected review');
+          const bytes = JSON.stringify(saved);
+          const input = mode === 'same' ? saved : JSON.parse(bytes);
+          const e = mode === 'same' ? first : create();
+          await expect(e.resume(input, 'invalid')).rejects.toBe(wrong);
+          expect(JSON.stringify(input)).toBe(bytes);
+          const snap = e.getSnapshot();
+          const a = snap.commitLog.find((c) => c.stageId === 'a');
+          const b = snap.commitLog.find((c) => c.stageId === 'b');
+          if (a?.idx === undefined || b?.idx === undefined) throw new Error('expected both branches in the log');
+          expect(a.idx).toBeLessThan(b.idx);
+          expect(snap.sharedState).toHaveProperty('runs.a.kept', true);
+          expect(snap.sharedState).not.toHaveProperty('runs.b.draft');
+          expect(b.trace).toEqual([]);
+          expect([b.beganAt, b.sawUntil]).toEqual([a.idx, twice ? b.idx : undefined]);
+        },
+      );
+    }
+  }
+});
+
+it.each([false, true])('does not publish a rollback as a user evaluation (draft %s)', async (draft) => {
+  const chart = start()
+    .addPausableFunction(
+      'Review',
+      {
+        execute: () => 'review',
+        resume: (s) => {
+          if (draft) s.count = 2;
+          refuseAnswer(s, wrong);
+        },
+      },
+      'review',
+    )
+    .build();
+  const e = new FlowChartExecutor(chart, {
+    writeProvenance: 'reads-prefix',
+    readSources: true,
+    captureEvaluations: true,
+  });
+  await e.run({});
+  const saved = e.getCheckpoint();
+  if (!saved) throw new Error('expected review');
+  await expect(e.resume(saved, 'invalid')).rejects.toBe(wrong);
+  const last = e.getSnapshot().commitLog.at(-1);
+  expect(last?.trace).toEqual([]);
+  expect(last?.redactedPaths).toEqual([]);
+  expect(last?.unchangedSets).toEqual(draft ? null : []);
 });

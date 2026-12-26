@@ -11,9 +11,11 @@
  * (`StageContext`, which builds every address) and the redaction verdict (`redaction.ts` — a
  * subflow mapper reading the namespace root reads every namespaced key; the mirror's seed scrubs
  * every namespace). Until C4 the constant sat in `StageContext.ts` and the verdict, then an L2 file,
- * spelled the namespace itself. This file imports nothing; `test/architecture/write-address.test.ts`
+ * spelled the namespace itself. This file has no runtime imports; `test/architecture/write-address.test.ts`
  * pins it as the one spelling in the record's reach.
  */
+
+import type { RecordFrame } from 'foottrace/write';
 
 /** The key run namespaces sit under — the engine's one spelling of it. */
 export const RUN_NAMESPACE = 'runs';
@@ -39,4 +41,23 @@ export function runAddress(runId: string): readonly string[] {
  */
 export function refuseMountRetarget(stageId: string): never {
   throw new Error(`[footprint] StageContext.useAddressOf: '${stageId}' has already staged writes at its own address.`);
+}
+
+/**
+ * A write may land under a run id or at the root. Restore only the addresses
+ * this frame staged, including nested edits. Returning a key to its first-touch
+ * value produces no change to apply, even if another frame has since committed.
+ */
+export function restoreStagedKeys(record: RecordFrame, keys: Iterable<string>): void {
+  for (const key of keys) {
+    const here = record.at([], key);
+    for (const at of here.length > 1 ? [here, [key]] : [here]) {
+      if (!record.wasStaged(at)) continue;
+      const before = record.baseAt(at.slice(0, -1)) as Record<string, unknown> | undefined;
+      const had = before !== undefined && Object.hasOwn(before, key);
+      // This is an internal rollback. Hide it from unchangedSets so it cannot
+      // become evidence of a user assignment. There is no replay row to mask.
+      record.write(at, had ? before[key] : undefined, had ? 'set' : 'delete', { whole: true });
+    }
+  }
 }
