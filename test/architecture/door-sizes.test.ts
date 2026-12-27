@@ -260,7 +260,7 @@ const EXTERNAL = ['foottrace', 'foottrace/*', 'zod', 'node:*', 'worker_threads',
 // Against d6b66e42 with the same tools: index 472,708 → 472,808, advanced 280,562 → 280,662, detach 369,459 → 369,559,
 // the minimal app 437,485 → 437,585. Those four ceilings move, by the same rule.
 // A drawing gives a stage whose id is a Mermaid command another id (`runner/mermaidIdOf.ts`, most of it the sixteen words).
-// Against 880d06a1 with the same tools: index 472,808 → 473,028, the minimal app 437,585 → 437,805. The other doors are
+// Against 880d06a1 with the same tools: index 472,808 → 473,047, the minimal app 437,585 → 437,824. The other doors are
 // byte-identical. Those two ceilings move, by the same rule.
 const BUDGET_BYTES: Readonly<Record<string, number>> = {
   index: 473_100,

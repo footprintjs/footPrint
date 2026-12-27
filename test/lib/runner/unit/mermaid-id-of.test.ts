@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { mermaidIdOf } from '../../../../src/lib/runner/mermaidIdOf';
 
 describe('mermaidIdOf', () => {
-  // Each of these broke the whole drawing in Mermaid 10.9.3, 11.0.0 and 11.17.2.
+  // Each of these broke a drawing with an edge in Mermaid 10.9.3, 11.0.0 and 11.17.2.
   it.each([
     '_blank',
     '_parent',
@@ -24,7 +24,12 @@ describe('mermaidIdOf', () => {
     'subgraph',
   ])('puts fp_ in front of the command word %s', (word) => expect(mermaidIdOf(word)).toBe(`fp_${word}`));
 
-  it.each(['call-model', 'end_call', 'ending', 'styles', 'default', 'direction', 'Call', 'END', 'x', 'o', '1', 'TD'])(
+  it('also does so when a number stands in front, because Mermaid reads the number and then the command', () => {
+    expect(mermaidIdOf('2end')).toBe('fp_2end');
+    expect(mermaidIdOf('10-self')).toBe('fp_10_self');
+  });
+
+  it.each(['call-model', 'end_call', 'ending', 'end2', '2-end', 'default', 'direction', 'Call', 'END', 'x', '1', 'TD'])(
     'leaves %s alone, because Mermaid reads it as an id',
     (id) => expect(mermaidIdOf(id)).toBe(id.replace('-', '_')),
   );

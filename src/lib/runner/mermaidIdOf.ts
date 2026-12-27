@@ -1,8 +1,8 @@
 /**
- * Words that Mermaid reads as a command. A stage with one of these ids broke the whole drawing.
+ * Words that Mermaid reads as a command, also with a number in front of them (`2end`).
  *
  * Measured on 27 December 2026: Mermaid 10.9.3, 11.0.0 and 11.17.2 were given every word of their own flowchart
- * grammar as an id, alone, at both ends of an edge and as a loop target. These sixteen failed in all three.
+ * grammar as an id. In all three, these sixteen broke a drawing as soon as an edge touched the stage.
  */
 const COMMAND_WORDS: ReadonlySet<string> = new Set([
   '_blank',
@@ -24,10 +24,10 @@ const COMMAND_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * A stage's id as Mermaid can read it: only `[A-Za-z0-9_]`, and `fp_` in front of a command word.
- * Every other id stays as it is, so drawings that people have saved do not change.
+ * A stage's id for a drawing: every sign outside `[A-Za-z0-9_]` becomes `_`, and a command word gets `fp_` in front.
+ * No other id gets `fp_`, so a drawing without a command word stays the same text.
  */
 export function mermaidIdOf(stageId: string): string {
   const id = (stageId || '').replace(/[^a-zA-Z0-9_]/g, '_') || '_';
-  return COMMAND_WORDS.has(id) ? `fp_${id}` : id;
+  return COMMAND_WORDS.has(id.replace(/^\d+/, '')) ? `fp_${id}` : id;
 }

@@ -157,6 +157,21 @@ describe('chart.toMermaid()', () => {
     ]);
   });
 
+  it('draws a branch, a fork child and a mount whose ids are Mermaid commands, from the builder too', () => {
+    const child = flowChart('Child', noop, 'child').build();
+    const chart = flowChart('Route', noop, 'route')
+      .addDeciderFunction('Pick', () => 'end', 'pick')
+      .addFunctionBranch('end', 'Stop here', noop)
+      .end()
+      .addListOfFunction([{ id: 'style', name: 'Style it', fn: noop }])
+      .addSubFlowChartNext('graph', child, 'Draw it');
+
+    const lines = chart.toMermaid().split('\n');
+    expect(lines).toEqual(expect.arrayContaining(['pick --> fp_end', 'fp_end["Stop here"]', 'fp_style["Style it"]']));
+    expect(lines.slice(-1)).toEqual(['fp_graph["Draw it"]']);
+    expect(chart.build().toMermaid()).toBe(lines.join('\n'));
+  });
+
   it('the builder draws the same text as the built chart, the loop target declared once by its name', () => {
     const b = builder();
     const fromBuilder = b.toMermaid();
