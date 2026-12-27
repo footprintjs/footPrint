@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- When a resumed step calls `refuseAnswer`, its pending writes stay out of shared state and replay. The record keeps the step’s reads in their original order, including reads made before and after a sibling changed a value.
+
 ## [17.0.0] - 2026-12-24
 
 ### Breaking

@@ -191,7 +191,11 @@ export const STAYS = [
   {
     group: 'frame',
     why: 'the engine’s frame (StageContext) and its diagnostics',
-    files: ['test/lib/memory/unit/StageContext.test.ts', 'test/lib/memory/unit/DiagnosticCollector.test.ts'],
+    files: [
+      'test/lib/memory/unit/StageContext.test.ts',
+      'test/lib/memory/unit/DiagnosticCollector.test.ts',
+      'test/lib/memory/unit/refusedWrites.test.ts',
+    ],
   },
   {
     group: 'frame',
