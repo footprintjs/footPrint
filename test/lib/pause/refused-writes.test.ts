@@ -2,6 +2,7 @@
 import { stateAt } from 'foottrace';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ScopeFacade } from '../../../src/advanced.js';
 import { flowChart, FlowChartExecutor, interrupt, refuseAnswer } from '../../../src/index.js';
 
 type State = Record<string, any>;
@@ -252,4 +253,66 @@ it.each([false, true])('does not publish a rollback as a user evaluation (draft 
   expect(last?.trace).toEqual([]);
   expect(last?.redactedPaths).toEqual([]);
   expect(last?.unchangedSets).toEqual(draft ? null : []);
+});
+
+describe.each(['delta', 'full'] as const)('custom scope factory (%s)', (commitValues) => {
+  for (const restore of [false, true]) {
+    for (const inFactory of [false, true]) {
+      it(`takes back both writes on ${restore ? 'restart' : 'live resume'} with the first in the ${
+        inFactory ? 'factory' : 'handler'
+      }`, async () => {
+        let answering = false;
+        let factoryWrites = 0;
+        const chart = flowChart<unknown, ScopeFacade>(
+          'Seed',
+          (s) => {
+            s.setValue('keep', 1);
+          },
+          'seed',
+        )
+          .addPausableFunction(
+            'Ask',
+            {
+              execute: () => 'review',
+              resume: (s, answer) => {
+                if (!inFactory) s.setValue('early', 1);
+                s.setValue('late', 1);
+                if (answer === 'invalid') refuseAnswer(s, wrong);
+              },
+            },
+            'ask',
+          )
+          .build();
+        const create = () =>
+          new FlowChartExecutor(chart, {
+            commitValues,
+            scopeFactory(ctx, name, input, env) {
+              const scope = new ScopeFacade(ctx, name, input, env);
+              if (answering && inFactory && name === 'Ask') {
+                factoryWrites++;
+                scope.setValue('early', 1);
+              }
+              return scope;
+            },
+          });
+        const first = create();
+        await first.run({});
+        const wait = first.getCheckpoint();
+        if (!wait) throw new Error('expected review');
+        const bytes = JSON.stringify(wait);
+        const executor = restore ? create() : first;
+        answering = true;
+        const checkpoint = restore ? JSON.parse(bytes) : wait;
+        await expect(executor.resume(checkpoint, 'invalid')).rejects.toBe(wrong);
+        expect(factoryWrites).toBe(Number(inFactory));
+        expect(JSON.stringify(checkpoint)).toBe(bytes);
+        const snap = executor.getSnapshot();
+        expect(snap.sharedState).toEqual({ keep: 1 });
+        expect(stateAt(snap, snap.commitLog.length - 1).state).toEqual({ keep: 1 });
+        const corrected = create();
+        await corrected.resume(JSON.parse(bytes), 'ok');
+        expect(corrected.getSnapshot().sharedState).toEqual({ keep: 1, early: 1, late: 1 });
+      });
+    }
+  }
 });

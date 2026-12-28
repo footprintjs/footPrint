@@ -176,7 +176,7 @@ export class StageContext {
   /** The step's `catchError`, set by the traverser beside {@link tags} on every visit. Never inherited. */
   declare catchError?: CatchErrorConfig;
 
-  /** Has this step refused its answer? Set by the stage runner, on a resumed run only. A `$call` of the step asks it. */
+  /** Has this step refused its answer? Set when the visit starts, before a resumed scope is built. A `$call` of the step asks it. */
   declare answerRefused?: () => boolean;
   /** The roots a reply can change, independent of optional write tracking. */
   private declare replyKeys?: Set<string>;

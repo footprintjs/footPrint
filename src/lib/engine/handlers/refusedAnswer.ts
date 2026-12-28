@@ -21,7 +21,6 @@ export function hearRefusals({ resume }: Resumed, context: StageContext, ...scop
   const at = context.failureIdentity;
   const refuse = (error: Error) => refusal.refuse(context, { error, at });
   for (const key of [...scopes, stageRunFrameFor(context)]) if (key) letRefuse(key, refuse);
-  context.answerRefused = () => refusal.of(context) !== undefined;
 }
 
 /** What the run fails with that ended with `thrown`: the refusal, when a step refused its answer. */
