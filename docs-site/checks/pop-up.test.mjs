@@ -170,6 +170,23 @@ test('the words can be read whenever they are there', () => {
   }
 });
 
+test('the road goes to the right edge only in a window where the words stand beside the picture', () => {
+  const css = read('pop-up/pop-up.css');
+  /** Does a media rule apply in a window of this size? One rem is 16 pixels. */
+  const applies = (rule, wide, high) => rule.split(',').some((one) => [...one.matchAll(/\((min|max)-(width|height): (\d+)rem\)|\((orientation): landscape\)/g)].every(([, edge, side, rem, turned]) => (turned ? wide >= high : edge === 'min' ? (side === 'width' ? wide : high) >= rem * 16 : (side === 'width' ? wide : high) <= rem * 16)));
+  const ruleWith = (part) => css.slice(0, css.indexOf(part)).match(/@media ([^{]+)\{(?![\s\S]*@media)/)[1];
+  const beside = ruleWith('--beside: 1');
+  const atTheRight = ruleWith('.parts { right:');
+  let low = 0;
+  for (let wide = 300; wide <= 1300; wide += 10)
+    for (let high = 240; high <= 900; high += 10) {
+      if (!applies(atTheRight, wide, high)) continue;
+      low += 1;
+      assert.ok(applies(beside, wide, high), `${wide} by ${high}: the road is at the right, and the words stand above the picture`);
+    }
+  assert.ok(low > 1000, 'the rule applies somewhere');
+});
+
 test('one can see which way it is without reading: while the drawing is gone, all is grey', () => {
   const strong = (rgb) => Math.max(...rgb) - Math.min(...rgb); // 0 is grey
   STOPS.forEach((stop, i) => {

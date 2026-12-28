@@ -71,7 +71,7 @@
   .pop-up.is-live [data-say] { top: 42%; }
   .pop-up.is-live .hero { transform: translateY(calc(var(--low, 0px) / -2)); }
 }
-@media (max-height: 30rem) and (orientation: landscape), (max-width: 60rem) and (max-height: 37rem) and (orientation: landscape) {
+@media (max-height: 30rem) and (orientation: landscape), (min-width: 40rem) and (max-width: 60rem) and (max-height: 37rem) and (orientation: landscape) {
   .pop-up.is-live .links { flex-wrap: nowrap; white-space: nowrap; }
   .pop-up.is-live :is(.hero, .last) { width: min(44vw, 24rem); }
   /* the road is under the picture, for there is no room under the words */
