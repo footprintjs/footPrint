@@ -1484,13 +1484,13 @@ export class StageContext {
 
   // ── Attempts (10.1) ────────────────────────────────────────────────────
 
+  #attentionForWrite(): StageAttention {
+    return (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted')));
+  }
+
   /** Append one attempt's record — the attempt runner calls this as each attempt ends. */
   recordAttempt(record: AttemptRecord): void {
     (this._attempts ??= []).push(record);
-    (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).recordAttempt(
-      record,
-      this.runtimeStageId,
-    );
     this.noteAttempt(record);
     // The stage attempt is over, however it ended: the calls it made stop (P2).
     this.endCalls(record.attempt);
@@ -1499,7 +1499,7 @@ export class StageContext {
   /** Stamp the series' summary — once, when the runner ends the series. */
   endAttempts(summary: AttemptSummary): void {
     this._attemptSummary = summary;
-    (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).recordSummary(summary);
+    this.#attentionForWrite().recordSummary(summary);
   }
 
   /** Reset only at the node's execution stamp, never between attempts. */
@@ -1509,9 +1509,7 @@ export class StageContext {
 
   /** Delegate the explicit retained-error fact; attention owns validation of its proof. */
   markStageFailure(): void {
-    (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).stageFailed(
-      this.debug.errorContext,
-    );
+    this.#attentionForWrite().stageFailed(this.debug.errorContext);
   }
 
   /**
@@ -1521,6 +1519,7 @@ export class StageContext {
    * note needs no second redaction pass. Without a sink the log does nothing (`EventLog · note`).
    */
   private noteAttempt(record: AttemptRecord, evidence?: Readonly<Record<string, unknown>>): void {
+    this.#attentionForWrite().recordAttempt(record, this.runtimeStageId);
     this.record.log?.note('attempt', { record, ...evidence });
   }
 
@@ -1689,14 +1688,10 @@ export class StageContext {
       (this._attempts ??= []).push(record);
       if (nativeCallStarted && record.kind === 'call' && record.target !== undefined)
         recordNativeCallTarget(this, record.target);
-      (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).recordAttempt(
-        record,
-        this.runtimeStageId,
-      );
       this.noteAttempt(record, evidence);
     } else {
       this._attemptsDropped += 1;
-      (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).attemptDropped();
+      this.#attentionForWrite().attemptDropped();
     }
     this._attemptReporter?.(record, structuredError);
   }
