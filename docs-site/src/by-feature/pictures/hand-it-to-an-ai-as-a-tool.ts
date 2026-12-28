@@ -10,7 +10,8 @@ import type { Seen } from '../pictures.ts';
 
 export async function draw(): Promise<Seen> {
   const { properties } = tool.inputSchema as { properties: Record<string, { type: string }> };
-  const [name, does] = [/^1\. (.+?) [—-]/m, /[—-] (.+)$/m].map((part) => part.exec(tool.description)?.[1]);
+  // the line of its first step: “1. name — what it does”
+  const [name, does] = tool.description.split('\n').find((line) => line.startsWith('1. '))?.slice(3).split(/ [—-] /) ?? [];
   const { price } = output as { price: number };
   sure('hand-it-to-an-ai-as-a-tool', Boolean(name && does) && tool.name === 'price' && Object.keys(properties).join() === 'item' && price === 149);
 

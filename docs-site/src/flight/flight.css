@@ -133,7 +133,7 @@
   .is-live .dials :is(.label, .wrote, dl, pre) { margin-top: 8px; }
 }
 /* A phone on its side: the sky at the left, the recorders at the right. */
-@media (min-width: 600px) and (max-width: 1100px) and (max-height: 899px) and (orientation: landscape), (min-width: 600px) and (max-height: 599px) {
+@media (min-width: 600px) and (max-width: 1100px) and (max-height: 899px) and (orientation: landscape), (min-width: 600px) and (max-height: 599px), (max-height: 30rem) and (orientation: landscape) {
   .flight-way.is-live { --road: min(max(33vw, 58svh), 100svh - var(--sl-nav-height) - var(--tape) - 24px); --under: calc(var(--sl-nav-height) + 14px); --card: min(100svh - var(--under) - 18px, var(--road) + var(--tape)); }
   .is-live > .flight { display: grid; grid-template: auto / minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; }
   .is-live .flight .wide-only { display: none; }

@@ -66,10 +66,13 @@
 @media (max-height: 30rem) and (orientation: landscape) {
   .pop-up.is-live :is(.title, .hero .title) { font-size: clamp(1.5rem, 8.4svh, 2.4rem); }
   .pop-up.is-live .text { margin-top: 0.5rem; font-size: 0.92rem; line-height: 1.38; }
-  .pop-up.is-live .links { flex-wrap: nowrap; margin-top: 0.7rem; white-space: nowrap; }
+  .pop-up.is-live .links { margin-top: 0.7rem; }
   .pop-up.is-live { --wide: min(38vw, 24rem); }
   .pop-up.is-live [data-say] { top: 42%; }
   .pop-up.is-live .hero { transform: translateY(calc(var(--low, 0px) / -2)); }
+}
+@media (max-height: 30rem) and (orientation: landscape), (max-width: 60rem) and (max-height: 37rem) and (orientation: landscape) {
+  .pop-up.is-live .links { flex-wrap: nowrap; white-space: nowrap; }
   .pop-up.is-live :is(.hero, .last) { width: min(44vw, 24rem); }
   /* the road is under the picture, for there is no room under the words */
   .pop-up.is-live .parts { right: 0.8rem; left: auto; max-width: calc(100vw - var(--from) - min(44vw, 24rem) - 1.6rem); }
