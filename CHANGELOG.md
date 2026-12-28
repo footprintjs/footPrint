@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A drawing no longer breaks when a step has the id `call`, `end`, `style` or another Mermaid command.** Mermaid read such an id as a command, also with a number in front (`2end`), and showed an error instead of the drawing, on GitHub too. `toMermaid()` and `describeChart()` now draw that step under the id `fp_call`, `fp_end` and so on. Its label does not change, and the chart keeps your own id everywhere else. A drawing without such a step does not change.
+
 ## [17.0.0] - 2026-12-24
 
 ### Breaking

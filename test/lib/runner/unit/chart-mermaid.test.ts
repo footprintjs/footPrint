@@ -2,7 +2,8 @@
  * chart.toMermaid() — the one walker (`RunnableChart.ts · chartToMermaid`), shared with `FlowChartBuilder · toMermaid`.
  *
  * Test types: Byte-identity (a chart with a decider, a fork, a mount and a loop draws as it always did) · Boundary
- * (a `"` in a name; two ids that sanitise alike) · Contract (the builder and the built chart draw the same text).
+ * (a `"` in a name; two ids that sanitise alike; an id that is a Mermaid command) · Contract (the builder and the built
+ * chart draw the same text).
  */
 import { describe, expect, it } from 'vitest';
 
@@ -136,6 +137,39 @@ describe('chart.toMermaid()', () => {
       'mount_2 --> finish',
       'finish["Finish"]',
     ]);
+  });
+
+  it('draws a stage whose id is a Mermaid command under another id, at every edge and as a loop target', () => {
+    const chart = flowChart('Ask', noop, 'call')
+      .addFunction('Read', noop, 'fp-call')
+      .addFunction('Finish', noop, 'end')
+      .loopTo('call')
+      .build();
+
+    expect(chart.toMermaid().split('\n')).toEqual([
+      'flowchart TD',
+      'fp_call["Ask"]',
+      'fp_call --> fp_call_2',
+      'fp_call_2["Read"]',
+      'fp_call_2 --> fp_end',
+      'fp_end["Finish"]',
+      'fp_end --> fp_call',
+    ]);
+  });
+
+  it('draws a branch, a fork child and a mount whose ids are Mermaid commands, from the builder too', () => {
+    const child = flowChart('Child', noop, 'child').build();
+    const chart = flowChart('Route', noop, 'route')
+      .addDeciderFunction('Pick', () => 'end', 'pick')
+      .addFunctionBranch('end', 'Stop here', noop)
+      .end()
+      .addListOfFunction([{ id: 'style', name: 'Style it', fn: noop }])
+      .addSubFlowChartNext('graph', child, 'Draw it');
+
+    const lines = chart.toMermaid().split('\n');
+    expect(lines).toEqual(expect.arrayContaining(['pick --> fp_end', 'fp_end["Stop here"]', 'fp_style["Style it"]']));
+    expect(lines.slice(-1)).toEqual(['fp_graph["Draw it"]']);
+    expect(chart.build().toMermaid()).toBe(lines.join('\n'));
   });
 
   it('the builder draws the same text as the built chart, the loop target declared once by its name', () => {

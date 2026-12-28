@@ -13,6 +13,7 @@ import type { JsonSchema } from '../contract/types.js';
 import type { FlowRecorder } from '../engine/narrative/types.js';
 import type { RunOptions, StageNode } from '../engine/types.js';
 import type { RedactionPolicy, ScopeRecorder } from '../scope/types.js';
+import { mermaidIdOf } from './mermaidIdOf.js';
 import { type RunResult, RunContext } from './RunContext.js';
 
 /** OpenAPI generation options. */
@@ -106,7 +107,8 @@ export interface RunnableFlowChart<TOut = any, TScope = any> extends FlowChart<T
  * Draw the default `flowchart TD` from a chart root. Declare each node once and draw every edge.
  * A loop-reference stub points to the first placement of its target ID, as the engine's loop lookup does.
  * Labels escape quotes as `#quot;`.
- * IDs use `[A-Za-z0-9_]`; collisions get `_2`, `_3`, and so on in encounter order.
+ * IDs use `[A-Za-z0-9_]`, with `fp_` in front of a Mermaid command word (`mermaidIdOf.ts`); collisions get `_2`, `_3`,
+ * and so on in encounter order.
  */
 export function chartToMermaid(root: StageNode): string {
   const lines: string[] = ['flowchart TD'];
@@ -114,7 +116,7 @@ export function chartToMermaid(root: StageNode): string {
   const firstByStageId = new Map<string, { id: string; claimed: boolean }>();
   const taken = new Set<string>();
   const allocateId = (id: string): string => {
-    const base = (id || '').replace(/[^a-zA-Z0-9_]/g, '_') || '_';
+    const base = mermaidIdOf(id);
     let mermaidId = base;
     for (let n = 2; taken.has(mermaidId); n++) mermaidId = `${base}_${n}`;
     taken.add(mermaidId);

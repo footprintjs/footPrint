@@ -831,6 +831,7 @@ console.log(entries.map(({ type, stageName }) => ({ type, stageName })));
 Call `builder.toMermaid()` to draw the chart while building it, or `chart.toMermaid()`
 once it is built. Both draw subflow mounts as single nodes by default.
 The default diagram draws each placement of a repeated ID separately and sends loop edges to the first placement.
+A stage whose ID is a Mermaid command, such as `call` or `end`, gets `fp_` in front of its ID in the diagram only.
 
 ```typescript
 const builder = flowChart('A', fnA, 'a')
