@@ -3,7 +3,8 @@ import { Group, InstancedMesh, Object3D, Vector3, CapsuleGeometry, CatmullRomCur
 import type { Run } from '../../order/record.ts';
 import { AT, JOINS, PLACE, TIMES, standing } from '../script.ts';
 import { ease, win } from '../../film/math.ts';
-import { boxOf, colour, fade, glow, matter, put, slab, solid, words } from '../../film/look.ts';
+import { fade, put, solid } from '../../film/things.ts';
+import { boxOf, colour, glow, matter, slab, words } from './look.ts';
 import { LANE } from './walk.ts';
 
 const HIGH = 0.45;

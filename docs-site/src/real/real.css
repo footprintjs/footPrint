@@ -1,0 +1,37 @@
+/* The real world. What you build is paper. Wherever something runs and a recorder writes, the paper is torn open, and there is the sky.
+   It stays simple: one real thing at a time (its picture is made in bake/), and all that is said about it stands on quiet dark glass. */
+
+/* ---- The air. White words can be read on every part of it. */
+.real, :root:has(.real-page) .main-frame { --ink: #fff; --soft: #e3eefc; --name: #ffd9ad; --quiet: #b9cbe2; --glass: #0b2039; --hair: rgb(255 255 255 / 0.14); --mono: var(--sl-font-mono); }
+.real { --ring: var(--gold); position: relative; background: linear-gradient(#2d72b7, var(--air) 30rem); color: #fff; }
+.real, .sky-half, :root:has(.real-page) { --air: #1c5a9f; }
+.real .home { background: none; }
+.real .home h2 { letter-spacing: -0.03em; }
+
+/* ---- Dark glass, as of a screen that somebody watches. */
+.glass { border: 1px solid var(--hair); border-radius: 20px; background: var(--glass); }
+.glass h3 { margin: 0; color: #fff; font: 800 1.5rem/1.1 var(--letters); letter-spacing: -0.02em; }
+/* what one writes in the code */
+.label { display: block; box-sizing: border-box; width: fit-content; max-width: 100%; padding: 0.24rem 0.65rem; border-radius: 6px; background: #b0380f; color: #fff; font: 600 0.82rem/1.4 var(--mono); }
+.real pre { --astro-code-background: transparent; --astro-code-foreground: #e6f1ff; --astro-code-token-constant: #ffc83a; --astro-code-token-string: #8ef0b8; --astro-code-token-string-expression: #8ef0b8; --astro-code-token-comment: #c9d3ee; --astro-code-token-keyword: #ffb3d2; --astro-code-token-parameter: #ffd9a8; --astro-code-token-function: #a9e4ff; --astro-code-token-punctuation: #c9d3ee; --astro-code-token-link: #a9e4ff; }
+/* a lamp. What is inside of it is its light. */
+.lamp { position: relative; display: block; width: 26px; aspect-ratio: 1; background: url('./pictures/lamp-off.webp?no-inline') 50% / contain no-repeat; }
+.lamp > * { position: absolute; inset: 0; background: url('./pictures/lamp-green.webp?no-inline') 50% / contain no-repeat; filter: drop-shadow(0 0 7px rgb(70 255 130 / 0.75)); }
+.lamp.red > * { background-image: url('./pictures/lamp-red.webp?no-inline'); filter: drop-shadow(0 0 8px rgb(255 70 40 / 0.9)); }
+.lamp.amber > * { background-image: url('./pictures/lamp-amber.webp?no-inline'); filter: drop-shadow(0 0 8px rgb(255 176 32 / 0.9)); }
+/* the one that writes: it stands at the top of each part about recorders */
+.recorder { display: block; width: min(16rem, 64%); height: auto; margin: 0 0 1.6rem; filter: drop-shadow(0 16px 12px rgb(2 12 32 / 0.35)); }
+/* the same button as on paper, in white */
+.real .oval { --top: #fff; --side: #a9c1de; --rim: var(--glass); color: var(--glass); }
+
+/* ---- Where the paper ends. Its shadow falls down, and never up on the paper itself. */
+.torn { --edge: 60px; clip-path: inset(0 0 -24px); position: absolute; z-index: 3; right: 0; bottom: calc(1px - var(--edge)); left: 0; height: var(--edge); pointer-events: none; filter: drop-shadow(0 7px 7px rgb(2 12 32 / 0.42)); }
+.torn::before, .torn::after { inset: 0; }
+:is(.torn, :root:has(.real-page) .main-frame)::before, :is(.torn, :root:has(.real-page) .main-frame)::after { position: absolute; clip-path: inset(0 0 3px); content: ''; }
+:is(.torn, :root:has(.real-page) .main-frame)::before { background: linear-gradient(#fffefa 30%, #efe4cb); mask: url('./pictures/torn-inside.svg?no-inline') 50% 0 / 960px 60px repeat-x; }
+:is(.torn, :root:has(.real-page) .main-frame)::after { background: linear-gradient(90deg, var(--lines-5) 1px, transparent 1px) 50% 0 / 110px 100%, linear-gradient(90deg, var(--lines) 1px, transparent 1px) 50% 0 / 22px 100%, var(--floor); mask: url('./pictures/torn-print.svg?no-inline') 50% 0 / 960px 60px repeat-x; }
+/* inside of the real world: the sheet above ends here, and below the next one begins */
+.torn.down { top: -1px; bottom: auto; }
+.torn.up { bottom: -1px; rotate: 180deg; filter: drop-shadow(0 3px 5px rgb(2 12 32 / 0.4)); }
+.torn.up::after { background-position: calc(50% - 1px) 0; }
+.paper-page { background: linear-gradient(var(--lines-5) 1px, transparent 1px) 0 100% / 100% 110px, linear-gradient(90deg, var(--lines-5) 1px, transparent 1px) 50% 0 / 110px 100%, linear-gradient(var(--lines) 1px, transparent 1px) 0 100% / 100% 22px, linear-gradient(90deg, var(--lines) 1px, transparent 1px) 50% 0 / 22px 100%, var(--floor); }

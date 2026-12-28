@@ -1,0 +1,46 @@
+---
+/** The second half of the home page. The first half builds the app on yellow paper, and here it flies: this is the world of the recorders. */
+import '../home/home.css';
+import '../signs/signs.css';
+import '../motion/picture.css';
+import '../real/real.css';
+import Decide from './Decide.astro';
+import Flight from './Flight.astro';
+import Hands from './Hands.astro';
+import Takeoff from './Takeoff.astro';
+import Translate from './Translate.astro';
+import box from '../real/pictures/recorder.webp';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Takeoff />
+<div class="real sky-half">
+  <section class="home not-content" aria-labelledby="flight">
+    <header>
+      <h2 id="flight">Plug in a recorder. It writes while the flow runs.</h2>
+      <div>
+        <img class="recorder" src={box.src} width={box.width} height={box.height} alt="An orange flight recorder" loading="lazy" decoding="async" />
+        <p>A recorder is a small object with hooks. The flow calls a hook each time something happens. What the recorder makes of it is up to you: a log, a check, a number, an alarm.</p>
+      </div>
+    </header>
+    <Flight />
+    <p class="more">If a recorder breaks, the flight goes on. In this run we let the courier miss the first try, and gave it 40 ms for each answer.</p>
+    <p class="more"><a class="oval" href={`${base}/features/#recorders`}>All recorders, and everything they can hear</a></p>
+  </section>
+  <section class="home not-content" aria-labelledby="translate">
+    <header>
+      <h2 id="translate">It speaks the language of your tool. Live.</h2>
+      <p>A recorder is also a translator. It hears one event and hands it on in the shape you want, while the flow runs. No export afterwards, and no second job.</p>
+    </header>
+    <Translate />
+  </section>
+  <section class="home not-content" aria-labelledby="decide">
+    <header>
+      <h2 id="decide">Decide on it while it flies.</h2>
+      <p>An alarm or a rollback is a decision, and a decision needs data. Here the data is there in the moment it happens, and already in one piece.</p>
+    </header>
+    <Decide />
+  </section>
+  <Hands />
+  <div class="torn up" aria-hidden="true"></div>
+</div>

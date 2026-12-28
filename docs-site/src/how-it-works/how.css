@@ -1,5 +1,4 @@
-/* What the two films share comes first, see ../flow-first/flow-first.css. */
-@import '../film/film.css';
+@import './film.css';
 
 /* The page "How it works": its film, and below it the colours of the home page (../home/home.css). */
 /* `:where` makes this the weakest rule of the page, so it never wins over ../home/home.css, whichever is loaded first. */

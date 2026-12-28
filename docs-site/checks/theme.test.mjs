@@ -21,13 +21,13 @@ test('every page loads the look, by an address that is new whenever the look is'
   assert.deepEqual(looks, [`/footPrint/theme.css?${createHash('sha256').update(read('public/theme.css')).digest('hex').slice(0, 8)}`]);
 });
 
-const night = colours(':root, .flow-first');
+const night = colours(':root {');
 const day = colours(":root[data-theme='light']");
 const BY = { night: night.all, day: { ...night.all, ...day.all } };
 
 test('a page with pictures is on yellow paper, whatever the theme of the reader is', () => {
-  assert.equal(day.on, ":root[data-theme='light'], :root:has(.home, .feature), .flow-first.on-paper");
-  // a film goes from the night to the day, so each colour of the day has to be there by night as well
+  assert.equal(day.on, ":root[data-theme='light'], :root:has(.home, .feature)");
+  // a reader may change from one to the other, so each colour of the day has to be there by night as well
   for (const name of Object.keys(day.all)) assert.ok(name in night.all || name === '--sl-color-purple-high', `the night needs ${name}`);
   assert.equal(css.match(/data-theme/g).length, 1, 'all colours of the day stand in one place');
   const [r, g, b] = [1, 3, 5].map((at) => parseInt(day.all['--floor'].slice(at, at + 2), 16));
@@ -62,7 +62,7 @@ for (const theme of ['night', 'day']) {
 test('the ring of the keyboard can be seen on every ground, and no page makes its own', () => {
   const [, reached, light, ring] = css.match(/:where\(([^)]+)\):focus-visible, [^{]*\{ --lit: 0 0 0 3px (#fff); outline: 3px solid var\((--ring)\); outline-offset: 3px; \}/).map((one) => (one === '#fff' ? '#ffffff' : one));
   assert.equal(reached, 'a, button, summary, select, pre, video, [tabindex]');
-  const dark = colours(':root {').all[ring];
+  const dark = night.all[ring];
   assert.ok(contrast(light, dark) >= 3, 'the two lines differ');
   // what lies behind something that can be pressed
   const grounds = (theme) => [

@@ -4,4 +4,4 @@ interface Props { call: string }
 const { call } = Astro.props;
 ---
 
-<code>{call.split(/(?<=\()/).map((bit) => <>{bit}<wbr /></>)}</code>
+<code>{call.split(/(?<=\()/).map((bit) => <><span>{bit}</span><wbr /></>)}</code>

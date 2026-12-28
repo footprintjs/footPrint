@@ -7,15 +7,16 @@ numbers, and a small player sets the looks from these numbers. There is no anima
 | Folder | What it holds |
 |---|---|
 | `track.ts` | What one thing does over time. Pure numbers, so a test can ask for any moment. |
-| `iso.ts`, `person.ts` | The world: blocks, ways, footprints, signs, people. `Scene.walk()` lets somebody walk, and says when they are where. |
+| `iso.ts`, `person.ts` | The world: blocks, ways, signs, people. `Scene.walk()` lets the run fly, and says when it is where. `Scene.back()` lets somebody walk back from a value on foot, in green. |
+| `plane.ts`, `floor.ts`, `note.ts` | The paper plane that is the run and how it flies, the shadow under a block, and a sheet with lines that are written one by one. |
 | `frames.ts` | `Sheet`: all that moves in one part of a page, the words around the picture too. Each thing has a number (`data-m`). |
 | `play.ts` | The player. A picture plays while it is in the window, and only what changes just now is touched. |
 | `View.astro`, `Shared.astro`, `Pause.astro`, `LitCode.astro` | A picture on the page, what all pictures share, the button that stops them, and code that lights up while it works. |
 | `../shapes/` | Every kind of flow has a file for its picture. The home page shows seven of them (`HOME`), Features all. |
 | `../kinds/` | The names and words of all kinds, the charts that run (`charts.ts`), and what the record says about them (`said.ts`). |
 | `../kinds/tape.ts`, `clock.ts` | Runs a chart and keeps what its recorders heard. The clock is ours, the order of things is the library's. |
-| `../listen/` | Recorders: one run and what they write (`plugged.ts`), and who waits for a slow one (`hands.ts`, from the run in `../recorders/race.ts`). |
-| `../turns/` | When a recorder in the queue gets its turn: one line for all that is ready (How it works). |
+| `../flight/` | The run half of the site: the flight with four recorders that the reader's thumb moves, and who waits for a slow recorder, from the run in `../recorders/race.ts` ([its notes](../flight/README.md)). |
+| `../turns/` | When a recorder in the queue gets its turn: one runway for all that is ready (How it works). |
 | `../first/`, `../home/` | The first flow, the end of the page, and the parts of the home page. |
 
 ## Rules
@@ -31,6 +32,8 @@ numbers, and a small player sets the looks from these numbers. There is no anima
   and stand still anywhere.
 - **The page is complete before anything moves.** Each part has a still moment that tells its story (`still`). It is what
   readers see without scripts, and when they have asked for less motion.
+- **The run is a paper plane**, in every picture, film and menu. It leaves one footprint on each step where it stayed, because
+  footprints are the record. Who walks back from a value goes on foot.
 - **Every kind of flow has its own colours** (`../shapes/worlds.ts`), so the eye finds it at once. On the home
   page the whole tile is a link to that kind on the Features page.
 - **No rule may depend on which style sheet comes first.** Astro puts sheets that several pages use into files of their
@@ -57,8 +60,10 @@ To look at one moment of a picture, run this in the browser console (seconds):
 document.querySelector('[data-picture]').dispatchEvent(new CustomEvent('picture:to', { detail: 4 }));
 ```
 
+The flight of the home page listens to the same event, on `[data-tape]`, and its take-off on `[data-takeoff]`.
+
 A new kind of flow on this page needs a chart and an entry in `../kinds/`, a picture in `../shapes/`, and an entry in
 `shapes.ts` and `worlds.ts`.
 
-Checks: `node --test checks/pictures.test.mjs checks/pages.test.mjs` and `../node_modules/.bin/tsc -p tsconfig.pages.json`,
+Checks: `node --test checks/pictures.test.mjs checks/flight.test.mjs checks/pages.test.mjs` and `../node_modules/.bin/tsc -p tsconfig.pages.json`,
 from `docs-site`.

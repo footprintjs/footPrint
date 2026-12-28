@@ -4,6 +4,9 @@ description: InputValidationError, structured errors, and error observation with
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import Look from '../../../../by-feature/Look.astro';
+
+<Look of="when-something-fails" />
 
 footprintjs preserves structured error information through the recorder pipeline. When a stage throws, the error flows to both the narrative and any attached FlowRecorder — with field-level details intact.
 

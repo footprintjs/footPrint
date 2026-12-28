@@ -1,0 +1,85 @@
+---
+/** The opening of the second half of the page: the paper tears, the plan on it folds itself into a plane and flies into the real world. There one sees what is new about its notes: they come out as one chain. */
+import Live from '../film/Live.astro';
+import { sure } from '../kinds/tape.ts';
+import { drawn, NAMES, plane } from './fold.ts';
+import { flown } from './run.ts';
+import { COVER, END, HOLD, SPEED } from './takeoff.ts';
+import { inkOf } from './way.ts';
+import '../real/real.css';
+import './takeoff.css';
+import groundTall from '../real/pictures/ground-tall.webp';
+import groundWide from '../real/pictures/ground-wide.webp';
+import memory from '../real/pictures/memory.webp';
+import skyTall from '../real/pictures/sky-tall.webp';
+import skyWide from '../real/pictures/sky-wide.webp';
+import through from '../real/pictures/through.webp';
+import watch from '../real/pictures/watch.webp';
+
+const { moments } = await flown();
+/** Nine of the events are enough to see it. They keep their order. */
+const NOTES: readonly (readonly [hook: string, says: (what: string) => string])[] = [
+  ['onRunStart', (what) => what], ['onWrite', (what) => what], ['onRead', (what) => `reads ${what.split(' ')[0]}`], ['onDecision', (what) => what],
+  ['onAttempt', (what) => what], ['onStageRetry', (what) => what], ['onWrite', (what) => what], ['onAttempt', (what) => what], ['onRunEnd', (what) => what],
+];
+let from = 0;
+const notes = NOTES.map(([hook, says]) => {
+  const at = moments.findIndex((one, i) => i >= from && one.hook === hook);
+  if (at < 0) throw new Error(`The flight has no ${hook} in this place.`);
+  from = at + 1;
+  const { what, step } = moments[at]!;
+  return { text: says(what).replace(' = ', '='), step: step || 'the run', bad: what.endsWith('failed') };
+});
+const WORDS = [
+  { title: 'Now it flies.', text: 'A run of your flow is a flight. And on every flight somebody has to write down what happens.' },
+  { title: 'The usual way: loose log lines.', text: 'The plane throws them out, and they fall on a heap. Each line says something, but not where it belongs.', tag: 'A drawn example' },
+  { title: 'Then comes a second job.', text: 'Somebody has to pick them up, sort them and join them. That takes time and memory again.', tag: 'A drawn example' },
+  { title: 'Here they drop as one chain.', text: 'Every event comes right behind the one before it, with its run and its step, while the plane still flies. There is nothing to sort or join afterwards.', tag: 'From a recorded run' },
+];
+// the plan on the sheet is the plan of this run
+sure('plan', moments.every(({ step, name }) => !step || (NAMES as readonly string[]).includes(name)));
+const still = plane({ fold: 1, at: [200, 105], size: 78, tip: 47, turn: -36, bank: -8, spin: 0 });
+---
+
+<section class="pop-up takeoff not-content" aria-labelledby="listen" data-takeoff style={`--long: ${Math.round((HOLD + END) * SPEED * 100)}svh; --cover: ${COVER * 100}svh; --hold: ${HOLD * SPEED * 100}svh`}>
+  <Live motion />
+  <div class="world" aria-hidden="true">
+    <picture class="far"><source media="(orientation: portrait)" srcset={skyTall.src} /><img src={skyWide.src} alt="" loading="lazy" decoding="async" /></picture>
+    <div class="floor">
+      <picture><source media="(orientation: portrait)" srcset={groundTall.src} /><img src={groundWide.src} alt="" loading="lazy" decoding="async" /></picture>
+      <span class="watch"><img src={watch.src} alt="" loading="lazy" decoding="async" /><i></i></span>
+      <span class="memory"><img src={memory.src} alt="" loading="lazy" decoding="async" />{notes.map((_, i) => <i style={`--n: ${i}`}></i>)}</span>
+    </div>
+  </div>
+  <div class="covers">
+    <div class="cover paper-page">
+      <h2 class="title" id="listen">You built it on paper.</h2>
+      <s class="torn" aria-hidden="true"></s>
+    </div>
+  </div>
+  <div class="stage">
+    <ol class="loose" aria-label="What happened in this run, in order">
+      {notes.map(({ text, step, bad }) => <li class:list={{ bad }}><div><i><s aria-hidden="true">?</s><b>{step}</b></i><span>{text}</span></div></li>)}
+    </ol>
+    <svg class="aloft" viewBox="0 0 400 210" aria-hidden="true">
+      <path class="ring rim" d="" /><path class="ring" d="" />
+      <g class="paper-plane" set:html={drawn(still, inkOf(78))} />
+    </svg>
+    <canvas aria-hidden="true"></canvas>
+    <img class="through" src={through.src} alt="" loading="lazy" decoding="async" />
+    <div class="cards">
+      {WORDS.map(({ title, text, tag }) => (
+        <div data-say>
+          <p class="title">{title}</p>
+          <p class="text">{text}</p>
+          {tag && <p class="tag">{tag}</p>}
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<script>
+  import { soar } from './soar.ts';
+  for (const root of document.querySelectorAll<HTMLElement>('[data-takeoff]')) soar(root);
+</script>

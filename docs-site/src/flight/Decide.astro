@@ -1,0 +1,25 @@
+---
+/** What people decide on what a recorder says: a lamp asks, a hook has the answer, and what one does is up to them. */
+import './decide.css';
+/** The question, the hook or the recorder that has the answer, and what one does. */
+const DECIDE = [
+  ['Does a service not answer?', 'onAttempt', 'each try of a step that may try again, and why it failed', 'Call the team, or let the flow take another way.'],
+  ['Is the new version worse?', 'onRunFailed', 'each run that ended with an error', 'Tell your release tool to roll back.'],
+  ['Does it get slower?', 'metrics()', 'how long each step took', 'Raise an alarm at the limit you set.'],
+] as const;
+---
+
+<div class="decide">
+  {DECIDE.map(([question, name, tells, then]) => (
+    <article class="glass">
+      <span class="lamp amber"><i /></span>
+      <h3>{question}</h3>
+      <p class="tells"><code class="label">{name}</code>{tells}</p>
+      <p class="then">{then}</p>
+    </article>
+  ))}
+</div>
+<ul class="stays-yours">
+  <li><b>What stays yours.</b> The library has no ready-made alarm and no button to roll back. Your recorder calls the tool you already have.</li>
+  <li><b>What it cannot hear.</b> A server that is switched off writes nothing. So let something outside ask, too, whether it is still there.</li>
+</ul>

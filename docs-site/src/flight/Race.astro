@@ -1,0 +1,29 @@
+---
+/** The sky over one way to attach a recorder: how the run comes on while somebody writes. It moves with the picture below it. */
+import { FROM, TO, type Air } from './race.ts';
+import { photo } from './photo.ts';
+import paper from '../real/pictures/plane.webp';
+import tall from '../real/pictures/tower.webp';
+/** `tower`: somebody else writes, and stands on the ground. */
+interface Props { air: Air; tower?: boolean }
+const { air: { plane: flies, goal, stops }, tower = false } = Astro.props;
+const [SIZE, HIGH] = [25, 40];
+const says = stops.length ? `The plane stands still ${stops.length} times on its way, each time until a note is written.` : 'The plane never stands still on its way.';
+---
+
+<div class="race-air">
+  <svg viewBox="0 0 400 84" role="img" aria-label={says}>
+    {tower && <image href={tall.src} x="20" y="10" width="52" height="80" />}
+    <path class="route" d={`M${FROM} ${HIGH}H${TO + 30}`} />
+    {stops.map(({ x, moves }) => (
+      <g transform={`translate(${x.toFixed(1)} 13)`}>
+        <g class="held" {...moves}><circle r="8.5" /><path d="M-2.7 -3.4V3.4M2.7 -3.4V3.4" /></g>
+      </g>
+    ))}
+    <g class="goal" transform={`translate(${TO + 40} ${HIGH})`}>
+      <path d="M0 30V-24" /><path class="flag" d="M0 -23H24L18 -14L24 -5H0Z" />
+      <g {...goal}><path class="flag good" d="M0 -23H24L18 -14L24 -5H0Z" /></g>
+    </g>
+    <g {...flies}><image href={paper.src} {...photo(SIZE)} transform={`translate(0 ${HIGH}) rotate(12)`} /></g>
+  </svg>
+</div>

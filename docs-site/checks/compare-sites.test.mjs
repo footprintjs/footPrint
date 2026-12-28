@@ -441,6 +441,32 @@ test('one ceiling stands for the pages of all features, and only for them', asyn
   assert.equal(ceilingOf('my-features/loop/index.html'), undefined);
 });
 
+test('a guide has a ceiling only while it has a picture or stands in the sky', async (t) => {
+  const root = await fixture(t);
+  const most = CEILINGS['guides/*/*/index.html'].css;
+  const style = (bytes) => `<style>${' '.repeat(bytes)}</style>`;
+  const write = (name, body) => writeFile(join(root, `guides/features/${name}/index.html`), plainPage(body));
+  for (const name of ['recorders', 'fork']) {
+    await mkdir(join(root, 'guides/features', name), { recursive: true });
+    await write(name, 'Before');
+  }
+  const before = await auditSite(root);
+  await write('recorders', `<div data-own-look></div>${style(most)}`);
+  await write('fork', style(1));
+  const report = compareSites(before, await auditSite(root));
+  assert.deepEqual(report.budgets.after.ownPages, ['guides/features/recorders/index.html']);
+  assert.deepEqual(
+    report.budgetGrowth.map((growth) => [growth.scope, growth.kind]),
+    [['guides/features/fork/index.html', 'css']],
+  );
+
+  await write('recorders', `<div data-own-look></div>${style(most + 1)}`);
+  await write('fork', 'Before');
+  assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
+    `Page over its css ceiling: guides/features/recorders/index.html ${most + 1} > ${most}`,
+  ]);
+});
+
 test('refuses files of such a page when another page loads them as well', async (t) => {
   const root = await fixture(t);
   const before = await auditSite(root);

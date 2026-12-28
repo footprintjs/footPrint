@@ -21,3 +21,5 @@ export const answer = {
   title: 'What you get',
   lines: [`sharedState  ${asCode(sharedState)}`, 'commitLog', ...commitLog.map(({ stage, stageId, overwrite }) => `  ${stage ?? stageId}: ${asCode(overwrite)}`)],
 };
+/** For the picture. */
+export { commitLog, sharedState };

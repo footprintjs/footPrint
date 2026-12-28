@@ -30,3 +30,5 @@ export const answer = {
   title: 'What you know afterwards',
   lines: [`thrown       ${String(thrown)}`, `failure      ${asCode({ category: failure?.category, stage: { runtimeStageId: failure?.stage?.runtimeStageId } })}`, `sharedState  ${asCode({ ...rest, mail: { message: mail.message, stageId: mail.stageId } })}`],
 };
+/** For the picture. */
+export { failure, sharedState, thrown };

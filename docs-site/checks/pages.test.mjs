@@ -2,12 +2,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { because, told, view } from '../src/how-it-works/view.ts';
 import { KINDS } from '../src/kinds/kinds.ts';
 import { region } from '../src/model/region.ts';
+import { FEATURES } from '../src/by-feature/list.ts';
+import { chain } from '../src/flight/hop.ts';
+import { drawing, SHARED } from '../src/motion/iso.ts';
 
 const read = (path) => readFile(new URL(`../src/${path}`, import.meta.url), 'utf8');
 const parts = async (how) => {
@@ -17,8 +20,8 @@ const parts = async (how) => {
 const [oneByOne, atOnce] = await Promise.all([parts('one-by-one'), parts('at-once')]);
 const { before, after } = oneByOne.get('the order, before and after the fix');
 const afterTheEnd = oneByOne.get('after the end');
-const pile = oneByOne.get('a long pile');
-for (const name of ['after the end', 'a long pile']) oneByOne.delete(name);
+const [pile, alarm] = ['a long pile', 'the alarm'].map((name) => oneByOne.get(name));
+for (const name of ['after the end', 'a long pile', 'the alarm']) oneByOne.delete(name);
 
 test('the parts of the pages are the same when they are made at once, as the site does it', () => {
   assert.equal(atOnce.size, oneByOne.size);
@@ -27,6 +30,10 @@ test('the parts of the pages are the same when they are made at once, as the sit
 
 test('a flow on the side is still at work when the main one has ended', () => {
   assert.deepEqual(afterTheEnd, { aside: 40, together: 0 });
+});
+
+test('the alarm of the home page rings for each failure, also for the last one and for a step with one try only', () => {
+  assert.deepEqual(alarm, { once: 1, twice: 2, works: 0 });
 });
 
 test('the fix of the story is one sign in one step, and nothing else', async () => {
@@ -121,27 +128,65 @@ test('the algorithm and the app are one drawing, and the run on it is the record
   assert.match(said, /tier "premium" eq "premium" ✓, and chose Express/);
 });
 
-test('the rules of a film come after those that both films share', async () => {
-  for (const sheet of ['flow-first/flow-first.css', 'how-it-works/how.css']) {
-    const [first] = (await read(sheet)).replace(/\/\*[\s\S]*?\*\//g, '').trim().split('\n');
-    assert.equal(first, "@import '../film/film.css';", sheet);
-  }
-  // a second way in would give it a file of its own, and nobody knows which file of a page is loaded first
-  const files = (await readdir(new URL('../src/', import.meta.url), { recursive: true })).filter((file) => /\.(astro|ts|css|mdx?)$/.test(file));
-  assert.ok(files.length > 100);
-  const ways = [];
-  for (const file of files) if (/import\b[^;]*film\.css['")]/.test(await read(file))) ways.push(file);
-  assert.deepEqual(ways.sort(), ['flow-first/flow-first.css', 'how-it-works/how.css']);
-});
-
 test('the file holds the finished steps while the next one is at work', () => {
-  const { killed } = oneByOne.get('the extras');
-  assert.deepEqual(killed.done, ['Order', 'Charge']);
-  assert.deepEqual(killed.lines.map(({ kind }) => kind), ['opened', 'commit', 'note', 'commit']);
+  const { done, lines } = oneByOne.get('the file while a step is at work');
+  assert.deepEqual(done, ['Order', 'Charge']);
+  assert.deepEqual(lines.map(({ kind }) => kind), ['opened', 'commit', 'note', 'commit']);
 });
 
-test('the placeholder stands in every line of the story that would have the secret', () => {
-  const { secret } = oneByOne.get('the extras');
-  assert.match(secret.open.join(), /4242/);
-  assert.doesNotMatch(secret.hidden.join(), /4242/);
+test('the step has the real number, and the placeholder stands in every line of the story that would have it', () => {
+  const { lines, reads } = oneByOne.get('the story without its secret');
+  assert.equal(reads, '4242 4242 4242 4242');
+  assert.doesNotMatch(lines.join(), /4242/);
+  assert.equal(lines.filter((line) => line.includes('card = "[REDACTED]"')).length, 2);
+});
+
+test('the night over the person who is asked ends with the picture, so the words below stay on light paper', async () => {
+  const { size, at } = oneByOne.get('the moving picture "ask"').picture;
+  const [, top] = /translate\(\S+ (\S+)\)/.exec(at.join('')).map(Number);
+  const [, , ends] = /id="dusk"[^>]* y1="(\S+)" x2="0" y2="(\S+)"/.exec(SHARED).map(Number);
+  assert.ok(top + ends <= size[1], `the night goes on for ${top + ends - size[1]} below the picture`);
+  assert.match(at.join(''), /class="dusk"/);
+  assert.match(await read('motion/picture.css'), /\.dusk \{\s*fill: url\(#dusk\);/);
+});
+
+test('each feature has a moving picture that says what its run said, and the paper plane is in it', async () => {
+  const pictures = [...oneByOne].filter(([name]) => name.startsWith('the picture of '));
+  assert.deepEqual(pictures.map(([name]) => /"(.+)"/.exec(name)[1]).sort(), FEATURES.filter(({ kind }) => !kind).map(({ slug }) => slug).sort());
+  const told = await read('by-feature/pictures.ts');
+  for (const [name, { picture, still }] of pictures) {
+    const slug = /"(.+)"/.exec(name)[1];
+    const [real, all] = [FEATURES.find((one) => one.slug === slug).real, picture.at.join('')];
+    assert.ok(still > 0 && still < picture.seconds, `${name} rests at ${still}`);
+    assert.match(all, real ? /<image href="plane\.webp"/ : /<use href="#plane"/, `${name} has no plane`);
+    assert.match(told, new RegExp(`^  '?${slug}'?: '.{60,}'`, 'm'), `nobody who cannot see it is told what is in ${name}`);
+  }
+  const text = (slug) => oneByOne.get(`the picture of "${slug}"`).picture.at.join('').replaceAll('&quot;', '"');
+  assert.match(text('run-a-flow'), /\{ total: 149, tier: 'premium' \}/);
+  assert.match(text('when-something-fails'), /Error: the bank said no/);
+  assert.match(text('know-how-long-it-may-take'), /at most 4,000 ms/);
+  for (const why of ['it picked the way', 'it wrote total']) assert.ok(text('walk-back-from-any-value').includes(why), why);
+  // the number is seen over the step that reads it, and on no slip of the chain
+  const secret = text('keep-secrets-out-of-the-notes');
+  assert.equal(secret.match(/4242 4242 4242 4242/g).length, 3, 'once at each of the three moments');
+  assert.doesNotMatch([...secret.matchAll(/<g class="slip.*?<\/g>/g)].join(''), /4242/);
+});
+
+test('the chain ties each slip to the one before it, in the moment it has fallen, and none is cut off', () => {
+  const slips = [['a', 1], ['b', 2], ['c', 3]].map(([value, at]) => ({ about: value, value: `value ${value}`, x: 200, at }));
+  const { at } = drawing({}, [400, 272], 5, chain(slips));
+  const there = (t, kind) => [...at(t).matchAll(kind)].filter(([one]) => !/visibility:hidden/.test(one)).length;
+  const [papers, ties] = [/<g data-m="\d+" style="[^"]*"><g class="slip/g, /<path class="ring"[^>]*>/g];
+  assert.deepEqual([0.5, 1.6, 2.2, 2.7, 4].map((t) => [there(t, papers), there(t, ties)]), [[0, 0], [1, 0], [2, 0], [2, 1], [3, 2]]);
+  assert.throws(() => chain([...slips, ...slips, ...slips]), /The chain is \d+ wide/);
+});
+
+test('the translator gives each tool its own shape, and the name of the step is in the log line and in the span', () => {
+  const told = oneByOne.get('the translator');
+  assert.deepEqual(told.map(({ step }) => step), ['Stock', 'Pay', 'Pack', 'Ship']);
+  told.forEach(({ step, ms, span, line, words }, i) => {
+    assert.equal(span, `span ${step} ${ms}ms`);
+    assert.deepEqual(JSON.parse(line), { step, id: `${step.toLowerCase()}#${i}` });
+    assert.ok(words && ms > 0);
+  });
 });

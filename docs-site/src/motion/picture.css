@@ -1,10 +1,13 @@
-/* One moving picture. Its colours come from its world. */
+/*
+ * One moving picture, cut out of light paper: its ground and its ways have the colour of its world, very light, and its
+ * blocks have it in full. The run is a paper plane (plane.ts), and its footprints are what stays in the record.
+ */
 .picture {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(72% 82% at 50% 42%, var(--near), transparent 100%),
-    var(--far);
+    radial-gradient(90% 90% at 50% 30%, color-mix(in oklab, var(--top) 7%, #fff), transparent 100%),
+    color-mix(in oklab, var(--top) 30%, #fff);
 }
 .view {
   position: relative;
@@ -30,22 +33,16 @@
   mask-image: linear-gradient(90deg, transparent, #000 13% 87%, transparent), linear-gradient(transparent, #000 13% 87%, transparent);
   mask-composite: intersect;
 }
-.view .lines {
-  fill: url(#lines);
-}
-.picture .light {
-  fill: url(#light);
-}
 .picture .way {
   fill: none;
-  stroke: rgb(255 255 255 / 0.14);
-  stroke-width: 24;
+  stroke: color-mix(in oklab, var(--top) 34%, #fff);
+  stroke-width: 26;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 .picture .belt {
   fill: none;
-  stroke: rgb(0 0 0 / 0.28);
+  stroke: color-mix(in oklab, var(--left) 45%, #fff);
   stroke-width: 30;
   stroke-linecap: round;
 }
@@ -57,16 +54,19 @@
 }
 .picture .top {
   fill: var(--top);
-  stroke: var(--edge);
-  stroke-width: 0.9;
+  stroke: #fffaf0;
+  stroke-width: 1.6;
 }
 .picture .lit {
-  fill: #ffc83a;
-  stroke: #fff0c2;
-  stroke-width: 1.25;
+  fill: #ffc93a;
+  stroke: #fff6d8;
+  stroke-width: 1.8;
 }
 .picture .shade {
-  fill: rgb(0 0 0 / 0.3);
+  fill: rgb(70 40 10 / 0.2);
+}
+.picture .plane-shade {
+  fill: rgb(70 40 10 / 0.3);
 }
 .picture .name {
   fill: #fff;
@@ -76,33 +76,44 @@
 .picture .dark {
   fill: #2b1e00;
 }
-.picture .foot {
-  fill: #ffc83a;
+/* the line of the flight, and what stays on each step */
+.picture .trail {
+  fill: none;
+  stroke: #c2501d;
+  stroke-width: 2.6;
+  stroke-linecap: round;
 }
 .picture .pale {
-  fill: #d9f7e6;
+  stroke: color-mix(in oklab, var(--left) 70%, #fff);
+}
+.picture .foot {
+  fill: #fff3cf;
+  stroke: #2a1d10;
+  stroke-width: 0.5;
 }
 .picture .sign path {
-  stroke: #f7f1df;
+  stroke: #2a1d10;
   stroke-width: 1.5;
 }
 .picture .sign rect {
-  fill: #f7f1df;
+  fill: #fffdf6;
+  stroke: #2a1d10;
+  stroke-width: 1;
 }
 .picture .sign text {
-  fill: #1b2350;
+  fill: #2a1d10;
   font: 600 12px 'JetBrains Mono', ui-monospace, monospace;
   text-anchor: middle;
 }
 .picture .yes rect {
-  fill: #35e09a;
+  fill: #4fd58a;
 }
 .picture .no rect {
   fill: #ffa06a;
 }
 .picture .cable {
   fill: none;
-  stroke: rgb(255 255 255 / 0.3);
+  stroke: color-mix(in oklab, var(--left) 55%, transparent);
   stroke-width: 5;
 }
 .picture :is(.beam, .wait) {
@@ -112,17 +123,17 @@
   stroke-dasharray: 1;
 }
 .picture .good {
-  stroke: #35e09a;
+  stroke: #1fa565;
 }
 .picture .bad {
-  stroke: #ffa06a;
+  stroke: #e0602a;
 }
 .picture .wait {
-  stroke: #fff;
+  stroke: color-mix(in oklab, var(--left) 55%, transparent);
 }
 .picture .waits {
   fill: none;
-  stroke: rgb(0 0 0 / 0.35);
+  stroke: rgb(0 0 0 / 0.14);
   stroke-width: 6;
   stroke-linecap: round;
 }
@@ -142,9 +153,10 @@
 .picture .json text {
   fill: #dfe6ff;
 }
+/* the night ends above the words, which are dark on this paper */
 .picture .dusk {
-  fill: #03050f;
-  opacity: 0.66;
+  fill: url(#dusk);
+  opacity: 0.72;
 }
 .picture .moon {
   fill: #ffe9b0;
@@ -160,46 +172,104 @@
 }
 .picture .dots {
   fill: none;
-  stroke: rgb(255 255 255 / 0.4);
+  stroke: color-mix(in oklab, var(--left) 55%, transparent);
   stroke-width: 3;
   stroke-dasharray: 2 9;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.picture .deck {
-  --top: #2b2f4a;
-  --left: #141729;
-  --right: #1f2238;
-  --edge: #9aa3d6;
-}
-.picture .reel {
-  fill: #f7f1df;
-}
-.picture .spoke {
-  fill: none;
-  stroke: #2b2f4a;
-  stroke-width: 3;
-}
-.picture .hub {
-  fill: #2b2f4a;
-}
-.picture .tape {
-  fill: none;
-  stroke: #ffa06a;
-  stroke-width: 2.5;
-}
-.picture .slip {
-  fill: #f7f1df;
-  stroke: rgb(0 0 0 / 0.25);
-}
-.picture .digit {
-  fill: #1b2350;
-  font: 700 15px 'JetBrains Mono', ui-monospace, monospace;
-  text-anchor: middle;
-}
 .picture .gap {
-  fill: rgb(0 0 0 / 0.16);
-  stroke: var(--edge);
+  fill: rgb(0 0 0 / 0.06);
+  stroke: var(--left);
   stroke-width: 1.6;
   stroke-dasharray: 6 5;
+}
+/* somebody goes back over the way: green, as on "Walk back to the start" */
+.picture .foot.found {
+  fill: #17834a;
+  stroke: none;
+}
+.picture .found .lit {
+  fill: #6fdc9f;
+  stroke: #eafff2;
+}
+/* a sheet of paper in front of the picture (note.ts) */
+.picture .note > rect,
+.picture .note > g > rect:first-child:not(.fresh) {
+  fill: #fffdf6;
+  stroke: #2a1d10;
+  stroke-width: 1;
+}
+.picture .note text {
+  fill: #2a1d10;
+  font: 600 12px 'JetBrains Mono', ui-monospace, monospace;
+  white-space: pre;
+}
+.picture .note .head {
+  fill: color-mix(in oklab, var(--left) 80%, #000);
+  font: 700 12px Inter, system-ui, sans-serif;
+}
+.picture .note .fresh {
+  fill: #ffd968;
+  stroke: none;
+}
+.picture .note .struck {
+  fill: none;
+  stroke: #c2301d;
+  stroke-width: 1.8;
+  stroke-dasharray: 1;
+}
+/* where a plane waits before it starts */
+.picture .pad {
+  --top: #fffaf0;
+  --left: #cbb894;
+  --right: #e2d2b2;
+}
+/* the time that a plan has, and what its steps may take of it */
+.picture .budget .all {
+  fill: #fffdf6;
+  stroke: #2a1d10;
+}
+.picture .budget .try {
+  fill: var(--top);
+}
+.picture .budget .end {
+  stroke: #2a1d10;
+  stroke-width: 2;
+}
+.picture .budget text {
+  fill: #2a1d10;
+  font: 600 12px Inter, system-ui, sans-serif;
+}
+/* a drawing of the picture itself */
+.picture .plan rect {
+  fill: color-mix(in oklab, var(--top) 16%, #fff);
+  stroke: var(--left);
+}
+.picture .plan .page {
+  fill: #fffdf6;
+  stroke: #2a1d10;
+}
+.picture .plan .took {
+  fill: #ffc93a;
+}
+.picture .plan text {
+  fill: #2a1d10;
+  font: 600 10.5px Inter, system-ui, sans-serif;
+  text-anchor: middle;
+}
+.picture .plan .head {
+  fill: color-mix(in oklab, var(--left) 80%, #000);
+  font: 700 12px Inter, system-ui, sans-serif;
+  text-anchor: start;
+}
+.picture .plan .arrow {
+  fill: none;
+  stroke: var(--left);
+  stroke-width: 1.6;
+  stroke-dasharray: 1;
+}
+/* the small helper reads */
+.picture .thinks {
+  fill: #ffd968;
 }

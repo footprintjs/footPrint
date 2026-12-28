@@ -22,7 +22,8 @@ type Thing = HTMLElement | SVGElement;
 /** One property of one thing. It stays as it is from `from` until `until`. */
 interface Part { readonly thing: Thing; readonly numbers: Numbers; from: number; until: number }
 
-class Player {
+/** One moving picture. It can show any of its moments. */
+export class Player {
   readonly #root: HTMLElement;
   readonly #kept: Kept;
   /** Everything that moves, with the style of the still moment. */

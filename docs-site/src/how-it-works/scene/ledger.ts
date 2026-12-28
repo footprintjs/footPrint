@@ -1,9 +1,10 @@
 /** What is kept: the state behind the chart, the log in front of it, and how a value gets there from a step. */
-import { Group, Mesh, Vector3, type TubeGeometry } from 'three';
+import { Group, Vector3 } from 'three';
 import type { Run, Step } from '../../order/record.ts';
 import { AT, LOG_Z, PLACE, STATE_Z, TIMES, standing } from '../script.ts';
 import { ease, lerp, win } from '../../film/math.ts';
-import { colour, fade, glow, matter, put, slab, solid, tube, words, type V } from '../../film/look.ts';
+import { fade, put, solid, type V } from '../../film/things.ts';
+import { colour, glow, matter, slab, tube, words } from './look.ts';
 import { BACK } from './chart.ts';
 
 const LEAN = 0.42;
@@ -158,7 +159,7 @@ function threads(to: Group, run: Run) {
     const high = 1.7 + Math.abs(x0 - x1) * 0.13;
     const z = LOG_Z - 0.95;
     const material = glow('green', 0.75);
-    const line = solid(to, tube([[x0, 1.05, z], [lerp(x0, x1, 0.2), high, z], [lerp(x0, x1, 0.8), high, z], [x1, 1.05, z]], 0.075, 40), material, [0, 0, 0], false) as Mesh<TubeGeometry>;
+    const line = solid(to, tube([[x0, 1.05, z], [lerp(x0, x1, 0.2), high, z], [lerp(x0, x1, 0.8), high, z], [x1, 1.05, z]], 0.075, 40), material, [0, 0, 0], false);
     const label = put(to, new Group(), [(x0 + x1) / 2, high + 0.35, z]);
     label.rotation.x = -0.95;
     const print = words(label, key, 0.3, [0, 0, 0.03], { role: 'onGold', weight: 700, from: 'middle' });
@@ -186,7 +187,7 @@ function reads(to: Group, run: Run) {
     const [x0, x1] = [PLACE[writer.stage]![0], PLACE[step.stage]![0] - 0.2];
     const points: V[] = [[x0, 0.3, STATE_Z + 0.5], [lerp(x0, x1, 0.3), 1.9, STATE_Z + 1.1], [lerp(x0, x1, 0.85), 1.9, -2], [x1, 0.75, -1]];
     const material = glow('blue', 0.8);
-    const line = solid(to, tube(points, 0.07, 40), material, [0, 0, 0], false) as Mesh<TubeGeometry>;
+    const line = solid(to, tube(points, 0.07, 40), material, [0, 0, 0], false);
     const bead = solid(to, tube([[-0.14, 0, 0], [0.14, 0, 0]], 0.16, 4), glow('blue', 1), [0, 0, 0], false);
     const path = points.map((p) => new Vector3(...p));
     return { line, material, bead, path, on: TIMES[step.stage]!.on };

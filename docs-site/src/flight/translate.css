@@ -1,0 +1,31 @@
+/* The translator: a strip of sky with the plane, and below it a board as in an airport, where each line folds over to the next. */
+.home > .translate { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; width: min(1320px, 100% - 48px); margin-inline: auto; }
+.told { overflow: hidden; }
+.told > svg { display: block; width: 100%; height: auto; background: url('../real/pictures/sky-wide.webp') 40% 64% / 150% auto; }
+.told .route { stroke-width: 2.6; stroke-dasharray: 0.1 8; }
+.told .spot { fill: #0b2039; stroke: #fff; stroke-width: 2; }
+.told .is-done { fill: #22b065; }
+.told .falls rect { fill: #ffbd7f; filter: drop-shadow(0 2px 2px rgb(2 20 50 / 0.45)); }
+.told .falls[data-m] rect { fill: #fffdf7; }
+.told .falls text { fill: #2b1c12; font: 700 12.5px var(--letters); text-anchor: middle; }
+.told dl { display: grid; gap: 14px; margin: 0; padding: 22px 24px 6px; }
+.told dl > div { margin: 0; }
+.told dt { margin-bottom: 6px; color: var(--name); font-size: 0.98rem; font-weight: 600; }
+/* each letter stands on a flap of its own */
+.told dd { position: relative; height: 2.7rem; margin: 0; overflow: hidden; border-radius: 7px; background: #030a14; font: 600 clamp(0.95rem, 1.5vw, 1.32rem)/2.7rem var(--mono); }
+.told dd code { position: absolute; inset: 0; padding: 0 0 0 1ch; background: linear-gradient(transparent calc(50% - 0.5px), #07101f 0 calc(50% + 0.5px), transparent 0), repeating-linear-gradient(90deg, #14243c 0 calc(1ch - 1px), #0b1729 0 1ch); color: #fff; font: inherit; white-space: pre; }
+.home .told-all { margin: 0; padding: 12px 24px 20px; color: #fff; font-weight: 600; }
+.told-all span { display: flex; gap: 10px; align-items: center; }
+.how { min-width: 0; padding: 26px 26px 20px; }
+.how pre { margin: 18px 0 0; overflow-x: auto; }
+.how pre code { font-size: 0.9rem; line-height: 1.6; }
+.home .how p { margin: 16px 0 6px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--quiet); font-size: 0.98rem; line-height: 1.5; }
+.how p code { white-space: nowrap; padding: 0; background: none; color: var(--name); }
+@media (max-width: 1000px) { .home > .translate { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .home > .translate { width: calc(100% - 28px); }
+  .told dl { padding-inline: 16px; }
+  .home .told-all { padding-inline: 16px; }
+  .how { padding: 22px 18px 14px; }
+  .how pre code { font-size: 0.78rem; }
+}

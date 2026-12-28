@@ -1,0 +1,16 @@
+---
+/** The strip of busy.ts. */
+import './busy.css';
+import type { Busy } from './busy.ts';
+interface Props { busy: Busy }
+const { rows, done, mark } = Astro.props.busy;
+const says = rows.map(({ name, bars }) => `${name}: ${bars.map(({ kind, says }) => `${kind === 'wait' ? 'waits ' : ''}${says}`).join(', ')}`).join('. ');
+---
+
+<div class="busy" role="img" aria-label={`Who is busy when. ${says}. The result is there at ${done} ms.`}>
+  {rows.map(({ name, bars }) => (
+    <b>{name}</b>
+    <div>{bars.map(({ kind, whose, at, moves, says }) => <i class:list={[{ pauses: kind === 'wait' }, `hands-${whose}`]} style={at} title={says}><s {...moves} />{kind === 'wait' && <span>the bank</span>}</i>)}</div>
+  ))}
+  <div class="busy-axis"><u {...mark}>result at {done} ms</u></div>
+</div>

@@ -19,3 +19,5 @@ const { state } = await chart.run({ input: { basket: ['cup', 'book'] } });
 // #endregion
 
 export const answer = { title: 'The state at the end, as JSON', lines: JSON.stringify(state, null, 2).split('\n') };
+/** For the picture. */
+export { chart };

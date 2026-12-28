@@ -1,0 +1,13 @@
+/* A lamp that asks, the hook that has the answer, and what you do. */
+.home > :is(.decide, .stays-yours) { width: min(1320px, 100% - 48px); margin-inline: auto; }
+.decide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.decide article { display: grid; grid-template-rows: auto auto 1fr auto; gap: 14px; justify-items: start; padding: 24px 26px 26px; }
+.decide .lamp { width: 38px; }
+.decide h3 { text-wrap: balance; }
+.home .decide p { margin: 0; color: var(--quiet); font-size: 1.04rem; line-height: 1.45; }
+.decide .label { margin-bottom: 0.55rem; font-size: 0.95rem; }
+.home .decide .then { width: 100%; padding-top: 14px; border-top: 1px solid var(--hair); color: #fff; font-weight: 600; }
+.stays-yours { margin-top: 34px; padding: 0; color: var(--soft); font-size: 1rem; line-height: 1.55; list-style: none; }
+.stays-yours li { margin: 0.4rem 0; }
+.stays-yours b { color: #fff; }
+@media (max-width: 1000px) { .decide { grid-template-columns: minmax(0, 1fr); } }

@@ -1,13 +1,14 @@
 /** The code behind the moving pictures of the home page. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { beats } from '../src/flow-first/script.ts';
+import { readFileSync } from 'node:fs';
 import { Sheet } from '../src/motion/frames.ts';
 import { Scene, drawing, seen, stay, under } from '../src/motion/iso.ts';
+import { note } from '../src/motion/note.ts';
+import { flight } from '../src/motion/plane.ts';
 import { playPictures, plays } from '../src/motion/play.ts';
 import { Track, ease, moment } from '../src/motion/track.ts';
-import { runs } from './film-run.mjs';
+import { globals } from './globals.mjs';
 
 const WORLD = { near: '#111', far: '#222', top: '#333', left: '#444', right: '#555', edge: '#666' };
 /** The same numbers in every run of the tests. */
@@ -136,26 +137,75 @@ test('the top of a block is a rectangle on its place, and no side of a block has
   }
 });
 
-test('footprints go left and right in turns, with the toes ahead and the big toe inside, whatever the way', () => {
+test('somebody who goes back on foot leaves prints left and right in turns, with the toes ahead and the big toe inside, whatever the way', () => {
   for (const [ux, uy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [0.6, 0.8]]) {
     const scene = new Scene(WORLD);
     scene.block([-ux * 300, -uy * 300], 'Far');
-    scene.walk([[0, 0], [ux * 100, uy * 100]], 0);
+    scene.back([[0, 0], [ux * 126, uy * 126]], 0);
     /** A point of the picture as somebody on the way sees it: how far ahead, and how far to the right. */
     const seenFrom = ([x, y]) => { const [fx, fy] = under(x, y); return [fx * ux + fy * uy, fy * ux - fx * uy]; };
-    const feet = [...scene.done().at(0).matchAll(/<path class="foot" d="([^"]+)" data-m/g)].map(([, d]) => points(d)).sort((a, b) => seenFrom(a[0].at)[0] - seenFrom(b[0].at)[0]);
+    const feet = [...scene.done().at(0).matchAll(/<path class="foot found" d="([^"]+)" data-m/g)].map(([, d]) => points(d)).sort((a, b) => seenFrom(a[0].at)[0] - seenFrom(b[0].at)[0]);
     assert.equal(feet.length, 6);
     feet.forEach(([middle, ...rest], i) => {
       const [ahead, right] = seenFrom(middle.at);
-      assert.ok(Math.abs(ahead - 8.25 - i * 16.5) < 0.05 && Math.abs(right - (i % 2 ? 5.2 : -5.2)) < 0.05, `${ux}, ${uy}: ${i} at ${ahead}, ${right}`);
+      assert.ok(Math.abs(ahead - 10.5 - i * 21) < 0.05 && Math.abs(right - (i % 2 ? 6 : -6)) < 0.05, `${ux}, ${uy}: ${i} at ${ahead}, ${right}`);
       const from = ([x, y]) => { const [a, r] = seenFrom([x, y]); return [a - ahead, r - right]; };
       const [heel, ...toes] = rest.filter(({ letter }) => letter === 'm').map(({ at }) => from(at));
       assert.equal(toes.length, 5);
-      assert.ok(heel[0] < -6 && toes.every(([a]) => a > 3 && a < 9), `${ux}, ${uy}: heel ${heel}, toes ${toes}`);
+      assert.ok(heel[0] < -6 && toes.every(([a]) => a > 3 && a < 11), `${ux}, ${uy}: heel ${heel}, toes ${toes}`);
       const inside = toes.map(([, r]) => (i % 2 ? -r : r));
       assert.ok(inside.every((r, n) => n === 0 || r < inside[n - 1]), `${ux}, ${uy}: ${inside}`);
     });
   }
+});
+
+test('on the way back each block is found when somebody comes to it, and stays found', () => {
+  const scene = new Scene(WORLD);
+  const [last, first] = [scene.block([300, 0], 'Last'), scene.block([0, 0], 'First')];
+  const reached = scene.back([last, first], 1, { speed: 100, rests: 0.5 });
+  assert.deepEqual(reached, [1, 4.5]);
+  assert.deepEqual([last.found, first.found], [1, 4.35]);
+  const greens = (t) => [...scene.done(0, 8).at(t).matchAll(/<g class="found" data-m="\d+" style="([^"]*)"/g)].map(([, style]) => !/hidden/.test(style));
+  assert.deepEqual([0.9, 3, 7].map((t) => greens(t).filter(Boolean).length), [0, 1, 2]);
+});
+
+test('the plane is on a block as long as it stays there, in the air on its way, and its nose is ahead', () => {
+  const posts = [{ at: [0, 0], comes: 0, leaves: 0, top: 0 }, { at: [150, 0], comes: 1, leaves: 2, top: 13 }, { at: [150, -150], comes: 3, leaves: 4, top: 13 }];
+  const { over, lift, shade, nose } = flight(posts);
+  for (const { at, comes, leaves, top } of posts.slice(1)) {
+    for (const t of [comes + 1e-3, leaves - 1e-3]) {
+      const [there, up, dark] = [over.look(t), lift.look(t), shade.look(t)];
+      const [x, y] = seen(at);
+      assert.ok(Math.hypot(there.x - x, there.y - y) < 1, `${t}: ${there.x}, ${there.y}`);
+      assert.ok(Math.abs(up.y - dark.y) < 0.5 && Math.abs(up.y - seen([0, 8, top + 2])[1]) < 0.5, `it stands on its shadow at ${t}`);
+    }
+  }
+  for (const t of [0.5, 2.5]) assert.ok(lift.look(t).y < -28 && Math.abs(shade.look(t).y) < 1, `it is in the air at ${t}`);
+  assert.deepEqual([0.5, 1.2, 2.6, 3.9].map((t) => Math.round(nose.look(t).r)), [0, 0, -90, -90]);
+});
+
+test('a plane leaves one footprint on a block for each time it stays there, and a line on the floor that goes away', () => {
+  const scene = new Scene(WORLD);
+  const [a, b] = [scene.block([0, 0], 'A'), scene.block([200, 0], 'B')];
+  scene.walk([[-100, 0], stay(a, 0.5), stay(b, 0.5), stay(a, 0.5), [-100, 0]], 0.1);
+  assert.deepEqual([a.prints.length, b.prints.length], [2, 1]);
+  const { at, seconds } = scene.done(0.5);
+  const there = (t, kind) => [...at(t).matchAll(new RegExp(`class="${kind}[^"]*"[^>]*style="([^"]*)"`, 'g'))].filter(([, style]) => !/hidden/.test(style)).length;
+  assert.deepEqual([there(0, 'foot'), there(seconds, 'foot'), there(0, 'trail'), there(seconds, 'trail')], [0, 3, 0, 0]);
+  assert.ok(there(1.4, 'trail') > 3);
+});
+
+test('a sheet of notes is inside its picture, its lines come at their moments, and a line is text', () => {
+  const scene = new Scene(WORLD);
+  scene.block([0, 0], 'A');
+  const foot = note(scene, [-180, -200], [{ text: '<b>first' }, [{ text: 'old', from: 1, struck: 2, to: 3 }, { text: 'new', from: 3.1 }]], { wide: 200, title: 'State' });
+  assert.equal(foot, -200 + 24 + 2 * 17 + 8);
+  const { at, place } = scene.done(1);
+  const [x, y] = place(under(-180, -200));
+  assert.ok(x >= 0 && y >= 0);
+  assert.match(at(0), /&lt;b&gt;first/);
+  const shown = (t) => [...at(t).matchAll(/<g class="" data-m="\d+" style="([^"]*)">.*?<text[^>]*>([^<]*)</g)].filter(([, style]) => !/hidden/.test(style)).map(([, , text]) => text);
+  assert.deepEqual([0.5, 1.5, 4].map(shown), [[], ['old'], ['new']]);
 });
 
 test('every block and every sign is inside its picture, wherever it stands', () => {
@@ -272,7 +322,7 @@ function browser(t, pictures, { calm = false } = {}) {
   });
   const button = Object.assign(new EventTarget(), { hidden: true, dataset: {}, lastElementChild: { textContent: '' } });
   const wish = Object.assign(new EventTarget(), { matches: calm });
-  const globals = {
+  globals(t, {
     document: { querySelectorAll: (what) => (what === '[data-picture]' ? roots : [button]) },
     matchMedia: () => wish,
     requestAnimationFrame: (draw) => frames.push(draw),
@@ -280,12 +330,7 @@ function browser(t, pictures, { calm = false } = {}) {
       constructor(say, { rootMargin }) { watchers.push({ say, far: rootMargin !== undefined }); }
       observe() {}
     },
-  };
-  for (const [name, value] of Object.entries(globals)) {
-    const before = Object.getOwnPropertyDescriptor(globalThis, name);
-    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-    t.after(() => (before ? Object.defineProperty(globalThis, name, before) : delete globalThis[name]));
-  }
+  });
   playPictures();
   const draw = (ms) => { now += ms; for (const one of frames.splice(0)) one(now); };
   return {
@@ -424,19 +469,4 @@ test('one moment of a picture stays, for a closer look', (t) => {
   page.draw(100);
   page.draw(100);
   assert.equal(page.roots[0].things[0].css.opacity, '0.25');
-});
-
-test('no part below the film has a class name that a card of the film has', () => {
-  // each card of the film has the name of its part as its class, so a rule for that name would change the film too
-  const cards = new Set(beats(runs()).map(({ id }) => id));
-  const sheets = ['home', 'motion', 'first', 'listen'].flatMap((folder) => {
-    const at = new URL(`../src/${folder}/`, import.meta.url);
-    return readdirSync(at).filter((file) => file.endsWith('.css')).map((file) => [`${folder}/${file}`, readFileSync(new URL(file, at), 'utf8')]);
-  });
-  assert.ok(sheets.length >= 6 && cards.has('start'));
-  for (const [file, css] of sheets) {
-    const rules = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{};]+(?=\{)/g).filter((rule) => !rule.trim().startsWith('@'));
-    const first = rules.flatMap((rule) => rule.split(',')).flatMap((one) => one.trim().match(/^(?:[a-z]+)?\.([\w-]+)/)?.[1] ?? []);
-    assert.deepEqual(first.filter((name) => cards.has(name)), [], file);
-  }
 });
