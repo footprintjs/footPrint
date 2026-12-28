@@ -2,7 +2,9 @@
 import { Group, Vector3, type Mesh } from 'three';
 import { AT, PLACE, TIMES, standing } from '../script.ts';
 import { clamp, ease, lerp, through, win } from '../../film/math.ts';
-import { colour, feet, glow, patch, put, solid, type Matter } from '../../film/look.ts';
+import { feet } from '../../film/foot.ts';
+import { put, solid } from '../../film/things.ts';
+import { colour, glow, patch, type Matter } from './look.ts';
 
 /** Where people walk on a box: a little to the front, under its name. */
 export const LANE = 0.46;

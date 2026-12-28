@@ -7,9 +7,7 @@ import { through } from '../../film/math.ts';
 import { around } from './around.ts';
 import { chart } from './chart.ts';
 import { ledger } from './ledger.ts';
-import { wear } from '../../film/look.ts';
-import { DAY } from '../../film/palette.ts';
-import { paper } from '../../film/paper.ts';
+import { paper } from './paper.ts';
 import { walk } from './walk.ts';
 
 const ABOVE = 0.92; // how steeply the eye looks down, in radians
@@ -40,8 +38,7 @@ export function table(run: Run) {
 
     const all = new Group();
     scene.add(all);
-    wear(DAY);
-    paper(scene)(true);
+    paper(scene);
     const play = parts(all, run);
     let aspect = 1;
     const target = new Vector3();

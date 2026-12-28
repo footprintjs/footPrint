@@ -1,0 +1,80 @@
+/* The take-off. Its words are those of the film at the top of the page (../pop-up/pop-up.css). First what there is without the film. */
+.pop-up.takeoff { --sky: transparent; --say: #fff; background: linear-gradient(#1c4a80 60%, #2d72b7); }
+.pop-up.takeoff .tag { background: #fffdf5; }
+.pop-up.takeoff .stage::before { display: none; }
+.takeoff :is(.world, canvas, .through) { display: none; }
+.takeoff .cover { position: relative; padding: 3rem 1.5rem 1.5rem; color: #2a1d10; }
+.takeoff .aloft { display: block; width: min(24rem, 80%); margin: 0 auto; padding-bottom: 3.5rem; overflow: visible; }
+.takeoff .loose { display: flex; flex-wrap: wrap; justify-content: center; margin: 0; padding: 1rem 1rem 3.5rem; list-style: none; }
+.takeoff .loose li { --laid: 1; margin: 0; isolation: isolate; }
+/* A note: a slip of paper. In the chain it says its step, and as long as it is loose nobody knows it. */
+.takeoff li > div { position: relative; display: flex; box-sizing: border-box; flex-direction: column; justify-content: center; width: var(--cell-wide, 9rem); height: var(--cell-high, 3.6rem); padding: 0 0.5rem; border-radius: 2px; background: #fffdf5; box-shadow: 0 3px 8px rgb(2 12 32 / 0.4); color: #2b1c12; text-align: center; font: 600 0.78rem/1.35 var(--sl-font-mono); }
+.takeoff li.bad > div { background: #ffb3a1; }
+.takeoff li i { position: relative; display: grid; justify-content: center; color: #a8410f; font-style: normal; font-weight: 700; }
+.takeoff li :is(s, b) { grid-area: 1 / 1; text-decoration: none; }
+.takeoff li s { color: #d3351c; font-size: 1.25em; line-height: 1; opacity: calc(1 - 2 * var(--laid)); }
+.takeoff li b { opacity: calc(2 * var(--laid) - 1); }
+.takeoff li :is(i, span) { white-space: nowrap; }
+/* without the film the pieces stand in their order, and a ring joins each one to the piece before it */
+.takeoff:not(.is-live) .ring { display: none; }
+.takeoff:not(.is-live) .loose { gap: 1.1rem 0.9rem; padding-top: 5.5rem; }
+.takeoff:not(.is-live) li + li > div::before { position: absolute; top: calc(50% - 5px); left: -1.4rem; width: 1.7rem; height: 7px; border: 2.5px solid #e0a648; border-radius: 9px; box-shadow: 0 1px 3px rgb(2 12 32 / 0.5); content: ''; }
+.takeoff .ring { fill: none; stroke: #e8b45c; stroke-width: 2.6; }
+.takeoff .ring.rim { stroke: #7d5313; stroke-width: 4; }
+
+/* at its end the clouds fade into the air of what comes next */
+.takeoff ~ .real { margin-top: -1px; }
+.takeoff.is-live::after { position: absolute; z-index: 1; right: 0; bottom: 0; left: 0; height: 70svh; background: linear-gradient(transparent, #2d72b7 88%); content: ''; pointer-events: none; }
+
+/* ---- The film: the world stands still in the window, the sheet of paper over it goes on with the page, and the plane is in front of both. */
+.pop-up.takeoff.is-live, .pop-up.takeoff.is-live .stage { background: none; }
+.takeoff.is-live .world { position: sticky; top: var(--bar); display: block; height: calc(100lvh - var(--bar)); overflow: clip; background: #2c5f9c; }
+.takeoff.is-live .stage { margin-top: calc(var(--bar) - 100lvh); z-index: 2; }
+.takeoff .world picture, .takeoff .world picture img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.takeoff .far img { transform: scale(1.12) translateX(calc((var(--past, 0) - 7) * -0.5%)); }
+.takeoff .floor { position: absolute; inset: 0; visibility: hidden; }
+.takeoff .grounded .floor { visibility: visible; }
+.takeoff .floor :is(.watch, .memory) { position: absolute; visibility: hidden; translate: -50% -50%; }
+.takeoff .floor span img { display: block; width: 100%; }
+.takeoff .watch i { position: absolute; top: 28.4%; left: 46.6%; width: 1.9%; height: 27%; border-radius: 9px 9px 2px 2px; background: #d3351c; translate: -50% 0; transform-origin: 50% 82%; filter: drop-shadow(2px 3px 1px rgb(2 12 32 / 0.45)); }
+.takeoff .watch i::after { position: absolute; bottom: 18%; left: 50%; width: 420%; aspect-ratio: 1; border-radius: 50%; background: #b8290f; translate: -50% 50%; content: ''; }
+/* a chip that holds a note is warm */
+.takeoff .memory i { position: absolute; top: 26%; left: calc(8.8% + var(--n, 0) * 9.05%); width: 6.7%; height: 24%; border-radius: 2px; transition: background 0.25s, box-shadow 0.25s; }
+.takeoff .memory i.on { background: rgb(255 122 46 / 0.82); box-shadow: 0 0 12px 2px rgb(255 132 46 / 0.75); }
+.takeoff.is-live .covers { position: absolute; z-index: 1; top: 0; right: 0; left: 0; height: calc(var(--cover) + var(--hold)); }
+.takeoff.is-live .cover { position: sticky; top: var(--bar); height: var(--cover); padding: clamp(0.9rem, 2.4svh, 1.5rem) clamp(1.1rem, 4vw, 2.5rem); }
+.takeoff.is-live :is(canvas, .through) { display: block; }
+.pop-up.takeoff.is-live canvas { opacity: 0; pointer-events: none; transition: none; }
+.pop-up.takeoff.is-real canvas { opacity: 1; }
+.takeoff.is-real :is(.aloft, .loose) { opacity: 0; }
+.takeoff .through { position: absolute; z-index: 1; top: -40%; left: 0; width: 100%; height: 180%; max-width: none; object-fit: cover; visibility: hidden; mask: linear-gradient(transparent, #000 26%, #000 74%, transparent); pointer-events: none; }
+.takeoff.is-live .aloft { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; }
+.takeoff.is-live:not([data-ready]) :is(.aloft, .loose) { visibility: hidden; }
+/* its end is the end of the window also while a phone shows its address bar */
+.takeoff.is-live .loose { position: absolute; inset: 0 0 calc(100lvh - 100svh); display: block; padding: 0; pointer-events: none; }
+.takeoff.is-live .loose li { --laid: 0; position: absolute; top: 0; left: 0; visibility: hidden; }
+.pop-up.takeoff.is-live h2.title { font-size: clamp(2.5rem, 1.1rem + 6.6vw, 3.6rem); line-height: 0.98; }
+@media (min-width: 40rem) and (orientation: landscape) {
+  /* the sky is deeper where the words stand */
+  .takeoff .far::after { position: absolute; inset: 0; background: radial-gradient(66% 92% at 0 0, rgb(6 52 110 / 0.56) 46%, transparent); content: ''; }
+  .takeoff.is-live .cover { padding: clamp(0.9rem, 9svh, 6.5rem) clamp(1.4rem, 4.4vw, 5rem); }
+  .pop-up.takeoff.is-live .stage [data-say] { inset: clamp(0.9rem, 9svh, 6.5rem) auto auto clamp(1.4rem, 4.4vw, 5rem); width: min(44vw, 38rem); translate: none; }
+  .pop-up.takeoff.is-live h2.title { max-width: 6.2em; font-size: clamp(2rem, min(5vw, 11svh), 4.9rem); }
+  /* thirteen letters fit on one piece */
+  .takeoff.is-live li > div { font-size: min(1.15rem, (var(--cell-wide) - 14px) / 7.9, var(--cell-high) / 3); }
+}
+/* a phone on its side: short words, and the row of notes below them */
+@media (min-width: 40rem) and (max-height: 30rem) and (orientation: landscape) {
+  .takeoff.is-live li > div { font-size: min((var(--cell-wide) - 14px) / 8.2, var(--cell-high) / 3.5); }
+  .pop-up.takeoff.is-live .stage [data-say] { inset-block-start: 0.8rem; }
+  .pop-up.takeoff.is-live .stage [data-say]:not(:first-child) { width: 58vw; }
+  .pop-up.takeoff.is-live h2.title { font-size: min(2rem, 8.6svh); }
+  .pop-up.takeoff.is-live .title { font-size: min(2rem, 7.6svh); }
+  .pop-up.takeoff.is-live .text { margin-top: 0.4rem; font-size: 0.88rem; }
+  .pop-up.takeoff.is-live .tag { margin-top: 0.45rem; font-size: 0.75rem; }
+}
+@media (max-width: 39.99rem), (orientation: portrait) {
+  /* one line for each note */
+  .takeoff.is-live li > div { flex-direction: row; gap: 0.5em; align-items: center; justify-content: flex-start; padding: 0 0.7em; font-size: min(1.15rem, var(--cell-wide) / 16.6, var(--cell-high) / 1.55); }
+  .takeoff.is-live li i { min-width: 5.4em; justify-content: start; }
+}

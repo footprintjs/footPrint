@@ -21,3 +21,5 @@ const { output } = await chart.run({ input: { item: 'lamp' } }); // when it call
 import { asCode } from './as-code.ts';
 
 export const answer = { title: 'What the AI gets', lines: [`name         ${tool.name}`, ...tool.description.split('\n').filter(Boolean).map((line, i) => `${(i ? '' : 'description').padEnd(12)} ${line}`), `inputSchema  ${asCode(tool.inputSchema)}`, '', `its answer   ${asCode(output)}`] };
+/** For the picture. */
+export { output, tool };

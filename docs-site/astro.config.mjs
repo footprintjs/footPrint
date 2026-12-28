@@ -26,7 +26,8 @@ export default defineConfig({
       client: {
         build: {
           minify: 'terser',
-          rolldownOptions: { output: { minify: true } },
+          // What loads a script later is part of the search, which every page has. On its own it would make them all heavier.
+          rolldownOptions: { output: { minify: true, codeSplitting: { groups: [{ name: 'search', test: /preload-helper|Search\.astro/ }] } } },
         },
       },
     },

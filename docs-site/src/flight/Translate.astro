@@ -1,0 +1,49 @@
+---
+/** A recorder as a translator: the plane drops one event, and the board shows it in the shape of each tool, in the same moment. */
+import './translate.css';
+import { region } from '../model/region.ts';
+import Script from '../model/Script.astro';
+import { Sheet } from '../motion/frames.ts';
+import { REPOSITORY } from '../site.ts';
+import paper from '../real/pictures/plane.webp';
+import { board, times, TO } from './board.ts';
+import { photo } from './photo.ts';
+import { told } from './translate.ts';
+import source from './translator.ts?raw';
+const TOOLS = ['OpenTelemetry', 'Your log store', 'Your customer’s screen'];
+const samples = [['OpenTelemetry', 'opentelemetry'], ['Datadog', 'datadog'], ['Elastic', 'elastic']] as const;
+const all = await told();
+const { still, seconds } = times(all);
+const sheet = new Sheet({ seconds, frames: [] }, still);
+const { plane, stops, rows, over } = board(all, sheet);
+const seen = `A paper plane flies over four steps: ${all.map(({ step }) => step).join(', ')}. After each one it drops a slip on the board below.`;
+---
+
+<div class="translate" data-picture>
+  <div class="glass told">
+    <svg viewBox="0 0 400 112" role="img" aria-label={seen}>
+      <path class="route" d={`M22 30H${TO + 20}`} />
+      {stops.map(({ x, step, done, slip }) => (
+        <g transform={`translate(${x} 30)`}>
+          {[{}, slip].map((moves) => <g transform="translate(0 24)"><g class="falls" {...moves}><rect x="-24" y="-9" width="48" height="19" rx="1.500" /><text y="4.600">{step}</text></g></g>)}
+          <circle class="spot" r="4.500" />
+          <circle class="spot is-done" r="6" {...done} />
+        </g>
+      ))}
+      <g {...plane}><image href={paper.src} {...photo(27)} transform="translate(0 30) rotate(12)" /></g>
+    </svg>
+    <dl>
+      {TOOLS.map((tool, i) => (
+        <div><dt>{tool}</dt><dd>{rows[i]!.map(({ text, moves }) => <code {...moves}>{text}</code>)}</dd></div>
+      ))}
+    </dl>
+    <p class="told-all"><span {...over}><b class="lamp" aria-hidden="true"><i></i></b>The run is over. Nothing is left to convert.</span></p>
+  </div>
+  <div class="glass how">
+    <h3>The same events in. Three shapes out.</h3>
+    <Script code={region(source, 'translator')} />
+    <p>Two that are in the box: <code>narrative(&#123; renderer &#125;)</code> tells the run in your own words, and <code>attempts()</code> hands over its numbers as OpenTelemetry JSON.</p>
+  </div>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</div>
+<p class="more">You write the translator, or start from a sample: {samples.map(([name, file], i) => <>{i > 0 && ', '}<a href={`${REPOSITORY}/blob/main/examples/integrations/${file}-exporter.ts`}>{name}</a></>)}. Each sample has a stand-in where the real tool goes. This run has one, too, and a slow clock.</p>

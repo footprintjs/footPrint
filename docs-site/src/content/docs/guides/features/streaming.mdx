@@ -4,6 +4,9 @@ description: Emit tokens incrementally from LLM calls or other streaming sources
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import Look from '../../../../by-feature/Look.astro';
+
+<Look of="stream" />
 
 Streaming stages emit tokens incrementally via `StreamHandlers` callbacks. Use them for LLM responses, file processing, or any incremental output.
 

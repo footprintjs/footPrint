@@ -26,6 +26,8 @@ export interface Feature {
   readonly what: string;
   readonly group: Group;
   readonly world: World;
+  /** It is about what happens while a flow runs, so its page is in the real world (../real/README.md), and not on paper. */
+  readonly real?: true;
   /** The kind of flow whose picture, code and record it shows. */
   readonly kind?: KindId;
   readonly api: readonly Api[];
@@ -177,7 +179,7 @@ const OTHERS: readonly Omit<Feature, 'slug'>[] = [
     deeper: [['Key concepts', 'getting-started/key-concepts/']],
   },
   {
-    name: 'Run a flow', group: 'Write it, run it', world: WORLDS.together,
+    name: 'Run a flow', group: 'Write it, run it', world: WORLDS.together, real: true,
     what: 'Give it an input, and wait for the end. Then ask it for the state and the whole record.',
     api: [
       { call: 'executor.run()', of: ['RunOptions'], first: ['input', 'timeoutMs', 'signal'] },
@@ -189,7 +191,7 @@ const OTHERS: readonly Omit<Feature, 'slug'>[] = [
     deeper: [['FlowChartExecutor', 'api/executor/'], ['Quick start', 'getting-started/quick-start/']],
   },
   {
-    name: 'Recorders', group: 'Write it, run it', world: WORLDS.aside,
+    name: 'Recorders', group: 'Write it, run it', world: WORLDS.aside, real: true,
     what: 'Plug in as many as you like. They all listen to the same run, and each one writes down only what it cares about.',
     api: [
       { call: 'executor.attachCombinedRecorder()', of: ['AttachRecorderOptions'], first: ['recorder', 'delivery'] },
@@ -216,7 +218,7 @@ const OTHERS: readonly Omit<Feature, 'slug'>[] = [
     deeper: [['Recorders', 'guides/features/recorders/'], ['How they are connected', 'guides/features/observer-architecture/'], ['Where a recorder of your own keeps its notes', 'guides/features/recorder-storage-primitives/']],
   },
   {
-    name: 'When something fails', group: 'Write it, run it', world: WORLDS.again,
+    name: 'When something fails', group: 'Write it, run it', world: WORLDS.again, real: true,
     what: 'run() gives you the error itself, and the record keeps all that happened before it.',
     api: [
       { call: '.catchError()', of: ['CatchErrorConfig'] },
@@ -229,7 +231,7 @@ const OTHERS: readonly Omit<Feature, 'slug'>[] = [
     deeper: [['Error handling', 'guides/patterns/error-handling/']],
   },
   {
-    name: 'Keep secrets out of the notes', group: 'And more', world: WORLDS.each,
+    name: 'Keep secrets out of the notes', group: 'And more', world: WORLDS.each, real: true,
     what: 'Name the keys. The story, the log and the file get a placeholder. The step itself still reads the real value.',
     api: [
       { call: 'executor.setRedactionPolicy()', of: ['RedactionPolicy'], first: ['keys', 'patterns', 'fields'] },
@@ -273,7 +275,7 @@ const OTHERS: readonly Omit<Feature, 'slug'>[] = [
     deeper: [['The shape of a chart, for your own tools', 'guides/features/observer-architecture/#channel-1--structure-build-time-chart-shape']],
   },
   {
-    name: 'The record outlives the program', group: 'And more', world: WORLDS.inside,
+    name: 'The record outlives the program', group: 'And more', world: WORLDS.inside, real: true,
     what: 'Each step goes to a file as soon as it is done. If the program is killed, you can still read every step that reached the file.',
     api: [
       { call: 'fileSink()', of: ['FileSinkOptions'], first: ['path', 'maxBytes'] },

@@ -1,0 +1,36 @@
+---
+/** The two halves of the work, side by side and equally large: to build a flow, and to know what it does. Each door leads to its part of the page. */
+import '../home/home.css';
+import '../signs/signs.css';
+import '../real/real.css';
+import './doors.css';
+import { drawn, plane } from './fold.ts';
+import { photo } from './photo.ts';
+import { inkOf } from './way.ts';
+import paper from '../real/pictures/plane.webp';
+/** The same sheet twice: as a drawing on paper, and as real paper in the air. */
+const FLAT = drawn(plane({ fold: 0, at: [200, 112], size: 66, tip: 34, turn: -14, bank: 0, spin: 4 }), inkOf(66));
+const DOORS = [
+  { to: '#as-is', kind: 'paper', name: 'Build it on paper.', what: 'Start with the flowchart. You or your AI fill in its boxes, and the plan stays yours.', go: 'See how you build' },
+  { to: '#listen', kind: 'real', name: 'Let it fly.', what: 'Plug in recorders: a log, a check, a monitor, an alarm. They write while it runs.', go: 'See it fly' },
+];
+---
+
+<section class="home not-content" aria-labelledby="halves">
+  <header>
+    <h2 id="halves">Building it is half of the work.</h2>
+    <p>The other half begins when it runs. Does it work? Is it good? Who must know when it breaks? The same flowchart is there for both.</p>
+  </header>
+  <div class="doors">
+    {DOORS.map(({ to, kind, name, what, go }) => (
+      <article class={`door ${kind}`}>
+        <svg viewBox="0 0 400 220" aria-hidden="true">
+          {kind === 'paper' ? <g class="paper-plane" set:html={FLAT} /> : <image href={paper.src} {...photo(78)} transform="translate(204 112) rotate(-5)" />}
+        </svg>
+        <h3>{name}</h3>
+        <p>{what}</p>
+        <a class="oval" href={to}>{go}</a>
+      </article>
+    ))}
+  </div>
+</section>

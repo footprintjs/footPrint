@@ -2,6 +2,7 @@
 import { flowChart, FlowChartExecutor } from 'footprintjs';
 import { listenForRecorderEvents, workerRecorder, type RecorderWorkerPort } from 'footprintjs/worker-recorders';
 import { clock } from '../kinds/clock.ts';
+import { written } from '../kinds/tape.ts';
 
 /** How long each piece takes, in ms. The page says so beside the picture. */
 export const COST = { note: 4, bank: 10 } as const;
@@ -19,8 +20,8 @@ export type Way = 'inline' | 'deferred' | 'worker';
 export interface Race {
   readonly way: Way;
   readonly spans: readonly Span[];
-  /** When each event happened, and in which step. */
-  readonly events: readonly { readonly at: number; readonly step: string }[];
+  /** When each event happened, in which step, and what was written. */
+  readonly events: readonly { readonly at: number; readonly step: string; readonly what: string }[];
   /** When the app has its result, and when the last note is written. */
   readonly done: number;
   readonly noted: number;
@@ -40,7 +41,7 @@ function ports(): readonly [RecorderWorkerPort, RecorderWorkerPort] {
 export async function race(way: Way): Promise<Race> {
   const time = clock();
   const spans: Span[] = [];
-  const events: { at: number; step: string }[] = [];
+  const events: { at: number; step: string; what: string }[] = [];
   const work = (of: string, ms: number) => {
     spans.push({ hands: 1, what: 'step', from: time.now, to: time.now + ms, of });
     time.work(ms);
@@ -66,7 +67,7 @@ export async function race(way: Way): Promise<Race> {
 
   const executor = new FlowChartExecutor(chart);
   // a quick listener that is told first, only to know when each event happened
-  executor.attachScopeRecorder({ id: 'when', onWrite: ({ stageName }) => void events.push({ at: time.now, step: stageName }) });
+  executor.attachScopeRecorder({ id: 'when', onWrite: ({ stageName, key, value }) => void events.push({ at: time.now, step: stageName, what: `${key} = ${written(value)}` }) });
   let count = 0;
   const note = (): Span => ({ hands: way === 'worker' ? 2 : 1, what: 'note', from: time.now, to: time.now + COST.note, of: String((count += 1)) });
   let ends = () => {};

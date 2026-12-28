@@ -1,0 +1,11 @@
+---
+/** Stands first on a page that is about recorders from its first word to its last. All of that page is then in the real world, and only its menu and its header stay paper. */
+import './real.css';
+import './page.css';
+import box from './pictures/recorder.webp';
+/** Without the orange box, for a page that has a picture of its own. */
+interface Props { bare?: boolean }
+const { bare = false } = Astro.props;
+---
+
+{bare ? <i class="real-page" hidden /> : <img class="recorder real-page" data-own-look src={box.src} width={box.width} height={box.height} alt="An orange flight recorder" decoding="async" />}

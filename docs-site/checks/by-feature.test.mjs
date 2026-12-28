@@ -278,3 +278,19 @@ test('a line of a comment is text, and only its code is code', () => {
   assert.equal(breakable('.addSubFlowChart()'), '.<wbr>add<wbr>Sub<wbr>Flow<wbr>Chart()');
   assert.equal(breakable('a<b'), 'a&lt;b');
 });
+
+test('a guide stands in the sky if the page of its feature does, and only then', () => {
+  const guide = (path) => ['', '/index'].flatMap((end) => ['.mdx', '.md'].map((kind) => inside(`content/docs/${path.replace(/(#.*)?$/, '').replace(/\/$/, '')}${end}${kind}`))).find(existsSync);
+  const real = new Set(FEATURES.filter((one) => one.real).flatMap(({ deeper }) => deeper).filter(([, path]) => path.startsWith('guides/')).map(([, path]) => guide(path)));
+  assert.ok(real.size >= 3 && !real.has(undefined));
+  const all = globSync(inside('content/docs/**/*.{md,mdx}'));
+  assert.ok(all.length > 30);
+  for (const file of all) {
+    // it comes first, before all words: then the recorder stands beside the title
+    const [, , body] = readFileSync(file, 'utf8').split(/^---$/m);
+    const [first] = body.replace(/^import .*$/gm, '').trim().split('\n');
+    const of = /^<Look of="([\w-]+)" \/>$/.exec(first)?.[1];
+    const sky = of ? FEATURES.find(({ slug }) => slug === of)?.real === true : first === '<RealPage />';
+    assert.equal(sky, real.has(file), `${file} begins with “${first.slice(0, 60)}”`);
+  }
+});

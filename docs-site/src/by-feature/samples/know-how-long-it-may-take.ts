@@ -20,3 +20,5 @@ export const answer = {
     `${'in all'.padEnd(7)} ${ms(budget.worstCaseMs).padStart(8)}  ${budget.over ? 'more than' : 'fits into'} the ${ms(budget.budgetMs)} you have`,
   ],
 };
+/** For the picture. */
+export { budget };

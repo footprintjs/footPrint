@@ -1,0 +1,16 @@
+---
+/** The top of the home page: a flowchart on yellow paper that stands up, and an order that walks through it. */
+import { fixed } from '../order/fixed.ts';
+import { record } from '../order/record.ts';
+import Film from './Film.astro';
+import { agrees } from './runs.ts';
+import { T, words } from './script.ts';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const PRICES = [60, 40];
+const runs = agrees({ before: await record(PRICES), after: await record(PRICES, fixed) });
+const said = words(runs);
+const links = [['See how it works', `${base}/how-it-works/`], ['Quick start', `${base}/getting-started/quick-start/`]] as const;
+const cards = said.map((card, i) => (i === 0 || i === said.length - 1 ? { ...card, links } : card));
+---
+
+<Film says="Your algorithm is the app: a short story in paper" {cards} data={runs} end={T.end} sky="#b5471c" />

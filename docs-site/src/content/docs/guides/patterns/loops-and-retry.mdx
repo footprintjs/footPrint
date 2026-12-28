@@ -4,6 +4,9 @@ description: loopTo(), $break(), and retry patterns for polling, pagination, and
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import Look from '../../../../by-feature/Look.astro';
+
+<Look of="loop" />
 
 `.loopTo(targetStageId)` creates a back-edge to any earlier stage. Pass the stage **id** (the third argument to `flowChart`/`addFunction`), not the display name — `loopTo` validates against known ids and throws if you pass a name. The loop continues until a stage calls `scope.$break()`. This enables polling, pagination, retry, and iterative refinement patterns.
 

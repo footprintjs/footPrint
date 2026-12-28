@@ -1,0 +1,144 @@
+/* The flight: a plane in the sky, below it the event that just happened, and four recorders that make something of it. */
+.flight { position: relative; box-sizing: border-box; width: min(1320px, 100% - 48px); margin-inline: auto; }
+.flight .narrow-only { display: none; }
+.air { position: relative; isolation: isolate; }
+/* the sky goes from one side of the window to the other, and it has no edge */
+.beyond { position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); overflow: hidden; mask: linear-gradient(transparent, #000 26% 68%, transparent); }
+.beyond img { display: block; width: max(118%, 43rem); max-width: none; height: 100%; object-fit: cover; object-position: 50% 57%; }
+.air .wide-only { mask: linear-gradient(90deg, transparent, #000 5% 95%, transparent); }
+.air canvas { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.is-real .air .paper-plane { visibility: hidden; }
+
+/* What is out there: the way, the steps of the flow, and a storm. */
+.paper-plane { stroke-linejoin: round; stroke-linecap: round; }
+.route, .flown-way { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 0.1 13; }
+.flown-way { stroke: #ff6b1f; }
+.not-taken { opacity: 0.6; }
+.flash { fill: none; stroke: #fff3b8; stroke-width: 3.4; stroke-linejoin: round; filter: drop-shadow(0 0 1.5px #ff9d00) drop-shadow(0 0 7px #ffb300); }
+.thread { fill: none; stroke: #c98f35; stroke-width: 2; }
+.bit { fill: #fffdf7; }
+.bit.bad { fill: #ff8b72; }
+.bit.good { fill: #7fe0a6; }
+.air :is(.does, .asks, .news rect, .good-news rect, .bad-news rect, .done circle, .bit) { filter: drop-shadow(0 2px 2.5px rgb(2 20 50 / 0.4)); }
+.air :is(.does, .asks) { fill: #ffbd7f; }
+.air .asks { fill: #b3d2fb; }
+.air .is-lit > path { fill: #ffd34d; }
+.air text { fill: #2b1c12; text-anchor: middle; }
+.air .says { font-family: var(--letters); font-weight: 750; letter-spacing: -0.01em; }
+.air .done circle { fill: #1f8a4c; }
+.air .done path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.air :is(.news, .good-news, .bad-news) rect { fill: #fffdf7; }
+.air :is(.news, .good-news, .bad-news) text { font-family: var(--mono); font-weight: 600; }
+.air .good-news rect { fill: #a6ecc0; }
+.air .bad-news rect { fill: #ffb3a1; }
+
+/* The events go by one after the other, and the newest one stands on the glass. */
+.flight-tape { --cell: 13rem; position: relative; height: 3.6rem; margin-block: 6px 16px; overflow: hidden; mask: linear-gradient(90deg, transparent, #000 25% 75%, transparent); }
+.flight-tape::before { position: absolute; inset-block: 0; left: calc(50% - var(--cell) / 2); width: var(--cell); border-radius: 14px; background: var(--glass); content: ''; }
+.flight-tape ol { position: absolute; left: calc(50% - var(--cell) / 2); display: flex; width: max-content; height: 100%; margin: 0; padding: 0; list-style: none; }
+.flight-tape li { flex: none; align-content: center; width: var(--cell); margin: 0; color: #fff; font: 500 0.82rem/1.45 var(--mono); text-align: center; white-space: nowrap; }
+.flight-tape b { display: block; color: #ffd34d; font-size: 0.98rem; font-weight: 600; }
+.flight-tape i { color: var(--name); font-style: normal; }
+.flight-tape .bad :is(b, i, span) { color: #ffa995; }
+
+/* The four recorders. Each one says what it is for, and shows what it has written. */
+.dials { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.dials article { position: relative; display: grid; grid-template: auto auto minmax(0, 1fr) / 50px minmax(0, 1fr); align-content: start; align-items: center; column-gap: 12px; box-sizing: border-box; min-width: 0; padding: 16px 18px 18px; }
+.dials .dial { grid-area: 1 / 1; width: 50px; border-radius: 50%; background: rgb(255 255 255 / 0.1); }
+.dials header { grid-area: 1 / 2; }
+.home .dials header p { margin: 0.3rem 0 0; color: var(--quiet); font-size: 0.88rem; line-height: 1.3; }
+.dials .lamp { position: absolute; top: 15px; right: 15px; }
+.dials .label { grid-area: 2 / 1 / 3 / 3; margin: 12px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dials :is(.wrote, dl, pre, .warns) { grid-column: 1 / 3; align-self: start; min-width: 0; margin: 12px 0 0; }
+.home .dials .wrote p { margin: 0 0 0.45em; color: #dce9f7; font: 400 0.8rem/1.45 var(--mono); overflow-wrap: anywhere; }
+
+.dial .line { stroke: #dce9f7; stroke-width: 2.6; stroke-linecap: round; }
+.dial .head { stroke: #ffd34d; }
+.dial .empty { fill: rgb(255 255 255 / 0.16); }
+.dial .yes { fill: #35d982; }
+.dial .tick { fill: none; stroke: #052012; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.dial .mark { stroke: #dce9f7; stroke-width: 1.7; }
+.dial .high { stroke: #ff7b62; }
+.dial .needle { fill: #ffd34d; }
+.dial .hub { fill: #fff; }
+.dial .red { fill: #e2371d; }
+.dial .bell { fill: #ffd36a; }
+
+/* numbers that roll on */
+.dials dl > div { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--hair); }
+.dials dt { color: #dce9f7; font-size: 1rem; }
+.dials dd { height: 2.9rem; margin: 0; }
+.dials dd svg { display: block; height: 100%; }
+.dials dd text { fill: #fff; font: 700 25px var(--mono); text-anchor: middle; }
+
+.dials pre { box-sizing: border-box; width: 100%; overflow-x: auto; background: none; }
+.dials pre code { display: block; color: inherit; font-size: 0.78rem; line-height: 1.5; }
+/* the one thing that is loud */
+.home .dials .warns { container-type: inline-size; border-radius: 10px; background: rgb(255 255 255 / 0.07); }
+.warns b { display: block; padding: 10px 6px; border-radius: inherit; background: #d3351c; color: #fff; font: 700 min(0.95rem, 100cqi / 15.6)/1.3 var(--sl-font); text-align: center; }
+@media (max-width: 1080px) { .dials { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .flight { width: 100%; }
+  .flight .wide-only { display: none; }
+  .flight .narrow-only { display: block; }
+  .dials { grid-template-columns: minmax(0, 1fr); margin-inline: 14px; }
+}
+
+/* The reader's thumb moves it (scroll.ts). All of it stands still in the window while its way goes by. */
+.flight-way.is-live { --one-by-one: 0; height: calc(100svh + 23 * 8rem); }
+.is-live > .flight { position: sticky; top: var(--sl-nav-height); display: grid; grid-template-rows: minmax(0, 1.12fr) minmax(0, 1fr); height: min(100svh - var(--sl-nav-height) - 22px, 60rem); }
+.is-live .flight-run { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.is-live .air > .view, .is-live .air .view svg { height: 100%; max-height: none; }
+.is-live .dials, .is-live .dials article { min-height: 0; }
+/* the newest line can always be seen, and the first ones go out at the top */
+.is-live .wrote { height: 100%; overflow: hidden; }
+.is-live .wrote[data-rolled] { mask: linear-gradient(transparent, #000 2.6em); }
+.is-live .wrote > div { position: relative; transition: translate 0.32s cubic-bezier(0.3, 0.8, 0.4, 1); }
+.home .is-live .dials .wrote p { font-size: clamp(0.76rem, 1.45svh, 0.92rem); }
+.is-live .dials dd { height: min(2.9rem, 5svh); }
+/* its longest line has 29 letters, and all of them fit */
+.is-live .dials pre { overflow: hidden; container-type: inline-size; }
+.is-live .dials pre code { font-size: min(0.84rem, 100cqi / 18, 1.56svh); line-height: 1.42; }
+.home .is-live .dials .warns { position: absolute; right: 18px; bottom: 18px; left: 18px; margin: 0; }
+/* On a tablet that stands upright the recorders are two by two. */
+@media (min-width: 701px) and (max-width: 1100px) and (min-height: 900px) {
+  .is-live > .flight { grid-template-rows: minmax(0, 1fr) minmax(0, 1.5fr); height: min(100svh - var(--sl-nav-height) - 22px, 66rem); }
+  .is-live .dials { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+}
+/* In a narrow or a low window the sky stays, and one recorder after the other comes up and lies down on the one before. */
+@media (max-width: 700px), (max-width: 1100px) and (max-height: 899px), (max-height: 599px) {
+  .flight-way.is-live { --one-by-one: 1; --head: 150px; --tape: calc(3.6rem + 22px); --road: min(26vw, 32svh); --under: calc(var(--sl-nav-height) + var(--road) + var(--tape)); --card: min(100svh - var(--under) - 14px, 25rem); height: auto; }
+  .is-live > .flight { position: relative; top: auto; display: block; height: auto; }
+  /* the sky and the last card leave the window together */
+  .is-live .flight-run { position: sticky; z-index: 5; top: var(--sl-nav-height); grid-template-rows: var(--road) auto; margin-bottom: calc(var(--card) + 34px); background: var(--air); }
+  .is-live .dials { display: flex; flex-direction: column; gap: 0; margin-top: calc(-34px - var(--card)); }
+  .is-live .dials::after { flex: none; order: 4; height: 60svh; content: ''; }
+  .is-live .dials article { position: sticky; top: var(--under); flex: none; height: var(--card); }
+  /* the log, the alarm, the check, the monitor */
+  .is-live .dials article:nth-child(4) { order: 1; margin-top: 150svh; }
+  .is-live .dials article:nth-child(2) { order: 2; margin-top: 64svh; }
+  .is-live .dials article:nth-child(3) { order: 3; margin-top: 52svh; }
+  .home .is-live .dials .wrote p { font-size: clamp(0.8rem, 1.9svh, 0.94rem); }
+  /* and all lines of the code, up to six, with the red one below them (flight.test.mjs counts them) */
+  .is-live .dials pre code { font-size: min(0.9rem, 100cqi / 18, (var(--card) - var(--head)) / 9.4); }
+}
+@media (max-width: 700px) { .flight-way.is-live { --road: min(65vw, 34svh); } }
+/* a small phone: a small head, so that there is room for what is written */
+@media (max-width: 599px) and (max-height: 600px) {
+  .flight-way.is-live { --head: 118px; --road: 28svh; }
+  .is-live .dials article { grid-template-columns: 40px minmax(0, 1fr); padding: 10px 14px 12px; }
+  .is-live .dials .dial { width: 40px; }
+  .is-live .dials h3 { font-size: 1.2rem; }
+  .home .is-live .dials header p { margin-top: 0.1rem; font-size: 0.78rem; line-height: 1.2; }
+  .is-live .dials :is(.label, .wrote, dl, pre) { margin-top: 8px; }
+}
+/* A phone on its side: the sky at the left, the recorders at the right. */
+@media (min-width: 600px) and (max-width: 1100px) and (max-height: 899px) and (orientation: landscape), (min-width: 600px) and (max-height: 599px) {
+  .flight-way.is-live { --road: min(max(33vw, 58svh), 100svh - var(--sl-nav-height) - var(--tape) - 24px); --under: calc(var(--sl-nav-height) + 14px); --card: min(100svh - var(--under) - 18px, var(--road) + var(--tape)); }
+  .is-live > .flight { display: grid; grid-template: auto / minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; }
+  .is-live .flight .wide-only { display: none; }
+  .is-live .flight .narrow-only { display: block; }
+  .is-live .flight-run { align-self: start; overflow: clip; margin-bottom: max(0px, 28px + var(--card) - var(--road) - var(--tape)); }
+  .is-live .beyond { inset-inline: 0; }
+  .is-live .dials { margin: 0; padding: 14px 0; }
+}

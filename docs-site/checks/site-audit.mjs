@@ -9,12 +9,17 @@ export const siteRoot = 'https://footprintjs.github.io/footPrint/';
 // The pages with a design of their own, and the most JavaScript and CSS each may load, in bytes. `*` is one part of an
 // address. Zero growth cannot hold for them. The numbers of a moving picture are in its page, where they count as
 // JavaScript. The home page and How it works also have a film that needs a 3D library, and How it works runs footprintjs
-// itself in the browser, which grows too. The page of one feature is about as heavy as a page of a guide.
+// itself in the browser, which grows too. The home page tells two halves of the work, each with a look and a moving story of
+// its own: paper, and the real world. The page of one feature is about as heavy as a page of a guide, and each has a
+// moving picture. A guide that explains a feature opens with the same picture; one about recorders stands in the sky, as
+// the page of its feature does.
 export const CEILINGS = {
-  'index.html': { js: 830_000, css: 105_000 },
+  'index.html': { js: 845_000, css: 125_000 },
   'how-it-works/index.html': { js: 1_340_000, css: 107_000 },
-  'features/index.html': { js: 200_000, css: 95_000 },
-  'features/*/index.html': { js: 125_000, css: 90_000 },
+  'features/index.html': { js: 200_000, css: 98_000 },
+  'features/*/index.html': { js: 125_000, css: 93_000 },
+  'guides/*/*/index.html': { js: 123_000, css: 104_000 },
+  'getting-started/*/index.html': { js: 123_000, css: 104_000 },
 };
 /** The look of every page, in one file. It has a limit of its own, in bytes, in place of a share in every other budget. */
 export const THEME = { file: 'theme.css', most: 14_000 };

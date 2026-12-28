@@ -18,3 +18,6 @@ await executor.run();
 // #endregion
 
 export const answer = { title: 'What the story says', lines: story.getEntries().map(({ text }) => text.trim()) };
+/** For the picture: the real number, as the step itself had it. */
+export const reads = (executor.getSnapshot().sharedState as { card: string }).card;
+export { story };

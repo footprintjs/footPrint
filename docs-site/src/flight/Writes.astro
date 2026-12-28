@@ -1,0 +1,35 @@
+---
+/** One way to attach a recorder, as a flight: the plane in the sky, who writes, and who is busy when. */
+import './writes.css';
+import Call from '../home/Call.astro';
+import { Sheet } from '../motion/frames.ts';
+import View from '../motion/View.astro';
+import type { Race as Run } from '../recorders/race.ts';
+import Busy from './Busy.astro';
+import { busy, when, whole } from './busy.ts';
+import { air } from './race.ts';
+import Race from './Race.astro';
+import { writes } from './writes.ts';
+import green from '../real/pictures/pencil-green.webp';
+import yellow from '../real/pictures/pencil.webp';
+/** `seconds`: so long is the picture. `end` is the end of the time scale, in ms. */
+interface Props { run: Run; seconds: number; end: number; name: string; what: string; call: string; seen: string }
+const { run, seconds, end, name, what, call, seen } = Astro.props;
+/** Another pair of hands has another pencil. */
+const picture = writes(run, when, seconds, run.way === 'worker' ? green.src : yellow.src);
+const still = when(run.done);
+const sheet = new Sheet(picture, still);
+const [strip, sky] = [busy(run, end, sheet), air(run, sheet, when, whole(end))];
+---
+
+<article class="glass" data-picture>
+  <Race air={sky} tower={run.way === 'worker'} />
+  <View picture={picture} still={still} seen={seen} />
+  <Busy busy={strip} />
+  <div class="tile-words">
+    <h3>{name}</h3>
+    <p>{what}</p>
+    <span class="label"><Call call={call} /></span>
+  </div>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</article>

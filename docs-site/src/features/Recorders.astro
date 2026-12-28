@@ -1,5 +1,5 @@
 ---
-/** The recorders of the library, what each one wrote about the same run, and all that a recorder can hear. */
+/** What people use recorders for, what each one wrote about the same run, and all that a recorder can hear. */
 import { KINDS } from '../kinds/kinds.ts';
 import bellSource from '../long-order/bell.ts?raw';
 import { recorded } from '../long-order/run.ts';
@@ -9,45 +9,69 @@ import { heard } from '../recorders/hooks.ts';
 import { notes } from '../recorders/notes.ts';
 import noteSource from '../recorders/notes.ts?raw';
 import { REPOSITORY } from '../site.ts';
+import box from '../real/pictures/recorder.webp';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const { story, sentences, counts, reasons, tries, doors, map, long, rung } = await notes();
 const { all, groups } = heard((await recorded()).calls.all);
-const RECORDERS: readonly { call: string; door?: string; what: string; wrote: readonly string[]; note?: string }[] = [
-  { call: 'narrative()', door: 'footprintjs/recorders', what: 'Tells the run as a story. A person can read it, and so can an AI.', wrote: story, note: `These are its turns. The whole story has ${sentences} lines.` },
-  { call: 'metrics()', door: 'footprintjs/recorders', what: 'Counts what each step does, and measures how long it takes.', wrote: Object.entries(counts).map(([name, count]) => `${name}: ${count}`) },
-  { call: 'attempts()', door: 'footprintjs/recorders', what: 'Keeps the tries: how each one ended, how long it took, and what came next. No messages, no values.', wrote: tries },
-  { call: 'topologyRecorder()', door: 'footprintjs/trace', what: 'Draws the map of the way that the run really took.', wrote: map.map((spots) => spots.join('  |  ')), note: 'Each line is one turn. Steps on the same line ran side by side.' },
-  { call: 'controlDepRecorder()', door: 'footprintjs/trace', what: 'Keeps the reason for each turn: the rule, and the value that it saw.', wrote: reasons, note: 'It begins a new page after a pause, so only the last turn is here.' },
-  { call: 'inOutRecorder()', door: 'footprintjs/trace', what: 'What went into each inner flow, and what came out of it.', wrote: doors, note: 'This is the inner flow Pay.' },
-  { call: 'windowed(3)', door: 'footprintjs/recorders', what: 'Keeps a long loop short.', wrote: long, note: 'This one is another run, with 40 rounds.' },
+/** What people use recorders for, and what each recorder really wrote about the long order. The alarm is one of your `own`. */
+const USES: readonly { name: string; asks: string; own?: boolean; ends?: string; recorders: readonly { call: string; door: string; what: string; wrote: readonly string[]; note?: string }[] }[] = [
+  { name: 'Debugging', asks: 'What happened?', recorders: [
+    { call: 'narrative()', door: 'footprintjs/recorders', what: 'Tells the run as a story. A person can read it, and so can an AI.', wrote: story, note: `These are its turns. The whole story has ${sentences} lines.` },
+    { call: 'inOutRecorder()', door: 'footprintjs/trace', what: 'What went into each inner flow, and what came out of it.', wrote: doors, note: 'This is the inner flow Pay.' },
+    { call: 'windowed(3)', door: 'footprintjs/recorders', what: 'Keeps a long loop short.', wrote: long, note: 'This one is another run, with 40 rounds.' },
+  ] },
+  { name: 'Monitoring and alerts', asks: 'Is something wrong, and who must know now?', own: true, ends: 'It hears each step while the flow runs. A server that is switched off writes nothing, so let something outside watch that, too.', recorders: [] },
+  { name: 'Telemetry', asks: 'How much, how often, how long?', ends: 'attempts() can also hand over its numbers as OpenTelemetry JSON, with toOTel(). Sending them is up to you, or let a recorder of your own hand on each event as it comes.', recorders: [
+    { call: 'metrics()', door: 'footprintjs/recorders', what: 'Counts what each step does, and measures how long it takes.', wrote: Object.entries(counts).map(([name, count]) => `${name}: ${count}`) },
+    { call: 'attempts()', door: 'footprintjs/recorders', what: 'Keeps the tries: how each one ended, how long it took, and what came next. No messages, no values.', wrote: tries },
+  ] },
+  { name: 'Analytics', asks: 'Which way did it go, and why?', ends: 'This is one run. To count many of them, keep what they wrote in a store of your own.', recorders: [
+    { call: 'topologyRecorder()', door: 'footprintjs/trace', what: 'Draws the map of the way that the run really took.', wrote: map.map((spots) => spots.join('  |  ')), note: 'Each line is one turn. Steps on the same line ran side by side.' },
+    { call: 'controlDepRecorder()', door: 'footprintjs/trace', what: 'Keeps the reason for each turn: the rule, and the value that it saw.', wrote: reasons, note: 'It begins a new page after a pause, so only the last turn is here.' },
+  ] },
 ];
 ---
 
 <section class="home listen" id="recorders" aria-labelledby="listen">
   <header>
     <h2 id="listen">One run, many recorders.</h2>
-    <p>Plug in as many as you like. They all listen to the same run, and each one writes down only what it cares about.</p>
+    <div>
+      <img class="recorder" src={box.src} width={box.width} height={box.height} alt="An orange flight recorder" loading="lazy" decoding="async" />
+      <p>Plug in as many as you like. They all listen to the same run, and each one writes down only what it cares about.</p>
+    </div>
   </header>
-  <div class="two">
-    <div class="step board"><h3>Plug them in</h3><Script code={region(noteSource, 'plug')} /></div>
-    <div class="step board">
-      <h3>Your own is a small object</h3>
-      <p>An id and one hook, and it is a recorder. This one rang once: <code>{rung.join(', ')}</code></p>
-      <Script code={region(bellSource, 'bell')} />
+  <div class="plug">
+    <Script code={region(noteSource, 'plug')} />
+    <div>
+      <p>A slow recorder does not have to hold up your step. It can write from a queue, or on its own thread. <a href={`${base}/how-it-works/#hands`}>See the three ways, and when a recorder gets its turn</a></p>
+      <p>Your tool wants another shape? A recorder can translate each event while the flow runs, for OpenTelemetry, for your log store, or for a screen of your own. <a href={`${base}/#translate`}>See it translate</a></p>
     </div>
   </div>
-  <p class="also">A slow recorder does not have to hold up your step. It can write from a queue, or on its own thread. <a href={`${base}/how-it-works/#hands`}>See the three ways, and when a recorder gets its turn</a></p>
   <div class="over">
-    <h3>What each one wrote about one long order</h3>
-    <p>This order goes through all {KINDS.length} kinds of flow. Its bank fails once, and it waits for a person’s answer. <a href={`${REPOSITORY}/blob/main/docs-site/src/long-order/order.ts`}>The code of the order</a></p>
+    <h3>What people use them for</h3>
+    <p>One long order went through all {KINDS.length} kinds of flow. Its bank failed once, and it waited for a person’s answer. This is what each recorder wrote about it. <a href={`${REPOSITORY}/blob/main/docs-site/src/long-order/order.ts`}>The code of the order</a></p>
   </div>
-  <div class="notes">
-    {RECORDERS.map(({ call, door, what, wrote, note }) => (
-      <article class="sheet">
-        <h4><code>{call}</code></h4>
-        <p>{what}</p>
-        <pre>{wrote.join('\n')}</pre>
-        <p class="small">{note} From <code>{door}</code>.</p>
+  <div class="uses">
+    {USES.map(({ name, asks, own, ends, recorders }) => (
+      <article class="glass">
+        <header><span class:list={['lamp', { red: own }]} aria-hidden="true"><i></i></span><h3>{name}</h3><p>{asks}</p></header>
+        {own && (
+          <div>
+            <h4>Your own recorder</h4>
+            <p>There is no ready-made alarm in the library. Yours is a small object: an id and one hook.</p>
+            <Script code={region(bellSource, 'bell')} />
+            <p class="small">In the long order it rang once: <code>{rung.join(', ')}</code></p>
+          </div>
+        )}
+        {recorders.map(({ call, door, what, wrote, note }) => (
+          <div>
+            <h4><code class="label">{call}</code></h4>
+            <p>{what}</p>
+            <pre>{wrote.join('\n')}</pre>
+            <p class="small">{note} From <code>{door}</code>.</p>
+          </div>
+        ))}
+        {ends && <p class="ends">{ends}</p>}
       </article>
     ))}
   </div>
@@ -58,7 +82,7 @@ const RECORDERS: readonly { call: string; door?: string; what: string; wrote: re
   </div>
   <div class="hooks">
     {groups.map(({ name, hooks }) => (
-      <div class="step board"><h4>{name}</h4><dl>{hooks.map(({ hook, when, count }) => <div class:list={{ never: !count }}><dt><code>{hook}</code></dt><dd>{when}</dd><dd class="count">{count}</dd></div>)}</dl></div>
+      <div class="glass"><h4>{name}</h4><dl>{hooks.map(({ hook, when, count }) => <div class:list={{ never: !count }}><dt><code>{hook}</code></dt><dd>{when}</dd><dd class="count">{count}</dd></div>)}</dl></div>
     ))}
   </div>
 </section>

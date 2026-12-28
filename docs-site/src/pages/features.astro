@@ -7,6 +7,7 @@ import '../features/features.css';
 import Shared from '../motion/Shared.astro';
 import Extras from '../features/Extras.astro';
 import Kinds from '../features/Kinds.astro';
+import Real from '../real/Real.astro';
 import Recorders from '../features/Recorders.astro';
 import Start from '../home/Start.astro';
 
@@ -28,7 +29,7 @@ const NEXT = [
   <div class="not-content features" data-wide-page>
     <Shared />
     <Kinds />
-    <Recorders />
+    <Real><Recorders /></Real>
     <Extras />
     <Start title="Now draw yours." next={NEXT} />
   </div>

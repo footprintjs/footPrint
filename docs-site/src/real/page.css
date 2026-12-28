@@ -1,0 +1,30 @@
+/* A whole page in the real world (Page.astro): the same signs as on paper (../../public/theme.css), only what they are made of is another. */
+:root:has(.real-page) :is(.main-pane, .right-sidebar-panel) {
+  --ring: var(--gold); --near: #a9d3ff; --edge: #a9d3ff; --far: var(--glass);
+  --top: var(--glass); --board: var(--glass); --side: #061427; --rim: #6f9ccd; --road: rgb(255 255 255 / 0.16); --foot: var(--gold);
+  --end: #fff; --end-side: #a9c1de; --end-rim: var(--glass); --main: #fff; --main-side: #a9c1de; --main-rim: var(--glass); --on-main: var(--glass);
+  --paper: var(--glass); --paper-ink: var(--soft); --plate: var(--glass); --plate-side: var(--glass); --plate-rim: var(--hair);
+  --sl-color-white: #fff; --sl-color-gray-1: #f1f6fd; --sl-color-gray-2: var(--soft); --sl-color-gray-3: #cfe0f5; --sl-color-gray-4: #9fbfe3; --sl-color-gray-5: #5b8dc4; --sl-color-gray-6: #17457e; --sl-color-gray-7: #17457e; --sl-color-black: var(--glass);
+  --sl-color-accent-low: #12386a; --sl-color-accent: var(--name); --sl-color-accent-high: var(--name);
+  --sl-color-text: var(--soft); --sl-color-text-accent: var(--name); --sl-color-text-invert: var(--glass);
+  --sl-color-bg: var(--air); --sl-color-bg-inline-code: rgb(6 20 39 / 0.38);
+  --sl-color-hairline-light: rgb(255 255 255 / 0.3); --sl-color-hairline: rgb(255 255 255 / 0.18); --sl-color-hairline-shade: rgb(255 255 255 / 0.22);
+  --sl-color-blue-low: var(--glass); --sl-color-blue: #a9d3ff; --sl-color-blue-high: #a9d3ff;
+  --sl-color-purple-low: var(--glass); --sl-color-purple: #8ef0b8; --sl-color-purple-high: #8ef0b8;
+  --sl-color-orange-low: var(--glass); --sl-color-orange: #ffc83a; --sl-color-orange-high: #ffc83a;
+  --sl-color-red-low: var(--glass); --sl-color-red: #ff9b86; --sl-color-red-high: #ff9b86;
+  color: var(--sl-color-text);
+  color-scheme: dark;
+}
+/* The paper of the header ends here, and its shadow falls on the sky. */
+:root:has(.real-page) .main-frame { --under: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height)); position: relative; background: linear-gradient(rgb(2 12 32 / 0.4), transparent) 0 var(--under) / 100% 90px no-repeat, linear-gradient(#2d72b7, var(--air) 30rem); }
+:root:has(.real-page) .main-frame::before, :root:has(.real-page) .main-frame::after { z-index: 3; top: calc(var(--under) - 1px); right: 0; left: 0; height: 60px; pointer-events: none; }
+:root:has(.real-page) :is(.main-pane, .right-sidebar-panel) { padding-top: 4rem; }
+:root:has(.real-page) .content-panel + .content-panel { padding-top: 0; border: 0; }
+/* The recorder stands beside the title, and on a phone above the words. */
+.recorder.real-page { margin: 0 0 1.4rem; }
+@media (min-width: 72rem), (min-width: 40rem) and (max-width: 49.99rem) { .recorder.real-page { float: right; margin: 0 0 1.2rem 2.4rem; } }
+/* What is only read is a flat screen. What can be pressed has a side, as on paper. */
+:root:has(.real-page) .expressive-code { --ec-frm-frameBoxShdCssVal: none; --ec-codeBg: var(--glass); --ec-frm-edBg: var(--glass); --ec-frm-trmBg: var(--glass); --ec-frm-trmTtbBg: var(--glass); --ec-frm-edActTabBg: var(--glass); --ec-frm-edTabBarBg: var(--glass); --ec-brdCol: var(--hair); --ec-frm-trmTtbBrdBtmCol: var(--hair); --ec-frm-edTabBarBrdCol: var(--hair); --ec-frm-edTabBarBrdBtmCol: var(--hair); }
+:root:has(.real-page) .main-pane .oval { color: var(--glass); }
+:root:has(.real-page) .right-sidebar-panel starlight-toc a { color: #fff; } /* the sky is bright up there */

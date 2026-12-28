@@ -20,9 +20,9 @@
   margin: 0;
   color: inherit;
   font-size: clamp(2.2rem, 5vw, 4.3rem);
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 .home header p {
@@ -52,8 +52,8 @@
 }
 /* A tile is a step, and its edge and its side have the colours of its picture. */
 .tile {
-  --rim: var(--far);
-  --side: var(--left);
+  --rim: var(--left);
+  --side: color-mix(in oklab, var(--top) 78%, #fff);
   display: flex;
   flex-direction: column;
   grid-column: span 2;
@@ -78,11 +78,11 @@
 }
 .tile :is(h2, h3) {
   margin: 0;
-  color: #fff;
+  color: var(--ink);
   font-size: 1.5rem;
-  font-weight: 680;
+  font-weight: 750;
   line-height: 1.15;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 .tile .logo {
   display: inline-block;
@@ -97,7 +97,7 @@
 }
 .tile p {
   margin: 0.5rem 0 0;
-  color: rgb(255 255 255 / 0.86);
+  color: var(--soft);
   font-size: 1rem;
   line-height: 1.5;
 }
@@ -105,7 +105,7 @@
   margin: 0.8rem 0 1rem;
   padding: 0;
   background: none;
-  color: color-mix(in srgb, var(--edge) 55%, #fff);
+  color: color-mix(in oklab, var(--left) 82%, #000);
   font: 500 0.86rem/1.5 var(--sl-font-mono);
   overflow-wrap: anywhere;
 }

@@ -1,9 +1,10 @@
 /** What stands around the table: the listener, the question at the fork, the result, and what is built on the record. */
-import { Group, Mesh, type TubeGeometry } from 'three';
+import { Group } from 'three';
 import type { Run } from '../../order/record.ts';
 import { AT, LOG_Z, OTHERS, PLACE, STATE_Z, TIMES } from '../script.ts';
 import { ease, lerp, win } from '../../film/math.ts';
-import { fade, glow, matter, put, slab, solid, tube, words } from '../../film/look.ts';
+import { fade, put, solid } from '../../film/things.ts';
+import { glow, matter, slab, tube, words } from './look.ts';
 
 const FACING = -0.72;
 
@@ -35,7 +36,7 @@ function listener(to: Group, run: Run) {
     print: words(board, r ? `   ${row}` : row, 0.31, [-wide / 2 + 0.45, 0, 0.02], { role: i ? 'dim' : 'words', weight: i ? 500 : 650 }),
   }))));
   const cable = matter('line');
-  const wire = solid(to, tube([[6.3, 0.35, STATE_Z - 2.7], [6.3, 0.14, STATE_Z - 1.1], [6.3, 0.2, STATE_Z + 1], [6.3, 0.14, -1.4]], 0.045, 40), cable, [0, 0, 0], false) as Mesh<TubeGeometry>;
+  const wire = solid(to, tube([[6.3, 0.35, STATE_Z - 2.7], [6.3, 0.14, STATE_Z - 1.1], [6.3, 0.2, STATE_Z + 1], [6.3, 0.14, -1.4]], 0.045, 40), cable, [0, 0, 0], false);
   const pulse = solid(to, tube([[0, 0, -0.18], [0, 0, 0.18]], 0.19, 4), glow('gold', 0.9), [0, 0, 0], false);
   const hears = Object.values(TIMES).map(({ keeps }) => keeps);
   return (at: number) => {
@@ -111,7 +112,7 @@ function built(to: Group) {
     solid(one, slab(5.56, 2.16, 0.12, { round: 0.36 }), glow('gold', 0.5), [0, 0, -0.3], false);
     words(one, name, 0.55, [0, 0.3, 0.02], { weight: 750, from: 'middle' });
     words(one, what, 0.42, [0, -0.45, 0.02], { role: 'dim', weight: 600, from: 'middle' });
-    const line = solid(to, tube([[x, 0.2, LOG_Z + 1.5], [x, 0.16, LOG_Z + 2.4], [x, 0.2, LOG_Z + 3.7]], 0.1, 24), glow('gold', 0.6), [0, 0, 0], false) as Mesh<TubeGeometry>;
+    const line = solid(to, tube([[x, 0.2, LOG_Z + 1.5], [x, 0.16, LOG_Z + 2.4], [x, 0.2, LOG_Z + 3.7]], 0.1, 24), glow('gold', 0.6), [0, 0, 0], false);
     return { one, line, from: AT.built - 0.62 + i * 0.09 };
   });
   return (at: number) => {

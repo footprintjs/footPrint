@@ -14,3 +14,5 @@ const drawing = chart.toMermaid(); // GitHub and many other tools draw it
 // #endregion
 
 export const answer = { title: 'The drawing, as text', lines: drawing.split('\n') };
+/** For the picture. */
+export { chart, drawing };

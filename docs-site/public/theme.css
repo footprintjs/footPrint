@@ -1,8 +1,12 @@
 /* The look of every page: the colours of footprintjs, and the signs of an algorithm. Every page loads this file, so it has a size
    limit of its own (checks/README.md). What each sign means, and where it stands: src/signs/README.md. */
 
-/* ---- The night, for pages to read, and for the old way in the film. */
-:root, .flow-first.is-live:not(.on-paper) {
+/* The letters of every heading. */
+@font-face { font-family: 'Bricolage Grotesque'; font-weight: 200 800; font-display: swap; src: url('letters.woff2') format('woff2'); }
+:is(h1, h2, h3) { font-family: var(--letters); }
+
+/* ---- The night, for pages to read. */
+:root {
   color-scheme: dark;
   --floor: #210d07; --lines: rgb(255 170 120 / 0.04); --lines-5: rgb(255 170 120 / 0.07);
   --ink: #fff3ea; --soft: #e2bfae; --name: #ffa06a;
@@ -16,18 +20,17 @@
   --sl-color-text: var(--sl-color-gray-2); --sl-color-text-accent: var(--sl-color-accent-high); --sl-color-text-invert: var(--on-gold);
   --sl-color-bg: var(--floor); --sl-color-bg-nav: #1d0b07; --sl-color-bg-sidebar: #1d0b07; --sl-color-bg-inline-code: rgb(255 180 138 / 0.13); --sl-color-bg-accent: var(--gold);
   --sl-color-hairline-light: #552a1a; --sl-color-hairline: #35170c; --sl-color-hairline-shade: #5f2410; --sl-color-backdrop-overlay: rgb(15 5 2 / 0.72);
-}
-:root {
   --ring: #2467c9;
-  --sl-font: 'Inter', system-ui, -apple-system, sans-serif;
+  --sl-font: 'Inter', system-ui, -apple-system, sans-serif; --letters: 'Bricolage Grotesque', var(--sl-font);
   --sl-font-mono: 'JetBrains Mono', ui-monospace, monospace;
   /* the signs beside a text: green for a tip, ember for a note. Violet belongs to VizFootprint. */
   --sl-hue-purple: 152; --sl-hue-blue: 18;
+  --plane: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 28'%3E%3Cpath d='M0 13 32 0 11.5 17zM32 0 13.6 18.5 22 25.5zM11.8 19V28l4.6-5.3z'/%3E%3C/svg%3E");
   --print: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='10 0 46 62'%3E%3Cpath d='M33 12.6c8.2-.6 16 3.8 16 12.4 0 8.8-4.6 13.4-6.4 21.2C41.2 52.8 36 60 28.6 60c-7 0-11.4-5.4-10.4-12.2.8-5.4 5.2-8.8 5-14.8-.2-4.6-5.6-5.6-5.6-12 0-5.6 6.6-8 15.4-8.4ZM14.8 6.9a5 5 0 1 0 10 0a5 5 0 1 0 -10 0ZM27.7 5.2a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0ZM37.6 6.2a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0ZM45.1 10.2a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0ZM50.2 16a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z'/%3E%3C/svg%3E");
   --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 0H100V3C78-3 62 4 45 7.500 28 11 12 10 0 6Z'/%3E%3C/svg%3E");
 }
 /* ---- The day: a flowchart on yellow drawing paper. The pages with pictures always have it. */
-:root[data-theme='light'], :root:has(.home, .feature), .flow-first.on-paper {
+:root[data-theme='light'], :root:has(.home, .feature) {
   color-scheme: light;
   --floor: #fcf1cd; --lines: rgb(168 118 34 / 0.1); --lines-5: rgb(168 118 34 / 0.17);
   --ink: #2a1d10; --soft: #59452d; --name: #a8410f;
@@ -114,32 +117,31 @@ body :is([data-open-modal], .sl-menu-button) { --deep: 3px; }
 /* A sheet with a wave: what the record says. */
 .sheet { --rim: transparent; padding-bottom: 1.25rem; background: var(--paper); color: var(--paper-ink); mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 9px) no-repeat, var(--wave) 0 100% / 100% 10px no-repeat; }
 
-/* ---- The header: a footprint stands under the page you are on. */
+/* ---- The header: the plane is under the page you are on. */
 .header-links a, .small-nav a { position: relative; }
 :is(.header-links, .small-nav) [aria-current] { color: var(--foot) !important; }
 :is(.header-links, .small-nav) [aria-current]::after, .sidebar-content a[aria-current='page']::after, starlight-toc a[aria-current='true']::before {
   position: absolute;
-  bottom: -0.1rem;
-  left: calc(50% - 0.4rem);
-  width: 0.8rem;
-  height: 1.05rem;
-  rotate: 90deg;
+  bottom: -0.2rem;
+  left: calc(50% - 0.5rem);
+  width: 1.05rem;
+  height: 0.92rem;
   background: var(--foot);
-  mask: var(--print) center / contain no-repeat;
+  mask: var(--plane) center / contain no-repeat;
   content: '';
 }
-.small-nav [aria-current]::after { bottom: -0.15rem; }
+.small-nav [aria-current]::after { bottom: -0.2rem; }
 /* The menu: the page you are on is a step that is pressed. */
 .sidebar-content a[aria-current='page'] { position: relative; padding-inline-end: 1.9rem; background: var(--gold); box-shadow: var(--lit, 0 0 #0000), 0 2px 0 var(--gold-side); color: var(--on-gold); }
-.sidebar-content a[aria-current='page']::after { top: calc(50% - 0.52rem); right: 0.6rem; bottom: auto; left: auto; background: var(--on-gold); }
+.sidebar-content a[aria-current='page']::after { top: calc(50% - 0.46rem); right: 0.6rem; bottom: auto; left: auto; background: var(--on-gold); }
 .sidebar-content a[style] { position: relative; padding-inline-start: 2.25rem; }
 .sidebar-content a[style]::before { position: absolute; top: calc(50% - 0.7rem); left: 0.4rem; width: 1.4rem; height: 1.4rem; content: ''; }
 .sidebar-content summary span { font-weight: 600; }
-/* What is on this page: a road, and a footprint where you are. */
+/* What is on this page: a road, and the plane where you are. */
 starlight-toc nav > ul { position: relative; padding-inline-start: 1.6rem; background: linear-gradient(var(--road) 0 0) 0 0 / 1.15rem 100% no-repeat; }
 starlight-toc a { position: relative; }
 starlight-toc a[aria-current='true'] { font-weight: 600; }
-starlight-toc a[aria-current='true']::before { bottom: auto; left: -1.43rem; top: 0.3rem; rotate: 180deg; }
+starlight-toc a[aria-current='true']::before { bottom: auto; left: -1.55rem; top: 0.35rem; }
 
 /* ---- A page to read. Each part begins with a step that is gold: the road of the page goes over it. */
 :is(.sl-markdown-content .level-h2, .feature h2) { position: relative; padding-inline-start: 2.6rem; }
