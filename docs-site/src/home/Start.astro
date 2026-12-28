@@ -6,6 +6,7 @@ import '../first/start.css';
 import { starts } from '../first/start.ts';
 import { colours, Sheet } from '../motion/frames.ts';
 import View from '../motion/View.astro';
+import WalkBack from '../signs/WalkBack.astro';
 import Install from './Install.astro';
 interface Props {
   title: string;
@@ -27,7 +28,8 @@ const seen = 'A small helper brings the step that is missing. The owner waves, a
   <View class="wide-only" picture={wide} still={still} seen={seen} />
   <View class="narrow-only" picture={narrow} still={still} seen={seen} first={second} />
   <nav aria-label="Where to go next">
-    {next.map(([name, href, what]) => <a href={href.startsWith('/') ? base + href : href}><b>{name}</b><span>{what}</span></a>)}
+    {next.map(([name, href, what]) => <a class="step flow press" href={href.startsWith('/') ? base + href : href}><b>{name}</b><span>{what}</span></a>)}
   </nav>
+  <WalkBack />
   <script is:inline type="application/json" data-frames set:html={sheet.data} />
 </section>

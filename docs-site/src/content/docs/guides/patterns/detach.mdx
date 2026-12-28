@@ -12,6 +12,9 @@ import errorHandling from '@examples/runtime-features/detach/05-error-handling.t
 import statusPolling from '@examples/runtime-features/detach/06-status-polling.ts?raw';
 import gracefulShutdown from '@examples/runtime-features/detach/07-graceful-shutdown.ts?raw';
 import builderNative from '@examples/runtime-features/detach/08-builder-native.ts?raw';
+import Look from '../../../../by-feature/Look.astro';
+
+<Look of="on-the-side" />
 
 The `footprintjs/detach` subpath gives you a primitive for scheduling child flowcharts off the parent stage's hot path — telemetry exports, parallel evaluations, audit log shipping, cache warm-up, anything that should ride alongside the main pipeline rather than inside it.
 

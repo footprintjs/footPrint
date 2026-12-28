@@ -1,0 +1,28 @@
+---
+/** Stands first on a guide: the moving picture of the feature that the guide is about. Is that a feature of a running flow, then the whole page is in the real world (../real/). */
+import '../motion/picture.css';
+import '../flight/hop.css';
+import './look.css';
+import { Sheet } from '../motion/frames.ts';
+import { colours } from '../motion/iso.ts';
+import Pause from '../motion/Pause.astro';
+import Shared from '../motion/Shared.astro';
+import View from '../motion/View.astro';
+import RealPage from '../real/Page.astro';
+import { FEATURES, hrefOf } from './list.ts';
+import { pictureOf } from './pictures.ts';
+interface Props { of: string }
+const { of } = Astro.props;
+const feature = FEATURES.find(({ slug }) => slug === of);
+if (!feature) throw new Error(`There is no feature “${of}”.`);
+const { picture, still, seen } = await pictureOf(feature);
+const sheet = new Sheet(picture, still);
+---
+
+{feature.real && <RealPage bare />}
+<figure class={`not-content look picture ${feature.real ? 'hop' : 'step'}`} style={colours(feature.world)} data-own-look data-picture data-pagefind-ignore>
+  <Shared />
+  <View {picture} {still} {seen} />
+  <figcaption><a href={hrefOf(feature)}>{feature.name}: its code, and what each option means</a><Pause /></figcaption>
+  <script is:inline type="application/json" data-frames set:html={sheet.data} />
+</figure>

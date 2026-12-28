@@ -14,7 +14,7 @@ const { run } = Astro.props;
   </header>
   <fieldset>
     <legend>In the basket</legend>
-    {GOODS.map(({ name, price, first }) => <label><input type="checkbox" data-price={price} checked={first} autocomplete="off" /><span>{name}</span><b>{price}</b></label>)}
+    {GOODS.map(({ name, price, first }) => <label class="step press"><input type="checkbox" data-price={price} checked={first} autocomplete="off" /><span>{name}</span><b>{price}</b></label>)}
     <p role="status" data-said>{told(run)}</p>
   </fieldset>
   <div class="live-board" data-board set:html={view(run, run.steps.at(-1)!.id)} />

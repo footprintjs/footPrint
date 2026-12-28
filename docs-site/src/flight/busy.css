@@ -1,0 +1,68 @@
+/* Who is busy when: one row for the step, one for the recorder. The colour says whose hands it takes. */
+.busy {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 12px;
+  align-items: center;
+  margin: 0 14px 6px;
+  padding: 10px 8px 12px;
+}
+.busy b {
+  color: rgb(255 255 255 / 0.86);
+  font: 500 0.78rem/1 var(--sl-font-mono);
+}
+.busy > div {
+  position: relative;
+  height: 18px;
+}
+.busy i {
+  position: absolute;
+  inset-block: 0;
+  box-sizing: border-box;
+  padding-right: 2px;
+}
+.busy s {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #ffc83a;
+  transform-origin: 0 50%;
+}
+.busy .hands-2 s {
+  background: #8df0ba;
+}
+.busy .pauses s {
+  background: repeating-linear-gradient(115deg, rgb(255 255 255 / 0.3) 0 2px, rgb(255 255 255 / 0.1) 2px 7px);
+}
+.busy span {
+  position: absolute;
+  inset: 0;
+  color: #fff;
+  font: 500 0.72rem/18px var(--sl-font-mono);
+  text-align: center;
+  white-space: nowrap;
+}
+.busy > .busy-axis {
+  grid-column: 2;
+  height: 14px;
+}
+.busy u {
+  position: absolute;
+  top: 0;
+  padding-right: 8px;
+  color: #fff;
+  font: 500 0.78rem/14px var(--sl-font-mono);
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* the moment the result is there */
+.busy u::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  height: 66px;
+  background: #35e09a;
+  content: '';
+}

@@ -2,16 +2,11 @@
  * A small world seen from above and from the side, drawn as SVG. A place is [x, y] on the floor and how high it is:
  * x goes to the lower right of the picture, y to the lower left. What moves has a Track.
  */
+import { COS, FLAT, seen, SIN, type At } from './floor.ts';
+import { flight, PLANE, type Post } from './plane.ts';
 import { Track, type Numbers } from './track.ts';
 
-const [COS, SIN] = [Math.sqrt(3) / 2, 0.5];
-export type At = readonly [x: number, y: number, z?: number];
-/** Where a place of the world is in the picture. */
-export const seen = ([x, y, z = 0]: At): readonly [number, number] => [(x - y) * COS, (x + y) * SIN - z];
-/** The place on the floor that is at this point of the picture. */
-export const under = (x: number, y: number): At => [(x / COS + y / SIN) / 2, (y / SIN - x / COS) / 2];
-/** Lays a drawing flat on the floor. */
-const FLAT = `matrix(${COS.toFixed(4)} ${SIN} ${(-COS).toFixed(4)} ${SIN} 0 0)`;
+export { seen, under, type At } from './floor.ts';
 
 const n = (value: number) => String(Math.round(value * 100) / 100);
 const MARKS: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -48,6 +43,8 @@ export class Block {
   readonly name: string;
   /** When it is at work, and how it is lit then. */
   readonly works: (readonly [from: number, to: number])[] = [];
+  /** From when on it is found: somebody who walks back came to it. */
+  found?: number;
   readonly w: number;
   readonly d: number;
   readonly h: number;
@@ -56,8 +53,10 @@ export class Block {
   /** How its shadow moves, when it does not go with the block: a block that comes from above has its shadow on the floor. */
   shadow?: Track;
   readonly kind: string;
-  /** How far behind its middle the name lies, so that the footprints do not step on it. */
+  /** How far behind its middle the name lies, so that the plane does not land on it. */
   readonly back: number;
+  /** When the run left a footprint on it, and in which direction it was going. */
+  readonly prints: (readonly [at: number, ux: number, uy: number])[] = [];
   /** From when to when a bar on it fills up. */
   bar?: readonly [from: number, to: number];
 
@@ -134,6 +133,12 @@ export class Block {
       const track = new Track({ sx: 0 }).to(from, to - from, { sx: 1 }, 'even').to(to + 1.6, 0.4, { o: 0 });
       body += `<g transform="translate(0 ${n(-h)}) ${FLAT} translate(${n(9 - w / 2)} ${n(d / 2 - 13)})"><rect class="rail" width="${n(w - 18)}" height="5" rx="2.5"/><rect class="fill" width="${n(w - 18)}" height="5" rx="2.5" ${follow(track)}/></g>`;
     }
+    // side by side, in the order in which they were left
+    [...this.prints].sort((a, b) => a[0] - b[0]).forEach(([at, ux, uy], i, all) => {
+      const place = corner(h)((i - (all.length - 1) / 2) * 20, this.bar ? 0 : 8);
+      body += `<path class="foot" d="M${place}${foot(1, ux, uy)}" ${follow(new Track({ o: 0 }).to(at, 0.3, { o: 1 }))}/>`;
+    });
+    if (this.found !== undefined) body += `<g class="found" ${follow(new Track({ o: 0 }).to(this.found, 0.25, { o: 1 }, 'out'))}>${this.#face('lit', h)}${words('name dark')}</g>`;
     const moves = this.moves ?? (works.length ? rises : undefined);
     return `<g class="block ${this.kind}"${this.world ? ` style="${colours(this.world)}"` : ''}>${moves ? `<g ${follow(moves)}>${body}</g>` : body}</g>`;
   }
@@ -143,7 +148,8 @@ export class Block {
 export interface Stay { readonly on: At | Block; readonly for: number }
 export const stay = (on: At | Block, long: number): Stay => ({ on, for: long });
 type Point = At | Block | Stay;
-const [STEP, SIDE] = [16.5, 5.2];
+/** How long a dash of the flight line is, and the gap after it. */
+const DASH = 7;
 const MARGIN = 11;
 
 export interface Picture {
@@ -238,43 +244,76 @@ export class Scene {
   }
 
   /**
-   * Somebody walks along a way and leaves footprints, on the floor and over the blocks. Each block is lit while they
-   * are on it. The answer is the moment they come to each point.
+   * The run goes along a way as a paper plane. It lands on each block where it stays, the block is lit while it is there,
+   * and it leaves a footprint behind. It still `stands` on the last one for so long when its work is done. The answer is the
+   * moment it comes to each point.
    */
-  walk(points: readonly Point[], from: number, { speed = 150, fades = 1.6, kind = 'foot', stride = STEP }: { speed?: number; fades?: number; kind?: string; stride?: number } = {}): number[] {
+  walk(points: readonly Point[], from: number, { speed = 150, fades = 1.6, kind = '', stands = 0 }: { speed?: number; fades?: number; kind?: string; stands?: number } = {}): number[] {
     const way = points.map((point) => {
       const { on, for: long } = 'on' in point ? point : { on: point, for: 0 };
       return { at: on instanceof Block ? on.at : on, on: on instanceof Block ? on : undefined, long };
     });
     const height = (at: At) => Math.max(0, ...this.#blocks.filter((block) => block.kind !== 'lid' && block.holds(at)).map(({ top }) => top));
-    const reached = [from];
-    const whole = way.slice(1).reduce((sum, { at: [x, y] }, i) => sum + Math.hypot(x - way[i]!.at[0], y - way[i]!.at[1]) / speed, 0);
-    const light = new Track({ o: 0, x: seen(way[0]!.at)[0], y: seen(way[0]!.at)[1] }).to(from, Math.min(0.2, whole), { o: 1 });
-    let [t, next, count] = [from + way[0]!.long, stride / 2, 0];
-    for (let i = 1; i < way.length; i += 1) {
-      const [{ at: [ax, ay] }, { at: [bx, by], on, long: rest }] = [way[i - 1]!, way[i]!];
+    const posts: Post[] = [{ at: way[0]!.at, comes: from, leaves: from + way[0]!.long, top: height(way[0]!.at) }];
+    let next = DASH;
+    way.slice(1).forEach(({ at: [bx, by], on, long: rest }, i) => {
+      const { at: [ax, ay], leaves: t } = posts[i]!;
       const long = Math.hypot(bx - ax, by - ay);
       const [ux, uy] = [(bx - ax) / long, (by - ay) / long];
-      const feet = [foot(1, ux, uy), foot(-1, ux, uy)];
-      for (; next <= long; next += stride) {
-        const across = count % 2 ? SIDE : -SIDE;
-        const [x, y] = [ax + ux * next - uy * across, ay + uy * next + ux * across];
-        const [z, when, shape] = [height([x, y]), t + next / speed, feet[count % 2]!];
-        const track = new Track({ o: 0 }).to(when, 0.08, { o: 1 }, 'out').to(when + fades, 0.6, { o: 0 });
-        this.add(z ? 'stands' : 'floor', [x, y], (follow) => `<path class="${kind}" d="M${corner(z)(x, y)}${shape}" ${follow(track)}/>`, z ? 90 + z : 0);
-        count += 1;
+      // the line of its flight lies on the floor, and is gone after a while
+      for (; next <= long; next += 2 * DASH) {
+        const [x, y] = [ax + ux * next, ay + uy * next];
+        if (height([x, y])) continue;
+        const track = new Track({ o: 0 }).to(t + next / speed, 0.08, { o: 1 }, 'out').to(t + next / speed + fades, 0.6, { o: 0 });
+        this.add('floor', [x, y], (follow) => `<path class="trail ${kind}" d="M${seen([x, y]).map(n).join(' ')}l${seen([ux * DASH, uy * DASH]).map(n).join(' ')}" ${follow(track)}/>`);
       }
       next -= long;
-      const there = t + long / speed;
-      const [lx, ly] = seen([bx, by]);
-      light.to(t, there - t, { x: lx, y: ly }, 'even');
-      reached.push(there);
-      t = there + rest;
-      if (on && rest) on.works.push([there - 0.12, t]);
-    }
-    light.to(t, 0.3, { o: 0 });
-    this.add('floor', [0, 0], (follow) => `<ellipse class="light" rx="58" ry="34" ${follow(light)}/>`, -600);
-    return reached;
+      const comes = t + long / speed;
+      const leaves = comes + rest;
+      if (on && rest) {
+        on.works.push([comes - 0.12, leaves]);
+        on.prints.push([leaves, ux, uy]);
+      }
+      posts.push({ at: [bx, by], comes, leaves: i === way.length - 2 ? leaves + stands : leaves, top: height([bx, by]) });
+    });
+    const { over, lift, shade, nose } = flight(posts);
+    const turned = (follow: Moves, what: string) => `<g transform="${FLAT}"><use href="#${what}" class="${what}" ${follow(nose)}/></g>`;
+    // under the signs, and over all that stands
+    this.add('air', [0, 0], (follow) => `<g ${follow(over)}><g ${follow(shade)}>${turned(follow, 'plane-shade')}</g><g ${follow(lift)}>${turned(follow, 'plane')}</g></g>`, -5000);
+    return posts.map(({ comes }) => comes);
+  }
+
+  /**
+   * Somebody goes back over the way on foot, from block to block. The feet stay, and each block is found from then on. The
+   * answer is the moment of each point.
+   */
+  back(points: readonly (At | Block)[], from: number, { speed = 110, rests = 0.5 }: { speed?: number; rests?: number } = {}): number[] {
+    const STEP = 21;
+    let [t, side] = [from, 1 as 1 | -1];
+    return points.map((point, i) => {
+      const [on, before] = [point, points[i - 1]].map((one) => (one instanceof Block ? one : undefined));
+      const [to, last] = [point, points[i - 1] ?? point].map((one) => (one instanceof Block ? one.at : one));
+      const long = Math.hypot(to![0] - last![0], to![1] - last![1]);
+      const [ux, uy] = [(to![0] - last![0]) / (long || 1), (to![1] - last![1]) / (long || 1)];
+      for (let gone = STEP / 2; gone < long; gone += STEP) {
+        const at: At = [last![0] + ux * gone, last![1] + uy * gone];
+        if (this.#blocks.some((block) => block.holds(at))) continue;
+        const [x, y, now] = [at[0] + uy * 6 * side, at[1] - ux * 6 * side, t + gone / speed];
+        const path = foot(side, ux, uy);
+        this.add('floor', [x, y], (follow) => `<path class="foot found" d="M${seen([x, y]).map(n).join(' ')}${path}" ${follow(new Track({ o: 0 }).to(now, 0.12, { o: 1 }))}/>`);
+        side = side === 1 ? -1 : 1;
+      }
+      t += long / speed;
+      if (on) on.found = t - (before ? 0.15 : 0);
+      const comes = t;
+      if (on) t += rests;
+      return comes;
+    });
+  }
+
+  /** Keeps room for something flat that stands in front of the world: its left, top, right and bottom in the picture. */
+  keeps(...bounds: Bounds): void {
+    this.#needs.push(bounds);
   }
 
   /** The finished picture, at least `long` seconds, or as long as what happens in it and a short rest. All blocks and signs are inside it. */
@@ -289,7 +328,7 @@ export class Scene {
 
     const parts = (name: Layer) => this.#parts.filter((part) => part.layer === name).sort((a, b) => a.depth - b.depth);
     const place = (inner: string) => `<g transform="translate(${middle.map(n).join(' ')}) scale(${n(scale)})">${inner}</g>`;
-    const ground = `<rect class="lines" x="${-w}" y="${-w}" width="${2 * w}" height="${2 * w}" transform="translate(${n(w / 2)} ${n(h / 2)}) ${FLAT} scale(1.4)"/>${place(parts('ground').map(({ draw }) => draw(still)).join(''))}`;
+    const ground = place(parts('ground').map(({ draw }) => draw(still)).join(''));
     return {
       size, world, scale, ground,
       place: (at) => { const [x, y] = seen(at); return [middle[0] + x * scale, middle[1] + y * scale]; },
@@ -303,10 +342,10 @@ const SOLE = [[-0.02, -0.5], [-0.2, -0.5], [-0.2, -0.28], [-0.17, -0.12], [-0.14
 const TOES = [[0.16, 0.45, 0.085], [0.02, 0.5, 0.06], [-0.095, 0.48, 0.052], [-0.19, 0.43, 0.046], [-0.268, 0.36, 0.04]] as const;
 /**
  * The footprint of somebody who goes to [ux, uy], as a path from its middle. It has no transform, like the sides of a
- * block. All of it is in steps from the last point, so the footprints of one way have the same text and pack well.
+ * block. All of it is in steps from the last point, so two of them have the same text and pack well.
  */
 function foot(side: 1 | -1, ux: number, uy: number): string {
-  const size = 14;
+  const size = 19;
   const place = ([x, y]: readonly [number, number, ...number[]]) => seen([(y * ux - x * side * uy) * size, (y * uy + x * side * ux) * size]);
   const tight = (numbers: readonly number[]) => numbers.map((value) => String(value).replace(/^(-?)0\./, '$1.')).join(' ').replaceAll(' -', '-');
   let last = [0, 0];
@@ -328,4 +367,4 @@ function foot(side: 1 | -1, ux: number, uy: number): string {
   return path;
 }
 /** What all pictures of a page share. The page has it once. */
-export const SHARED = `<pattern id="lines" width="33" height="33" patternUnits="userSpaceOnUse"><path d="M0 0H33M0 0V33" fill="none" stroke="#fff" stroke-opacity=".08"/></pattern><radialGradient id="light"><stop offset="0" stop-color="#ffc83a" stop-opacity=".55"/><stop offset="1" stop-color="#ffc83a" stop-opacity="0"/></radialGradient>`;
+export const SHARED = `${PLANE}<linearGradient id="dusk" gradientUnits="userSpaceOnUse" x1="0" y1="74" x2="0" y2="117"><stop offset="0" stop-color="#0b1238"/><stop offset="1" stop-color="#0b1238" stop-opacity="0"/></linearGradient>`;

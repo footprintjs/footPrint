@@ -1,0 +1,9 @@
+/* The picture at the top of a guide (Look.astro). It is as wide as the text, and never higher than half of a window. */
+.look { --rim: var(--left); --side: color-mix(in oklab, var(--top) 78%, #fff); margin: 0 0 2.4rem; border-radius: 1.1rem; }
+.look .view svg { max-height: 58svh; }
+.look figcaption { position: relative; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; padding: 0 20px 20px; font-size: 1rem; }
+.look figcaption a { color: color-mix(in oklab, var(--left) 82%, #000); font-weight: 600; text-underline-offset: 0.25em; }
+.look.hop figcaption { padding-top: 14px; }
+.look.hop figcaption a { color: var(--name); }
+.look .play i { width: 12px; height: 12px; background: linear-gradient(90deg, currentcolor 34%, transparent 34% 66%, currentcolor 66%); }
+.look .play[data-state='paused'] i { background: currentcolor; clip-path: polygon(0 0, 100% 50%, 0 100%); }

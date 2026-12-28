@@ -1,0 +1,128 @@
+/* The old way and the new way beside each other: dark and grey against bright paper, a tangle against straight lines. */
+.home .ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px 18px;
+  width: min(1320px, 100% - 48px);
+  margin: 0 auto clamp(40px, 7vh, 72px);
+  padding: 0;
+  list-style: none;
+}
+.ways li {
+  margin: 0;
+  overflow: hidden;
+}
+.ways .old {
+  --ink: #fff;
+  --top: #33383f;
+  --side: #1d2025;
+  --rim: #8a919b;
+}
+.ways svg {
+  display: block;
+  width: min(560px, 100%);
+  height: auto;
+  margin: 0 auto;
+  padding: 18px 18px 0;
+  box-sizing: border-box;
+}
+.ways div {
+  padding: 14px clamp(18px, 2.4vw, 32px) 26px;
+}
+.ways h3 {
+  margin: 14px 0 8px;
+  color: var(--ink);
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.ways div > p:last-child {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--soft);
+  font-size: 1.02rem;
+  line-height: 1.5;
+}
+.ways .old div > p:last-child {
+  color: #dfe3e8;
+}
+.ways svg text {
+  font: 650 14px var(--sl-font);
+}
+.ways .list {
+  fill: var(--paper);
+}
+.ways .old .list {
+  fill: #c9cdd3;
+}
+.ways .written {
+  fill: var(--paper-ink);
+  text-anchor: start;
+}
+.ways .nth {
+  fill: #9a4a14;
+}
+.ways .old :is(.written, .nth) {
+  fill: #2f343b;
+}
+.ways .file {
+  fill: #c9cdd3;
+}
+.ways .code {
+  fill: none;
+  stroke: #646b75;
+  stroke-width: 3;
+  opacity: 0.55;
+}
+.ways .thread {
+  fill: none;
+  stroke: #8f97a3;
+  stroke-width: 2;
+}
+.ways .lost {
+  fill: #e0424a;
+}
+.ways .ask {
+  fill: #fff;
+  font-weight: 800;
+  font-size: 17px;
+  text-anchor: middle;
+}
+.ways .road-of {
+  stroke: var(--road);
+  stroke-width: 12;
+}
+.ways .line {
+  stroke: var(--rim);
+  stroke-width: 2.5;
+}
+.ways .under {
+  fill: #e08a45;
+  stroke: var(--rim);
+  stroke-width: 1.5;
+}
+.ways .face {
+  fill: #ffc48a;
+  stroke: var(--rim);
+  stroke-width: 1.5;
+}
+.ways [data-sign='choice'] :is(.under, .face) {
+  stroke: var(--if-rim);
+}
+.ways [data-sign='choice'] .under {
+  fill: var(--if-side);
+}
+.ways [data-sign='choice'] .face {
+  fill: var(--if);
+}
+.ways .name {
+  fill: var(--ink);
+  text-anchor: middle;
+}
+@media (max-width: 760px) {
+  .home .ways {
+    grid-template-columns: minmax(0, 1fr);
+    width: calc(100% - 36px);
+  }
+}

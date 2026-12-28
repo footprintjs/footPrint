@@ -22,5 +22,5 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <div class="bento">
     {HOME.map((shape, i) => <Tile {shape} wide={i % (HOME.length - 1) === 0} />)}
   </div>
-  <p class="more"><a href={`${base}/features/`}>All {KINDS.length} kinds of flow, with their code</a></p>
+  <p class="more"><a class="oval" href={`${base}/features/`}>All {KINDS.length} kinds of flow, with their code</a></p>
 </section>

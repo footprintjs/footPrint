@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { auditSite, ceilingOf } from './site-audit.mjs';
+import { auditSite, ceilingOf, THEME } from './site-audit.mjs';
 
 const added = (from, to) => to.filter((item) => !from.includes(item));
 const hasContent = (site) => site.pages.length > 0 && Object.keys(site.feeds).length > 0;
@@ -62,6 +62,7 @@ export function compareSites(before, after) {
       if (now > most) failures.push(`Page over its ${kind} ceiling: ${page} ${now} > ${most}`);
     }
   }
+  if (after.budgets.theme > THEME.most) failures.push(`The look is over its limit: ${THEME.file} ${after.budgets.theme} > ${THEME.most}`);
   return {
     passed: failures.length === 0,
     failures,

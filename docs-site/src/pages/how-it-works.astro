@@ -4,7 +4,7 @@ import '../model/wide-page.css';
 import '../motion/picture.css';
 import '../home/home.css';
 import '../how-it-works/how.css';
-import Hands from '../home/Hands.astro';
+import Hands from '../flight/Hands.astro';
 import Start from '../home/Start.astro';
 import Code from '../how-it-works/Code.astro';
 import Film from '../how-it-works/Film.astro';
@@ -13,6 +13,7 @@ import Live from '../how-it-works/Live.astro';
 import { agrees } from '../how-it-works/script.ts';
 import Shared from '../motion/Shared.astro';
 import { record } from '../order/record.ts';
+import Real from '../real/Real.astro';
 import Turns from '../turns/Turns.astro';
 
 // The film shows a real run: it is made here, while the site is built, and the build stops if the run and the film disagree.
@@ -36,8 +37,10 @@ const NEXT = [
     <Shared />
     <Film run={run} />
     <Live run={run} />
-    <Hands pause />
-    <Turns />
+    <Real>
+      <Hands pause />
+      <Turns />
+    </Real>
     <Code />
     <Start title="Now draw yours." next={NEXT} />
   </div>

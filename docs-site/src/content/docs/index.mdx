@@ -8,18 +8,24 @@ template: splash
 ---
 
 import '../../model/wide-page.css';
-import FlowFirst from '../../flow-first/FlowFirst.astro';
+import AsIs from '../../as-is/AsIs.astro';
+import Builds from '../../builds/Builds.astro';
+import Doors from '../../flight/Doors.astro';
 import First from '../../home/First.astro';
-import Hands from '../../home/Hands.astro';
-import Listen from '../../home/Listen.astro';
+import Sky from '../../flight/Sky.astro';
 import Shapes from '../../home/Shapes.astro';
 import Start from '../../home/Start.astro';
+import PopUp from '../../pop-up/PopUp.astro';
+import Road from '../../signs/Road.astro';
 
-<FlowFirst />
+<PopUp />
+<Doors />
+<div class="home not-content"><Road /></div>
+<AsIs />
 <Shapes />
-<Listen />
-<Hands />
+<Sky />
 <First />
+<Builds />
 <Start
   title="Take the first step."
   next={[

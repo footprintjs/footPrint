@@ -34,20 +34,20 @@ const BUILT: Readonly<Record<string, string>> = {
     <p>This is the file that the film and the basket ran.</p>
   </header>
   <div class="code-and-guides">
-    <div class="sheets">
+    <div class="step sheets">
       <Script code={orderSource.slice(orderSource.indexOf('import')).trim()} />
       <details>
-        <summary>Ask it why, in code</summary>
+        <summary class="oval chip">Ask it why, in code</summary>
         <Script code={region(askSource, 'ask')} />
         <p>It prints:</p>
-        <pre class="printed" tabindex="0">{answer}</pre>
+        <pre class="sheet printed" tabindex="0">{answer}</pre>
       </details>
     </div>
-    <dl>{GUIDES.map(([name, page, what]) => <div><dt><a href={`${base}/${page}`}>{name}</a></dt><dd>{what}</dd></div>)}</dl>
+    <dl>{GUIDES.map(([name, page, what]) => <div class="step flow press"><dt><a href={`${base}/${page}`}>{name}</a></dt><dd>{what}</dd></div>)}</dl>
   </div>
 </section>
 
 <section class="home built" aria-labelledby="built">
   <header><h2 id="built">Others build on the same record.</h2></header>
-  <dl>{FAMILY.map(([name, href]) => <div><dt><a {href}>{name}</a></dt><dd>{BUILT[name]}</dd></div>)}</dl>
+  <dl>{FAMILY.map(([name, href]) => <div class="step flow press"><dt><a {href}>{name}</a></dt><dd>{BUILT[name]}</dd></div>)}</dl>
 </section>

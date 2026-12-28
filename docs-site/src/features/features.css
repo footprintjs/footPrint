@@ -9,7 +9,7 @@
 .features section {
   scroll-margin-top: 0;
 }
-.features .home a:not(nav a) {
+.features .home a:not(nav a, .oval) {
   color: inherit;
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -19,7 +19,7 @@
   /* `>=` stays as it is typed */
   font-variant-ligatures: none !important;
 }
-.features .home > :is(.names-of-all, .two, .over, .notes, .also, .hooks) {
+.features .home > :is(.names-of-all, .plug, .over, .uses, .also, .hooks) {
   width: min(1320px, 100% - 48px);
   margin-inline: auto;
 }
@@ -36,34 +36,8 @@
 .names-of-all {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-bottom: 28px !important;
-}
-.features .home .names-of-all a {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 15px 0 13px;
-  border: 1px solid rgb(185 196 234 / 0.26);
-  border-radius: 99px;
-  font-size: 0.95rem;
-  text-decoration: none;
-}
-.names-of-all a::before {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--edge, var(--gold));
-  content: '';
-}
-.features .home .names-of-all a:hover {
-  border-color: var(--edge, var(--gold));
-}
-.features :is(a, summary, button):focus-visible {
-  outline: 3px solid var(--gold);
-  outline-offset: 3px;
-  border-radius: 6px;
+  gap: 14px 10px;
+  padding-bottom: 34px !important;
 }
 
 /* ---- A kind of flow. When one is opened, the line that was pressed stays where it is: the tile grows downwards, and nothing changes its place. */
@@ -92,18 +66,10 @@
 }
 .kinds details {
   width: 100%;
+  margin-top: 0.9rem;
 }
 .kinds summary {
-  width: fit-content;
-  padding: 0.55rem 0;
-  color: #fff;
-  cursor: pointer;
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-.kinds summary:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  font-size: 0.88rem;
 }
 .features .script {
   --astro-code-background: transparent;
@@ -117,10 +83,11 @@
   --astro-code-token-function: #a9e4ff;
   --astro-code-token-punctuation: #c9d3ee;
   --astro-code-token-link: #a9e4ff;
-  margin: 0.4rem 0 0;
+  margin: 1.1rem 0 0;
   padding: 16px 18px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.42) !important;
+  border: 1.5px solid var(--rim);
+  border-radius: 0.5rem;
+  background: var(--plate) !important;
   font: 400 0.8rem/1.65 var(--sl-font-mono);
   overflow-x: auto;
 }
@@ -132,11 +99,11 @@
 }
 .features .kinds ol {
   margin: 14px 0 0;
-  padding-left: 14px;
-  border-left: 3px solid var(--gold);
-  color: #fff;
-  font-size: 0.94rem;
-  line-height: 1.5;
+  padding: 14px 16px 24px;
+  border-radius: 0.45rem;
+  color: var(--paper-ink);
+  font: 500 0.8rem/1.6 var(--sl-font-mono);
+  overflow-wrap: anywhere;
 }
 .kinds ol li + li {
   margin-top: 0.35rem;
@@ -146,36 +113,33 @@
   font-size: 0.94rem;
 }
 
-/* ---- The recorders: paper on a wooden table. */
-.home.listen {
-  --soft: #e3cfb4;
-  background: radial-gradient(90% 60% at 50% 0, #4a2d14, transparent), #1d1108;
-}
-.two {
+/* ---- The recorders, in the real world (../real/real.css): what people use them for, and what each one wrote. */
+.plug {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 24px clamp(28px, 6vw, 96px);
+  align-items: center;
 }
-.two > div {
-  padding: 24px 24px 22px;
-  border-radius: 18px;
-  background: rgb(0 0 0 / 0.34);
+.plug p {
+  margin: 0;
+  color: var(--soft);
 }
-.features .two h3,
+.plug p + p {
+  margin-top: 1rem;
+}
+.features .plug .script {
+  margin: 0;
+  padding: 20px 24px;
+  border-color: var(--hair);
+  border-radius: 20px;
+  background: var(--glass) !important;
+}
 .features .over h3 {
+  color: var(--ink);
   font-size: 1.5rem;
   font-weight: 680;
   line-height: 1.2;
   letter-spacing: -0.025em;
-}
-.two p {
-  margin: 0.5rem 0 0;
-  color: var(--soft);
-}
-.features .two .script {
-  margin-top: 16px;
-  padding: 0;
-  background: none !important;
 }
 .over {
   padding: clamp(48px, 8vh, 80px) 0 24px;
@@ -183,45 +147,74 @@
 :is(.over, .also) {
   color: var(--soft);
 }
-.features .over h3 {
-  color: var(--ink);
-}
 .over p {
   max-width: 68ch;
   margin: 0.6rem 0 0;
 }
-.notes {
-  columns: 3 340px;
-  column-gap: 16px;
+.uses {
+  columns: 2;
+  column-gap: 18px;
 }
-.notes article {
-  margin: 0 0 16px;
-  padding: 20px 22px 18px;
-  border-top: 5px solid var(--gold);
-  border-radius: 6px 6px 14px 14px;
-  background: #f7f1df;
-  color: #1b2350;
+.uses article {
+  margin: 0 0 18px;
+  padding: 24px 26px 26px;
   break-inside: avoid;
 }
-.notes h4 code {
-  padding: 0;
-  background: none;
-  color: inherit;
-  font: 700 1.05rem/1.3 var(--sl-font-mono);
-  overflow-wrap: anywhere;
+.uses header {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 3px 14px;
+  align-items: center;
 }
-.notes p {
-  margin: 0.4rem 0 0;
-  color: #3e4568;
-  font-size: 0.97rem;
+.uses header .lamp {
+  grid-row: 1 / 3;
+  width: 36px;
+}
+.uses article > div {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--hair);
+}
+.uses h4 {
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+.uses .label {
+  font-size: 0.95rem;
+}
+.uses p {
+  margin: 0.55rem 0 0;
+  color: #dce9f7;
+  font-size: 1rem;
   line-height: 1.5;
+}
+.uses header p,
+.features .uses .small {
+  margin: 0;
+  color: var(--quiet);
+}
+.uses .ends {
+  margin-top: 18px;
+  color: #fff;
+}
+.features .uses .script {
+  margin: 14px 0;
+  padding: 0;
+  border: 0;
+  background: none !important;
+}
+.features .home .uses pre:not(.script) {
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+  color: #fff;
 }
 .features .home pre:not(.script) {
   margin: 14px 0 0;
   padding: 12px 0;
-  border-block: 1px solid rgb(27 35 80 / 0.16);
+  border-block: 1px solid rgb(60 40 20 / 0.2);
   background: none;
-  color: #1b2350;
+  color: inherit;
   font: 400 0.78rem/1.65 var(--sl-font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -236,16 +229,14 @@
 .hooks {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: 16px;
+  gap: 24px 18px;
 }
 .hooks > div {
   padding: 20px 22px 12px;
-  border-radius: 18px;
-  background: rgb(0 0 0 / 0.34);
 }
 .features .hooks h4 {
   margin-bottom: 8px;
-  color: var(--gold);
+  color: var(--name);
   font-size: 1.06rem;
   font-weight: 650;
 }
@@ -254,7 +245,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 16px;
   padding: 7px 0;
-  border-top: 1px solid rgb(255 255 255 / 0.1);
+  border-top: 1px solid var(--hair);
 }
 .hooks dt code {
   padding: 0;
@@ -274,7 +265,7 @@
 .features .hooks .count {
   grid-area: 1 / 2 / 3 / 3;
   align-self: center;
-  color: var(--gold);
+  color: var(--name);
   font-size: 1.15rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -291,25 +282,29 @@
 .features .extras pre:not(.script) {
   width: 100%;
   margin: 4px 0 0;
-  padding: 13px 15px;
+  padding: 13px 15px 22px;
   border: 0;
-  border-radius: 9px;
-  background: rgb(0 0 0 / 0.36);
-  color: #fff;
+  border-radius: 0.45rem;
+  background: var(--paper);
+  color: var(--paper-ink);
 }
-@media (max-width: 700px) {
-  .two {
+@media (max-width: 900px) {
+  .plug {
     grid-template-columns: minmax(0, 1fr);
   }
-  .features .home > :is(.names-of-all, .two, .over, .notes, .also, .hooks) {
+  .uses {
+    columns: 1;
+  }
+}
+@media (max-width: 700px) {
+  .features .home > :is(.names-of-all, .plug, .over, .uses, .also, .hooks) {
     width: calc(100% - 32px);
   }
-  .two > div {
-    padding: 20px 18px;
+  .uses article {
+    padding: 20px 18px 22px;
   }
 }
 @media print {
-  .notes article,
   .hooks > div {
     break-inside: avoid;
   }

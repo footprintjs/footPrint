@@ -4,6 +4,9 @@ description: Human-in-the-loop approval gates with serializable checkpoints.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import Look from '../../../../by-feature/Look.astro';
+
+<Look of="ask-a-person" />
 
 Pausable stages stop execution and create a JSON-serializable checkpoint. Store it in Redis, Postgres, or a file — then resume hours later on any server.
 

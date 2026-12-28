@@ -31,7 +31,7 @@
 .ref-note code { padding: 0; background: none; font-size: inherit; }
 
 /* Types. A long line breaks, because a phone cannot show it, and the letters stay in their columns where there is room. */
-.sl-markdown-content .ref-shape { overflow: auto; padding: 1rem 1.15rem; border: 1px solid var(--sl-color-gray-5); border-radius: 10px; background: var(--sl-color-gray-7, var(--sl-color-gray-6)); font-size: 0.875rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sl-markdown-content .ref-shape { overflow: auto; margin-bottom: 1.9rem; padding: 1rem 1.15rem; border: 1.5px solid var(--rim); border-radius: 0.6rem; background: var(--board); box-shadow: 0 6px 0 var(--side), 0 6px 0 1.5px var(--rim); font-size: 0.875rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sl-markdown-content .ref-shape code { padding: 0; background: none; font-size: inherit; }
 .ref-line { --at: calc((var(--in) + 2) * 1ch); display: block; padding-inline-start: var(--at); text-indent: calc(var(--at) * -1); }
 .ref-name, .ref-shape .ref-name { font-weight: 600; }
@@ -55,13 +55,13 @@
 .sl-markdown-content h3 code { padding: 0; background: none; font-size: 1em; font-weight: 600; }
 
 /* Lists of names: on a door, and in the overview. */
-.sl-markdown-content .ref-names ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.6rem; padding: 0; list-style: none; }
-.sl-markdown-content .ref-names li { margin: 0; padding: 0.7rem 0.9rem; border: 1px solid var(--sl-color-gray-5); border-inline-start: 3px solid var(--ref); border-radius: 8px; font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.sl-markdown-content .ref-names ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem 0.8rem; padding: 0; list-style: none; }
+.sl-markdown-content .ref-names li { margin: 0; padding: 0.7rem 0.9rem; border: 1.5px solid var(--ref); border-radius: 0.6rem; background: var(--board); box-shadow: 0 4px 0 var(--side), 0 4px 0 1.5px var(--ref); font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
 .sl-markdown-content .ref-names li > a:first-child { display: block; padding-block: 0.15rem; color: var(--ref); font-weight: 600; text-decoration: none; }
 .sl-markdown-content .ref-names li > a:first-child:hover { text-decoration: underline; }
 .sl-markdown-content .ref-names li > a:first-child code { padding: 0; background: none; font-size: 0.95rem; }
-.sl-markdown-content .ref-doors { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.9rem; padding: 0; list-style: none; }
-.sl-markdown-content .ref-doors li { margin: 0; padding: 1rem 1.1rem; border: 1px solid var(--sl-color-gray-5); border-radius: 12px; }
+.sl-markdown-content .ref-doors { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1.2rem 0.9rem; padding: 0; list-style: none; }
+.sl-markdown-content .ref-doors li { margin: 0; padding: 1rem 1.1rem; border: 1.5px solid var(--rim); border-radius: 0.8rem; background: var(--board); box-shadow: 0 6px 0 var(--side), 0 6px 0 1.5px var(--rim); }
 .sl-markdown-content .ref-doors li p { margin: 0.4rem 0 0; font-size: 0.92rem; line-height: 1.5; }
 .sl-markdown-content .ref-door { font-family: var(--sl-font-mono); font-size: 0.95rem; text-decoration: none; }
 .sl-markdown-content .ref-first a { display: inline-block; padding-block: 0.2rem; }

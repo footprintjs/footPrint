@@ -44,7 +44,7 @@ test('beside a link stands the question and the picture of the film, or the firs
   assert.deepEqual(headOf({ slug: 'no-film-yet', name: 'New', what: 'One sentence. And one more.' }).map(({ attrs }) => attrs), [{ property: 'og:title', content: 'New: One sentence.' }]);
   for (const feature of FEATURES) assert.ok(headOf(feature)[0].attrs.content.length <= 110, headOf(feature)[0].attrs.content);
   const video = JSON.parse(headOf(FEATURES.find(({ slug }) => slug === 'fork')).at(-1).content);
-  assert.deepEqual([video['@type'], video.duration, video.contentUrl], ['VideoObject', 'PT48S', fileOf('fork', 'mp4')]);
+  assert.deepEqual([video['@type'], video.duration, video.contentUrl], ['VideoObject', `PT${FILMS.fork.seconds}S`, fileOf('fork', 'mp4')]);
 });
 
 test('the text for an AI has every card and every option of the page, and only whole addresses', () => {

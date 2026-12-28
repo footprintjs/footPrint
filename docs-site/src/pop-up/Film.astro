@@ -1,0 +1,59 @@
+---
+/** The frame of the film at the top of the page. It goes on as far as a reader scrolls: its stage, its words, and a road with a box for each part. Without scripts or 3D the words stand one beside the other. */
+import './pop-up.css';
+import '../signs/signs.css';
+import Live from '../film/Live.astro';
+export interface Card {
+  readonly title: string;
+  readonly text?: string;
+  readonly tag?: 'drawn' | 'run';
+  readonly links?: readonly (readonly [text: string, to: string])[];
+}
+interface Props {
+  says: string;
+  cards: readonly Card[];
+  /** What the picture is made from. */
+  data: unknown;
+  /** How long the film is, and what colour is behind it before it starts. */
+  end: number;
+  sky: string;
+}
+const { says, cards, data, end, sky } = Astro.props;
+const TAGS = { drawn: 'A drawn example', run: 'From a recorded run' };
+const all = cards.map((card, i) => ({ ...card, at: `story-${i + 1}` }));
+---
+
+<section class="pop-up not-content" aria-label={says} data-pop-up data-wide-page style={`--long: ${Math.round(end * 116)}svh; --sky: ${sky}`}>
+  <Live />
+  <div class="stage">
+    <canvas aria-hidden="true"></canvas>
+    <div class="cards">
+      {all.map(({ title, text, tag, links, at }, i) => {
+        const Title = i ? 'p' : 'h2'; // the page has a title of its own, for screen readers
+        return (
+          <div data-say id={at} class:list={{ hero: !i, last: i === all.length - 1 }}>
+            <Title class="title">{title}</Title>
+            {text && <p class="text">{text}</p>}
+            {tag && <p class="tag">{TAGS[tag]}</p>}
+            {links && <div class="links">{links.map(([words, to], k) => <Fragment><a class:list={['oval', { go: !k && links.length > 1 }]} href={to}>{words}</a>{' '}</Fragment>)}</div>}
+          </div>
+        );
+      })}
+    </div>
+    <p class="scroll-on" aria-hidden="true">Scroll<svg viewBox="0 0 24 24"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5" /></svg></p>
+    <div class="parts">
+      <button type="button" class="push" aria-pressed="false" aria-label="Pause the movement" title="Pause the movement"></button>
+      <nav aria-label={`The parts: ${says}`}>
+        {all.map(({ title, at }) => <a data-stop href={`#${at}`} aria-label={title}><i></i></a>)}
+        <a class="over" href="#after-story">Skip</a>
+      </nav>
+    </div>
+  </div>
+  <script type="application/json" data-runs set:html={JSON.stringify(data).replaceAll('<', '\\u003c')} />
+</section>
+<span id="after-story"></span>
+
+<script>
+  import { start } from './start.ts';
+  start(document.querySelector('[data-pop-up]')!);
+</script>

@@ -1,0 +1,88 @@
+/* A film that goes on as far as a reader scrolls. First what there is without scripts or 3D: its words, one part beside the other. */
+.pop-up { --say: #fff8e6; position: relative; background: var(--sky); color: var(--say); }
+.pop-up, .pop-up :is(h2, p) { margin: 0; }
+.pop-up :is(h2, p) { color: inherit; }
+.pop-up :is(canvas, .parts, .scroll-on) { display: none; }
+.pop-up .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 2.5rem 2rem; max-width: 78rem; margin: 0 auto; padding: 4rem 1.5rem; }
+.pop-up :is(.hero, .last) { grid-column: 1 / -1; }
+.pop-up .title { font: 800 1.7rem/1.04 var(--letters); letter-spacing: -0.02em; text-wrap: balance; }
+.pop-up .hero .title { font-size: clamp(2.7rem, 1.5rem + 5vw, 5rem); line-height: 0.96; letter-spacing: -0.035em; }
+.pop-up .text { margin-top: 0.6rem; font-size: 1.05rem; line-height: 1.45; text-wrap: pretty; }
+.pop-up .links { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.1rem; }
+.pop-up .tag { display: inline-block; margin-top: 0.7rem; padding: 0.12rem 0.6rem; border-radius: 0.25rem; background: #ffd34d; color: #2b1500; font-size: 0.82rem; font-weight: 600; }
+
+/* ---- The film. It stands still in the window while a reader scrolls through its section, and its words come and go. */
+.pop-up.is-live { --beside: 0; --bar: var(--sl-nav-height); height: var(--long); }
+.is-live.by-day { --say: #2a1d10; }
+.pop-up.is-live .stage { position: sticky; top: var(--bar); height: calc(100lvh - var(--bar)); overflow: clip; background: var(--sky); }
+.pop-up.is-live canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.6s; }
+.pop-up.is-live[data-ready] canvas { opacity: 1; }
+.pop-up.is-live .stage::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: calc(var(--words, 30%) + 4rem); background: linear-gradient(var(--sky) calc(100% - 5rem), transparent); opacity: 0.94; pointer-events: none; transition: height 0.4s; }
+.pop-up.is-live .cards { position: static; display: block; padding: 0; }
+.pop-up.is-live [data-say] { position: absolute; z-index: 2; inset: clamp(0.9rem, 2.4svh, 1.5rem) clamp(1.1rem, 4vw, 2.5rem) auto; opacity: 0; translate: 0 0.8rem; pointer-events: none; transition: opacity 0.25s, translate 0.25s; }
+.pop-up.is-live [data-say].on, .pop-up.is-live:not([data-ready]) .hero { opacity: 1; translate: none; pointer-events: auto; transition: opacity 0.4s 0.1s, translate 0.5s 0.1s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.pop-up.is-live[data-ready] [data-say]:not(.on) a, .pop-up.is-live:not([data-ready]) .last a { visibility: hidden; }
+.pop-up.is-live .title { font-size: clamp(2.05rem, 1rem + 4.6vw, 2.9rem); }
+.pop-up.is-live .hero .title { font-size: clamp(2.9rem, 1.1rem + 8.2vw, 4rem); }
+.pop-up.is-live .text { max-width: 34rem; }
+
+/* Where in the story we are: a road, and a gold box where the order stands. */
+.pop-up.is-live .parts { position: absolute; z-index: 4; left: 50%; bottom: calc(100lvh - 100svh + 0.6rem); display: flex; align-items: center; max-width: calc(100% - 0.8rem); padding: 0 0.6rem; border: 1.5px solid #b8430f; border-radius: 0.8rem; background: #fffaf0; box-shadow: 0 4px 0 #f3a866, 0 4px 0 1.5px #b8430f; translate: -50%; transition: opacity 0.3s; }
+.pop-up.is-live :is(.parts, .scroll-on) { transform: translateY(calc(-1 * var(--low, 0px))); }
+.pop-up.is-live:not([data-ready]) .parts { opacity: 0; visibility: hidden; }
+.pop-up .parts nav { display: flex; align-items: center; min-width: 0; }
+.pop-up .parts a { color: #2a1d10; }
+.pop-up [data-stop] { position: relative; display: grid; flex: 0 1 auto; place-items: center; width: 1.45rem; min-width: 0; height: 2.6rem; }
+.pop-up [data-stop] + [data-stop]::before { content: ''; position: absolute; right: 50%; width: 100%; height: 2px; background: #e7b98c; pointer-events: none; }
+.pop-up [data-stop].past::before { background: #b8430f; }
+/* the box lies over the road, also over the piece that leads on from it */
+.pop-up [data-stop] i { position: relative; z-index: 1; width: 0.62rem; height: 0.62rem; border: 1.5px solid #b8430f; border-radius: 0.15rem; background: #fffaf0; transition: scale 0.2s; }
+.pop-up [data-stop]:first-child i, .pop-up [data-stop]:nth-last-child(2) i { border-radius: 1rem; }
+.pop-up [data-stop].past i { background: #ffb468; }
+.pop-up [data-stop][aria-current] i { background: #ffc93a; scale: 1.55; }
+.pop-up .over { padding: 0.6rem 0.4rem 0.6rem 0.7rem; font-size: 0.95rem; text-decoration: none; }
+.pop-up .push { display: grid; width: 2rem; height: 2.4rem; padding: 0; border: 0; background: none; color: #2a1d10; place-items: center; cursor: pointer; }
+.pop-up .push::before { width: 0.8rem; height: 0.85rem; content: ''; background: linear-gradient(90deg, currentColor 32%, transparent 0 68%, currentColor 0); }
+.pop-up .push[aria-pressed='true']::before { background: currentColor; clip-path: polygon(10% 0, 100% 50%, 10% 100%); }
+.pop-up.is-live .scroll-on { position: absolute; z-index: 3; bottom: calc(100lvh - 100svh + 4.3rem); right: 0.9rem; display: flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.9rem; border-radius: 9rem; background: #ffd34d; color: #2b1500; font: 700 0.95rem/1.2 var(--letters); opacity: 0; pointer-events: none; transition: opacity 0.3s; animation: nods 1.5s 0.8s ease-in-out 3; }
+.pop-up.is-live[data-part='0'] .scroll-on { opacity: 1; }
+.pop-up .scroll-on svg { width: 1.1rem; fill: none; stroke: currentcolor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes nods { 50% { translate: 0 0.4rem; } }
+/* A window that is wider than high: the words stand beside the picture. */
+@media (min-width: 40rem) and (orientation: landscape), (max-height: 30rem) and (orientation: landscape) {
+  .pop-up.is-live { --beside: 1; --from: clamp(1.4rem, 4.4vw, 5rem); --wide: min(33vw, 32rem); }
+  /* what passes behind the words is dimmed until their end, and more behind pale words */
+  .pop-up.is-live .stage::before { inset: 0 auto 0 0; width: calc(var(--from) + var(--wide) + 14vw); height: auto; background: linear-gradient(90deg, var(--sky) calc(100% - 15vw), transparent); transition: opacity 0.3s; }
+  .is-live.by-day .stage::before { opacity: 0.8; }
+  .pop-up.is-live [data-say] { inset: 47% auto auto var(--from); width: var(--wide); translate: 0 calc(-50% + 0.8rem); }
+  .pop-up.is-live [data-say].on, .pop-up.is-live:not([data-ready]) .hero { translate: 0 -50%; }
+  .pop-up.is-live .title { font-size: clamp(1.8rem, min(4vw, 9svh), 4.2rem); }
+  .pop-up.is-live .hero .title { font-size: clamp(2.4rem, min(6.2vw, 14svh), 6.4rem); }
+  .pop-up.is-live .text { margin-top: 0.9rem; font-size: clamp(0.95rem, min(1.4vw, 3svh), 1.3rem); }
+  .pop-up.is-live .parts { left: clamp(0.8rem, 4.4vw - 0.6rem, 4.4rem); translate: none; }
+  .pop-up.is-live .scroll-on { right: 2rem; bottom: calc(100lvh - 100svh + 1.2rem); }
+}
+/* A phone on its side is low: smaller words, or the first of them do not fit. */
+@media (max-height: 30rem) and (orientation: landscape) {
+  .pop-up.is-live :is(.title, .hero .title) { font-size: clamp(1.5rem, 8.4svh, 2.4rem); }
+  .pop-up.is-live .text { margin-top: 0.5rem; font-size: 0.92rem; line-height: 1.38; }
+  .pop-up.is-live .links { margin-top: 0.7rem; }
+  .pop-up.is-live { --wide: min(38vw, 24rem); }
+  .pop-up.is-live [data-say] { top: 42%; }
+  .pop-up.is-live .hero { transform: translateY(calc(var(--low, 0px) / -2)); }
+}
+@media (max-height: 30rem) and (orientation: landscape), (min-width: 40rem) and (max-width: 60rem) and (max-height: 37rem) and (orientation: landscape) {
+  .pop-up.is-live .links { flex-wrap: nowrap; white-space: nowrap; }
+  .pop-up.is-live :is(.hero, .last) { width: min(44vw, 24rem); }
+  /* the road is under the picture, for there is no room under the words */
+  .pop-up.is-live .parts { right: 0.8rem; left: auto; max-width: calc(100vw - var(--from) - min(44vw, 24rem) - 1.6rem); }
+  .pop-up.is-live .scroll-on { right: 1.2rem; bottom: calc(100lvh - 100svh + 4.3rem); }
+}
+/* The smallest phone on its side */
+@media (max-width: 40rem) and (max-height: 22rem) and (orientation: landscape) {
+  .pop-up.is-live :is(.title, .hero .title) { font-size: 1.35rem; }
+  .pop-up.is-live .text { font-size: 0.84rem; }
+  .pop-up.is-live .links { gap: 0.4rem; }
+  .pop-up.is-live .links a { padding: 0.3rem 0.7rem; font-size: 0.8rem; }
+}
+@media (prefers-reduced-motion: reduce) { .pop-up.is-live :is([data-say], .parts), .pop-up.is-live .stage::before { transition: none; } .pop-up.is-live .scroll-on { animation: none; } .pop-up .push { display: none !important; } }

@@ -1,0 +1,9 @@
+/* The two halves of the work, equally large: a sheet of paper, and the sky. */
+.doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; width: min(1320px, 100% - 48px); margin-inline: auto; }
+.door { display: grid; grid-template-rows: auto auto 1fr auto; justify-items: start; box-sizing: border-box; padding: 0 clamp(20px, 2.6vw, 38px) clamp(24px, 2.6vw, 36px); border: 2.5px solid #2b1c12; border-radius: 18px; background: linear-gradient(var(--lines-5) 1px, transparent 1px) 0 0 / 100% 88px, linear-gradient(90deg, var(--lines-5) 1px, transparent 1px) 0 0 / 88px 100%, linear-gradient(var(--lines) 1px, transparent 1px) 0 0 / 100% 22px, linear-gradient(90deg, var(--lines) 1px, transparent 1px) 0 0 / 22px 100%, #ffe48f; box-shadow: 0 8px 0 #e0a92e, 0 8px 0 2.5px #2b1c12; }
+.door.real { border-color: #0b2039; background: linear-gradient(rgb(14 56 110 / 0.05) 38%, rgb(14 56 110 / 0.84) 66%), url('../real/pictures/sky-wide.webp') 42% 50% / cover; box-shadow: 0 8px 0 #2f6fb3, 0 8px 0 2.5px #0b2039; }
+.door svg { display: block; justify-self: center; width: min(100%, 34rem); overflow: visible; }
+.home .door h3 { margin: 0; color: #2b1c12; font-size: clamp(1.7rem, 3vw, 2.7rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; }
+.home .door p { margin: 0.6rem 0 1.3rem; color: #3b2a18; font-size: 1.1rem; line-height: 1.5; }
+.home .door.real :is(h3, p) { color: #fff; text-shadow: 0 1px 8px rgb(6 34 74 / 0.6); }
+@media (max-width: 700px) { .doors { grid-template-columns: minmax(0, 1fr); } .door svg { width: min(100%, 19rem); } }

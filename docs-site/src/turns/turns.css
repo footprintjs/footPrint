@@ -1,218 +1,54 @@
-/* A hall with one counter and one line. */
-.home.turns {
-  overflow: clip;
-  background: radial-gradient(80% 900px at 34% 520px, var(--near), transparent), var(--far);
-}
-.home.turns header p {
-  color: #f6dbe2;
-}
-.turns-show {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  gap: 12px clamp(20px, 4vw, 64px);
-  align-items: center;
-  width: min(1320px, 100% - 48px);
-  margin-inline: auto;
-}
-.turns-show .picture {
-  overflow: visible;
-  margin: -20px -30px -20px -56px;
-  background: none;
-}
-.turns .carpet {
-  fill: none;
-  stroke: #c5264f;
-  stroke-width: 52;
-}
-.turns .edge {
-  stroke: #e8b23a;
-  stroke-width: 58;
-}
-.turns .rope {
-  fill: none;
-  stroke: #ff5d7f;
-  stroke-width: 5;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-}
-.turns .wheel {
-  fill: #0b0d1a;
-  stroke: #9aa3d6;
-  stroke-width: 1.5;
-}
-.turns .slip-text {
-  fill: none;
-  stroke: #8d7a5c;
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-.turns .who {
-  fill: #fff;
-  stroke: var(--far);
-  stroke-width: 3.5;
-  paint-order: stroke;
-  font: 650 11.5px Inter, system-ui, sans-serif;
-  text-anchor: middle;
-}
-.turns .on-wall {
-  fill: #fff;
-  font: 650 10.5px Inter, system-ui, sans-serif;
-  text-anchor: middle;
-}
-.turns .large {
-  font-size: 13px;
-}
-.turns ol {
-  margin: 0;
-  padding: 0;
-  counter-reset: rule;
-  list-style: none;
-}
-.turns li {
-  position: relative;
-  margin: 0;
-  padding: 11px 16px 12px 54px;
-  counter-increment: rule;
-}
-.turns li::before {
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--gold);
-  color: #2b1e00;
-  font: 700 0.9rem/26px var(--sl-font);
-  text-align: center;
-  content: counter(rule);
-}
-/* the light on what can be seen just now */
-.turns li > i {
-  position: absolute;
-  inset: 0;
-  border: 1px solid rgb(255 200 58 / 0.7);
-  border-radius: 12px;
-  background: rgb(255 200 58 / 0.13);
-}
-.turns li > :not(i) {
-  position: relative;
-}
-.turns li h3 {
-  margin: 0;
-  color: #fff;
-  font-size: 1.18rem;
-  font-weight: 680;
-  line-height: 1.35;
-  letter-spacing: -0.015em;
-}
-.turns li p {
-  margin: 2px 0 0;
-  color: #f6dbe2;
-  font-size: 1rem;
-  line-height: 1.5;
-}
-.turns-strip {
-  width: min(1320px, 100% - 48px);
-  margin: 26px auto 0;
-  padding: 20px 24px 40px;
-  border-radius: 14px;
-  background: rgb(0 0 0 / 0.36);
-}
-.turns-roll {
-  position: relative;
-}
-.turns-roll :is(b, span, i) {
-  position: absolute;
-}
-.turns-roll > b {
-  color: #f6dbe2;
-  font-size: 0.82rem;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.turns-roll span {
-  overflow: hidden;
-  color: #fff;
-  font: 650 0.78rem/32px var(--sl-font);
-  text-align: center;
-}
-.turns-who {
-  top: 22px;
-}
-.turns .roll-played span {
-  color: #1f050d;
-}
-.turns-roll > .turns-left {
-  bottom: -20px;
-  color: #fff;
-  /* two digits fit into the shortest turn */
-  font: 500 min(0.76rem, 3.1vw) / 18px var(--sl-font-mono);
-}
+/* The airfield from its tower, a lamp for each rule, and the strip that says who has a turn. */
+.home > .desk { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 18px; width: min(1320px, 100% - 48px); margin-inline: auto; }
+.field { position: relative; overflow: hidden; border-radius: 20px; }
+.field > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.field > .view { height: 100%; }
+.field svg:last-child { width: 100%; height: 100%; }
+.runway-name { fill: #fff; fill-opacity: 0.9; font: 800 20px var(--sl-font); letter-spacing: 0.02em; text-anchor: middle; }
+.field .who rect { fill: var(--glass); fill-opacity: 0.86; }
+.field .who text { fill: #fff; font: 600 12.6px var(--sl-font); text-anchor: middle; }
+.field .slip { fill: #fffdf5; stroke: #b9ad93; stroke-width: 0.8; }
+.field .slip-text { fill: none; stroke: #9c907a; stroke-width: 1.5; }
+.field .does-now :is(rect, path) { fill: #fff; stroke: #fff; }
+.field .does-now path { stroke-width: 2.4; }
+.field .does-now text { fill: #2b1c12; font: 600 15px var(--mono); text-anchor: middle; }
+.field .good :is(rect, path) { fill: #a6ecc0; stroke: #a6ecc0; }
+
+/* the rules, each with a lamp that is on while it can be seen */
+.desk ol { display: grid; align-content: space-evenly; margin: 0; padding: 12px 24px 12px 18px; list-style: none; }
+.desk li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 2px 14px; align-items: center; margin: 0; padding: 12px 0; }
+.desk li + li { border-top: 1px solid var(--hair); }
+.desk li .lamp { width: 34px; }
+.desk li h3 { font-size: 1.24rem; }
+.home .desk li p { grid-column: 2; margin: 0; color: var(--quiet); font-size: 0.98rem; line-height: 1.45; }
+
+/* The head that goes over it is a box as wide as the strip, so at the end it stands outside. */
+.turns-strip { grid-column: 1 / -1; overflow: hidden; padding: 18px 24px 38px; }
+.turns-roll { position: relative; }
+.turns-roll :is(b, span, i) { position: absolute; }
+.turns-roll > b { left: 10px; color: var(--quiet); font-size: min(0.82rem, 4vw); font-weight: 600; line-height: 1.2; }
+.turns-roll span { overflow: hidden; color: #fff; font: 650 0.78rem/32px var(--sl-font); text-align: center; }
+.turns-who { top: 22px; }
+.turns .roll-played span { color: #1a1206; }
+/* two digits fit into the shortest turn */
+.turns-roll > .turns-left { bottom: -20px; color: #fff; font: 500 min(0.76rem, 3.1vw) / 18px var(--mono); }
 /* the moment the result is there */
-.turns-roll > i {
-  top: 8px;
-  bottom: -18px;
-  width: 2px;
-  background: #35e09a;
-}
-.turns-roll u {
-  position: absolute;
-  top: -8px;
-  right: 8px;
-  color: #35e09a;
-  font: 600 0.82rem/1.2 var(--sl-font);
-  text-decoration: none;
-  white-space: nowrap;
-}
+.turns-roll > i { top: 8px; bottom: -18px; width: 2px; background: #35e09a; }
+.turns-roll u { position: absolute; top: -8px; right: 8px; color: #35e09a; font: 600 min(0.82rem, 4vw)/1.2 var(--sl-font); text-decoration: none; white-space: nowrap; }
 /* The names stand in the marks. Where they do not fit, there is a list of the colours. */
-.turns-strip p {
-  display: none;
-}
-.home.turns .turns-small {
-  color: #e6bcc8;
-}
-@media (max-width: 1080px) {
-  .turns-show .picture {
-    margin: 0 -14px;
-  }
-  .turns-show {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.turns-strip p { display: none; }
+.home .turns-small { color: var(--soft); }
+@media (max-width: 1000px) {
+  .home > .desk { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
-  .turns-roll .turns-who {
-    display: none;
-  }
-  .turns-strip p {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    margin: 34px 0 -16px;
-    color: #fff;
-    font-size: 0.86rem;
-  }
-  .turns-strip p i {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    margin-right: 6px;
-    border-radius: 3px;
-  }
+  .turns-roll .turns-who { display: none; }
+  .home .turns-strip p { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 34px 0 -16px; color: #fff; font-size: 0.86rem; }
+  .turns-strip p i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
 }
 @media (max-width: 700px) {
-  .turns-strip,
-  .turns-show {
-    width: calc(100% - 28px);
-  }
-  .turns-strip {
-    padding-inline: 12px;
-  }
-  .turns li {
-    padding-right: 10px;
-    padding-left: 48px;
-  }
-  .turns li::before {
-    left: 10px;
-  }
+  .home > .desk { gap: 14px; width: calc(100% - 28px); }
+  .desk ol { padding: 6px 16px 6px 12px; }
+  .desk li { column-gap: 11px; }
+  .turns-strip { padding: 16px 14px 34px; }
 }

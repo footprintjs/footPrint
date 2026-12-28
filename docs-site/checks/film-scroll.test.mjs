@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { play } from '../src/how-it-works/scroll.ts';
+import { globals } from './globals.mjs';
 
 function browser(t) {
   const [frames, watchers, watched] = [[], {}, {}];
@@ -13,7 +14,7 @@ function browser(t) {
   const canvas = Object.assign(new EventTarget(), { clientWidth: 1440, clientHeight: 836 });
   const page = new EventTarget();
   const fonts = new EventTarget();
-  const globals = {
+  globals(t, {
     document: { fonts, documentElement: {} },
     addEventListener: page.addEventListener.bind(page),
     getComputedStyle: () => ({ top: '64px' }),
@@ -22,12 +23,7 @@ function browser(t) {
     ResizeObserver: watching('size'),
     IntersectionObserver: watching('window'),
     MutationObserver: watching('theme'),
-  };
-  for (const [name, value] of Object.entries(globals)) {
-    const before = Object.getOwnPropertyDescriptor(globalThis, name);
-    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-    t.after(() => (before ? Object.defineProperty(globalThis, name, before) : delete globalThis[name]));
-  }
+  });
   const root = {
     classList: { contains: () => true },
     offsetHeight: 836 + 10_000,

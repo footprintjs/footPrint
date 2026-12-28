@@ -1,0 +1,62 @@
+---
+/** The same algorithm, made in two ways. The old one is grey and its lines are a tangle, in the new one each step leads to one box. It is a drawing, not a run. */
+import '../signs/signs.css';
+import './ways.css';
+const STEPS = ['Set tier', 'Pick shipping', 'Express'];
+const at = (i: number) => 58 + i * 56;
+/** The files of the old way: where they lie, and how. */
+const FILES = [[232, 34, -7], [300, 28, 5], [262, 78, 9], [324, 86, -8], [222, 124, -4], [290, 134, 7], [330, 158, -5], [246, 178, 6]] as const;
+/** Which files each step ended up in. */
+const LOST = [[0, 3, 5, 7], [1, 4, 6, 2], [2, 0, 6, 4]] as const;
+const thread = (step: number, file: number, n: number) => {
+  const [x, y] = FILES[file]!;
+  return `M146 ${at(step)}C${188 + n * 9} ${at(step) + (n % 2 ? 64 : -58)} ${170 + n * 22} ${y + (n % 2 ? -56 : 60)} ${x} ${y}`;
+};
+const WAYS = [
+  { old: true, sign: 'The old way', title: 'Your steps get lost in the code.', text: 'AI can spread them over many files. To change one, or to find out why, it has to read those files again.', seen: 'A drawing. Three steps of an algorithm on a sheet of paper. From each one, threads run to many files, all over each other.' },
+  { old: false, sign: 'The new way', title: 'One step, one box. As it is.', text: 'Each step of your algorithm is one box in the code, under the name you gave it. Ask a run why, and the path comes back.', seen: 'A drawing. The same three steps on a sheet of paper. From each one, a straight line goes to one box with the same name.' },
+];
+---
+
+<ul class="ways">
+  {WAYS.map(({ old, sign, title, text, seen }) => (
+    <li class:list={['step', { old }]}>
+      <svg viewBox="0 0 366 216" role="img" aria-label={seen}>
+        <path class="list" d="M8 14H146V196C112 190 104 210 66 206 38 204 30 192 8 198Z" />
+        {STEPS.map((name, i) => <text class="written" x="22" y={at(i) + 5}><tspan class="nth">{i + 1}</tspan> <tspan dx="4">{name}</tspan></text>)}
+        {old ? (
+          <Fragment>
+            {FILES.map(([x, y, turn]) => (
+              <g transform={`translate(${x} ${y}) rotate(${turn})`}>
+                <rect class="file" x="-27" y="-20" width="54" height="40" rx="3" />
+                <path class="code" d="M-20-11H-2M-20-3H14M-14 5H8M-20 13H-6" />
+              </g>
+            ))}
+            {LOST.flatMap((files, step) => files.map((file, n) => <path class="thread" d={thread(step, file, n)} />))}
+            {[[206, 92], [308, 122]].map(([x, y]) => <g transform={`translate(${x} ${y})`}><circle class="lost" r="12" /><text class="ask" y="6">?</text></g>)}
+          </Fragment>
+        ) : (
+          <Fragment>
+            <path class="road-of" d={`M289 ${at(0)}V${at(2)}`} />
+            {STEPS.map((name, i) => {
+              const outline = i === 1 ? 'M232-20H346L360 0 346 20H232L218 0Z' : 'M228-19H350A8 8 0 0 1 358-11V11A8 8 0 0 1 350 19H228A8 8 0 0 1 220 11V-11A8 8 0 0 1 228-19Z';
+              return (
+                <g data-sign={i === 1 ? 'choice' : 'step'} transform={`translate(0 ${at(i)})`}>
+                  <path class="line" d={`M146 0H${i === 1 ? 218 : 220}`} />
+                  <path class="under" d={outline} transform="translate(0 5)" />
+                  <path class="face" d={outline} />
+                  <text class="name" x="289" y="5">{name}</text>
+                </g>
+              );
+            })}
+          </Fragment>
+        )}
+      </svg>
+      <div>
+        <p class:list={['way', { old }]}>{sign}</p>
+        <h3>{title}</h3>
+        <p>{text}</p>
+      </div>
+    </li>
+  ))}
+</ul>

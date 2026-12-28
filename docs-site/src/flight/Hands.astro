@@ -1,0 +1,36 @@
+---
+/** Why a slow recorder can hold up a flight, and the two ways around it. */
+import '../home/home.css';
+import { COST, race } from '../recorders/race.ts';
+import Pause from '../motion/Pause.astro';
+import { when } from './busy.ts';
+import Writes from './Writes.astro';
+/** `pause`: these are the first pictures of the page, so its button stands here. */
+interface Props { pause?: boolean }
+const { pause = false } = Astro.props;
+const says = 'JavaScript has one pair of hands. Your step needs them, and so does a slow recorder. You choose who waits, for each recorder.';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const runs = [await race('inline'), await race('deferred'), await race('worker')] as const;
+const end = Math.max(...runs.flatMap(({ done, noted }) => [done, noted]));
+const seconds = when(end) + 2.4;
+const [inline, deferred, worker] = runs;
+---
+
+<section class="home not-content" aria-labelledby="hands">
+  <header>
+    <h2 id="hands">Who writes it down?</h2>
+    {pause ? <div><p>{says}</p><Pause /></div> : <p>{says}</p>}
+  </header>
+  <div class="writers">
+    <Writes run={inline} seconds={seconds} end={end} name="The pilot, now" call="attachCombinedRecorder(recorder)"
+      what="The usual way. The recorder writes, and then the step goes on. Right for a quick one."
+      seen="A pencil writes each event on a sheet of paper. While it writes, the plane stands still." />
+    <Writes run={deferred} seconds={seconds} end={end} name="The pilot, one beat later" call="attachCombinedRecorder(recorder, { delivery: 'deferred' })"
+      what="Each event is copied into a queue. The recorder writes while the step waits for the bank. A long queue still keeps timers and answers from the network waiting."
+      seen="Each event becomes a slip that waits beside the sheet. While the step waits for the bank, the same pencil writes them down." />
+    <Writes run={worker} seconds={seconds} end={end} name="The tower" call="attachCombinedRecorder(workerRecorder({ … }))"
+      what="On its own thread: a worker brings a second pair of hands. The step hands the event over, and the result waits for no recorder."
+      seen="Each event becomes a slip that waits beside the sheet. A second pencil, that of the tower, writes them down, and the plane flies on." />
+  </div>
+  <p class="more">This is the real library, run on a slow clock: here the recorder takes {COST.note} ms for each event, and the bank {COST.bank} ms. In the third picture a second pair of hands, on the same clock, plays the worker. <a href={`${base}/how-it-works/#turns`}>When a recorder gets its turn</a></p>
+</section>

@@ -24,3 +24,5 @@ export const answer = {
   title: 'What each one wrote down',
   lines: ['narrative()', ...story.getEntries().map(({ text }) => `  ${text.trim()}`), 'metrics()', `  reads: ${counts.reads()}, writes: ${counts.writes()}`, 'mine', `  ${written.join(', ')}`],
 };
+/** For the picture. */
+export { counts, story, written };

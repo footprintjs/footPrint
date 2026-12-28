@@ -7,11 +7,11 @@ const { title, what, groups } = Astro.props.moments;
 ---
 
 <h2>{title}</h2>
-<section class="card">
+<section class="card step">
   <p set:html={marked(what)} />
   {groups.map(({ name, hooks }, i) => (
     <details open={i === 0}>
-      <summary>{name}</summary>
+      <summary class="oval chip">{name}</summary>
       <dl>{hooks.map(({ hook, when }) => <div><dt><span>{hook}</span></dt><dd>{when}</dd></div>)}</dl>
     </details>
   ))}

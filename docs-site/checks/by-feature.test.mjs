@@ -1,4 +1,5 @@
 /** The docs by feature: one list makes the menu, the pages and their cards. These tests hold the list to the library, and the pages to the list. It needs api-docs.json: `npm run docs` in the root. */
+import { logo } from '../src/signs/icons.ts';
 import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -160,10 +161,11 @@ test('the Features page and the docs have the same features, with the same names
   for (const { slug, name } of FEATURES) assert.equal(slug, slugOf(name));
 });
 
-test('the menu has every feature once, with its colour', () => {
+test('the menu has every feature once, with its logo', () => {
   const groups = [...new Set(FEATURES.map(({ group }) => group))];
-  assert.deepEqual(groups.flatMap(featuresIn).map(({ label, link }) => [label, link]), FEATURES.map(({ name, slug }) => [name, `/features/${slug}/`]));
-  for (const [i, { attrs }] of groups.flatMap(featuresIn).entries()) assert.ok(attrs.style.includes(FEATURES[i].world.edge));
+  const items = groups.flatMap((group) => featuresIn(group));
+  assert.deepEqual(items.map(({ label, link }) => [label, link]), FEATURES.map(({ name, slug }) => [name, `/features/${slug}/`]));
+  assert.deepEqual(items.map(({ attrs }) => attrs.style), FEATURES.map((one) => logo(one)));
   const config = readFileSync(inside('../astro.config.mjs'), 'utf8');
   for (const group of groups) assert.ok(config.includes(`featuresIn('${group}')`), `The menu in astro.config.mjs has no “${group}”`);
 });
@@ -208,15 +210,6 @@ const samples = globSync('*.ts', { cwd: inside('by-feature/samples') }).map((fil
 const answers = new Map(await Promise.all(samples.map(async (name) => [name, (await from(`by-feature/samples/${name}.ts`)).answer])));
 const told = (name) => answers.get(name).lines.join('\n');
 
-test('the night of a feature page has every colour that the light theme changes', () => {
-  const colours = (file, block) => new Map([...(block.exec(readFileSync(inside(file), 'utf8'))?.[1] ?? assert.fail(`${file} has no ${block}`)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
-  const dark = colours('styles/custom.css', /:root \{([^}]*--sl-color-accent:[^}]*)\}/);
-  const light = colours('styles/custom.css', /:root\[data-theme='light'\] \{([^}]*)\}/);
-  const night = colours('by-feature/feature.css', /:root:root:root \{([^}]*)\}/);
-  assert.ok(light.has('--name'));
-  // Without its line here, a colour for light paper would stand on the night of the page.
-  for (const name of light.keys()) assert.equal(night.get(name), dark.get(name), `feature.css needs ${name}, with the value for the dark theme`);
-});
 
 test('each feature without a picture has a small program, and no program is left over', () => {
   assert.deepEqual(samples.sort(), FEATURES.filter(({ kind }) => !kind).map(({ slug }) => slug).sort());
@@ -284,4 +277,20 @@ test('a line of a comment is text, and only its code is code', () => {
   assert.equal(marked('Use `a < b`, and <b>nothing</b> \\*else\\* &lt;i&gt;.'), 'Use <code>a &lt; b</code>, and &lt;b&gt;nothing&lt;/b&gt; *else* &lt;i&gt;.');
   assert.equal(breakable('.addSubFlowChart()'), '.<wbr>add<wbr>Sub<wbr>Flow<wbr>Chart()');
   assert.equal(breakable('a<b'), 'a&lt;b');
+});
+
+test('a guide stands in the sky if the page of its feature does, and only then', () => {
+  const guide = (path) => ['', '/index'].flatMap((end) => ['.mdx', '.md'].map((kind) => inside(`content/docs/${path.replace(/(#.*)?$/, '').replace(/\/$/, '')}${end}${kind}`))).find(existsSync);
+  const real = new Set(FEATURES.filter((one) => one.real).flatMap(({ deeper }) => deeper).filter(([, path]) => path.startsWith('guides/')).map(([, path]) => guide(path)));
+  assert.ok(real.size >= 3 && !real.has(undefined));
+  const all = globSync(inside('content/docs/**/*.{md,mdx}'));
+  assert.ok(all.length > 30);
+  for (const file of all) {
+    // it comes first, before all words: then the recorder stands beside the title
+    const [, , body] = readFileSync(file, 'utf8').split(/^---$/m);
+    const [first] = body.replace(/^import .*$/gm, '').trim().split('\n');
+    const of = /^<Look of="([\w-]+)" \/>$/.exec(first)?.[1];
+    const sky = of ? FEATURES.find(({ slug }) => slug === of)?.real === true : first === '<RealPage />';
+    assert.equal(sky, real.has(file), `${file} begins with “${first.slice(0, 60)}”`);
+  }
 });

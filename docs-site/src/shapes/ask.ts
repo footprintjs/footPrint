@@ -21,7 +21,8 @@ export async function askPicture(): Promise<Shown> {
   // the night lies over all blocks but one: what the flow knows is safe there
   const NIGHT = 900;
   const shelf = s.block([-26, 128], 'Your database', { w: 118, d: 48, h: 9, back: -12, over: NIGHT });
-  const [, first, there] = s.walk([[-220, 0], stay(claim, 0.4), stay(asks, 0.5)], 0.1);
+  // it stands at the question through the night
+  const [, first, there] = s.walk([[-220, 0], stay(claim, 0.4), stay(asks, 0.5)], 0.1, { stands: 4.35 });
   s.sign(claim, `${kept.sharedState?.amount}`, first! + 0.1, first! + 1.3);
   const [dusk, dawn] = [there! + 0.9, there! + 4.7];
 

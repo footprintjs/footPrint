@@ -12,13 +12,13 @@ const LOGOS = {
 ---
 
 <div class="share" data-pagefind-ignore>
-  <a class="copy" href={textAt(feature)} type="text/markdown">
+  <a class="copy oval go" href={textAt(feature)} type="text/markdown">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v11H9zM15 9V4H5v11h4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"></path></svg>
     <span>Copy for your agent</span>
   </a>
   <script is:inline type="application/json" set:html={JSON.stringify(text).replaceAll('<', '\\u003c')} />
   {linksOf(feature).map(([network, href]) => (
-    <a {href} target="_blank" rel="noopener">
+    <a class="oval" {href} target="_blank" rel="noopener">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={LOGOS[network]} fill="currentColor"></path></svg>
       <span>{network === 'X' ? 'Post on X' : `Share on ${network}`}</span>
     </a>

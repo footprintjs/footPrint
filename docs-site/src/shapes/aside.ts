@@ -18,7 +18,7 @@ export async function asidePicture(): Promise<Shown> {
   const thanks = s.block([132, -30], 'Thanks', { w: 84 });
   const mail = s.block([84, 92], 'Send a mail', { w: 104 });
   const [, , there, said] = s.walk([[-250, -30], stay(take, 0.5), stay(send, 0.35), stay(thanks, 0.6), [246, -30]], 0.1);
-  const [, , sent] = s.walk([[-20, -30], [-20, 92], stay(mail, 1.5), [226, 92]], there! + 0.35, { speed: 100, kind: 'foot pale' });
+  const [, , sent] = s.walk([[-20, -30], [-20, 92], stay(mail, 1.5), [226, 92]], there! + 0.35, { speed: 100, kind: 'pale' });
   mail.bar = [sent!, sent! + 1.5];
   s.sign(thanks, wrote(run, 'thanks', 'thanks')[0]!, said! + 0.15, said! + 1.7, 'yes');
   return {

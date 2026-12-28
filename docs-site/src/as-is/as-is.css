@@ -1,0 +1,156 @@
+/* One algorithm: as a plan it is lines on paper, as the app the same boxes are steps that a run has walked over. */
+.home.two-ways > header {
+  padding-top: clamp(28px, 5vh, 48px);
+}
+.as-is > svg {
+  display: block;
+  width: min(1180px, 100% - 48px);
+  height: auto;
+  margin: clamp(28px, 5vh, 48px) auto 0;
+  overflow: visible;
+}
+.as-is .narrow-only {
+  display: none;
+}
+.as-is-switch {
+  display: flex;
+  gap: 14px;
+  width: min(1320px, 100% - 48px);
+  margin-inline: auto;
+}
+.as-is-switch[hidden] {
+  display: none;
+}
+.as-is-switch button {
+  min-height: 46px;
+  padding: 0 20px;
+  font: 650 1rem/1.2 var(--sl-font);
+  cursor: pointer;
+}
+.as-is-switch [aria-pressed='true'] {
+  --deep: 1px;
+  --top: var(--gold);
+  --side: var(--gold-side);
+  --rim: var(--gold-rim);
+  color: var(--on-gold);
+  translate: 0 4px;
+}
+.as-is :is(polyline, .face, .under) {
+  fill: none;
+  stroke-linejoin: round;
+}
+.as-is .road-of {
+  stroke: var(--road);
+  stroke-width: 26;
+}
+.as-is .line {
+  stroke: var(--soft);
+  stroke-width: 2;
+}
+.as-is .face {
+  fill: var(--floor);
+  stroke: var(--soft);
+  stroke-width: 2;
+}
+.as-is .under {
+  fill: var(--side);
+  stroke: var(--rim);
+  stroke-width: 1.5;
+}
+.as-is text {
+  fill: var(--ink);
+  font: 650 15px var(--sl-font);
+  text-anchor: middle;
+}
+.as-is .value {
+  font: 600 12px var(--sl-font-mono);
+}
+.as-is .print {
+  fill: var(--foot);
+}
+/* In the colours that most people know: green begins and ends, orange is a step, blue is a decision. */
+.as-is g {
+  --top: #ffc48a;
+  --side: #e08a45;
+}
+.as-is [data-sign='end'] {
+  --top: var(--end);
+  --side: var(--end-side);
+  --rim: var(--end-rim);
+}
+.as-is [data-sign='choice'] {
+  --top: var(--if);
+  --side: var(--if-side);
+  --rim: var(--if-rim);
+}
+/* Only a change moves: the picture that a page begins with is there at once. */
+.as-is[data-moves] :is(.face, .under, .line, .road-of, .print, text) {
+  transition: fill 0.35s, stroke 0.35s, opacity 0.35s, transform 0.35s;
+}
+/* The run goes from box to box. */
+.as-is[data-moves][data-as-is='app'] :is(.print, .ran > *) {
+  transition-delay: calc(var(--at) * 0.42s + 0.35s);
+}
+[data-as-is='app'] .line {
+  opacity: 0;
+}
+[data-as-is='app'] .under {
+  transform: translateY(8px);
+}
+[data-as-is='app'] .face {
+  fill: var(--top);
+  stroke: var(--rim);
+}
+/* The run did not come here. Its name can still be read. */
+[data-as-is='app'] g:not(.ran) :is(.face, .under) {
+  opacity: 0.4;
+}
+[data-as-is='app'] g:not(.ran) text {
+  opacity: 0.75;
+}
+[data-as-is='app'] .ran text:not(:last-child) {
+  transform: translateY(-4px);
+}
+[data-as-is='plan'] text:not(:last-child) {
+  transform: translateY(5px);
+}
+[data-as-is='plan'] :is(.under, .road-of, .print, .value) {
+  opacity: 0;
+}
+.as-is-said {
+  display: grid;
+  width: fit-content;
+  max-width: min(46rem, 100% - 48px);
+  margin: 26px auto 0;
+  padding: 14px 20px 22px;
+  font: 500 0.88rem/1.55 var(--sl-font-mono);
+  overflow-wrap: anywhere;
+}
+.as-is-said span {
+  grid-area: 1 / 1;
+}
+[data-moves] .as-is-said span {
+  transition: opacity 0.35s, visibility 0.35s;
+}
+[data-as-is='plan'] .in-app,
+[data-as-is='app'] .in-plan {
+  opacity: 0;
+  visibility: hidden;
+}
+[data-moves][data-as-is='app'] .in-app {
+  transition-delay: 1.4s;
+}
+@media (max-width: 760px) {
+  .as-is .wide-only {
+    display: none;
+  }
+  .as-is .narrow-only {
+    display: block;
+    width: min(400px, 100% - 32px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .as-is[data-moves][data-as-is] :is(.face, .under, .line, .road-of, .print, text, span) {
+    transition: none;
+  }
+}

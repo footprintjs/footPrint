@@ -34,7 +34,7 @@ export function view(run: Run, picked: string): string {
   };
   const gaps = run.gaps.filter(({ id }) => onTheWay.has(id)).map(({ id }) => `<li class="gap">It stops at <b>${named(id)}</b>, which used your basket. That came from outside the record.</li>`);
   return `
-<div class="live-log">
+<div class="step board live-log">
   <h3>The record</h3>
   <ol>${run.steps.map((one) => `
     <li><button type="button" data-step="${safe(one.id)}" aria-pressed="${one === step}"${onTheWay.has(one.id) ? ' data-on-the-way' : ''}>
@@ -42,12 +42,12 @@ export function view(run: Run, picked: string): string {
     </button></li>`).join('')}
   </ol>
 </div>
-<div class="live-step">
+<div class="step board live-step">
   <h3>Why ${step.writes.length ? `is ${safe(step.writes[0]![0])} “${safe(step.writes[0]![1])}”` : `did it take ${safe(run.fork.took)}`}?</h3>
   <ol class="live-why">${joins.map((join) => `<li>${says(join)}</li>`).join('')}${gaps.join('') || '<li>It read nothing, so nothing before it had a part in this.</li>'}</ol>
   <h3>The state after this step</h3>
   <dl>${step.state.map(([key, value]) => `<div><dt>${safe(key)}</dt><dd>${safe(value)}</dd></div>`).join('')}</dl>
   <h3>What the narrative says</h3>
-  <p class="live-says">${step.says.map((text) => safe(text.trim())).join('<br>')}</p>
+  <p class="sheet live-says">${step.says.map((text) => safe(text.trim())).join('<br>')}</p>
 </div>`;
 }

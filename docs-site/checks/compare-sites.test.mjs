@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CEILINGS, auditSite, ceilingOf } from './site-audit.mjs';
+import { CEILINGS, THEME, auditSite, ceilingOf } from './site-audit.mjs';
 import { compareSites } from './compare-sites.mjs';
 
 const html = `<!doctype html><html><head><title>A post</title><meta property="og:type" content="article"><meta name="description" content="Summary"><link rel="stylesheet" href="/footPrint/_astro/site.a123.css"></head><body><nav><a href="/footPrint/blog/">Blog</a></nav><main><div class="sl-markdown-content"><div class="sl-blog-metadata astro-abc123"><time datetime="2026-10-11">11 October 2026</time><a href="https://example.org">Author</a></div><p class="authored astro-abc123">Original <strong>post</strong>.</p><a href="#target">Jump</a><h2 id="target">Target</h2><div class="sl-blog-post-footer"><a href="/footPrint/blog/">Back</a></div></div></main><script type="module" src="/footPrint/_astro/app.abc123.js"></script></body></html>`;
@@ -362,6 +362,22 @@ test('refuses JavaScript growth on a page whatever its CSS does, and CSS growth 
   );
 });
 
+test('the look of every page has a limit of its own, and nothing else gets that room', async (t) => {
+  const root = await fixture(t);
+  const before = await auditSite(root);
+  const dressed = (file) => writeFile(join(root, 'blog/index.html'), html.replace('</head>', `<link rel="stylesheet" href="/footPrint/${file}?a1b2c3d4"></head>`));
+  await dressed(THEME.file);
+  await writeFile(join(root, THEME.file), ' '.repeat(THEME.most));
+  assert.deepEqual(compareSites(before, await auditSite(root)).failures, []);
+  await writeFile(join(root, THEME.file), ' '.repeat(THEME.most + 1));
+  assert.deepEqual(compareSites(before, await auditSite(root)).failures, [`The look is over its limit: ${THEME.file} ${THEME.most + 1} > ${THEME.most}`]);
+  // the same bytes under another name count for the page and for the site
+  await rm(join(root, THEME.file));
+  await writeFile(join(root, `my-${THEME.file}`), ' ');
+  await dressed(`my-${THEME.file}`);
+  assert.deepEqual(compareSites(before, await auditSite(root)).budgetGrowth.map(({ scope }) => scope), ['entire site', 'blog/index.html']);
+});
+
 const WIDE = '<div data-wide-page></div>';
 const ownPage = (body = WIDE) =>
   `<!doctype html><html><head><title>Its own design</title></head><body><main>${body}</main><script type="module" src="/footPrint/_astro/own.js"></script></body></html>`;
@@ -423,6 +439,32 @@ test('one ceiling stands for the pages of all features, and only for them', asyn
   assert.equal(ceilingOf('features/loop/more/index.html'), undefined);
   assert.equal(ceilingOf('features/index.html'), CEILINGS['features/index.html']);
   assert.equal(ceilingOf('my-features/loop/index.html'), undefined);
+});
+
+test('a guide has a ceiling only while it has a picture or stands in the sky', async (t) => {
+  const root = await fixture(t);
+  const most = CEILINGS['guides/*/*/index.html'].css;
+  const style = (bytes) => `<style>${' '.repeat(bytes)}</style>`;
+  const write = (name, body) => writeFile(join(root, `guides/features/${name}/index.html`), plainPage(body));
+  for (const name of ['recorders', 'fork']) {
+    await mkdir(join(root, 'guides/features', name), { recursive: true });
+    await write(name, 'Before');
+  }
+  const before = await auditSite(root);
+  await write('recorders', `<div data-own-look></div>${style(most)}`);
+  await write('fork', style(1));
+  const report = compareSites(before, await auditSite(root));
+  assert.deepEqual(report.budgets.after.ownPages, ['guides/features/recorders/index.html']);
+  assert.deepEqual(
+    report.budgetGrowth.map((growth) => [growth.scope, growth.kind]),
+    [['guides/features/fork/index.html', 'css']],
+  );
+
+  await write('recorders', `<div data-own-look></div>${style(most + 1)}`);
+  await write('fork', 'Before');
+  assert.deepEqual(compareSites(before, await auditSite(root)).failures, [
+    `Page over its css ceiling: guides/features/recorders/index.html ${most + 1} > ${most}`,
+  ]);
 });
 
 test('refuses files of such a page when another page loads them as well', async (t) => {

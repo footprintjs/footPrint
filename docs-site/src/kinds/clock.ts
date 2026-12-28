@@ -16,12 +16,15 @@ export interface Clock {
 }
 
 /**
- * The queue of the library asks the computer for the time, to know when its 2 ms are over. A program on a clock of ours
- * gets the time of that clock. Everybody else gets the time of the computer, also while such a program runs.
+ * The queue of the library asks the computer for the time, to know when its 2 ms are over, and a retry asks how long a try
+ * took. A program on a clock of ours gets the time of that clock. Everybody else gets the time of the computer, also
+ * while such a program runs.
  */
 const clocks = new AsyncLocalStorage<Clock>();
-const computer = performance.now.bind(performance);
-performance.now = () => clocks.getStore()?.now ?? computer();
+for (const of of [performance, Date]) {
+  const computer = of.now.bind(of);
+  of.now = () => clocks.getStore()?.now ?? computer();
+}
 
 /** Lets every promise go on that can go on. */
 const settle = () => new Promise<void>((done) => setTimeout(done, 0));

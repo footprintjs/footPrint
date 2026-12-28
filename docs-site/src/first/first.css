@@ -10,8 +10,11 @@
   width: min(1320px, 100% - 48px);
   margin: 0 auto;
   overflow: hidden;
-  border-radius: 18px;
-  background: #031920;
+}
+.first-parts.step {
+  --rim: var(--edge);
+  --side: var(--left);
+  background: var(--plate);
 }
 .first-code {
   grid-area: code;
@@ -21,20 +24,23 @@
 }
 .first-out {
   grid-area: out;
-  padding: 20px 24px 22px;
-  background: #020e13;
+  padding: 20px 24px 30px;
+}
+.first-parts > .sheet {
+  border-radius: 0;
+  box-shadow: none;
 }
 .first-out h3 {
   margin: 0 0 10px;
-  color: #7fbdb8;
+  color: #8a4a1f;
   font-size: 0.8rem;
   font-weight: 600;
   line-height: 1.4;
 }
 .first-out p {
   margin: 0 0 5px;
-  color: #dff7f4;
-  font: 400 0.8rem/1.55 var(--sl-font-mono);
+  color: var(--paper-ink);
+  font: 500 0.8rem/1.55 var(--sl-font-mono);
   overflow-wrap: anywhere;
 }
 /* On a tablet what it prints stands beside the picture, and the code below both. */

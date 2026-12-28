@@ -4,6 +4,9 @@ description: RedactionPolicy — declarative, config-driven PII protection for n
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import Look from '../../../../by-feature/Look.astro';
+
+<Look of="keep-secrets-out-of-the-notes" />
 
 `RedactionPolicy` lets you redact sensitive values from narratives and snapshots without changing business logic. Recorders see `[REDACTED]`, runtime gets real values.
 

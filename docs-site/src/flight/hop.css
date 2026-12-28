@@ -1,0 +1,35 @@
+/* A short flight as the picture of a feature (hop.ts): the sky above, dark glass below. */
+.picture.hop { --ink: #fff; --soft: #e3eefc; --name: #ffd9ad; --paper: #030a14; --paper-ink: #e3eefc; overflow: hidden; border: 1px solid rgb(255 255 255 / 0.14); border-radius: 20px; background: #0b2039; color: #fff; }
+.hop.tile code, .feature > .hop .crumb { color: var(--name); }
+.hop a { color: var(--name); }
+.hop .view { background: url('../real/pictures/sky-wide.webp') 40% 207% / 130% auto no-repeat; }
+.picture.hop .view svg { overflow: hidden; }
+.hop .ground { display: none; }
+.hop .pane { fill: #0b2039; }
+.hop .route { fill: none; stroke: #fff; stroke-width: 2.6; stroke-dasharray: 0.1 8; stroke-linecap: round; }
+.hop .spot { fill: #0b2039; stroke: #fff; stroke-width: 2; }
+.hop .is-done { fill: #22b065; }
+.hop .is-done:is(.kept, .open) { fill: #ffb81f; }
+.hop .is-done.fatal { fill: #e8452c; }
+.hop :is(.plate, .slip, .call) text { fill: #2b1c12; text-anchor: middle; }
+.hop .plate rect { fill: #ffbd7f; }
+.hop .plate text { font: 700 13px var(--letters); }
+.hop :is(.plate, .slip) > rect:first-child { filter: drop-shadow(0 2px 2px rgb(2 20 50 / 0.45)); }
+.hop .slip > rect:first-child { fill: #fffdf7; }
+.hop .slip text, .hop .call text { font: 600 12px 'JetBrains Mono', ui-monospace, monospace; }
+.hop .slip .about { font: 600 11.5px Inter, system-ui, sans-serif; fill: #6b4a33; }
+.hop .slip.kept > rect:first-child { fill: #ffe2a0; }
+.hop .slip.fatal > rect:first-child { fill: #ffb3a1; }
+.hop .slip .bar { fill: #17120e; }
+.hop .slip.hidden text:last-child { fill: #fff; }
+.hop .ring { fill: none; stroke: #ffc83a; stroke-width: 2; }
+.hop .call rect { fill: #fffdf7; }
+.hop .call.yes rect { fill: #6fe3a2; }
+.hop .call.no rect { fill: #ff9b86; }
+.hop .on-glass { fill: #fff; font: 600 11.5px 'JetBrains Mono', ui-monospace, monospace; white-space: pre; }
+.hop .on-glass.about { fill: #ffd9ad; }
+.hop .on-glass.quiet { fill: #b9cbe2; }
+.hop .on-glass.fatal { fill: #ff9b86; }
+.hop .screen { fill: #030a14; stroke: rgb(255 255 255 / 0.18); }
+.hop .drop { fill: #ffc83a; }
+.hop .dark { fill: #02060d; }

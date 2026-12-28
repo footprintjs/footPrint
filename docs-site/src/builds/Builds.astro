@@ -1,0 +1,35 @@
+---
+/** What people build with the library: a decision with three ways out. The first two are libraries that are built with footprintjs themselves. */
+import '../home/home.css';
+import './builds.css';
+import { colours } from '../motion/iso.ts';
+import Road from '../signs/Road.astro';
+import { AGENTS, SHOPS } from '../site.ts';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const [AMBER, BLUSH] = [
+  { near: '#8c6400', far: '#2f2000', top: '#965c08', left: '#4a2c00', right: '#7f5c05', edge: '#ffe08a' },
+  { near: '#fffaf6', far: '#fbe6e0', top: '#fbe6e0', left: '#cc9293', right: '#dfadac', edge: '#fff6f3' },
+];
+const WAYS = [
+  { way: 'AI agents', name: 'AgentFootprint', href: AGENTS, what: 'An agent framework. Follow a wrong answer back to the context that led to it.', world: AMBER },
+  { way: 'A shop', name: 'Smallbusiness', href: SHOPS, what: 'Ready steps for a small shop: orders, returns, refunds.', world: BLUSH, day: true },
+  { way: 'Your own idea', name: 'Your app', href: `${base}/getting-started/quick-start/`, what: 'Draw your first flow in a few minutes.' },
+];
+---
+
+<section class="home builds not-content" aria-labelledby="builds">
+  <header>
+    <h2 id="builds">One builder. Many apps.</h2>
+    <p>AgentFootprint and Smallbusiness are built with footprintjs. Inside, they are flowcharts too, and their runs leave the same record.</p>
+  </header>
+  <p class="choice"><b>What do you build?</b></p>
+  <ul>
+    {WAYS.map(({ way, name, href, what, world, day }) => (
+      <li>
+        <Road />
+        <span class="way">{way}</span>
+        <a class:list={['step', 'flow', 'press', { day }]} href={href} style={world && `${colours(world)};${day ? '--rim:var(--left);--side:var(--right)' : '--ink:#fff;--rim:var(--far);--side:var(--left)'}`}><b>{name}</b><span>{what}</span></a>
+      </li>
+    ))}
+  </ul>
+</section>

@@ -1,0 +1,10 @@
+---
+/** The way from one part of a page to the next. The footprints on it follow the reader. */
+import './signs.css';
+---
+
+<div class="road" aria-hidden="true" data-road></div>
+<script>
+  import { follow } from './walk.ts';
+  follow();
+</script>

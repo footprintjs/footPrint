@@ -1,0 +1,11 @@
+---
+/** A part of a page that is about recorders: the paper is torn open, and the real world is behind it. */
+import '../home/home.css';
+import './real.css';
+---
+
+<div class="real">
+  <div class="torn down" aria-hidden="true"></div>
+  <slot />
+  <div class="torn up" aria-hidden="true"></div>
+</div>
