@@ -62,7 +62,7 @@ import {
 } from './redaction.js';
 import { type RedactionVerdict, CLEAR } from './redactionValues.js';
 import { activeRule, retainedForm } from './retainedValue/index.js';
-import { refuseMountRetarget, RUN_NAMESPACE, runAddress } from './runAddress.js';
+import { refuseMountRetarget, restoreStagedKeys, RUN_NAMESPACE, runAddress } from './runAddress.js';
 import type { RunPolicy } from './runPolicy.js';
 import { DEFAULT_RUN_POLICY, installedPolicy, withRedaction } from './runPolicy.js';
 import { callEndSignal, endCallsFor } from './stageCallLifetime.js';
@@ -176,8 +176,10 @@ export class StageContext {
   /** The step's `catchError`, set by the traverser beside {@link tags} on every visit. Never inherited. */
   declare catchError?: CatchErrorConfig;
 
-  /** Has this step refused its answer? Set by the stage runner, on a resumed run only. A `$call` of the step asks it. */
+  /** Has this step refused its answer? Set when the visit starts, before a resumed scope is built. A `$call` of the step asks it. */
   declare answerRefused?: () => boolean;
+  /** The roots a reply can change, independent of optional write tracking. */
+  private declare replyKeys?: Set<string>;
   /**
    * The run this frame belongs to — its identity on every event, and the run
    * namespace it reads and writes in ({@link runAddress}), read once, when the
@@ -585,6 +587,7 @@ export class StageContext {
     declared?: readonly DeclaredWrite[],
     proof?: Computation,
   ): RedactionVerdict {
+    if (this.answerRefused) (this.replyKeys ??= new Set()).add(path[0] ?? key);
     // From here on this frame's own writes decide what a read of this root returns (`keptReads.ts`).
     if (this.policy.readTracking !== 'off') this.keptReads.wrote(path[0] ?? key);
     const active = activeRule(this.policy.redaction);
@@ -1324,11 +1327,14 @@ export class StageContext {
   commit(phase?: CommitPhase): void {
     this.endDeclaredAttemptInvocation();
     try {
+      // Releasing the record before commit would also erase when this step read.
+      if (this.answerRefused?.()) this.takeBackWrites(this.replyKeys ?? []);
       this.commitRetained(phase);
     } catch (error) {
       this.capture?.limit('commit-retention-failed');
       throw error;
     } finally {
+      if (this.replyKeys) this.replyKeys = undefined;
       this.#declaredWrites?.discard();
       this.#declaredWrites = undefined;
       // The stage is over, whether its commit landed or threw (an uncloneable value): every call it made that is
@@ -1458,29 +1464,15 @@ export class StageContext {
     this.keptReads.release();
   }
 
-  /**
-   * The commit refused what this stage staged under `keys` (a value that cannot be stored). Take it back and keep what
-   * the stage READ, with the time it read it: the stage goes on to record its error, and a walk back from that error
-   * follows the reads. {@link discardStaged} is for a retry, where the reads go too.
-   *
-   * Each key gets the value it had before, which the record sees as no change: it writes no row for it. A write lands
-   * at the frame's address or, by {@link setGlobal}, at the root. Only a place that was staged is put back.
-   */
+  /** Undo a rejected draft but retain all reads and their positions. A retry uses discardStaged instead. */
   takeBackWrites(keys: Iterable<string>): void {
-    for (const key of keys) {
-      const here = this.record.at([], key);
-      for (const at of here.length > 1 ? [here, [key]] : [here]) {
-        if (!this.record.wasStaged(at)) continue;
-        const before = this.record.baseAt(at.slice(0, -1)) as Record<string, unknown> | undefined;
-        const had = before !== undefined && Object.hasOwn(before, key);
-        this.record.write(at, had ? before[key] : undefined, had ? 'set' : 'delete');
-      }
-    }
+    restoreStagedKeys(this.record, keys);
     this.#forgetWrites();
   }
 
   /** What the frame keeps of the writes it staged. The deletes too: one that never landed ends no redaction mark. */
   #forgetWrites(): void {
+    if (this.replyKeys) this.replyKeys = undefined;
     this.#declaredWrites?.discard();
     this.#declaredWrites = undefined;
     this._stagedDeletes = undefined;
@@ -1492,13 +1484,13 @@ export class StageContext {
 
   // ── Attempts (10.1) ────────────────────────────────────────────────────
 
+  #attentionForWrite(): StageAttention {
+    return (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted')));
+  }
+
   /** Append one attempt's record — the attempt runner calls this as each attempt ends. */
   recordAttempt(record: AttemptRecord): void {
     (this._attempts ??= []).push(record);
-    (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).recordAttempt(
-      record,
-      this.runtimeStageId,
-    );
     this.noteAttempt(record);
     // The stage attempt is over, however it ended: the calls it made stop (P2).
     this.endCalls(record.attempt);
@@ -1507,7 +1499,7 @@ export class StageContext {
   /** Stamp the series' summary — once, when the runner ends the series. */
   endAttempts(summary: AttemptSummary): void {
     this._attemptSummary = summary;
-    (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).recordSummary(summary);
+    this.#attentionForWrite().recordSummary(summary);
   }
 
   /** Reset only at the node's execution stamp, never between attempts. */
@@ -1517,9 +1509,7 @@ export class StageContext {
 
   /** Delegate the explicit retained-error fact; attention owns validation of its proof. */
   markStageFailure(): void {
-    (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).stageFailed(
-      this.debug.errorContext,
-    );
+    this.#attentionForWrite().stageFailed(this.debug.errorContext);
   }
 
   /**
@@ -1529,6 +1519,7 @@ export class StageContext {
    * note needs no second redaction pass. Without a sink the log does nothing (`EventLog · note`).
    */
   private noteAttempt(record: AttemptRecord, evidence?: Readonly<Record<string, unknown>>): void {
+    this.#attentionForWrite().recordAttempt(record, this.runtimeStageId);
     this.record.log?.note('attempt', { record, ...evidence });
   }
 
@@ -1697,14 +1688,10 @@ export class StageContext {
       (this._attempts ??= []).push(record);
       if (nativeCallStarted && record.kind === 'call' && record.target !== undefined)
         recordNativeCallTarget(this, record.target);
-      (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).recordAttempt(
-        record,
-        this.runtimeStageId,
-      );
       this.noteAttempt(record, evidence);
     } else {
       this._attemptsDropped += 1;
-      (this._attention ??= new StageAttention(() => this.capture?.limit('attention-omitted'))).attemptDropped();
+      this.#attentionForWrite().attemptDropped();
     }
     this._attemptReporter?.(record, structuredError);
   }

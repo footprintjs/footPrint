@@ -522,6 +522,10 @@ wherever the step is, and no other step starts. The question stays open: call
 a branch without `failFast`, or under a `catchError`, the run then goes on, and
 the question is closed.
 
+- The refusing step drops its pending writes, including edits made after catching
+  the refusal. They stay out of shared state and replay. The failed step and its
+  recorded reads remain visible. A refusal cannot undo work already committed
+  by this or another step, or effects outside the run.
 - It cannot be taken back. Catching the error changes nothing, and neither does
   another error that comes after it.
 - A step that already runs beside it finishes, with the retries it has. What it

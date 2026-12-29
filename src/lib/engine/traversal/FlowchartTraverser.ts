@@ -1021,7 +1021,7 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
       ...(this.deadline !== undefined && { deadline: this.deadline }),
       // StageRunner races the attempt's signal at the stage boundary: one await per attempt, as in 9.15.
       raced: true,
-      ...(this.resume && { answerRefused: () => this.resume!.refusal.of(context) !== undefined }),
+      ...(context.answerRefused && { answerRefused: context.answerRefused }),
       serve: (error) => servedStageError(context, error),
       // The fence: the moment an attempt ends without an answer, its scope may no longer touch the stage.
       onAbandon: (attempt) => context.endAttempt(attempt),
@@ -1423,9 +1423,9 @@ export class FlowchartTraverser<TOut = any, TScope = any> {
     context.bindFailureIdentity(this.runId, context.runtimeStageId);
     context.beginAttention();
     context.bindEmitOrigin(this.runId, this.emitDrillPath);
-    // What the node declares (tags since 9.21.0) is set UNCONDITIONALLY, so a re-used context (a loop's next-context,
-    // a resumed leg) never keeps a previous node's. `StageContext.commit` records the tags on the first bundle of this
-    // execution and releases them.
+    // A custom scope factory can already write. Reset visit-specific fields even on a reused frame.
+    const refusal = this.resume?.refusal;
+    context.answerRefused = refusal && (() => refusal.of(context) !== undefined);
     context.tags = node.tags;
     // A decider and a selector have no answer to go on without; the builder refuses the rule there, and says so.
     context.catchError = node.deciderFn || node.selectorFn ? undefined : catchErrorOf(node);
