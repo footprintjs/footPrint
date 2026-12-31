@@ -115,6 +115,7 @@ import {
   observing,
   witnessClause,
 } from '../property/copy-on-write-fixture.js';
+import { readerControl } from '../property/copy-on-write-reader-control.js';
 import {
   type Entry,
   type Family,
@@ -273,6 +274,7 @@ describe('copy-on-write — the 9.28.0 corpus, byte for byte', () => {
         }
         const buildFailure = witnessClause([], buildSeen, false);
         if (buildFailure) throw new Error(`entry ${i}: ${buildFailure}`);
+        const checked = readerControl('corpus', e.program, [base, baselineSeen], [ran, buildSeen]);
         const listed = ADMITTED[family].includes(i);
         const where = `entry ${i} (${family})`;
         if (oracleDomain(baselineNative).kind === 'out-of-domain') {
@@ -293,6 +295,8 @@ describe('copy-on-write — the 9.28.0 corpus, byte for byte', () => {
           if (diff === '') {
             if (listed) throw new Error(`${where} differs by the redaction law alone — take it off ADMITTED`);
             lawOnly += 1;
+            differs = false;
+          } else if (checked && !listed) {
             differs = false;
           } else if (!listed) throw new Error(`${where} ${diff}\nprogram: ${JSON.stringify(e.program)}`);
         }

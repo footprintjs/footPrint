@@ -126,6 +126,7 @@ import {
   witnessClause,
   witnessLegs,
 } from './copy-on-write-fixture.js';
+import { readerControl } from './copy-on-write-reader-control.js';
 
 type Prog = {
   seed: ChartOp[];
@@ -681,7 +682,13 @@ describe('copy-on-write differential — pause and resume, 9.28.0 vs this build'
         const baselineLegs = [...a.nativeLegs, ...da.nativeLegs];
         let excluded = baselineLegs.some((native) => oracleDomain(native).kind === 'out-of-domain');
         let paused = { broken: '', tally: { ...NO_LEGS } };
-        if (!excluded) {
+        const checked = readerControl(
+          'pause',
+          p,
+          [a.out, a.final, a.legs, da.out, da.final, da.legs],
+          [b.out, b.final, b.legs, db.out, db.final, db.legs],
+        );
+        if (!excluded && !checked) {
           const redacted = p.cfg.policy;
           const diff = firstDifference(a.out, b.out, redacted);
           const pausedVerdict = judge(a, b, diff !== '', redacted);
