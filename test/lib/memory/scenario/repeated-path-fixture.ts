@@ -34,6 +34,7 @@ import { EventLog } from 'foottrace/write';
 import type { TypedScope } from '../../../../src/index.js';
 import { flowChart, FlowChartExecutor } from '../../../../src/index.js';
 import { recordBufferConstructor } from '../../../helpers/recordWitness.js';
+import type { LogForComparison } from '../../engine/scenario/historical-clear-rows.js';
 
 const VOLATILE_KEYS = new Set(['timestamp', 'runId', 'pipelineId', 'durationMs', 'duration', 'startTime', 'endTime']);
 const UNDEFINED_SHELL = '«undefined»';
@@ -190,7 +191,10 @@ function foldEverything(snapshot: { commitLog: CommitBundle[]; initialState?: un
 }
 
 /** Run the chart under one commit-log encoding and return its stable bytes. */
-export async function runRepeatedPathChart(commitValues: CommitValuesMode): Promise<string> {
+export async function runRepeatedPathChart(
+  commitValues: CommitValuesMode,
+  compareLog: LogForComparison = (log) => log,
+): Promise<string> {
   const executor = new FlowChartExecutor(buildChart(), { commitValues });
   await executor.run();
   const snapshot = executor.getSnapshot();
@@ -200,7 +204,7 @@ export async function runRepeatedPathChart(commitValues: CommitValuesMode): Prom
     sharedState: snapshot.sharedState,
     initialState: snapshot.initialState,
     commitValues: snapshot.commitValues,
-    commitLog: snapshot.commitLog,
+    commitLog: compareLog(snapshot.commitLog),
     folds: foldEverything(snapshot),
     subflow: mount && {
       history: mount.history,
@@ -291,11 +295,14 @@ const BUFFER_STAGES: ReadonlyArray<{ name: string; ops: Op[] }> = [
 ];
 
 /** Drive `TransactionBuffer` directly and return the stable bytes of log + folds. */
-export function runRepeatedPathBuffer(commitValues: CommitValuesMode): string {
+export function runRepeatedPathBuffer(
+  commitValues: CommitValuesMode,
+  compareLog: LogForComparison = (log) => log,
+): string {
   const base = { prim: 5, list: [1, 2], keep: 1, o: { p: 0 }, nested: { leaf: 'seed', other: 1 } };
   const log = new EventLog(base);
   let live: Record<string, unknown> = structuredClone(base);
-  const bundles: unknown[] = [];
+  const bundles: CommitBundle[] = [];
   for (const [i, stage] of BUFFER_STAGES.entries()) {
     const buffer = new (recordBufferConstructor())(live, commitValues);
     for (const [verb, path, value] of stage.ops) {
@@ -322,7 +329,7 @@ export function runRepeatedPathBuffer(commitValues: CommitValuesMode): string {
     commitValues,
     base,
     live,
-    commitLog: bundles,
+    commitLog: compareLog(bundles),
     materialised: commitLog.map((_, i) => log.materialise(i + 1)),
     folds: foldEverything({ commitLog, initialState: base }),
   });

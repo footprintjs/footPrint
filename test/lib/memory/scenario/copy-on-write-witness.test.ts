@@ -92,6 +92,7 @@ import {
   witnessClause,
   witnessLegs,
 } from '../property/copy-on-write-fixture.js';
+import { readerControl } from '../property/copy-on-write-reader-control.js';
 
 const row = (bytes: string, foldsBack = true): Witnessed => ({ bytes, foldsBack });
 const names = (n: number) => `the build's commit ${n} does not fold back to what its stage read`;
@@ -222,6 +223,7 @@ type BuildLaws =
   | { family: 'chart'; value: ChartRun['laws'] }
   | { family: 'nested'; value: { editedGenerations: number }; inContract: boolean };
 type Ran = {
+  program?: ChartProgram;
   out: Record<string, string>;
   seen: Witnessed[];
   native: Receipt;
@@ -252,6 +254,7 @@ const chart =
   async (engine) => {
     const [r, seen, native] = await observing(engine, () => runChart(engine, p));
     return {
+      program: p,
       out: r.out,
       seen,
       native,
@@ -421,7 +424,9 @@ describe('the generative differentials, with the admission cut', () => {
       b.seen,
       a.native,
       b.native,
-      () => firstDifference(a.out, b.out, redacted) !== '',
+      () =>
+        !(counted && a.program && readerControl('chart', a.program, [a.out, a.seen], [b.out, b.seen])) &&
+        firstDifference(a.out, b.out, redacted) !== '',
       redacted,
     );
     if (counted) {
@@ -441,7 +446,12 @@ describe('the generative differentials, with the admission cut', () => {
     async (_family, arb) => {
       const counted = { programs: 0, excluded: 0, windowed: 0 };
       let count = true;
-      const holds = fc.asyncProperty(arb, async ({ run }) => (await verdict(run, count ? counted : undefined)) === '');
+      const holds = fc.asyncProperty(arb, async ({ run }) => {
+        const broken = await verdict(run, count ? counted : undefined);
+        // Shrink the deliberate mutation to a genuine fold-back failure.
+        // A typed Date difference from 9.28.0 cannot kill the mutant.
+        return count ? broken === '' : !LIE.test(broken);
+      });
       const options = { numRuns: 200, seed: 20261003 };
       await fc.assert(holds, options);
       assertDomainCount('witness:' + _family, counted.programs, counted.excluded, true);

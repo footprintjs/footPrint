@@ -111,6 +111,43 @@ for (const commitValues of ['full', 'delta'] as CommitValuesMode[]) {
       expect(folded).toEqual(state);
     });
 
+    it('changing only the iteration order of a Set or Map is a write and replays in order', async () => {
+      const { state, folded, trace } = await stages(
+        (s) => {
+          s.$setValue('t', new Set(['a', 'b']));
+          s.$setValue(
+            'm',
+            new Map([
+              ['a', 1],
+              ['b', 2],
+            ]),
+          );
+        },
+        (s) => {
+          s.$setValue('t', new Set(['b', 'a']));
+          s.$setValue(
+            'm',
+            new Map([
+              ['b', 2],
+              ['a', 1],
+            ]),
+          );
+        },
+        { commitValues },
+      );
+      expect(trace).toEqual([
+        { path: 't', verb: 'set' },
+        { path: 'm', verb: 'set' },
+      ]);
+      for (const value of [state, folded]) {
+        expect([...value.t]).toEqual(['b', 'a']);
+        expect([...value.m]).toEqual([
+          ['b', 2],
+          ['a', 1],
+        ]);
+      }
+    });
+
     it('re-writing an EQUAL Date / Set / Map is still a no-op (no row)', async () => {
       const { trace } = await stages(
         (s) => {
@@ -120,7 +157,7 @@ for (const commitValues of ['full', 'delta'] as CommitValuesMode[]) {
         },
         (s) => {
           s.$setValue('d', new Date('2020-01-01T00:00:00Z'));
-          s.$setValue('t', new Set(['b', 'a']));
+          s.$setValue('t', new Set(['a', 'b']));
           s.$setValue('m', new Map([['a', { n: 1 }]]));
         },
         { commitValues },

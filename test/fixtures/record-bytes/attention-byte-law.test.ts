@@ -1,12 +1,14 @@
 /**
  * C2 optional attention, PR104's one explicitly retained commit-error diagnostic, the mapper-reads law
  * (a subflow mapper's reads are the mount's reads) and the read-window law (foottrace 1.13.0: a step that
- * ran beside another says on its first bundle what it could have seen of the log) are the named laws.
+ * ran beside another says on its first bundle what it could have seen of the log) and the clear marks
+ * verified on live full-mode records are the named laws.
  */
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
+import { historicalScenario } from '../../lib/engine/scenario/historical-clear-rows.js';
 import { type MountReads, SCOPE_REDACTED, withoutMapperReads } from '../../lib/engine/scenario/mapper-reads-law.js';
 import { type ReadWindow, takeReadWindows } from '../../lib/engine/scenario/read-window-law.js';
 import { pinnedText } from '../bytes.js';
@@ -196,7 +198,10 @@ function withoutSafeFoldBase(name: string, current: unknown): unknown {
 describe('C2 record byte boundary against the captured pre-attention engine', () => {
   it.each(Object.keys(SCENARIOS))('%s preserves every byte outside the named law', async (name) => {
     const current: unknown = JSON.parse(
-      projectUnsetReadNames(name, projectAttemptEffectsV11(name, pinnedText(await SCENARIOS[name]!()))),
+      projectUnsetReadNames(
+        name,
+        projectAttemptEffectsV11(name, pinnedText(historicalScenario(name, await SCENARIOS[name]!()))),
+      ),
     );
     withoutMapperReads(current, MAPPER_READS[name] ?? []);
     expect(takeReadWindows(current), 'the read-window law: exactly the steps that ran beside another').toEqual(

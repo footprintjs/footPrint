@@ -165,36 +165,54 @@ describe('copy-on-write commit — a one-key write costs the same at any state s
     expect(large[0].nodes).toBeLessThan(60);
   });
 
-  it('a read AFTER the first write pays for the value read — once — never for the rest of the state', async () => {
-    const reads: number[] = [];
-    // `history` is read after the stage's first write: its private copy is
-    // the one clone that grows with N. The unrelated `blob` (always 10k)
-    // never shows up in the count.
-    const readBack = (n: number) => (mark: () => void, stop: () => void) =>
-      flowChart<Record<string, unknown>>(
-        'Seed',
-        (scope) => {
-          scope.history = history(n);
-          scope.blob = history(10_000);
-        },
-        'seed',
-      )
-        .addFunction(
-          'WriteThenRead',
-          (scope: any) => {
-            mark();
-            scope.k = 1; // first write
-            reads.push(scope.$getValue('history').length); // the stage's own copy
-            reads.push(scope.$getValue('history').length); // …taken once
+  // Plain data now has a dedicated copier. A RegExp makes this history use
+  // structuredClone, so we can still count an entire copy on the fallback path.
+  for (const fallback of [false, true]) {
+    it(`a read after a write takes one private copy (${fallback ? 'structuredClone' : 'plain data'})`, async () => {
+      const input = (n: number) => {
+        const rows = history(n);
+        if (fallback) Object.assign(rows[0], { pattern: /probe/ });
+        return rows;
+      };
+      const reads: number[] = [];
+      const readBack = (n: number) => (mark: () => void, stop: () => void) =>
+        flowChart<Record<string, unknown>>(
+          'Seed',
+          (scope) => {
+            scope.history = input(n);
+            scope.blob = input(10_000);
           },
-          'write-then-read',
+          'seed',
         )
-        .addFunction('End', stop, 'end');
-    const [small] = await measure(readBack(100), { readTracking: 'off' });
-    const [large] = await measure(readBack(10_000), { readTracking: 'off' });
-    const historyNodes = (n: number) => countNodes(history(n));
-    expect(reads).toEqual([100, 100, 10_000, 10_000]);
-    expect(small.nodes - historyNodes(100)).toBe(large.nodes - historyNodes(10_000));
-    expect(small.nodes - historyNodes(100)).toBeLessThan(20);
-  });
+          .addFunction(
+            'WriteThenRead',
+            (scope: any) => {
+              mark();
+              scope.k = 1;
+              const first = scope.$getValue('history');
+              const again = scope.$getValue('history');
+              expect(again).toBe(first);
+              reads.push(first.length);
+              first[0].meta.t = -1;
+            },
+            'write-then-read',
+          )
+          .addFunction(
+            'End',
+            (scope: any) => {
+              stop();
+              reads.push(scope.$getValue('history')[0].meta.t);
+            },
+            'end',
+          );
+      const [small] = await measure(readBack(100), { readTracking: 'off' });
+      const [large] = await measure(readBack(10_000), { readTracking: 'off' });
+      expect(reads).toEqual([100, 0, 10_000, 0]);
+      const counted = (n: number) => (fallback ? countNodes(input(n)) : 0);
+      const extra = small.nodes - counted(100);
+      expect(extra).toBe(large.nodes - counted(10_000));
+      expect(extra).toBeGreaterThanOrEqual(0);
+      expect(extra).toBeLessThan(20);
+    });
+  }
 });

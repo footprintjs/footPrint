@@ -9,7 +9,8 @@
  * rows are RETAINED, only the work of materialising them is skipped), the
  * final state, the fold at every stop, and every key's `commitValueAt` at
  * every index, under both `commitValues` encodings. Own `undefined` shells
- * are part of the bytes (`shellJSON`).
+ * are part of the bytes (`shellJSON`). Check clear marks on the live operands before comparing
+ * the older log. The unmodified log still supplies every fold and query.
  *
  * F3 (9.33.0, ruling R4) RESTATED ONE PART OF THE ORACLE — the `commitValueAt`
  * answers — and regenerated nothing. A key query now folds every row under the
@@ -44,6 +45,7 @@ import type { CommitBundle } from 'foottrace';
 import { stateAt } from 'foottrace';
 
 import { withoutRecordedPhases } from '../../engine/scenario/f8-recorded-phases.js';
+import { historicalRows } from '../../engine/scenario/historical-clear-rows.js';
 import { nameSeedsByMount } from '../../engine/scenario/r13-seed-named-by-mount.js';
 import { runRepeatedPathBuffer, runRepeatedPathChart, shellJSON } from './repeated-path-fixture.js';
 
@@ -125,13 +127,15 @@ describe('repeated-path skips — log, folds and commitValueAt are byte-identica
   for (const encoding of ['full', 'delta'] as const) {
     describe(`commitValues: ${encoding}`, () => {
       it('a real run through the executor (top-level paths, a nested subflow seed)', async () => {
-        const actual = await runRepeatedPathChart(encoding);
+        const rows = historicalRows('mixed#2', 'temp', encoding === 'full' ? [5, 6, 7] : []);
+        const actual = await runRepeatedPathChart(encoding, rows);
         expect(withoutAnswers(withoutRecordedPhases(actual))).toBe(withoutAnswers(reference(encoding).chart));
         expectAnswers(actual, reference(encoding).chart);
       });
 
       it('the buffer driven directly (nested paths beside their ancestor, deletes, reverts)', () => {
-        const actual = runRepeatedPathBuffer(encoding);
+        const rows = historicalRows('delete-shapes#4', 'nested\u001fleaf', encoding === 'full' ? [4, 5, 6, 7] : [1]);
+        const actual = runRepeatedPathBuffer(encoding, rows);
         expect(withoutAnswers(actual)).toBe(withoutAnswers(reference(encoding).buffer));
         expectAnswers(actual, reference(encoding).buffer);
       });

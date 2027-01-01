@@ -154,6 +154,7 @@ import {
   writesThroughWriteBack,
   writesThroughWriteBackOrSet,
 } from './copy-on-write-fixture.js';
+import { readerControl } from './copy-on-write-reader-control.js';
 
 const RUNS = Number(process.env.COW_DIFF_RUNS ?? 0);
 const runs = (fallback: number) => (RUNS > 0 ? RUNS : fallback);
@@ -173,6 +174,7 @@ function compare(
   seen: Tally,
   baselineNative: Receipt,
   buildNative: Receipt,
+  checked = false,
 ): void {
   // Under a policy the restored redaction law may serve MORE placeholders than 9.28.0 (fixture · `sameUnderLaw`).
   const redacted = (p as { cfg?: { policy?: boolean } } | undefined)?.cfg?.policy === true;
@@ -183,6 +185,7 @@ function compare(
     baselineNative,
     buildNative,
     () => {
+      if (checked) return false; // The complete pair of outputs was checked separately.
       diff = firstDifference(base, build, redacted);
       return diff !== '';
     },
@@ -292,7 +295,8 @@ describe('copy-on-write differential — 9.28.0 vs this build', () => {
         fc.asyncProperty(chartProgramArb, async (p) => {
           const [a, aSeen, aNative] = await observing(BASELINE, () => runChart(BASELINE, p));
           const [b, bSeen, bNative] = await observing(BUILD, () => runChart(BUILD, p));
-          compare(p, a.out, aSeen, b.out, bSeen, seen, aNative, bNative);
+          const checked = readerControl('chart', p, [a.out, aSeen], [b.out, bSeen]);
+          compare(p, a.out, aSeen, b.out, bSeen, seen, aNative, bNative, checked);
           expect(b.laws.servedSharesLog).toBe('');
           expect(b.laws.editedGenerations).toBe(0);
           for (const w of b.laws.readWindows) expect(w.runtimeStageId).toMatch(FORK_CHILD);
@@ -320,6 +324,12 @@ describe('copy-on-write differential — 9.28.0 vs this build', () => {
         fc.asyncProperty(borrowedProgramArb, async (p) => {
           const [a, aSeen, aNative] = await observing(BASELINE, () => runBorrowed(BASELINE, p));
           const [b, bSeen, bNative] = await observing(BUILD, () => runBorrowed(BUILD, p));
+          // Preserving the Date can also change the old sequence of reads. The
+          // control records all reads and warnings, before any normalization.
+          if (readerControl('borrowed', p, [a, aSeen], [b, bSeen])) {
+            compare(p, a, aSeen, b, bSeen, seen, aNative, bNative, true);
+            return;
+          }
           const law = withoutKeptOnce(a, b, mayMoveIn(p));
           if (law.moved.length > 0) keptOnce += 1;
           compare(p, a, aSeen, law.build, bSeen, seen, aNative, bNative);
