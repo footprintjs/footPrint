@@ -15,6 +15,7 @@ import type { CommitValuesMode } from 'foottrace';
 
 import type { TypedScope } from '../../../../src/index.js';
 import { flowChart, FlowChartExecutor } from '../../../../src/index.js';
+import type { LogForComparison } from './historical-clear-rows.js';
 import { withoutSubflowLogAddresses } from './source-position-byte-view.js';
 
 interface InnerState {
@@ -95,14 +96,17 @@ export function stableJSON(value: unknown): string {
 }
 
 /** Run the fixture under one commit-log encoding and return its stable bytes. */
-export async function runNoPolicyFixture(commitValues: CommitValuesMode): Promise<string> {
+export async function runNoPolicyFixture(
+  commitValues: CommitValuesMode,
+  compareLog: LogForComparison = (log) => log,
+): Promise<string> {
   const executor = new FlowChartExecutor(buildFixtureChart(), { commitValues });
   executor.enableNarrative();
   await executor.run();
   const snapshot = executor.getSnapshot();
   return stableJSON({
     sharedState: snapshot.sharedState,
-    commitLog: snapshot.commitLog,
+    commitLog: compareLog(snapshot.commitLog),
     commitValues: snapshot.commitValues,
     executionTree: snapshot.executionTree,
     subflowResults: withoutSubflowLogAddresses(snapshot.subflowResults),
@@ -118,7 +122,10 @@ export async function runNoPolicyFixture(commitValues: CommitValuesMode): Promis
  * any subflow, so the served view must stay byte-identical to what 9.19.1
  * served (`reference/no-policy-redact-view-9.19.1.*.json`).
  */
-export async function runNoPolicyRedactViewFixture(commitValues: CommitValuesMode): Promise<string> {
+export async function runNoPolicyRedactViewFixture(
+  commitValues: CommitValuesMode,
+  compareLog: LogForComparison = (log) => log,
+): Promise<string> {
   const executor = new FlowChartExecutor(buildFixtureChart(), { commitValues });
   executor.enableNarrative();
   await executor.run();
@@ -126,7 +133,7 @@ export async function runNoPolicyRedactViewFixture(commitValues: CommitValuesMod
   return stableJSON({
     sharedState: served.sharedState,
     initialState: served.initialState,
-    commitLog: served.commitLog,
+    commitLog: compareLog(served.commitLog),
     commitValues: served.commitValues,
     executionTree: served.executionTree,
     subflowResults: withoutSubflowLogAddresses(served.subflowResults),

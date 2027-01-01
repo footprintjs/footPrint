@@ -20,6 +20,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { withoutRecordedPhases } from './f8-recorded-phases.js';
+import { historicalRows } from './historical-clear-rows.js';
 import { type MountReads, withoutMapperReadsText } from './mapper-reads-law.js';
 import { bothKeys, withSeedsNamedByMount } from './r13-seed-named-by-mount.js';
 import { runNoPolicyFixture, runNoPolicyRedactViewFixture } from './redaction-no-policy-fixture.js';
@@ -54,12 +55,14 @@ const MAPPER_READS: readonly MountReads[] = [
     ],
   },
 ];
-/** The build's bytes with the named laws the old references predate taken out: F8, then the mapper reads. */
+// The full writer flattened the delete to an own undefined. Prove it before stableJSON drops the field.
+const fullRows = historicalRows('touch#1', 'temp', [1]);
+/** Remaining named changes after serialization: F8, then the mapper reads. */
 const build = (bytes: string) => withoutMapperReadsText(withoutRecordedPhases(bytes), MAPPER_READS);
 
 describe('redaction — no policy, no change (byte-identical to 9.18.1)', () => {
   it('commitValues: full', async () => {
-    expect(build(await runNoPolicyFixture('full'))).toBe(reference('full'));
+    expect(build(await runNoPolicyFixture('full', fullRows))).toBe(reference('full'));
   });
 
   it('commitValues: delta', async () => {
@@ -86,7 +89,7 @@ describe('redaction — no policy, no change (byte-identical to 9.18.1)', () => 
  */
 describe('redaction — no policy, no mirror: the served view is byte-identical to 9.19.1', () => {
   it('commitValues: full', async () => {
-    expect(build(await runNoPolicyRedactViewFixture('full'))).toBe(redactViewReference('full'));
+    expect(build(await runNoPolicyRedactViewFixture('full', fullRows))).toBe(redactViewReference('full'));
   });
 
   it('commitValues: delta', async () => {
