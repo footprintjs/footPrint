@@ -1,6 +1,19 @@
+import { createRequire } from 'node:module';
+
 import type { CommitBundle } from 'foottrace';
+import semver from 'semver';
 
 import { takeClearMarks } from './clear-mark-law.js';
+
+// CI replaces the locked dependency in the historical jobs. The installed
+// v3 and v4 writers must produce no clear marks.
+const peer = createRequire(import.meta.url)('foottrace/package.json');
+if (peer?.name !== 'foottrace' || typeof peer.version !== 'string' || !semver.valid(peer.version)) {
+  throw new Error('Cannot identify the installed Foottrace writer');
+}
+const major = semver.major(peer.version);
+if (![3, 4, 5].includes(major)) throw new Error(`Unverified Foottrace writer ${peer.version}`);
+const predatesMarks = major < 5;
 
 export type LogForComparison = (log: readonly CommitBundle[]) => readonly CommitBundle[];
 
@@ -9,7 +22,8 @@ export type LogForComparison = (log: readonly CommitBundle[]) => readonly Commit
  * and prove each live operand before serializing. Keep the live log for folds
  * and queries. Only the comparison rows are copied.
  */
-export function historicalRows(stage: string, path: string, positions: readonly number[]): LogForComparison {
+export function historicalRows(stage: string, path: string, marked: readonly number[]): LogForComparison {
+  const positions = predatesMarks ? [] : marked;
   return (log) => {
     let seen = 0;
     const compared = log.map((bundle) => {
