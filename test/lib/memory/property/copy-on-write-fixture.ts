@@ -56,6 +56,7 @@ import {
   staleReadsUnderHardWrite,
 } from '../../../helpers/readWitness.js';
 import { disableFoldCheck, recordBufferConstructor } from '../../../helpers/recordWitness.js';
+import { takeClearMarks, takeLogClearMarks } from '../../engine/scenario/clear-mark-law.js';
 import { type ReadWindow, takeReadWindows } from '../../engine/scenario/read-window-law.js';
 import { withoutSubflowLogAddresses } from '../../engine/scenario/source-position-byte-view.js';
 import { type ViewMark, withoutViewMarks } from '../../engine/scenario/view-mark-law.js';
@@ -672,6 +673,7 @@ export function comparedRecord<T>(engine: Engine, kept: T, laws?: Pick<RecordLaw
   if (engine === BASELINE) return kept;
   const taken: ViewMark[] = [];
   const compared = withoutViewMarks(kept, taken);
+  takeLogClearMarks(compared);
   if (laws) laws.viewMarks = [...(laws.viewMarks ?? []), ...taken];
   return compared;
 }
@@ -1410,6 +1412,7 @@ function patchWitness(engine: Engine): { seen: Witnessed[]; restore(): void } {
     const trace = payload.trace.map(
       ({ readKeys: _provenance, builtOnView: _mark, ...row }: { readKeys?: unknown; builtOnView?: unknown }) => row,
     );
+    if (engine === BUILD) takeClearMarks({ overwrite: payload.overwrite, trace });
     seen.push({ bytes: bytes({ ...payload, trace }), foldsBack });
     return payload;
   };

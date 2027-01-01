@@ -64,8 +64,8 @@
  *     .then(([c, f]) => (c.default ?? c).writeCorpus((f.default ?? f).BASELINE)).then((n) => console.log(n))"
  *
  * THE READ KEPT ONCE. A read is retained once for each object a key holds, not at every read
- * (`memory/keptReads.ts`). The record of a program that keeps to the contract does not move: 316
- * of the 320 entries are as before. Four BORROWED entries move (`KEPT_ONCE` below), in what a stage
+ * (`memory/keptReads.ts`). Four BORROWED entries moved with Foottrace 4.2.0, three with the
+ * typed Date writer (entry 132 is checked separately). Each moves in what a stage
  * that edits a read value in place is said to have read, and one of them in what dev mode reports. No
  * digest is regenerated: the law is asserted on each such entry and taken out before the comparison
  * (`../../engine/scenario/read-kept-once-law.ts`), and the list is pinned both ways.
@@ -144,13 +144,12 @@ const ADMITTED: Record<Family, readonly number[]> = {
 
 /**
  * The borrowed entries the read-kept-once law moves, each with the in-place edits dev mode now reports
- * on the moved reads (`stage key`; 9.28.0 reported none of them). In 126, 132 and 159 the stage wrote
+ * on the moved reads (`stage key`; 9.28.0 reported none of them). In 126 and 159 the stage wrote
  * the key afterwards, so its edit is in the record and nothing is reported. In 139 the stage never
  * wrote `b` or `obj`: both edits are lost to the record, and both are reported now.
  */
 const KEPT_ONCE: Readonly<Record<number, readonly string[]>> = {
   126: [],
-  132: [],
   139: ['S1 b', 'S1 obj'],
   159: [],
 };
@@ -275,6 +274,16 @@ describe('copy-on-write — the 9.28.0 corpus, byte for byte', () => {
         const buildFailure = witnessClause([], buildSeen, false);
         if (buildFailure) throw new Error(`entry ${i}: ${buildFailure}`);
         const checked = readerControl('corpus', e.program, [base, baselineSeen], [ran, buildSeen]);
+        // In 132, S0 updates hist with a Date. The 4.2 writer lost its type,
+        // so S2 edited an ordinary object and moved the read 'S2 hist'.
+        // With 4.6.3 and later, mutateInPlace leaves the Date alone.
+        if (i === 132) {
+          expect(checked).toBe(true);
+          expect(JSON.parse(base.commitLog)[1].updates.hist).toStrictEqual({});
+          expect(JSON.parse(ran.commitLog)[1].updates.hist).toBe('«date:1700000000000»');
+          expect(law?.moved).toEqual([]);
+          expect(law?.reported).toEqual([]);
+        }
         const listed = ADMITTED[family].includes(i);
         const where = `entry ${i} (${family})`;
         if (oracleDomain(baselineNative).kind === 'out-of-domain') {
